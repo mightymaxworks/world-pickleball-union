@@ -33,3 +33,12 @@ rehearsal changes can result, and manual controls remain available.
 A later release can hand this model to confirmed entries and live operations.
 The 8-or-88 usability acceptance still requires an observed first-use session
 with younger and older organisers, on phone and computer.
+
+In Schedule, **Check player capacity** compares each fictional player's
+entered divisions against allocated court times and the configured rest
+period. It shows a compatible combination for the projected run and, where
+different, a smaller combination without the advancement risks checked.
+Closures and reservations reduce the reported usable court hours. It
+recalculates as the rehearsal changes and does not set registration limits.
+It does not predict capacity for divisions the player has not entered or
+guarantee that a different schedule or outcome would give the same count.
