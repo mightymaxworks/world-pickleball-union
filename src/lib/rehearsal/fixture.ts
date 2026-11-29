@@ -22,14 +22,22 @@ export function partitionEntries(entries:Entry[],count:number):Entry[][] {
   });
   return result;
 }
+
+export function rehearsalGroups(entries:Entry[],format:Format,poolSize?:number):Entry[][] {
+  if(entries.length<2||format!=="pools"&&format!=="round-robin")return [];
+  // Drafts favour balanced groups of about four. Existing sample formats use
+  // their chosen maximum pool size, so their established draws do not change.
+  const groups=poolSize!==undefined?Math.ceil(entries.length/poolSize):format==="pools"?Math.round(entries.length/4):1;
+  return partitionEntries(entries,Math.max(1,Math.min(Math.floor(entries.length/2),groups)));
+}
+
 export function division(s:Spec):Division {
   const per=playersPer(s.unit);
   const entries:Entry[]=range(s.size).map((n)=>{
     const players=s.people.slice((n-1)*per,n*per);
     return {id:s.id+"-entry-"+n,name:s.unit==="teams"?"Team "+n:players.map(playerName).join(" / "),players,seed:n};
   });
-  const groupCount=s.format==="pools"||s.format==="round-robin"?Math.ceil(entries.length/(s.poolSize??5)):0;
-  return {...s,entries,groups:groupCount?partitionEntries(entries,groupCount):[]};
+  return {...s,entries,groups:rehearsalGroups(entries,s.format,s.poolSize)};
 }
 function dates(start:string,count:number) {
   return range(count).map((_,i)=>new Date(Date.parse(start+"T00:00:00Z")+i*86_400_000).toISOString().slice(0,10));
@@ -70,7 +78,8 @@ export function customSample(divisions:readonly EventDivision[],date:string,cour
     const size=Math.max(2,Math.min(256,d.capacity??16)), count=size*playersPer(unit);
     if(d.capacity!==null&&d.capacity!==size)notes.push(d.name+" has "+d.capacity+" configured entries. This practice uses "+size+".");
     const ids=range(count,reusePlayers?(index%3)*4:people);people+=count;
-    return {id:d.id,name:d.name,unit,size,format:choosePools&&d.format==="round-robin"?"pools":d.format,people:ids};
+    return {id:d.id,name:d.name,unit,size,format:choosePools&&d.format==="round-robin"?"pools":d.format,people:ids,
+      poolSize:d.format==="round-robin"?5:undefined};
   });
   const fixture=finish("Rehearsal from your divisions",spec,dates(isCalendarDate(date)?date:"2027-05-07",days),courtCount,notes);
   return {...fixture,settings:{...fixture.settings,blocks:[]}};

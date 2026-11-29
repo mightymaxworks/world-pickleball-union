@@ -266,7 +266,7 @@ function CourtSetup({plan,day,setDay,eventDate,timezone,update,matches}:{plan:Pl
 }
 
 function DivisionSetup({plan,divisions,update}:{plan:Plan;divisions:readonly Division[];update:Update}) {
-  const candidates=divisions.filter(supported);
+  const candidates=divisions.filter(d=>supported(d)||d.format==="pools");
   const [chosen,setChosen]=useState<string[]>([]);
   const [chosenDivision,setChosenDivision]=useState("");
   const [message,setMessage]=useState("");
@@ -286,12 +286,14 @@ function DivisionSetup({plan,divisions,update}:{plan:Plan;divisions:readonly Div
     e.preventDefault();
     const data=new FormData(e.currentTarget), window=windowFrom(data);
     if(!window||!targets.length)return;
-    const size=Number(data.get("size")),minutes=Number(data.get("minutes")),rest=Number(data.get("rest"));
+    const size=Number(data.get("size")??rule?.size),minutes=Number(data.get("minutes")),rest=Number(data.get("rest"));
     if(includeSize&&(![size,minutes,rest].every(Number.isInteger)||size<3||size>16||minutes<5||minutes>120||rest<0||rest>240)){
       setError("Enter 3–16 entries, a 5–120 minute slot and 0–240 minutes of rest.");return;
     }
     update(p=>updateRules(p,targets.map(d=>({...effectiveRule(p,d),...window,...(includeSize?{size,minutes,rest}:{})}))));
-    setError("");setMessage(targets.length===1?"Window applied. Regenerate to test it.":`Window applied to ${targets.length} divisions. Regenerate to test it.`);
+    setError("");
+    setMessage(targets.some(d=>d.format==="pools")?"Windows applied. Save the schedule, then use Rehearse this tournament to test groups and knockouts.":
+      targets.length===1?"Window applied. Regenerate to test it.":`Window applied to ${targets.length} divisions. Regenerate to test it.`);
   }
 
   return <section className="es-schedule-panel">
@@ -303,14 +305,15 @@ function DivisionSetup({plan,divisions,update}:{plan:Plan;divisions:readonly Div
       <label>Division<select value={active.id} onChange={e=>{setChosenDivision(e.target.value);setMessage("");setError("");}}>{candidates.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
       <form className="es-schedule-rule" key={JSON.stringify([rule,plan.days])} onSubmit={e=>apply(e,[active],true)}>
         <WindowFields plan={plan} rule={rule}/>
-        <details><summary>Simulation settings · {rule.size} {divisionKinds[active.kind].units} · {rule.minutes} min per match · {rule.rest} min rest</summary>
+        <details><summary>Simulation settings · {active.format==="pools"?"Entry count set in Rehearsal":rule.size+" "+divisionKinds[active.kind].units} · {rule.minutes} min per match · {rule.rest} min rest</summary>
           <div className="es-schedule-actions">
-            <label>Simulated {divisionKinds[active.kind].units}<input name="size" type="number" min={3} max={16} required defaultValue={rule.size}/></label>
+            {active.format!=="pools"&&<label>Simulated {divisionKinds[active.kind].units}<input name="size" type="number" min={3} max={16} required defaultValue={rule.size}/></label>}
             <label>Minutes per match<input name="minutes" type="number" min={5} max={120} required defaultValue={rule.minutes}/></label>
             <label>Minimum rest (minutes)<input name="rest" type="number" min={0} max={240} required defaultValue={rule.rest}/></label>
           </div>
         </details>
-        {active.capacity!==null&&active.capacity!==rule.size&&<p className="es-blank">This division’s entry capacity is {active.capacity} {divisionKinds[active.kind].units}. Only {rule.size} are simulated. This does not change registration capacity.</p>}
+        {active.format==="pools"?<p className="es-blank">Save these windows, then use Rehearse this tournament to see the group matches and knockout bracket.</p>:
+          active.capacity!==null&&active.capacity!==rule.size&&<p className="es-blank">This division’s entry capacity is {active.capacity} {divisionKinds[active.kind].units}. Only {rule.size} are simulated. This does not change registration capacity.</p>}
         <button type="submit" className="es-secondary">Apply division settings</button>
       </form>
     </>}
@@ -322,9 +325,9 @@ function DivisionSetup({plan,divisions,update}:{plan:Plan;divisions:readonly Div
         <button type="submit" className="es-secondary" disabled={!selected.length}>Apply window to {selected.length} {selected.length===1?"division":"divisions"}</button>
       </form>
     </details>}
-    {divisions.some(d=>!supported(d))&&<details className="es-schedule-unplaced" open={!candidates.length||undefined}><summary>Divisions not simulated yet</summary>
-      <p>This version generates matches for singles and doubles round robins. Use a court reservation to hold time for team or elimination events.</p>
-      <ul>{divisions.filter(d=>!supported(d)).map(d=><li key={d.id}><span>{d.name}</span><small>{d.kind==="team"?"Team event":drawFormats[d.format]}</small></li>)}</ul></details>}
+    {divisions.some(d=>!supported(d))&&<details className="es-schedule-unplaced" open={!candidates.length||undefined}><summary>Divisions to check in Rehearsal</summary>
+      <p>The Schedule match list only generates singles and doubles round robins. To see group-to-knockout, elimination or team matches, open Rehearse this tournament.</p>
+      <ul>{divisions.filter(d=>!supported(d)).map(d=><li key={d.id}><span>{d.name}</span><small>{drawFormats[d.format]}{d.kind==="team"?" · Team event":""}</small></li>)}</ul></details>}
   </section>;
 }
 

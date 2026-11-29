@@ -57,6 +57,13 @@ uses an authorised snapshot of confirmed singles and doubles entries. Pending
 entries and incomplete pairs are excluded. Team lineups are not yet supplied by
 live registration. Scores, progression and seed order are still simulated.
 
+Choose **Round Robin + Knockout** in a division’s Format selector to rehearse
+both stages in the same division. Rehearsal splits the field into balanced
+groups of about four, plays a round robin in each, and feeds the top two per
+group into a single-elimination bracket. Division windows can be set in
+Schedule. The Schedule match list and live tournament runner do not generate
+or score this format yet.
+
 The draft path guides the organiser through setup, results, issue review and
 choosing settings to keep. Results separate missing court time, clashes in the
 simulated run and possible clashes that depend on who advances. Review one

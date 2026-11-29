@@ -1,4 +1,6 @@
-export type Format="round-robin"|"single-elimination"|"double-elimination"|"pools";
+import { drawFormats, type DrawFormat } from "../events/competition.ts";
+
+export type Format=DrawFormat;
 export type Entry={id:string;name:string;players:number[];seed:number};
 export type Division={id:string;name:string;format:Format;unit:"singles"|"doubles"|"teams";entries:Entry[];groups:Entry[][];requiredDay?:number;poolSize?:number};
 export type Source={type:"entry";id:string}|{type:"winner"|"loser";id:string}|{type:"qualifier";id:string;position:number};
@@ -9,7 +11,7 @@ export type Result={a:Entry;b:Entry;winner:Entry;loser:Entry;scores:[number,numb
 export type Standing={entry:Entry;played:number;wins:number;difference:number};
 export type GroupEdit={division:string;entry:string;group:number;swap?:string};
 export type SeedEdit={division:string;a:string;b:string};
-export const formatLabels:Record<Format,string>={"round-robin":"Round robin","single-elimination":"Single elimination","double-elimination":"Double elimination",pools:"Groups → playoffs"};
+export const formatLabels=drawFormats;
 const source=(entry:Entry):Source=>({type:"entry",id:entry.id});
 const winner=(id:string):Source=>({type:"winner",id});
 const loser=(id:string):Source=>({type:"loser",id});
