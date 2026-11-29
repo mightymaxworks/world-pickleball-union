@@ -397,6 +397,23 @@
 
 .rh-draft-overview{border-color:#a3bca0;background:#f1f7ec}
 .rh-draft-overview h2{font-size:clamp(1.5rem,3.5vw,2.3rem)}
+.rh-guide-progress,.rh-guide-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.45rem;margin:0;padding:0;list-style:none}
+.rh-guide-progress li{display:flex;align-items:center;gap:.5rem;padding:.55rem .65rem;border:1px solid var(--es-border);border-radius:.5rem;background:#f7f9f3;color:#405447;font-weight:650}
+.rh-guide-progress li[aria-current=step]{background:#e1efd8;border-color:#7d9f78;color:#233925;font-weight:800}
+.rh-guide-progress span{flex:none;display:grid;place-items:center;width:1.55rem;height:1.55rem;border-radius:50%;background:#e5ece1;color:#29432e;font-variant-numeric:tabular-nums}
+.rh-guide-progress li[aria-current=step] span{background:#284931;color:#fff}
+.rh-guide-intro,.rh-optional-tools{display:grid;gap:.6rem;min-width:0}
+.rh-optional-tools[hidden]{display:none}
+.rh-guide-counts li{padding:.6rem .7rem;background:#fff;border:1px solid #cddacb;border-radius:.5rem;color:#354839}
+.rh-guide-counts strong{display:block;font-size:1.45rem;color:#192d21;font-variant-numeric:tabular-nums}
+.rh-guide-inline{justify-self:start}
+.rh-guide-nav{border-top:1px solid #cddacb;padding-top:.65rem}
+.rh-guide-issue,.rh-save-draft{background:#fff}
+#rh-guide-heading,.rh-optional-tools>h2{scroll-margin-top:1rem}
+@media(max-width:540px){
+ .rh-guide-progress,.rh-guide-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rh-draft-overview .rh-actions>button{width:100%;white-space:normal}
+}
 .rh-issue-cards{display:grid;gap:.55rem}
 .rh-issue-cards .rh-card{background:#fff}
 .rh-issue-cards button,.rh-save-draft button{justify-self:start}
