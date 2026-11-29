@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { allSplit, buildBracket, earliestPoolRematch, firstOpponents, opponentOptions, protectedSeats, qualification, seedPools, slotLabel, swapBracket, validateBracket } from '../src/lib/rehearsal/pool-draw.ts';
+import { eligibleStandings, standings, makeDraw, playDraw } from '../src/lib/rehearsal/draw.ts';
+import { poolDefaults, poolReceipt, previewPlan } from '../src/lib/rehearsal/pool-plan.ts';
+import { createRehearsal, certifyPoolDraw, moveEntrant, nextRound, poolQualifiers, rehearsePoolWithdrawal, replay, resultsFor, runAll, updatePoolDraw } from '../src/lib/rehearsal/session.ts';
+
+const range=n=>Array.from({length:n},(_,i)=>i+1);
+const ids=range(16);
+const q16=qualification([4,4,4,4],2).map(q=>({...q,points:[100,80,70,90][q.pool]}));
+test('snake seeds 1 and 2 in A and D, protects the pool pots and balances 13 complete entries',()=>{
+  assert.deepEqual(seedPools(ids,4,'snake','seed'),[[1,8,9,16],[3,6,11,14],[4,5,12,13],[2,7,10,15]]);
+  const pots=seedPools(ids.slice(0,13),4,'pots','published sample');
+  assert.deepEqual(pots.map(g=>g.length).sort(),[3,3,3,4]);
+  assert.deepEqual(pots.map(g=>g[0]),[1,3,4,2]);
+  assert.equal(new Set(pots.flat()).size,13);
+  assert.ok(pots.every(g=>new Set(g.map(x=>Math.ceil(x/4))).size===g.length));
+  assert.deepEqual(seedPools(ids.slice(0,13),4,'pots','published sample'),pots);
+});
+test('four protected pool winners occupy seeded quarters, opponents are randomized subject to separation',()=>{
+  const layouts=[];
+  for(const seed of ['first','second','third','fourth','fifth','sixth']){
+    const res=buildBracket(q16,'seeded',seed);
+    assert.ok(res.layout,res.reason);
+    const {seats}=res.layout;
+    assert.deepEqual([seats[0],seats[2],seats[4],seats[6]].map(slotLabel),['A1','C1','D1','B1']);
+    assert.deepEqual(validateBracket(q16,seats,protectedSeats(q16,seed)),[]);
+    assert.ok(allSplit(q16,seats));
+    assert.equal(earliestPoolRematch(seats),'Final');
+    const available=opponentOptions(q16,'seeded',seed,res.layout,'0:1');
+    assert.deepEqual(available,{options:['1:2','3:2'],exact:true});
+    layouts.push(seats.join());
+  }
+  assert.ok(new Set(layouts).size>1);
+});
+test('detect a forced two-pool crossover even in Full Random',()=>{
+  const qs=qualification([4,4],2);
+  for(const mode of ['seeded','random']){
+    const {layout}=buildBracket(qs,mode,'check');
+    assert.deepEqual(opponentOptions(qs,mode,'check',layout,'0:1'),{options:['1:2'],exact:true});
+  }
+});
+test('24 entries yield twelve qualifiers, four winner byes and no after-bye rematch',()=>{
+  const qs=qualification([4,4,4,4,4,4],2).map(q=>({...q,points:10-q.pool}));
+  const observed=new Set();
+  for(let i=0;i<12;i++){
+    const seed='draw-'+i, result=buildBracket(qs,'seeded',seed);
+    assert.ok(result.layout,result.reason);
+    const {layout}=result,{seats}=layout;
+    assert.equal(seats.length,16);
+    assert.equal(seats.filter(s=>s===null).length,4);
+    const byeWinners=seats.filter((s,j)=>s&&seats[j^1]===null);
+    assert.ok(byeWinners.every(k=>k.endsWith(':1')));
+    observed.add(byeWinners.slice().sort().join(','));
+    assert.equal(layout.mixed,2);
+    assert.deepEqual(validateBracket(qs,seats),[]);
+    assert.ok(allSplit(qs,seats));
+    assert.deepEqual(buildBracket(qs,'seeded',seed),result);
+  }
+  assert.ok(observed.size>1);
+  const invalid=['0:1',null,'1:2','0:2','1:1',null,'2:1','2:2'];
+  const six=qualification([4,4,4],2);
+  assert.ok(firstOpponents(invalid,'0:1').includes('0:2'));
+  assert.match(validateBracket(six,invalid).join(' '),/first played/);
+  assert.match(validateBracket(six,swapBracket(invalid,0,2),new Map([[0,'0:1']])).join(' '),/protected seed/);
+});
+test('odd qualifiers get the right byes, and large full draws preserve separation',()=>{
+  const qs=qualification([3,3,3,3,3],2).filter(q=>!(q.pool===4&&q.place===2));
+  const odd=buildBracket(qs,'random','odd-nine').layout;
+  assert.ok(odd);
+  assert.equal(odd.seats.length,16);
+  assert.equal(odd.seats.filter(s=>s===null).length,7);
+  assert.deepEqual(validateBracket(qs,odd.seats),[]);
+  const field=qualification(range(64).map(()=>4),2);
+  const large=buildBracket(field,'random','championship').layout;
+  assert.ok(large);
+  assert.ok(allSplit(field,large.seats));
+  assert.equal(large.seats.length,128);
+  assert.equal(opponentOptions(field,'random','championship',large,'0:2').options.length,63);
+});
+function fixture(count=4,points=true){
+  const entries=range(count*4).map(i=>({id:'x'+i,name:'Entry '+i,seed:i,players:[i],...(points?{points:100-i}:{})}));
+  const d={id:'singles',name:'Singles',unit:'singles',format:'pools',entries,groups:seedPools(entries,count,'snake','pool')};
+  const settings=poolDefaults(d.id);
+  return {name:'Private',divisions:[{...d,poolPlan:previewPlan(d,settings)}],days:['2027-06-03'],participants:entries.length,
+    courts:range(8).map(id=>({id,name:'Court '+id,venue:'Test'})),notes:[],
+    settings:{courtCount:8,opening:480,closing:1320,minutes:15,rest:10,blocks:[]}};
+}
+test('pool play locks before knockout, existing matches stay put, and a draw receipt reproduces the bracket',()=>{
+  let r=createRehearsal(fixture()),d=r.draw.divisions[0];
+  assert.match(certifyPoolDraw(r,d.id,'one').error,/pool matches/);
+  assert.equal(nextRound(r,d.id).count,8);
+  r=runAll(r);
+  const played=resultsFor(r), last=[...r.schedule.slots].filter(([,s])=>r.draw.byId.get(s.game).group);
+  assert.equal(played.size,24);
+  assert.equal(nextRound(r,d.id).count,0);
+  const standings=poolQualifiers(r,d);
+  const result=certifyPoolDraw(r,d.id,'recorded'), certified=result.state;
+  assert.ok(certified,result.error);
+  d=certified.draw.divisions[0];
+  assert.equal(d.poolPlan.certified.seed,'recorded');
+  assert.deepEqual(resultsFor(certified),played);
+  for(const [id,s] of last)assert.equal(certified.schedule.slots.get(id).start,s.start);
+  assert.equal(nextRound(certified,d.id).count,4);
+  const receipt=poolReceipt(d);
+  assert.deepEqual(receipt.qualifiers.map(q=>q.entry),standings.entries);
+  assert.deepEqual(buildBracket(standings.qualifiers,'seeded',receipt.drawSeed).layout.seats,receipt.slots);
+  assert.match(certifyPoolDraw(certified,d.id,'reroll').error,/not ready/);
+  assert.equal(moveEntrant(certified,{division:d.id,entry:d.groups[0][0].id,group:1}),null);
+  assert.equal(resultsFor(replay(runAll(certified))).size,24);
+  const late=rehearsePoolWithdrawal(certified,d.id,receipt.qualifiers[0].entry).state;
+  assert.deepEqual(poolReceipt(late.draw.divisions[0]).slots,receipt.slots);
+  assert.equal([...resultsFor(runAll(late)).values()].filter(m=>m.walkover).length,1);
+});
+test('during-pool withdrawal excludes matches and preserves the other results',()=>{
+  const initial=createRehearsal(fixture()),d=initial.draw.divisions[0],entry=d.groups[0][0].id;
+  const r=nextRound(initial,d.id).state, before=resultsFor(r);
+  const result=rehearsePoolWithdrawal(r,d.id,entry);
+  assert.ok(result.state,result.error);
+  const now=resultsFor(result.state);
+  assert.equal(now.size,before.size-1);
+  assert.ok([...now.values()].every(m=>m.a.id!==entry&&m.b.id!==entry));
+  assert.equal(result.state.draw.groups[0].games.length,3);
+  assert.equal(result.state.draw.groups[0].qualify,2);
+  assert.equal(eligibleStandings(result.state.draw.groups[0],resultsFor(runAll(result.state))).length,3);
+});
+test('before-draw withdrawal promotes from the same pool without altering played scores',()=>{
+  const r=runAll(createRehearsal(fixture())),d=r.draw.divisions[0];
+  const before=resultsFor(r), qual=poolQualifiers(r,d), out=qual.entries[0];
+  const result=rehearsePoolWithdrawal(r,d.id,out), amended=result.state;
+  assert.ok(amended,result.error);
+  assert.deepEqual(resultsFor(amended),before);
+  const next=poolQualifiers(amended,amended.draw.divisions[0]).entries;
+  assert.equal(next[0],qual.entries[1]);
+  assert.ok(d.groups[0].some(e=>e.id===next[1]));
+  assert.deepEqual(next.slice(2),qual.entries.slice(2));
+});
+test('missing official points cannot be treated as an official ranking, manual layouts validate as entered',()=>{
+  const r=runAll(createRehearsal(fixture(4,false))),d=r.draw.divisions[0];
+  assert.match(certifyPoolDraw(r,d.id,'seeded').error,/frozen points/);
+  const settings={...d.poolPlan.settings,mode:'manual'};
+  const qs=qualification([4,4,4,4],2);
+  const seats=['0:1','1:2','2:1','3:2','1:1','0:2','3:1','2:2'];
+  assert.deepEqual(validateBracket(qs,seats),[]);
+  const bad=updatePoolDraw(r,d.id,settings,4,swapBracket(seats,1,5)).state;
+  assert.equal(resultsFor(bad).size,0);
+  assert.match(certifyPoolDraw(runAll(bad),d.id,'manual').error,/first played/);
+  const choice=updatePoolDraw(r,d.id,settings,4,seats).state;
+  assert.deepEqual(poolReceipt(certifyPoolDraw(runAll(choice),d.id,'manual').state.draw.divisions[0]).slots,seats);
+});
+test('pool standing uses the head-to-head result ahead of points and does not need entry seed',()=>{
+  const d=fixture().divisions[0],draw=makeDraw([d]),group=draw.groups[0], [a,b,c,x]=group.entries;
+  const winners=new Map([[a.id+':'+b.id,a],[a.id+':'+c.id,a],[a.id+':'+x.id,x],[b.id+':'+c.id,b],[b.id+':'+x.id,b],[c.id+':'+x.id,c]]);
+  const results=new Map(group.games.map(g=>{
+    const first=draw.entries.get(g.a.id),second=draw.entries.get(g.b.id);
+    const winner=winners.get(first.id+':'+second.id)??winners.get(second.id+':'+first.id);
+    const loser=winner===first?second:first, huge=winner===b;
+    return [g.id,{a:first,b:second,winner,loser,scores:winner===first?[[11,huge?0:9]]:[[huge?0:9,11]]}];
+  }));
+  assert.ok(standings(group,results).find(s=>s.entry===b).difference>standings(group,results)[0].difference);
+  assert.deepEqual(standings(group,results).map(s=>s.entry.id),[a.id,b.id,c.id,x.id]);
+  assert.equal(playDraw(draw,null).size,31);
+});

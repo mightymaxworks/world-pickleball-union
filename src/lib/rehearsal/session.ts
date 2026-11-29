@@ -1,4 +1,6 @@
-import { editGroup, makeDraw, playDraw, readyWave, swapSeeds, type Draw, type GroupEdit, type SeedEdit, type Division } from "./draw.ts";
+import { eligibleStandings, editGroup, makeDraw, playDraw, readyWave, swapSeeds, type Draw, type GroupEdit, type SeedEdit, type Division } from "./draw.ts";
+import { buildBracket, validateBracket, type Qualifier, type Seat } from "./pool-draw.ts";
+import { pointsOf, poolDefaults, previewPlan, seedDivision, type PoolPlan, type PoolSettings } from "./pool-plan.ts";
 import { type Fixture, type Settings } from "./fixture.ts";
 import { allocate, moveSlots, scanConflicts, suggestTimes, type Conflict, type Schedule, type Slot } from "./schedule.ts";
 
@@ -26,14 +28,19 @@ export function changeRequiredDay(r:Rehearsal,division:string,day?:number) {
   return {...r,draw,settings,schedule:allocate(r.fixture,draw,playDraw(draw,null,716,r.upset,r.withdrawn),settings,keepPlayed(r),"__preserve_other_times")};
 }
 
-function replaceDivision(r:Rehearsal,division:Division,keepGroupMatches=false):Rehearsal {
+function replaceDivision(r:Rehearsal,division:Division,keepGroupMatches=false,keepKnockout=false):Rehearsal {
   const draw=makeDraw(r.draw.divisions.map(d=>d.id===division.id?division:d));
+  const dBefore=r.draw.divisions.find(d=>d.id===division.id);
   const kept=(id:string)=>{
     const game=r.draw.byId.get(id);
     if(game?.division!==division.id)return true;
-    if(!keepGroupMatches||!game.group)return false;
-    const old=r.draw.groupById.get(game.group)?.entries,now=draw.groupById.get(game.group)?.entries;
-    return !!old&&!!now&&old.length===now.length&&old.every((entry,i)=>entry.id===now[i].id);
+    const next=draw.byId.get(id);
+    if(!next)return false;
+    if(!game.group)return keepKnockout;
+    if(!keepGroupMatches)return false;
+    const previous=dBefore?.groups?.[Number(game.group.split("-").at(-1))],updated=division.groups[Number(game.group.split("-").at(-1))];
+    return previous?.length===updated?.length&&previous?.every((e,i)=>e.id===updated[i].id)&&
+      next.a.id===game.a.id&&next.b.id===game.b.id;
   };
   const played=new Set([...r.played].filter(kept));
   const upset=r.upset&&kept(r.upset)?r.upset:undefined;
@@ -54,8 +61,14 @@ export function moveEntrant(r:Rehearsal,edit:GroupEdit) {
   const d=r.draw.divisions.find(d=>d.id===edit.division);
   const from=d?.groups.findIndex(g=>g.some(e=>e.id===edit.entry));
   if(r.keptGroups.has(edit.division+"-group-"+from)||r.keptGroups.has(edit.division+"-group-"+edit.group))return null;
+  if(d?.poolPlan?.certified)return null;
   const updated=d&&editGroup(d,edit);
-  return updated?replaceDivision(r,updated,true):null;
+  if(!updated)return null;
+  if(updated.poolPlan){
+    const previous=updated.poolPlan;
+    updated.poolPlan=previewPlan(updated,{...previous.settings,method:"manual"},previous.manual);
+  }
+  return replaceDivision(r,updated,true);
 }
 export function exchangeSeeds(r:Rehearsal,edit:SeedEdit) {
   const d=r.draw.divisions.find(d=>d.id===edit.division);
@@ -63,9 +76,82 @@ export function exchangeSeeds(r:Rehearsal,edit:SeedEdit) {
   return updated?replaceDivision(r,updated):null;
 }
 
+export type PlanChange={state:Rehearsal}|{error:string};
+export function updatePoolDraw(r:Rehearsal,id:string,settings:PoolSettings,count:number,manual?:Seat[],reseed=false):PlanChange {
+  const d=r.draw.divisions.find(d=>d.id===id&&d.format==="pools");
+  if(!d||!d.groups.length)return {error:"This division has no pools."};
+  if(d.poolPlan?.certified)return {error:"The rehearsal draw is locked. Undo it before changing pool settings."};
+  if(reseed&&d.poolPlan?.settings.withdrew)return {error:"Undo the withdrawal before reseeding the pools."};
+  if(reseed&&[...r.keptGroups].some(g=>g.startsWith(id+"-group-")))return {error:"Unlock the kept pools before reseeding."};
+  if(reseed&&(!Number.isInteger(count)||count<1||count>Math.floor(d.entries.length/3)))return {error:"Use at least three entries per new pool."};
+  const updated=reseed?seedDivision(d,count,settings):d;
+  const poolPlan=previewPlan(updated,settings,manual);
+  const rulesChanged=!d.poolPlan||JSON.stringify([d.poolPlan.settings,d.poolPlan.manual])!==JSON.stringify([settings,poolPlan.manual]);
+  return {state:replaceDivision(r,{...updated,poolPlan},!rulesChanged)};
+}
+
+export function poolQualifiers(r:Rehearsal,d:Division,played=resultsFor(r)){
+  const groups=r.draw.groups.filter(g=>g.division===d.id);
+  const complete=groups.length>0&&groups.every(g=>g.games.every(m=>played.has(m.id)));
+  if(!complete||!d.poolPlan)return null;
+  const qualifiers:Qualifier[]=[],entries:string[]=[];
+  groups.forEach((group,pool)=>eligibleStandings(group,played).slice(0,group.qualify).forEach((row,i)=>{
+    qualifiers.push({pool,place:(i+1) as 1|2,points:i===0?pointsOf(row.entry,d.poolPlan!.settings):undefined});
+    entries.push(row.entry.id);
+  }));
+  return {qualifiers,entries};
+}
+
+export function certifyPoolDraw(r:Rehearsal,id:string,seed:string):PlanChange {
+  const d=r.draw.divisions.find(d=>d.id===id),original=d?.poolPlan;
+  if(!d||!original||original.certified)return {error:"This draw is not ready to lock."};
+  const table=poolQualifiers(r,d);
+  if(!table)return {error:"Play all pool matches before locking the standings."};
+  const {qualifiers,entries}=table, {mode}=original.settings;
+  if(mode==="seeded"&&qualifiers.some(q=>q.place===1&&q.points===undefined))
+    return {error:"Enter frozen points for each pool winner (0 if unranked), or choose Full Random."};
+  let layout=original.layout;
+  if(mode==="manual"){
+    if(!original.manual)return {error:"Place the manual qualifier slots before locking the draw."};
+    const issue=validateBracket(qualifiers,original.manual)[0];
+    if(issue)return {error:issue};
+  } else {
+    const built=buildBracket(qualifiers,mode,seed);
+    if(!built.layout)return {error:built.reason??"No valid draw was found."};
+    layout=built.layout;
+  }
+  if(!layout)return {error:"No valid knockout layout to lock."};
+  const poolPlan:PoolPlan={...original,layout,issue:undefined,certified:{seed,qualifiers,entries}};
+  return {state:replaceDivision(r,{...d,poolPlan},true)};
+}
+
+export function rehearsePoolWithdrawal(r:Rehearsal,id:string,entry:string):PlanChange{
+  const d=r.draw.divisions.find(d=>d.id===id),plan=d?.poolPlan;
+  if(!d||!plan||!d.entries.some(e=>e.id===entry))return {error:"Choose an entry from this division."};
+  if(plan.lateWithdrawal||plan.settings.withdrew)return {error:"This rehearsal supports one withdrawal per division. Undo it to test another."};
+  if(plan.certified){
+    if(!plan.certified.entries.includes(entry))return {error:"Only a certified qualifier can withdraw from the knockout."};
+    if([...r.played].some(id=>{const g=r.draw.byId.get(id);return g?.division===d.id&&!g.group;}))
+      return {error:"Rewind the knockout results before testing a walkover."};
+    return {state:replaceDivision(r,{...d,poolPlan:{...plan,lateWithdrawal:entry}},true,true)};
+  }
+  const group=r.draw.groups.find(g=>g.division===id&&g.entries.some(e=>e.id===entry));
+  const duringPools=!group?.games.every(g=>r.played.has(g.id));
+  const settings={...plan.settings,withdrew:{id:entry,duringPools}};
+  return {state:replaceDivision(r,{...d,poolPlan:previewPlan(d,settings,plan.manual)},true)};
+}
+
+export function startPoolBuilder(r:Rehearsal,id:string):PlanChange {
+  const d=r.draw.divisions.find(d=>d.id===id&&d.format==="pools"&&d.groups.length);
+  if(!d)return {error:"No pool division is available."};
+  const addPoints=(e:Division["entries"][number])=>r.fixture.entryMode?e:{...e,points:d.entries.length-e.seed+1};
+  const scenario={...d,entries:d.entries.map(addPoints),groups:d.groups.map(g=>g.map(addPoints))};
+  return {state:replaceDivision(r,{...scenario,poolPlan:previewPlan(scenario,poolDefaults(id))})};
+}
+
 export function changeTeamLineup(r:Rehearsal,division:string,entry:string,a:number,b:number):Rehearsal|null {
   const d=r.draw.divisions.find(d=>d.id===division&&d.unit==="teams"),team=d?.entries.find(e=>e.id===entry);
-  if(!d||!team||!Number.isInteger(a)||!Number.isInteger(b)||a===b||a<0||b<0||a>=team.players.length||b>=team.players.length)return null;
+  if(!d||d.poolPlan?.certified||!team||!Number.isInteger(a)||!Number.isInteger(b)||a===b||a<0||b<0||a>=team.players.length||b>=team.players.length)return null;
   const players=[...team.players];[players[a],players[b]]=[players[b],players[a]];
   const update=(e:typeof team)=>e.id===entry?{...e,players}:e;
   return replaceDivision(r,{...d,entries:d.entries.map(update),groups:d.groups.map(g=>g.map(update))});
@@ -76,10 +162,11 @@ export function nextRound(r:Rehearsal,division:string) {
   return {state:wave.length?{...r,played:new Set([...r.played,...wave.map(g=>g.id)])}:r,count:wave.length};
 }
 export function runAll(r:Rehearsal):Rehearsal {
-  return {...r,played:new Set(projection(r).keys())};
+  return {...r,played:new Set([...projection(r).keys()].filter(id=>!r.draw.byId.get(id)?.pendingDraw))};
 }
 export function replay(r:Rehearsal):Rehearsal {
-  return {...r,played:new Set()};
+  const locked=new Set(r.draw.divisions.filter(d=>d.poolPlan?.certified).map(d=>d.id));
+  return {...r,played:new Set([...r.played].filter(id=>{const g=r.draw.byId.get(id);return !!g?.group&&locked.has(g.division);}))};
 }
 export function forceUpset(r:Rehearsal,division:string):Rehearsal|null {
   const target=readyWave(r.draw,division,resultsFor(r))[0];
@@ -88,6 +175,7 @@ export function forceUpset(r:Rehearsal,division:string):Rehearsal|null {
   return replaceSettings(model,model.settings);
 }
 export function withdraw(r:Rehearsal,entry:string):Rehearsal|null {
+  if(r.draw.divisions.some(d=>d.poolPlan&&d.entries.some(e=>e.id===entry)))return null;
   if(r.played.size||!r.draw.entries.has(entry))return null;
   const model={...r,withdrawn:entry};
   return replaceSettings(model,model.settings);

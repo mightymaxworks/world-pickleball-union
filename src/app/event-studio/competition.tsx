@@ -159,7 +159,7 @@ export default function Competition({
                 {Object.entries(drawFormats).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
               <label>Capacity ({meta.units})<input type="number" inputMode="numeric" min={2} max={MAX_DIVISION_CAPACITY} step={1} value={d.capacity??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{capacity:Number.isSafeInteger(n)&&n>=0?n:null});}}/></label>
             </div>
-            {d.format==="pools"&&<p className="es-comp-help">Each entry plays every other entry in its group. In Rehearsal, the top two per group advance to a single-elimination bracket. Plan to run live draws and scoring outside Event Studio for this format for now.</p>}
+            {d.format==="pools"&&<p className="es-comp-help">Each entry plays every other entry in its group. In Rehearsal, choose who advances to the single-elimination bracket and how to draw it. Plan to run live draws and scoring outside Event Studio for this format for now.</p>}
             {d.kind!=="team"&&<label>Minimum age <small>Optional · measured on the event date</small>
               <input type="number" inputMode="numeric" min={1} max={120} step={1} value={d.minimumAge??""} onChange={e=>{
                 const n=e.target.valueAsNumber;if(e.target.value===""||validMinimumAge(n))update(d,{minimumAge:e.target.value===""?undefined:n});

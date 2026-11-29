@@ -59,8 +59,8 @@ live registration. Scores, progression and seed order are still simulated.
 
 Choose **Round Robin + Knockout** in a division’s Format selector to rehearse
 both stages in the same division. Rehearsal splits the field into balanced
-groups of about four, plays a round robin in each, and feeds the top two per
-group into a single-elimination bracket. Division windows can be set in
+groups of about four, plays a round robin in each, and feeds the qualifiers into
+a single-elimination bracket. By default, the top two from each pool advance. Division windows can be set in
 Schedule. The Schedule match list and live tournament runner do not generate
 or score this format yet.
 
@@ -77,3 +77,37 @@ training tools directly after loading a sample.
 selected existing Schedule scenario. It checks both the event and schedule
 revisions. Private draws, entry data, scores, delays and proposed match moves
 do not carry over. The live tournament runner is unchanged in this release.
+
+### Pool-to-knockout builder
+
+In a Round Robin + Knockout division, open **Draws**, then **Pool-to-knockout
+builder**. Draft rehearsals get a provisional draw automatically. Practice
+samples can turn the builder on without changing their published example
+figures. Adjust the number of pools, choose a snake or a draw within seed
+pots, and select top two or winner only. The first pot keeps seed 1 in the
+first group and seed 2 in the last group. Move or swap entries through the
+existing Groups controls. Courts and rest are still checked by the existing
+scheduler.
+
+Seeded + Random places pool winners in protected positions ordered by frozen
+points. Enter a rehearsal copy of discipline points (zero if unranked). The
+app does not fetch an official ranking snapshot, and expected-entry points
+are fictional. Full Random does not protect WPU seeds. Full Manual takes
+qualifier slots and byes, with both click/tap selection and drag-and-drop.
+All modes validate duplicate slots, pool-winner bye priority, and potential
+rematches in each entry's first played knockout match, including after a
+bye. Same-pool qualifiers are separated by half where possible and the
+preview reports their earliest possible rematch. The opponent check
+reports a lower bound if it reaches its search limit.
+
+Pool matches are played in rehearsal first. Score ties use head-to-head for
+two entries and a mini-table for larger ties (wins, point difference capped
+at ten per match, recorded lot). Changing draw rules resets this division's
+rehearsal results. When the pools are complete, locking the draw records the
+qualifiers, rules, slots and draw seed. Locked pool results and slots survive
+replaying the knockout. Any repositioning is a new rehearsal scenario and
+does not publish anything. A pool-phase withdrawal excludes the affected
+games, a withdrawal before lock can promote the next eligible entry from the
+same pool, and a withdrawal after lock can be tested as a walkover without
+redrawing. This version supports one simulated withdrawal per division and
+does not change live scoring, standings, rankings or participant records.

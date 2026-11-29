@@ -52,10 +52,10 @@ test("the hybrid confirmed roster balances uneven groups and does not simulate i
   draft.event.draft.divisions[0]={...draft.event.draft.divisions[0],format:"pools",capacity:10};
   const entries=Array.from({length:10},(_,i)=>({division:open,id:"pair"+i,players:[{id:i*2+1,label:"A"+i},{id:i*2+2,label:"B"+i}]}));
   const fixture=draftFixture(draft,timing,{}, {entries,pending:1});
-  assert.deepEqual(fixture.divisions[0].groups.map(g=>g.length),[3,3,4]);
+  assert.deepEqual(fixture.divisions[0].groups.map(g=>g.length).sort(),[3,3,4]);
   assert.deepEqual(fixture.divisions[1].groups,[]);
   assert.equal(createRehearsal(fixture).draw.games.filter(g=>!g.group).length,5);
-  assert.equal(fixture.notes.some(note=>note.includes("top two")),true);
+  assert.equal(fixture.notes.some(note=>note.includes("private knockout draw")),true);
 });
 test("one day imports the actual venue, court windows, reservations, formats and field limits",()=>{
   const draft=source(),fixture=draftFixture(draft,timing,all),r=createRehearsal(fixture);
