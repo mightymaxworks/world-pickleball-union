@@ -114,6 +114,14 @@ test("each preset sets an open entry, an editable format and capacity in the rig
  assert.equal(publishIssues(parseDraft({...rally(),activities:[],divisions:[d1,d2,d3,d4]})).length,0);
 });
 
+test("round robin plus knockout is a valid draft and public division format",()=>{
+ const hybrid={...newDivision("mixed",crypto.randomUUID(),[]),format:"pools"};
+ const draft=parseDraft({...rally(),divisions:[hybrid]});
+ assert.deepEqual(draft.divisions,[hybrid]);
+ assert.equal(publishIssues(draft).length,0);
+ assert.equal(publicProgramme(draft).divisions[0].format,"pools");
+});
+
 test("division rules reject skill-rating fields and incompatible ranking tracks",()=>{
  const division=newDivision("mixed",crypto.randomUUID(),[]);
  const ranked={...division,entry:{mode:"ranking",track:"mixed-doubles",minimum:800,cutoffDate:"2027-04-10"}};

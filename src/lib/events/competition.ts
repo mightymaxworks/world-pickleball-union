@@ -14,6 +14,7 @@ export const divisionKinds = {
 export const drawFormats = {
   "double-elimination":"Double elimination",
   "round-robin":"Round robin",
+  pools:"Round Robin + Knockout",
   "single-elimination":"Single elimination",
 } as const;
 

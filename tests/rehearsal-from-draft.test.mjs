@@ -4,6 +4,8 @@ import {draftFixture,mergeRehearsalSettings} from "../src/lib/rehearsal/draft.ts
 import {checkedFix,createRehearsal,projection,replaceSettings,resultsFor} from "../src/lib/rehearsal/session.ts";
 import {scanConflicts,timingIssue} from "../src/lib/rehearsal/schedule.ts";
 import {playerCapacity} from "../src/lib/rehearsal/player-capacity.ts";
+import {absolute} from "../src/lib/rehearsal/schedule.ts";
+import {dependencies, resolve, slotId, standings} from "../src/lib/rehearsal/draw.ts";
 import {newDivision} from "../src/lib/events/competition.ts";
 
 const day="2027-06-03",open="10000000-0000-4000-8000-000000000001",mixed="10000000-0000-4000-8000-000000000002";
@@ -20,6 +22,41 @@ function source() {
 }
 const timing={minutes:20,rest:15};
 const all={[open]:4,[mixed]:4};
+test("round robin plus knockout rehearses both stages and advances the top two per group",()=>{
+  const draft=source();
+  draft.event.draft.divisions=[{...draft.event.draft.divisions[0],format:"pools",capacity:16}];
+  draft.plan={...draft.plan,bookings:[],windows:draft.plan.windows.map(w=>({...w,start:480,end:1320})),
+    rules:[{...draft.plan.rules[0],start:480,end:1320}]};
+  const lab=createRehearsal(draftFixture(draft,timing,{[open]:16}));
+  const {draw,schedule}=lab, groupMatches=draw.games.filter(g=>g.group),knockouts=draw.games.filter(g=>!g.group);
+  assert.deepEqual(draw.groups.map(g=>[g.entries.length,g.qualify]),Array.from({length:4},()=>[4,2]));
+  assert.equal(groupMatches.length,24);
+  assert.equal(knockouts.length,7);
+  assert.equal(schedule.unplaced.length,0);
+  const results=projection(lab), qualified=new Set(draw.groups.flatMap(g=>standings(g,results).slice(0,2).map(s=>s.entry.id)));
+  for(const match of knockouts){
+    assert.equal(resolve(draw,match.a,new Map()),undefined);
+    assert.ok([results.get(match.id).a,results.get(match.id).b].every(e=>qualified.has(e.id)));
+    const slot=schedule.slots.get(slotId(match,0));
+    assert.equal(slot.day,0);
+    assert.ok(dependencies(draw,match).every(id=>{
+      const before=schedule.slots.get(slotId(draw.byId.get(id),0));
+      return absolute(before)+before.minutes<=absolute(slot);
+    }));
+  }
+  assert.equal(knockouts.at(-1).stage,"Final");
+});
+
+test("the hybrid confirmed roster balances uneven groups and does not simulate incomplete divisions",()=>{
+  const draft=source();
+  draft.event.draft.divisions[0]={...draft.event.draft.divisions[0],format:"pools",capacity:10};
+  const entries=Array.from({length:10},(_,i)=>({division:open,id:"pair"+i,players:[{id:i*2+1,label:"A"+i},{id:i*2+2,label:"B"+i}]}));
+  const fixture=draftFixture(draft,timing,{}, {entries,pending:1});
+  assert.deepEqual(fixture.divisions[0].groups.map(g=>g.length),[3,3,4]);
+  assert.deepEqual(fixture.divisions[1].groups,[]);
+  assert.equal(createRehearsal(fixture).draw.games.filter(g=>!g.group).length,5);
+  assert.equal(fixture.notes.some(note=>note.includes("top two")),true);
+});
 test("one day imports the actual venue, court windows, reservations, formats and field limits",()=>{
   const draft=source(),fixture=draftFixture(draft,timing,all),r=createRehearsal(fixture);
   assert.equal(fixture.entryMode,"expected");
