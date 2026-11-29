@@ -76,3 +76,22 @@ for table in wpu_tournament_runs wpu_tournament_run_audit; do
   d1 --command "PRAGMA foreign_key_check($table);" | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
 done
 echo 'Tournament run schema verified. No roster was locked and no results were published.'
+
+readonly schedule_file=wpu-event-schedule-v1.sql
+schedule_sha=$(sha256sum "database/$schedule_file" | cut -d' ' -f1)
+schedule_expected="SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='wpu_event_schedule_drafts';"
+schedule_registry="SELECT coalesce((SELECT sha256 FROM wpu_schema_migrations WHERE filename='$schedule_file'),'missing') AS n;"
+schedule_logged=$(scalar "$schedule_registry")
+if [[ "$schedule_logged" == missing ]]; then
+  [[ "$(scalar "$schedule_expected")" == 0 ]]
+  if [[ "$1" == inspect ]]; then echo 'Private schedule schema is pending.'; exit 0; fi
+  "$wrangler" d1 time-travel info "$database"
+  schedule_batch=$(mktemp)
+  trap 'rm -f "${batch:-}" "${setup_batch:-}" "${run_batch:-}" "$schedule_batch"' EXIT
+  cat "database/$schedule_file" > "$schedule_batch"
+  printf "\nINSERT INTO wpu_schema_migrations(filename,sha256) VALUES('%s','%s');\n" "$schedule_file" "$schedule_sha" >> "$schedule_batch"
+  d1 --yes --file "$schedule_batch" >/dev/null
+fi
+[[ "$(scalar "$schedule_registry")" == "$schedule_sha" && "$(scalar "$schedule_expected")" == 1 ]]
+d1 --command 'PRAGMA foreign_key_check(wpu_event_schedule_drafts);' | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
+echo 'Private scheduling schema verified. No public event or live draw was changed.'

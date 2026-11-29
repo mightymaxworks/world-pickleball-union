@@ -7,6 +7,7 @@ import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
 import Entries from "./entries";
 import RunTournament from "./run-tournament";
+import SchedulePlanner from "./schedule-planner";
 import Competition, { CompetitionStatus, EventDetails } from "./competition";
 
 const templates: {title:string;description:string;kinds:ActivityKind[];competition?:boolean}[]=[
@@ -26,7 +27,8 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
   const [current,setCurrent]=useState<EventRecord|null>(null);
   const [draft,setDraft]=useState<EventDraft>(emptyDraft);
   const [view,setView]=useState<"list"|"edit"|"preview">("list");
-  const [section,setSection]=useState<"programme"|"competition"|"registration"|"run">("programme");
+  const [section,setSection]=useState<"programme"|"competition"|"registration"|"schedule"|"run">("programme");
+  const [scheduleDirty,setScheduleDirty]=useState(false);
   const [audience,setAudience]=useState<"player"|"spectator">("player");
   const [openActivity,setOpenActivity]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
@@ -71,12 +73,12 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
   useEffect(()=>{if(confirmation) confirmPrompt.current?.focus();},[confirmation]);
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function start(kinds:ActivityKind[],competition=false) {
-    setCurrent(null);setDraft({...emptyDraft(),timezone:initialZone(),activities:kinds.map(activity)});
+    setScheduleDirty(false);setCurrent(null);setDraft({...emptyDraft(),timezone:initialZone(),activities:kinds.map(activity)});
     setSection(competition?"competition":"programme");
     setView("edit");setMessage("");setError("");setOpenActivity(null);setConfirmation(null);setReview(false);
   }
   function open(event:EventRecord) {
-    setCurrent(event);setDraft(event.draft);setOrganisation(event.organisation.id);
+    setScheduleDirty(false);setCurrent(event);setDraft(event.draft);setOrganisation(event.organisation.id);
     setSection(event.draft.divisions.length?"competition":"programme");
     setView("edit");setMessage("");setError("");setConfirmation(null);setOpenActivity(null);setReview(false);
   }
@@ -123,7 +125,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
   }
   function back() {
     if (view==="preview") {setView("edit");setReview(false);setConfirmation(null);return;}
-    if ((!current || dirty) && !window.confirm("Leave without saving your changes?")) return;
+    if ((!current || dirty || scheduleDirty) && !window.confirm("Leave without saving your changes?")) return;
     setView("list");setMessage("");setError("");setConfirmation(null);setReview(false);
   }
 
@@ -184,6 +186,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="programme"} onClick={()=>setSection("programme")}>Programme</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="competition"} onClick={()=>setSection("competition")}>Competition</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="registration"} onClick={()=>setSection("registration")}>Registration &amp; payments</button>
+        <button className="es-section-tab" disabled={busy} aria-pressed={section==="schedule"} onClick={()=>setSection("schedule")}>Schedule{scheduleDirty?" •":""}</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="run"} onClick={()=>setSection("run")}>Run tournament</button>
       </nav>
       {section==="competition" ? <fieldset className="es-comp-shell" disabled={busy}><Competition draft={draft} change={change} isPublic={current?.publishedRevision!=null} preview={preview}
@@ -193,7 +196,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
       <fieldset className="es-comp-shell" disabled={busy}><Entries key={current?.id??"new"} event={current} dirty={dirty}
         saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")} reviewEvent={openReview}/></fieldset> : section==="run" ?
       <fieldset className="es-comp-shell" disabled={busy}><RunTournament key={current?.id??"new"} event={current}/></fieldset> :
-      <fieldset className="es-grid" disabled={busy}>
+      section==="schedule" ? null : <fieldset className="es-grid" disabled={busy}>
         <section className="es-work">
           <p className="es-kicker">The lineup · {organiser.name}</p><h1>Programme</h1><p>Give the day a shape. You can always change it.</p>
           {([true,false] as const).map(scheduled=>{
@@ -219,5 +222,9 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
         <EventDetails draft={draft} change={change}/>
       </fieldset>}
     </>}
+    <fieldset className="es-comp-shell" hidden={view!=="edit"||section!=="schedule"} disabled={busy}>
+      <SchedulePlanner key={current?.id??"new"} active={view==="edit"&&section==="schedule"} eventId={current?.id} draft={draft} onDirty={setScheduleDirty}
+        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")}/>
+    </fieldset>
   </div>;
 }
