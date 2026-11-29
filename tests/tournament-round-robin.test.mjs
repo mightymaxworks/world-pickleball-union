@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { assignCourts,circleDraw,parseOutcome,standings } from "../src/lib/tournaments/round-robin.ts";
+import { changeRun,publicResultFor,publicResultIds,runChoices,runWorkspace,tournamentRunReady } from "../src/lib/tournaments/service.ts";
+import { createEvent,changeEvent } from "../src/lib/events/service.ts";
+import { newDivision } from "../src/lib/events/competition.ts";
+import { acceptEntry,entryFor,entryPlayer,openRegistration,registrationFor,startEntry } from "../src/lib/entries/service.ts";
+
+test("round robin creates every matchup once with no concurrent pair and handles byes",()=>{
+ for(const n of [3,4,5,8,16]){
+  const matches=circleDraw(n);
+  assert.equal(matches.length,n*(n-1)/2);
+  assert.equal(new Set(matches.map(m=>[m.a,m.b].sort((a,b)=>a-b).join(":"))).size,matches.length);
+  for(const r of new Set(matches.map(m=>m.round))){
+   const appearing=matches.filter(m=>m.round===r).flatMap(m=>[m.a,m.b]);
+   assert.equal(appearing.length,new Set(appearing).size);
+  }
+  const scheduled=assignCourts(matches,"09:00",12,["Centre","Court 2"]);
+  assert.ok(scheduled);
+  assert.equal(scheduled.length,matches.length);
+  assert.equal(new Set(scheduled.map(m=>m.time+"|"+m.court)).size,matches.length);
+  const keys=scheduled.flatMap(m=>[m.a,m.b].map(p=>p+"|"+m.time));
+  assert.equal(new Set(keys).size,keys.length);
+ }
+ assert.deepEqual(circleDraw(17),[]);
+ assert.equal(assignCourts(circleDraw(8),"23:50",15,["1"]),null);
+ assert.equal(assignCourts(circleDraw(4),"09:00",15,["One","one"]),null);
+});
+
+test("validate completed games and count walkovers without fictitious margin",()=>{
+ for(const [a,b] of [[11,9],[11,0],[12,10],[10,12],[20,18]])assert.ok(parseOutcome({kind:"score",a,b}));
+ for(const [a,b] of [[10,8],[11,10],[12,8],[10,10],[11,-1],[11,2.5]])assert.equal(parseOutcome({kind:"score",a,b}),null);
+ const set=circleDraw(3).map(m=>({...m,outcome:{kind:"walkover",winner:"a"}}));
+ assert.ok(standings(3,set).every(r=>r.difference===0));
+ const balanced=[{a:0,b:1,outcome:{kind:"score",a:11,b:9}},{a:1,b:2,outcome:{kind:"score",a:11,b:9}},{a:2,b:0,outcome:{kind:"score",a:11,b:9}}];
+ assert.deepEqual(standings(3,balanced).map(r=>r.place),[1,1,1]);
+});
+
+const binding=Symbol.for("__cloudflare-context__");
+async function fixture(t){
+ const db=new DatabaseSync(":memory:");
+ for(const name of ["identity-foundation-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","event-studio-v1","event-sanction-v1","event-entries-v1","tournament-run-v1"]){
+  db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
+ }
+ globalThis[binding]={env:{WPU_DB:{prepare:q=>({bind:(...params)=>({all:async()=>({results:db.prepare(q).all(...params)})})})}}};
+ t.after(()=>{db.close();delete globalThis[binding];});
+ db.exec("INSERT INTO wpu_organisations(id,name,status) VALUES('one','Host','verified'),('two','Other','verified')");
+ for(let i=1;i<=8;i++){
+  db.prepare("INSERT INTO wpu_persons(id,display_name,birth_date,gender) VALUES(?,?,?,?)")
+    .run("p"+i,"Fixture player "+i,"1990-05-12",i%2===1?"female":"male");
+  db.prepare("INSERT INTO wpu_accounts(id,person_id,auth_subject) VALUES(?,?,?)").run("a"+i,"p"+i,"a"+i);
+  db.prepare("INSERT INTO wpu_player_profiles(person_id,public_player_code) VALUES(?,?)").run("p"+i,"WPU-TEST-"+i);
+  db.prepare("INSERT INTO wpu_auth_emails(email_normalized,account_id,verified_at) VALUES(?,?,?)").run("p"+i+"@example.org","a"+i,"2026-01-01");
+ }
+ db.exec("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) VALUES('host','a1','organiser','organisation','one'),('other','a8','organiser','organisation','two')");
+ const division={...newDivision("doubles",crypto.randomUUID(),[]),format:"round-robin",capacity:6};
+ const draft={title:"Round robin rehearsal",date:new Date(Date.now()+8*86400000).toISOString().slice(0,10),timezone:"Asia/Singapore",venue:"Fixture courts",description:"",activities:[],divisions:[division]};
+ const event=await createEvent("a1","one",draft);
+ assert.equal((await changeEvent("a1",event.id,event.revision,"publish")).status,"ok");
+ assert.equal(await openRegistration("a1",event.id,division.id,{closesAt:Math.floor(Date.now()/1000)+600,contact:"run@example.org",terms:"",amount:0,currency:"SGD"},null),"ok");
+ const context=await registrationFor(event.slug,division.id);
+ for(const i of [1,3,5,7]){
+  assert.equal(await startEntry(context,await entryPlayer("a"+i)),"ok");
+  const invited=await entryFor(context,"p"+i);
+  assert.equal(await acceptEntry(context,await entryPlayer("a"+(i+1)),invited.invite),"ok");
+ }
+ return {db,event,division};
+}
+
+test("isolated rehearsal from real entry workflow through verification and a published correction",async t=>{
+ const {db,event,division}=await fixture(t);
+ const get=()=>runWorkspace("a1",event.id,division.id);
+ const pub=()=>publicResultFor(event.slug,division.id);
+ const act=(action,revision,fields={})=>changeRun("a1",event.id,division.id,{action,revision,...fields});
+ assert.equal(await tournamentRunReady(),true);
+ assert.equal((await runChoices("a1",event.id)).length,1);
+ assert.deepEqual(await runChoices("a8",event.id),[]);
+ assert.equal(await runWorkspace("a8",event.id,division.id),null);
+ assert.equal((await changeRun("a8",event.id,division.id,{action:"check-in",revision:0,ids:[]})).status,404);
+ assert.equal(await pub(),null);
+ const available=await get();
+ const ids=available.candidates.slice(0,3).map(p=>p.id);
+ assert.equal(available.candidates.length,4);
+ assert.equal((await act("check-in",0,{ids:[crypto.randomUUID()]})).status,422);
+ const saved=await act("check-in",0,{ids});
+ assert.deepEqual(saved.run.state.checkedIn,ids);
+ assert.equal((await act("lock",1)).status,409);
+ db.prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?").run(event.id);
+ db.prepare("UPDATE wpu_event_entries SET status='offered',hold_until=unixepoch()+600,queued_at=unixepoch() WHERE event_id=? AND id=?")
+   .run(event.id,available.candidates[3].id);
+ assert.equal((await act("lock",1)).status,409);
+ db.prepare("UPDATE wpu_event_entries SET hold_until=unixepoch()-1 WHERE event_id=? AND id=?").run(event.id,available.candidates[3].id);
+ const locked=await act("lock",1);
+ assert.equal(locked.run.state.pairs.length,3);
+ assert.equal(locked.run.state.matches.length,3);
+ assert.equal((await act("check-in",1,{ids})).status,409);
+ assert.equal((await act("check-in",2,{ids})).status,409);
+ assert.equal((await act("publish",2,{confirmed:true})).status,422);
+ let run=(await act("schedule",2,{start:"09:00",minutes:20,courts:["Court 1","Court 2"]})).run;
+ assert.ok(run.state.matches.every(m=>m.court&&m.time));
+ const matches=run.state.matches;
+ run=(await act("score",run.revision,{match:matches[0].id,outcome:{kind:"score",a:11,b:5}})).run;
+ assert.equal((await act("schedule",run.revision,{start:"10:00",minutes:20,courts:["Court 1"]})).status,422);
+ run=(await act("score",run.revision,{match:matches[1].id,outcome:{kind:"score",a:11,b:9}})).run;
+ run=(await act("score",run.revision,{match:matches[2].id,outcome:{kind:"walkover",winner:"a"}})).run;
+ assert.equal((await act("publish",run.revision)).status,422);
+ run=(await act("publish",run.revision,{confirmed:true})).run;
+ const before=await pub();
+ assert.deepEqual(await publicResultIds(event.slug),[division.id]);
+ assert.equal(before.result.pairs.length,3);
+ assert.ok(ids.every(id=>!JSON.stringify(before).includes(id)));
+ assert.equal((await act("score",run.revision,{match:matches[0].id,outcome:{kind:"score",a:5,b:11}})).status,422);
+ run=(await act("score",run.revision,{match:matches[0].id,outcome:{kind:"score",a:5,b:11},reason:"Corrected from signed score slip"})).run;
+ assert.ok(run.revision>run.publishedRevision);
+ assert.equal(run.corrections[0].reason,"Corrected from signed score slip");
+ assert.deepEqual(await pub(),before);
+ run=(await act("publish",run.revision,{confirmed:true})).run;
+ const corrected=await pub();
+ assert.equal(corrected.revision,run.revision);
+ assert.notDeepEqual(corrected.result.standings,before.result.standings);
+ assert.doesNotMatch(JSON.stringify(corrected),/signed score slip|example.org|WPU-TEST/);
+ const audit=db.prepare("SELECT action,detail_json FROM wpu_tournament_run_audit WHERE event_id=? ORDER BY revision").all(event.id);
+ assert.deepEqual(audit.map(a=>a.action),["check-in","lock","schedule","score","score","score","publish","correct","publish"]);
+ assert.deepEqual(JSON.parse(audit[7].detail_json).previous,{kind:"score",a:11,b:5});
+});

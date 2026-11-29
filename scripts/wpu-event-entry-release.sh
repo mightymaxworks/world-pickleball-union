@@ -53,3 +53,26 @@ fi
 [[ "$(scalar "$setup_registry")" == "$setup_sha" && "$(scalar "$setup_expected")" == 1 ]]
 d1 --command 'PRAGMA foreign_key_check(wpu_event_registration_setup);' | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
 echo 'Tournament registration and private setup schemas verified. No registration opened and no payment was taken.'
+
+readonly run_file=wpu-tournament-run-v1.sql
+run_sha=$(sha256sum "database/$run_file" | cut -d' ' -f1)
+run_expected="SELECT count(*) AS n FROM sqlite_master WHERE
+  (type='table' AND name IN ('wpu_tournament_runs','wpu_tournament_run_audit'))
+  OR (type='trigger' AND name IN ('wpu_tournament_audit_insert','wpu_tournament_audit_update'));"
+run_registry="SELECT coalesce((SELECT sha256 FROM wpu_schema_migrations WHERE filename='$run_file'),'missing') AS n;"
+run_logged=$(scalar "$run_registry")
+if [[ "$run_logged" == missing ]]; then
+  [[ "$(scalar "$run_expected")" == 0 ]]
+  if [[ "$1" == inspect ]]; then echo 'Tournament run schema is pending.'; exit 0; fi
+  "$wrangler" d1 time-travel info "$database"
+  run_batch=$(mktemp)
+  trap 'rm -f "${batch:-}" "${setup_batch:-}" "$run_batch"' EXIT
+  cat "database/$run_file" > "$run_batch"
+  printf "\nINSERT INTO wpu_schema_migrations(filename,sha256) VALUES('%s','%s');\n" "$run_file" "$run_sha" >> "$run_batch"
+  d1 --yes --file "$run_batch" >/dev/null
+fi
+[[ "$(scalar "$run_registry")" == "$run_sha" && "$(scalar "$run_expected")" == 4 ]]
+for table in wpu_tournament_runs wpu_tournament_run_audit; do
+  d1 --command "PRAGMA foreign_key_check($table);" | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
+done
+echo 'Tournament run schema verified. No roster was locked and no results were published.'

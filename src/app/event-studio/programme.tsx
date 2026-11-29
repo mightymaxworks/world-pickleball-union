@@ -6,7 +6,7 @@ import { canSanctionDivision, tierLabel } from "@/lib/events/sanction";
 import { describeEntry, divisionKinds, drawFormats } from "@/lib/events/competition";
 import { StartingScoreSummary } from "./starting-score";
 
-export default function PublicProgramme({event, spectator=false, preview=false, registrations=[], slug}: {event:PublicEvent; spectator?:boolean;preview?:boolean;registrations?:Registration[];slug?:string}) {
+export default function PublicProgramme({event, spectator=false, preview=false, registrations=[], resultIds=[], slug}: {event:PublicEvent; spectator?:boolean;preview?:boolean;registrations?:Registration[];resultIds?:string[];slug?:string}) {
   const {programme,organiser,tiers}=event;
   const scheduled=publicProgramme(programme);
   return <article className="es-public-view">
@@ -46,6 +46,7 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
         {registration&&slug&&<div className="es-entry-card"><p><strong>{formatFee(registration.fee)}</strong> · {feeUnit(registration.kind)}</p>
           <Link className={registration.accepting?"es-primary":"es-secondary"} href={"/events/"+slug+"/enter/"+division.id}>
             {registration.accepting?"Enter division":"View entry status"}</Link></div>}
+        {slug&&resultIds.includes(division.id)&&<Link className="es-secondary" href={"/events/"+slug+"/results/"+division.id}>View verified results</Link>}
       </section>;})}</div>
       <p className="es-disclaimer">{preview?"This is a preview. Publishing does not open registration.":"Only the tiers shown as sanctioned are confirmed."}</p>
     </div>}
