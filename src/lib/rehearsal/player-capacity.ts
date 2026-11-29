@@ -1,5 +1,5 @@
 import { gameLines, isActive, playersOnLine, possibleEntries, resolve, slotId, type Draw, type Result } from "./draw.ts";
-import type { Fixture, Settings } from "./fixture.ts";
+import { courtHours, type Fixture, type Settings } from "./fixture.ts";
 import { absolute, type Schedule } from "./schedule.ts";
 
 type EntryLoad={division:string;minutes:number;matches:number;missing:number;possibleMissing:number;reserve:boolean;blocked:boolean};
@@ -31,17 +31,19 @@ function maxCompatible(ids:string[],edges:PairIssue[],budget=3500) {
 }
 
 function courtMinutes(fixture:Fixture,settings:Settings) {
-  const hours=settings.closing-settings.opening;
-  let bookedMinutes=0;
+  let bookedMinutes=0,open=0;
   for(let day=0;day<fixture.days.length;day++)for(let court=1;court<=settings.courtCount;court++){
-    const blocks=settings.blocks.filter(b=>b.day===day&&b.court===court).map(b=>({start:Math.max(settings.opening,b.start),end:Math.min(settings.closing,b.end)}))
+    const window=courtHours(settings,day,court);
+    if(!window)continue;
+    open+=window.end-window.start;
+    const blocks=settings.blocks.filter(b=>b.day===day&&b.court===court).map(b=>({start:Math.max(window.start,b.start),end:Math.min(window.end,b.end)}))
       .filter(b=>b.start<b.end).sort((a,b)=>a.start-b.start);
-    let until=settings.opening;
+    let until=window.start;
     for(const b of blocks){bookedMinutes+=Math.max(0,b.end-Math.max(until,b.start));until=Math.max(until,b.end);}
   }
-  return {openMinutes:hours*fixture.days.length*settings.courtCount-bookedMinutes,bookedMinutes};
+  return {openMinutes:open-bookedMinutes,bookedMinutes};
 }
-type Visit={division:string;start:number;end:number;projected:boolean;known:boolean};
+type Visit={division:string;start:number;end:number;rest:number;projected:boolean;known:boolean};
 
 /**
  * Calculate compatibility against this plan, not an invented registration cap.
@@ -78,7 +80,7 @@ export function playerCapacity(fixture:Fixture,draw:Draw,schedule:Schedule,setti
         }else if(!usable)load.possibleMissing++;
         if(usable) {
           const dates=visits.get(p)??[];
-          dates.push({division:g.division,start:absolute(slot),end:absolute(slot)+slot.minutes,projected:assumed.has(p),known:confirmed.has(p)});
+          dates.push({division:g.division,start:absolute(slot),end:absolute(slot)+slot.minutes,rest:slot.rest??settings.rest,projected:assumed.has(p),known:confirmed.has(p)});
           visits.set(p,dates);
         }
       }
@@ -88,11 +90,13 @@ export function playerCapacity(fixture:Fixture,draw:Draw,schedule:Schedule,setti
   const players:PlayerLoad[]=[];
   for(const [id,events] of loads){
     const timeline=(visits.get(id)??[]).sort((a,b)=>a.start-b.start);
-    const pairs=new Map<string,PairIssue>();
+    const pairs=new Map<string,PairIssue>(),maxRest=timeline.reduce((max,s)=>Math.max(max,s.rest),settings.rest);
     for(let i=0;i<timeline.length;i++) {
       const a=timeline[i];
-      for(let j=i+1;j<timeline.length&&timeline[j].start<a.end+settings.rest;j++){
-        const b=timeline[j],scheduled=a.projected&&b.projected||a.known&&b.known;
+      for(let j=i+1;j<timeline.length&&timeline[j].start<a.end+maxRest;j++){
+        const b=timeline[j];
+        if(b.start>=a.end+Math.max(a.rest,b.rest))continue;
+        const scheduled=a.projected&&b.projected||a.known&&b.known;
         // Structural constraints handle progression within a division. Different
         // paths in the same draw are not necessarily simultaneous possibilities.
         if(a.division===b.division){if(scheduled)events.get(a.division)!.blocked=true;continue;}

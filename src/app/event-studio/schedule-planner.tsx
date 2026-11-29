@@ -9,7 +9,7 @@ import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 type View="courts"|"divisions"|"board";
 const views:readonly [View,string][]=[["courts","Days & courts"],["divisions","Division windows"],["board","Court board"]];
 const clock=(value:number)=>value===1440?"":timeText(value);
-const effectiveRule=(plan:Plan,d:Division)=>plan.rules.find(r=>r.division===d.id)??defaultRule(d);
+const effectiveRule=(plan:Plan,d:Division)=>plan.rules.find(r=>r.division===d.id)??{...defaultRule(d),...plan.timing};
 const updateRules=(plan:Plan,rules:Rule[])=>({...plan,rules:[...plan.rules.filter(r=>!rules.some(x=>x.division===r.division)),...rules]});
 function nextDay(day:string) {
   return new Date(Date.parse(day+"T00:00:00Z")+86_400_000).toISOString().slice(0,10);
@@ -70,7 +70,7 @@ export default function SchedulePlanner({active,eventId,draft,saveEvent,goCompet
       const response=await fetch("/api/event-studio/schedule",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:eventId,revision:workspace.revision,book:clean})});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||"Couldn’t save the schedule.");
-      setBook(result.book);setWorkspace(result);setMessage("Private scenarios saved.");
+      setBook(result.book);setWorkspace(result);setMessage("Schedule settings saved to your draft. Nothing went live.");
     }catch(err){setError(err instanceof Error?err.message:"Couldn’t save the schedule.");}
     finally{setSaving(false);}
   }
@@ -102,7 +102,7 @@ export default function SchedulePlanner({active,eventId,draft,saveEvent,goCompet
   return <fieldset className="es-schedule" disabled={saving}>
     <header className="es-schedule-head">
       <div><p className="es-kicker">Private simulation</p><h1>Schedule</h1><p>Try days, courts and division windows before you publish. Only your organising workspace can see these plans.</p></div>
-      {plan&&<div className="es-schedule-actions"><span className="es-pill">{dirty?"Unsaved plan":workspace?.revision?"Saved privately":"New plan"}</span><button type="button" className="es-primary" disabled={!dirty||saving} onClick={()=>void save()}>{saving?"Saving…":"Save plan"}</button></div>}
+      {plan&&<div className="es-schedule-actions"><span className="es-pill">{dirty?"Unsaved plan":workspace?.revision?"Saved privately":"New plan"}</span><button type="button" className="es-primary" disabled={(!dirty&&workspace?.revision!==0)||saving} onClick={()=>void save()}>{saving?"Saving…":"Save plan"}</button></div>}
     </header>
     {!eventId?<div className="es-schedule-panel"><h2>Save your event draft to get started</h2><p>You don’t need to publish or open registration to plan a schedule.</p><button type="button" className="es-secondary" onClick={saveEvent}>Save event draft</button></div>:
     !plan||!draw||!book?loadError?<div className="es-schedule-panel"><p role="alert">{loadError}</p><button type="button" className="es-secondary" onClick={()=>{setLoadError("");setLoadAttempt(n=>n+1);}}>Try again</button></div>:<p role="status">Loading private schedule…</p>:<>

@@ -112,14 +112,15 @@ test("private D1 drafts are organisation-scoped, revision-checked and never touc
  plan.placements=generatePlan(plan,drawForPlan(plan,[d]).matches);
  assert.equal((await saveSchedule("other",event.id,0,first.book)).status,"missing");
  assert.equal((await saveSchedule("host",event.id,42,first.book)).status,"stale");
- assert.deepEqual(await saveSchedule("host",event.id,0,first.book),{status:"ok",revision:1});
+ assert.equal((await saveSchedule("host",event.id,0,first.book,event.revision+1)).status,"stale");
+ assert.deepEqual(await saveSchedule("host",event.id,0,first.book,event.revision),{status:"ok",revision:1});
  assert.equal(await getPublicEvent(event.slug),null);
  assert.equal((await changeEvent("host",event.id,event.revision,"publish")).status,"ok");
  const publicBefore=await getPublicEvent(event.slug);
  const before=db.prepare("SELECT revision,published_revision,published_json FROM wpu_studio_events WHERE id=?").get(event.id);
  assert.equal((await saveSchedule("host",event.id,0,first.book)).status,"stale");
  assert.deepEqual(await saveSchedule("host",event.id,1,first.book),{status:"ok",revision:2});
- assert.deepEqual(await loadSchedule("host",event.id),{revision:2,book:first.book});
+ assert.deepEqual(await loadSchedule("host",event.id),{revision:2,eventRevision:event.revision,book:first.book});
  assert.deepEqual(await getPublicEvent(event.slug),publicBefore);
  assert.ok(!JSON.stringify(publicBefore).includes(plan.name));
  assert.deepEqual(db.prepare("SELECT revision,published_revision,published_json FROM wpu_studio_events WHERE id=?").get(event.id),before);

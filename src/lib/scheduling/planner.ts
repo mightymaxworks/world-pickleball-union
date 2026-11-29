@@ -7,7 +7,8 @@ export type Court={id:string;name:string};
 export type Booking={id:string;name:string;date:string;court:string;start:number;minutes:number};
 export type Rule={division:string;size:number;minutes:number;rest:number;days:string[];preferred:string;start:number;end:number;split:boolean};
 export type Placement={match:string;date:string;court:string;start:number;pinned:boolean};
-export type Plan={id:string;name:string;days:string[];courts:Court[];windows:DayCourt[];bookings:Booking[];rules:Rule[];placements:Placement[]};
+export type RehearsalTiming={minutes:number;rest:number};
+export type Plan={id:string;name:string;days:string[];courts:Court[];windows:DayCourt[];bookings:Booking[];rules:Rule[];placements:Placement[];timing?:RehearsalTiming};
 export type ScheduleBook={plans:Plan[]};
 export type DrawMatch={id:string;division:string;name:string;round:number;a:number;b:number;minutes:number;rule:Rule};
 type ScheduleDivision=Pick<Division,"id"|"name"|"capacity"|"format"|"kind">;
@@ -69,7 +70,12 @@ export function parseScheduleBook(input:unknown):ScheduleBook|null {
       placements.push({match:x.match,date:x.date,court:x.court,start:x.start,pinned:x.pinned});
     }
     if(!unique(bookings.map(x=>x.id))||!unique(rules.map(x=>x.division))||!unique(placements.map(x=>x.match)))return null;
-    plans.push({id:p.id,name:p.name.trim(),days:[...days].sort(),courts,windows,bookings,rules,placements});
+    let timing:RehearsalTiming|undefined;
+    if(p.timing!==undefined){
+      if(!record(p.timing)||!number(p.timing.minutes,5,120)||p.timing.minutes%5||!number(p.timing.rest,0,240))return null;
+      timing={minutes:p.timing.minutes,rest:p.timing.rest};
+    }
+    plans.push({id:p.id,name:p.name.trim(),days:[...days].sort(),courts,windows,bookings,rules,placements,...(timing?{timing}:{})});
   }
   return unique(plans.map(p=>p.id))?{plans}:null;
 }
@@ -78,7 +84,7 @@ export function drawForPlan(plan:Plan,divisions:readonly ScheduleDivision[]) {
   const matches:DrawMatch[]=[], skipped:string[]=[];
   for(const d of divisions){
     if(!supported(d)){skipped.push(d.name);continue;}
-    const rule=plan.rules.find(r=>r.division===d.id)??defaultRule(d);
+    const rule=plan.rules.find(r=>r.division===d.id)??{...defaultRule(d),...plan.timing};
     for(const m of circleDraw(rule.size))matches.push({id:d.id+":"+rule.size+"-"+m.id,division:d.id,name:d.name,round:m.round,a:m.a+1,b:m.b+1,minutes:rule.minutes,rule});
   }
   return {matches,skipped};

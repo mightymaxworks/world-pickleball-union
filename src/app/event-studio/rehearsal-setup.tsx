@@ -1,0 +1,97 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { drawFormats, divisionKinds } from "@/lib/events/competition";
+import type { EventDraft, EventRecord } from "@/lib/events/model";
+import { draftFixture, MAX_EXPECTED_ENTRIES, type ConfirmedRoster, type DraftSource } from "@/lib/rehearsal/draft";
+import { clock, dayLabel } from "@/lib/rehearsal/schedule";
+import type { Fixture } from "@/lib/rehearsal/fixture";
+import type { ScheduleWorkspace } from "@/lib/scheduling/service";
+
+export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending}:{draft:EventDraft;event?:EventRecord;
+  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onClose:()=>void;onOpenSchedule:()=>void;onStart:(fixture:Fixture,source:DraftSource)=>void;pending:boolean}){
+  const [state,setState]=useState<{workspace?:ScheduleWorkspace;error?:string}>({});
+  const [planId,setPlanId]=useState("");
+  const [mode,setMode]=useState<"expected"|"confirmed">("expected");
+  const [error,setError]=useState("");
+  const [loadingRoster,setLoadingRoster]=useState(false);
+  const [retry,setRetry]=useState(0);
+  const eventId=event?.id;
+  useEffect(()=>{
+    if(!eventId)return;
+    const controller=new AbortController();
+    fetch("/api/event-studio/schedule?event="+encodeURIComponent(eventId),{signal:controller.signal,cache:"no-store"}).then(async response=>{
+      const item=await response.json();
+      if(!response.ok)throw new Error(item.error||"Couldn’t load your schedule.");
+      if(item.eventRevision!==event?.revision)throw new Error("The event changed in another tab. Reload Event Studio to rehearse the latest draft.");
+      setState({workspace:item});
+    }).catch(err=>{if(!controller.signal.aborted)setState({error:err.message});});
+    return ()=>controller.abort();
+  },[eventId,event?.revision,retry]);
+  const ws=state.workspace,plan=ws?.book.plans.find(p=>p.id===planId)??ws?.book.plans[0];
+  const ready=!!event&&!!ws&&ws.revision>0&&!!plan?.windows.length&&!!draft.venue.trim()&&!!draft.date&&plan.days[0]===draft.date&&!!draft.divisions.length;
+  async function run(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    if(!ready||!event||!ws||!plan||pending||loadingRoster)return;
+    const form=new FormData(e.currentTarget),source={event,plan,revision:ws.revision,book:ws.book};
+    const timing={minutes:Number(form.get("minutes")),rest:Number(form.get("rest"))};
+    const counts=Object.fromEntries(draft.divisions.map(d=>[d.id,Number(form.get(d.id))]));
+    setError("");
+    try{
+      let roster:ConfirmedRoster|undefined;
+      if(mode==="confirmed"){
+        setLoadingRoster(true);
+        const response=await fetch("/api/event-studio/entries?view=rehearsal&event="+encodeURIComponent(event.id),{cache:"no-store"});
+        const item=await response.json();
+        if(!response.ok)throw new Error(item.error||"Couldn’t load the confirmed entrants.");
+        if(item.revision!==event.revision)throw new Error("This draft changed. Reload the event before running rehearsal.");
+        roster=item.roster;
+      }
+      onStart(draftFixture(source,timing,counts,roster,mode==="expected"&&form.has("overlap")),source);
+    }catch(err){setError(err instanceof Error?err.message:"Couldn’t prepare the rehearsal.");}
+    finally{setLoadingRoster(false);}
+  }
+  return <section className="es-rehearsal">
+    <button className="es-back" type="button" onClick={onClose}>Back to tournament</button>
+    <div><p className="es-kicker">Your tournament · Private</p><h1>Rehearse this tournament</h1>
+      <p><strong>{draft.title||"Untitled tournament"}</strong>{draft.venue?" · "+draft.venue:""}</p></div>
+    <p className="rh-note">Check your real setup before you publish or open registration. No players are notified from rehearsal.</p>
+    {!event?<div className="rh-panel"><h2>Save your current draft first</h2><p>Rehearsal starts from a saved tournament. Saving a draft does not publish it.</p>
+      <button className="es-primary" type="button" disabled={savingEvent} onClick={onSaveEvent}>{savingEvent?"Saving…":"Save event draft"}</button>
+      {eventError&&<p role="alert">{eventError}</p>}</div>:
+    state.error?<div className="rh-panel"><p role="alert">{state.error}</p><button className="es-secondary" onClick={()=>{setState({});setRetry(x=>x+1);}}>Try again</button></div>:
+    !ws?<p role="status">Loading your schedule…</p>:<>
+      <div className="rh-panel">
+        <h2>What this rehearsal uses</h2>
+        <p>Event draft revision {event.revision} · Times in {draft.timezone}</p>
+        {ws.revision>0&&plan&&<>
+          {ws.book.plans.length>1&&<label>Saved schedule<select value={plan.id} onChange={e=>{setPlanId(e.target.value);setError("");}}>{ws.book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
+          <p><strong>{plan.days.length} {plan.days.length===1?"day":"days"} · {plan.courts.length} {plan.courts.length===1?"court":"courts"}</strong>{plan.days.length?" · "+plan.days.map(dayLabel).join(", "):""}</p>
+          <details><summary>Court hours and reservations</summary><ul>{plan.windows.map(w=><li key={w.date+w.court}>{dayLabel(w.date)} · {plan.courts.find(c=>c.id===w.court)?.name} · {clock(w.start)}–{clock(w.end)}</li>)}
+            {plan.bookings.map(b=><li key={b.id}>Reserved · {b.name} · {dayLabel(b.date)} · {clock(b.start)}–{clock(b.start+b.minutes)}</li>)}</ul></details>
+        </>}
+        {!draft.date||!draft.venue.trim()||!draft.divisions.length?<p>Add a date, venue and at least one division to your tournament.</p>:
+          !ready?<><p>{ws.revision===0?"Confirm and save your days and court hours in Schedule first. One day is enough.":
+            plan?.days[0]!==draft.date?"The saved schedule must start on your event date. Correct it in Schedule.":"Add court hours to your saved schedule."}</p>
+            <button className="es-primary" type="button" onClick={onOpenSchedule}>Open schedule setup</button></>:null}
+      </div>
+      {ready&&<form className="rh-panel" key={plan?.id} onSubmit={e=>void run(e)}>
+        <h2>Choose who to rehearse with</h2>
+        <label>Entries<select value={mode} onChange={e=>{setMode(e.target.value==="confirmed"?"confirmed":"expected");setError("");}}>
+          <option value="expected">Expected entries</option><option value="confirmed" disabled={event.publishedRevision===null}>Confirmed players</option></select></label>
+        <p>{mode==="expected"?"Use fictional entries to check match volume and court time. This can’t confirm which real players will clash.":"Use a private snapshot of confirmed entries. Pending entries aren’t included and all results remain simulated."}</p>
+        {mode==="expected"&&<div className="rh-draft-fields">{draft.divisions.map(d=><label key={d.id}>{d.name} <span>{drawFormats[d.format]}</span>
+          <input name={d.id} type="number" min={2} max={Math.min(d.capacity??MAX_EXPECTED_ENTRIES,MAX_EXPECTED_ENTRIES)} required defaultValue={d.capacity!==null&&d.capacity<=MAX_EXPECTED_ENTRIES?d.capacity:undefined} />
+          <small>Expected {divisionKinds[d.kind].units}{d.capacity===null?"":` · Draft limit ${d.capacity}`}</small></label>)}</div>}
+        {mode==="expected"&&<label className="rh-check"><input type="checkbox" name="overlap"/> Stress-test fictional players entering several divisions</label>}
+        <div className="rh-inputs">
+          <label>Minutes per match if not set for a division<input name="minutes" type="number" min={5} max={120} step={5} required defaultValue={plan?.timing?.minutes??(draft.divisions.every(d=>plan?.rules.some(r=>r.division===d.id))?plan?.rules[0]?.minutes:undefined)}/></label>
+          <label>Minimum rest in minutes if not set for a division<input name="rest" type="number" min={0} max={240} required defaultValue={plan?.timing?.rest??(draft.divisions.every(d=>plan?.rules.some(r=>r.division===d.id))?plan?.rules[0]?.rest:undefined)}/></label>
+        </div>
+        <p>Existing division windows, match lengths and rest rules take priority.</p>
+        {error&&<p className="es-error" role="alert">{error}</p>}
+        <button className="es-primary" type="submit" disabled={pending||loadingRoster}>{loadingRoster?"Loading confirmed players…":pending?"Checking…":"Run private rehearsal"}</button>
+      </form>}
+    </>}
+  </section>;
+}

@@ -2,9 +2,11 @@ import { isCalendarDate, isSinglesKind, type Division as EventDivision } from ".
 import { type Division, type Entry, type Format } from "./draw.ts";
 
 export type Court={id:number;name:string;venue:string};
-export type Block={day:number;court:number;start:number;end:number;name:string};
-export type Settings={courtCount:number;opening:number;closing:number;minutes:number;rest:number;blocks:Block[];extraMinutes?:Record<string,number>};
-export type Fixture={name:string;divisions:Division[];days:string[];courts:Court[];settings:Settings;participants:number;notes:string[]};
+export type CourtWindow={day:number;court:number;start:number;end:number};
+export type DivisionWindow={days:number[];preferred?:number;start:number;end:number;minutes:number;rest:number;split:boolean};
+export type Block={day:number;court:number;start:number;end:number;name:string;sourceId?:string};
+export type Settings={courtCount:number;opening:number;closing:number;minutes:number;rest:number;blocks:Block[];windows?:CourtWindow[];divisionWindows?:Record<string,DivisionWindow>;extraMinutes?:Record<string,number>};
+export type Fixture={name:string;divisions:Division[];days:string[];courts:Court[];settings:Settings;participants:number;notes:string[];entryMode?:"expected"|"confirmed";playerLabels?:Record<number,string>};
 type Spec={id:string;name:string;size:number;format:Format;unit:Division["unit"];poolSize?:number;requiredDay?:number;people:number[]};
 const given=["Amira","Ben","Chloe","Diego","Elena","Farah","Grace","Hana","Idris","Jia","Kai","Leah","Maya","Noah","Olive","Priya","Ravi","Sofia","Tashi","Uma","Vik","Wei","Yara","Zara"];
 const family=["Ali","Brown","Chen","Diaz","Evans","Fern","Gupta","Hill","Ishii","Jones","Kaur","Lee","Mora","Ng","Ong","Patel","Quinn","Rao","Singh","Tan","Ueda","Vale","Wang","Xu","Yeo","Zhao"];
@@ -20,7 +22,7 @@ export function partitionEntries(entries:Entry[],count:number):Entry[][] {
   });
   return result;
 }
-function division(s:Spec):Division {
+export function division(s:Spec):Division {
   const per=playersPer(s.unit);
   const entries:Entry[]=range(s.size).map((n)=>{
     const players=s.people.slice((n-1)*per,n*per);
@@ -38,7 +40,7 @@ function finish(name:string,spec:Spec[],dayList:string[],courtCount:number,notes
   const participants=new Set(spec.flatMap(s=>s.people)).size;
   return {name,divisions,days:dayList,courts,participants,notes,settings:{courtCount,opening:480,closing:1260,minutes:20,rest:15,
     blocks:[{day:dayList.length-1,court:1,start:960,end:1020,name:"Open final reservation"},
-      ...(courtCount>4?[{day:0,court:4,start:720,end:780,name:"Clinic"},{day:1,court:courtCount,start:480,end:1260,name:"Court closed"}]:[])]}};
+      ...(courtCount>4&&dayList.length>1?[{day:0,court:4,start:720,end:780,name:"Clinic"},{day:1,court:courtCount,start:480,end:1260,name:"Court closed"}]:[])]}};
 }
 
 export function sample(kind:"small"|"championship",crowded=false):Fixture {
@@ -70,5 +72,14 @@ export function customSample(divisions:readonly EventDivision[],date:string,cour
     const ids=range(count,reusePlayers?(index%3)*4:people);people+=count;
     return {id:d.id,name:d.name,unit,size,format:choosePools&&d.format==="round-robin"?"pools":d.format,people:ids};
   });
-  return finish("Rehearsal from your divisions",spec,dates(isCalendarDate(date)?date:"2027-05-07",days),courtCount,notes);
+  const fixture=finish("Rehearsal from your divisions",spec,dates(isCalendarDate(date)?date:"2027-05-07",days),courtCount,notes);
+  return {...fixture,settings:{...fixture.settings,blocks:[]}};
 }
+
+export function courtHours(settings:Settings,day:number,court:number) {
+  if(court>settings.courtCount)return undefined;
+  return settings.windows?settings.windows.find(w=>w.day===day&&w.court===court):{start:settings.opening,end:settings.closing};
+}
+
+
+export const playerLabel=(fixture:Fixture,id:number)=>fixture.playerLabels?.[id]??playerName(id);

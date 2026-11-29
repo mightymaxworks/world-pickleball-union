@@ -133,7 +133,9 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
     setView("list");setMessage("");setError("");setConfirmation(null);setReview(false);
   }
 
-  if(rehearsal) return <RehearsalWorkspace draft={view==="edit"?draft:undefined} onClose={()=>setRehearsal(false)}/>;
+  if(rehearsal) return <RehearsalWorkspace draft={view==="edit"?draft:undefined} event={view==="edit"&&!dirty?current??undefined:undefined}
+    onSaveEvent={()=>void save(current?"save":"create")} savingEvent={busy} eventError={error}
+    onOpenSchedule={()=>{setRehearsal(false);setSection("schedule");}} onClose={()=>setRehearsal(false)}/>;
 
   if(view==="list") return <div className="es-start">
     <section className="es-start-top"><div><p className="es-kicker">Organiser workspace</p><h1>What are we<br/>putting on?</h1><p>Start with a lineup. Make it yours as you go.</p></div>
@@ -147,7 +149,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
     <div className="es-section-heading"><h2>Start with a template</h2><button className="es-secondary" onClick={()=>start([])}>Start from scratch</button></div>
     <div className="es-templates">{templates.map((t,i)=><button className={"es-template es-kind-"+(t.kinds[0]??"tournament")} key={t.title} onClick={()=>start(t.kinds,t.competition)}>
       <span className="es-template-mark" aria-hidden="true">{["▤","✦","○","▦"][i]}</span><strong>{t.title}</strong><span>{t.description}</span></button>)}</div>
-    <section className="rh-studio-entry"><div><p className="es-kicker">Private practice</p><h2>Try a tournament</h2><p>Use fictional players to practise groups, draws and schedules.</p></div><button className="es-primary" onClick={()=>setRehearsal(true)}>Load sample tournament</button></section>
+    <section className="rh-studio-entry"><div><p className="es-kicker">Private practice</p><h2>Try a tournament</h2><p>Use fictional players to practise groups, draws and schedules.</p></div><button className="es-primary" onClick={()=>setRehearsal(true)}>Practise with a sample</button></section>
     <section className="es-saved"><h2>Events for {organiser.name}</h2>{!events.some(e=>e.organisation.id===organisation) && <p>No events yet. Start with a template above.</p>}
       {events.filter(e=>e.organisation.id===organisation).map(e=><button className="es-existing" key={e.id} onClick={()=>open(e)}>
         <span><strong>{e.draft.title || "Untitled event"}</strong><small>{displayDate(e.draft.date)}</small></span>
@@ -194,7 +196,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="competition"} onClick={()=>setSection("competition")}>Competition</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="registration"} onClick={()=>setSection("registration")}>Registration &amp; payments</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="schedule"} onClick={()=>setSection("schedule")}>Schedule{scheduleDirty?" •":""}</button>
-        <button className="es-section-tab" disabled={busy} onClick={()=>{if(!scheduleDirty||window.confirm("Open rehearsal without saving the current schedule plan?")){setScheduleDirty(false);setRehearsal(true);}}}>Rehearsal</button>
+        <button className="es-section-tab" disabled={busy} onClick={()=>{if(!scheduleDirty||window.confirm("Open rehearsal without saving the current schedule plan?")){setScheduleDirty(false);setRehearsal(true);}}}>Rehearse this tournament</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="run"} onClick={()=>setSection("run")}>Run tournament</button>
       </nav>
       {section==="competition" ? <fieldset className="es-comp-shell" disabled={busy}><Competition draft={draft} change={change} isPublic={current?.publishedRevision!=null} preview={preview}
