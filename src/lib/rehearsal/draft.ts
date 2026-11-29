@@ -1,6 +1,7 @@
 import { isCalendarDate, isSinglesKind } from "../events/competition.ts";
 import type { EventRecord } from "../events/model.ts";
 import { parseScheduleBook, type Plan, type ScheduleBook } from "../scheduling/planner.ts";
+import { poolDefaults, previewPlan, seedDivision } from "./pool-plan.ts";
 import { division, rehearsalGroups, type DivisionWindow, type Fixture, type Settings } from "./fixture.ts";
 import type { Division as RehearsalDivision, Entry } from "./draw.ts";
 
@@ -26,7 +27,7 @@ export function draftFixture(source:DraftSource,timing:{minutes:number;rest:numb
   const blocks=plan.bookings.map(b=>({day:days.indexOf(b.date),court:courtNumber(b.court),start:b.start,end:b.start+b.minutes,name:b.name,sourceId:b.id}));
   const divisionWindows:Record<string,DivisionWindow>={};
   let count=0;
-  const divisions:RehearsalDivision[]=draft.divisions.map(d=>{
+  const divisions=draft.divisions.map((d):RehearsalDivision=>{
     const unit=d.kind==="team"?"teams":isSinglesKind(d.kind)?"singles":"doubles";
     const calendar=plan.rules.find(rule=>rule.division===d.id);
     if(calendar)divisionWindows[d.id]={days:calendar.days.map(day=>days.indexOf(day)),preferred:calendar.preferred?days.indexOf(calendar.preferred):undefined,
@@ -46,6 +47,11 @@ export function draftFixture(source:DraftSource,timing:{minutes:number;rest:numb
     const slots=size*(unit==="singles"?1:unit==="doubles"?2:8),people=Array.from({length:slots},(_,i)=>stressOverlap&&i<Math.min(8,count)?i+1:++count);
     people.forEach(id=>seen.add(id));
     return division({id:d.id,name:d.name,unit,format:d.format,size,people});
+  }).map(d=>{
+    if(d.format!=="pools"||!d.groups.length)return d;
+    const entries=roster?d.entries:d.entries.map(e=>({...e,points:d.entries.length-e.seed+1}));
+    const settings=poolDefaults(d.id), seeded=seedDivision({...d,entries},d.groups.length,settings);
+    return {...seeded,poolPlan:previewPlan(seeded,settings)};
   });
   if(roster&&divisions.every(d=>d.entries.length<2))throw new Error("No division has enough confirmed entries to rehearse. Use expected entries for now.");
   // A true round robin remains a single table. Do not silently turn it into pools.
@@ -56,7 +62,7 @@ export function draftFixture(source:DraftSource,timing:{minutes:number;rest:numb
   },0)>12000)
     throw new Error("This draft produces too many fixtures to rehearse at once. Review the fields or use a smaller expected field.");
   if(draft.divisions.some(d=>d.kind==="team")) notes.push("Team estimates use the existing three-line rehearsal format.");
-  if(draft.divisions.some(d=>d.format==="pools")) notes.push("In Round Robin + Knockout, every entry plays everyone else in its group. The top two in each group go into a single-elimination bracket.");
+  if(draft.divisions.some(d=>d.format==="pools")) notes.push("In Round Robin + Knockout, every entry plays everyone else in its group. Open Draws to configure advancement and lock a private knockout draw.");
   if(!roster)notes.push(stressOverlap?"Some fictional players enter several divisions in this stress test. These are not real player clashes.":"Expected entries are fictional and distinct across divisions. This checks the schedule and match volume, not real cross-division player clashes.");
   else notes.push("The confirmed roster is a snapshot. Seed order and all results in this rehearsal are simulated.");
   return {name:draft.title||"Untitled tournament",days,courts,divisions,participants:seen.size,notes,playerLabels,entryMode:roster?"confirmed":"expected",

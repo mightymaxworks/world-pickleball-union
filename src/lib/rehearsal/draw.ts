@@ -1,11 +1,13 @@
 import { drawFormats, type DrawFormat } from "../events/competition.ts";
+import { lotOrder, poolLabel, seedOrder } from "./pool-draw.ts";
+import type { PoolPlan } from "./pool-plan.ts";
 
 export type Format=DrawFormat;
-export type Entry={id:string;name:string;players:number[];seed:number};
-export type Division={id:string;name:string;format:Format;unit:"singles"|"doubles"|"teams";entries:Entry[];groups:Entry[][];requiredDay?:number;poolSize?:number};
+export type Entry={id:string;name:string;players:number[];seed:number;points?:number};
+export type Division={id:string;name:string;format:Format;unit:"singles"|"doubles"|"teams";entries:Entry[];groups:Entry[][];requiredDay?:number;poolSize?:number;poolPlan?:PoolPlan};
 export type Source={type:"entry";id:string}|{type:"winner"|"loser";id:string}|{type:"qualifier";id:string;position:number};
-export type Game={id:string;number:number;division:string;stage:string;round:number;a:Source;b:Source;group?:string;onlyIfBWon?:string;team:boolean};
-export type Group={id:string;name:string;division:string;entries:Entry[];qualify:number;games:Game[]};
+export type Game={id:string;number:number;division:string;stage:string;round:number;a:Source;b:Source;group?:string;onlyIfBWon?:string;team:boolean;pendingDraw?:boolean;poolFeeds?:string[];lateWithdrawal?:string};
+export type Group={id:string;name:string;division:string;entries:Entry[];qualify:number;games:Game[];tieLot?:string;ineligible?:string};
 export type Draw={divisions:Division[];games:Game[];groups:Group[];byId:Map<string,Game>;groupById:Map<string,Group>;entries:Map<string,Entry>};
 export type Result={a:Entry;b:Entry;winner:Entry;loser:Entry;scores:[number,number][];walkover?:boolean};
 export type Standing={entry:Entry;played:number;wins:number;difference:number};
@@ -36,10 +38,6 @@ export function swapSeeds(d:Division,edit:SeedEdit):Division|null {
   return {...d,entries:d.entries.map(swap),groups:d.groups.map(g=>g.map(swap))};
 }
 
-function seedOrder(n:number):number[] {
-  if(n<=1)return [1];
-  return seedOrder(n/2).flatMap(x=>[x,n+1-x]);
-}
 type Seat=Source|undefined;
 function slots(entrants:Source[]) {
   const size=2**Math.ceil(Math.log2(Math.max(1,entrants.length)));
@@ -65,22 +63,49 @@ export function makeDraw(divisions:Division[]):Draw {
       return Array.from({length:Math.floor(seats.length/2)},(_,i)=>play(stage,round,seats[2*i],seats[2*i+1]));
     }
     if(d.groups.length) {
-      const qualifiers:Source[]=[];
+      const qualifiers:Source[]=[], poolFeeds:string[]=[];
+      const plan=d.poolPlan;
       d.groups.forEach((entrants,index)=>{
-        const id=d.id+"-group-"+index, name="Group "+(index<26?String.fromCharCode(65+index):String(index+1));
-        const group:Group={id,name,division:d.id,entries:entrants,qualify:d.format==="pools"?2:0,games:[]};
+        const id=d.id+"-group-"+index, name="Group "+poolLabel(index);
+        const withdrew=plan?.settings.withdrew;
+        const entries=withdrew?.duringPools?entrants.filter(e=>e.id!==withdrew.id):entrants;
+        const count=entrants.filter(e=>e.id!==withdrew?.id).length;
+        const group:Group={id,name,division:d.id,entries,qualify:d.format==="pools"?(plan?Math.min(count,plan.settings.advance):2):0,games:[],
+          tieLot:plan?plan.settings.seed+":"+id:undefined,ineligible:withdrew?.id};
+        poolFeeds.push(id);
         groups.push(group);
         let ring:Seat[]=entrants.map(source);
         if(ring.length%2)ring.push(undefined);
         for(let round=1;round<ring.length;round++) {
           for(let i=0;i<ring.length/2;i++) {
             const a=ring[i],b=ring[ring.length-1-i];
-            if(a&&b)group.games.push(game(name,round,a,b,id,undefined,id+"-r"+round+"-"+i));
+            if(a&&b&&!(withdrew?.duringPools&&(a.id===withdrew.id||b.id===withdrew.id)))
+              group.games.push(game(name,round,a,b,id,undefined,id+"-r"+round+"-"+i));
           }
           ring=[ring[0],ring[ring.length-1],...ring.slice(1,-1)];
         }
         if(group.qualify)qualifiers.push({type:"qualifier",id,position:0});
       });
+      if(plan){
+        let field:Seat[]=(plan.layout?.seats??[]).map(key=>{
+          if(!key)return undefined;
+          const [index,place]=key.split(":").map(Number);
+          return {type:"qualifier",id:d.id+"-group-"+index,position:place-1};
+        });
+        if(!plan.certified&&!field.length)continue;
+        for(let round=1;field.length>1;round++){
+          const left=field.length,stage=left===2?"Final":left===4?"Semifinals":left===8?"Quarterfinals":"Round of "+left;
+          field=pair(stage,round,field).map(({win,match})=>{
+            if(match){
+              match.pendingDraw=!plan.certified;
+              match.poolFeeds=poolFeeds;
+              match.lateWithdrawal=plan.lateWithdrawal;
+            }
+            return win;
+          });
+        }
+        continue;
+      }
       if(!qualifiers.length)continue;
       // Rank group winners ahead of runners-up. Reverse and rotate runners-up
       // so a pool's two qualifiers cannot meet in their first playoff match.
@@ -132,7 +157,8 @@ export function makeDraw(divisions:Division[]):Draw {
 
 export function dependencies(draw:Draw,g:Game):string[] {
   const from=(s:Source)=>s.type==="entry"?[]:s.type==="qualifier"?draw.groupById.get(s.id)!.games.map(x=>x.id):[s.id];
-  return [...new Set([...from(g.a),...from(g.b),...(g.onlyIfBWon?[g.onlyIfBWon]:[])])];
+  const governed=g.poolFeeds?.flatMap(id=>draw.groupById.get(id)?.games.map(m=>m.id)??[])??[];
+  return [...new Set([...from(g.a),...from(g.b),...governed,...(g.onlyIfBWon?[g.onlyIfBWon]:[])])];
 }
 
 export function standings(group:Group,results:Map<string,Result>):Standing[] {
@@ -146,13 +172,34 @@ export function standings(group:Group,results:Map<string,Result>):Standing[] {
     const delta=r.scores.reduce((n,[x,y])=>n+x-y,0);
     a.difference+=delta;b.difference-=delta;
   }
-  return [...rows.values()].sort((a,b)=>b.wins-a.wins||b.difference-a.difference||a.entry.seed-b.entry.seed);
+  const ranked=[...rows.values()].sort((a,b)=>b.wins-a.wins);
+  if(!group.tieLot)return ranked.sort((a,b)=>b.wins-a.wins||b.difference-a.difference||a.entry.seed-b.entry.seed);
+  const lot=lotOrder(ranked.map(r=>r.entry.id),group.tieLot);
+  const complete=group.games.every(g=>results.has(g.id));
+  const out:Standing[]=[];
+  for(let i=0;i<ranked.length;){
+    let j=i+1;while(j<ranked.length&&ranked[j].wins===ranked[i].wins)j++;
+    const tied=ranked.slice(i,j), ids=new Set(tied.map(r=>r.entry.id));
+    const mini=new Map(tied.map(r=>[r.entry.id,{wins:0,difference:0}]));
+    if(complete&&tied.length>1)for(const g of group.games){
+      const r=results.get(g.id)!;
+      if(!ids.has(r.a.id)||!ids.has(r.b.id))continue;
+      mini.get(r.winner.id)!.wins++;
+      const delta=Math.max(-10,Math.min(10,r.scores.reduce((n,[x,y])=>n+x-y,0)));
+      mini.get(r.a.id)!.difference+=delta;mini.get(r.b.id)!.difference-=delta;
+    }
+    tied.sort((a,b)=>mini.get(b.entry.id)!.wins-mini.get(a.entry.id)!.wins||
+      mini.get(b.entry.id)!.difference-mini.get(a.entry.id)!.difference||lot.indexOf(a.entry.id)-lot.indexOf(b.entry.id));
+    out.push(...tied);i=j;
+  }
+  return out;
 }
+export const eligibleStandings=(group:Group,results:Map<string,Result>)=>standings(group,results).filter(r=>r.entry.id!==group.ineligible);
 export function resolve(draw:Draw,s:Source,results:Map<string,Result>):Entry|undefined {
   if(s.type==="entry")return draw.entries.get(s.id);
   if(s.type==="qualifier"){
     const group=draw.groupById.get(s.id)!;
-    return group.games.every(g=>results.has(g.id))?standings(group,results)[s.position]?.entry:undefined;
+    return group.games.every(g=>results.has(g.id))?eligibleStandings(group,results)[s.position]?.entry:undefined;
   }
   return results.get(s.id)?.[s.type];
 }
@@ -167,6 +214,7 @@ export function hash(text:string) {
   return x>>>0;
 }
 function score(game:Game,a:Entry,b:Entry,seed:number,upset?:string,withdrawn?:string):Result {
+  withdrawn=game.lateWithdrawal??withdrawn;
   if(a.id===withdrawn||b.id===withdrawn)return {a,b,winner:a.id===withdrawn?b:a,loser:a.id===withdrawn?a:b,scores:[],walkover:true};
   const scores:[number,number][]=Array.from({length:gameLines(game)},(_,i)=>{
     const r=hash([seed,game.id,a.id,b.id,i].join(":")),favouredA=a.seed<=b.seed;
@@ -180,14 +228,14 @@ function score(game:Game,a:Entry,b:Entry,seed:number,upset?:string,withdrawn?:st
 export function playDraw(draw:Draw,played:Set<string>|null,seed=716,upset?:string,withdrawn?:string):Map<string,Result> {
   const results=new Map<string,Result>();
   for(const g of draw.games) {
-    if(played&&!played.has(g.id)||!isActive(g,results)||g.onlyIfBWon&&!results.has(g.onlyIfBWon))continue;
+    if(played&&(!played.has(g.id)||g.pendingDraw)||!isActive(g,results)||g.onlyIfBWon&&!results.has(g.onlyIfBWon))continue;
     const a=resolve(draw,g.a,results),b=resolve(draw,g.b,results);
     if(a&&b)results.set(g.id,score(g,a,b,seed,upset,withdrawn));
   }
   return results;
 }
 export function readyWave(draw:Draw,division:string,results:Map<string,Result>) {
-  const open=draw.games.filter(g=>g.division===division&&!results.has(g.id)&&isActive(g,results)&&
+  const open=draw.games.filter(g=>g.division===division&&!g.pendingDraw&&!results.has(g.id)&&isActive(g,results)&&
     (!g.onlyIfBWon||results.has(g.onlyIfBWon))&&resolve(draw,g.a,results)&&resolve(draw,g.b,results));
   const first=open[0];
   if(!first)return [];

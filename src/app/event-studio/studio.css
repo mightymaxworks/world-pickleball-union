@@ -421,3 +421,22 @@
 .rh-draft-fields{display:grid;gap:.55rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
 .rh-draft-fields label{min-width:0;display:grid;gap:.2rem;padding:.5rem;border:1px solid #dbe4d6;border-radius:.45rem}
 .rh-draft-fields span,.rh-draft-fields small{font-size:.82rem;color:#495c50}
+
+.rh-pool-builder{border-color:#95ad8a;background:#f5f8ed;padding:clamp(.8rem,2vw,1.35rem);gap:1rem}
+.rh-pool-builder h3{font-size:clamp(1.35rem,3vw,1.8rem);margin:.25rem 0}
+.rh-pool-builder h4{font-size:1.1rem;margin:0}
+.rh-pool-builder .rh-guide-counts p{padding:.65rem;background:#fff;border:1px solid var(--es-border);border-radius:.5rem}
+.rh-pool-steps{display:flex;gap:.4rem;flex-wrap:wrap;padding:0;margin:0;list-style:none;color:#384c36}
+.rh-pool-steps li{background:#e6efdc;padding:.3rem .55rem;border-radius:.4rem}
+.rh-pool-form{background:#fff;padding:.7rem;border-radius:.5rem}
+.rh-pool-form label{flex:1 1 9rem}
+.rh-pool-points,.rh-pool-lock,.rh-pool-seats{display:grid;gap:.65rem}
+.rh-pool-points label{display:grid;gap:.35rem}
+.rh-pool-lock{border-top:1px solid #b9c9af;padding-top:.8rem}
+.rh-pool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem .7rem;padding-inline-start:1.65rem;margin:.35rem 0}
+.rh-pool-grid li{min-width:0}
+.rh-pool-grid li>span,.rh-pool-grid li>button{width:100%;display:block;padding:.4rem .55rem;text-align:left;white-space:normal}
+.rh-pool-grid small{display:block;color:var(--es-soft)}
+.rh-pool-grid li>button[aria-pressed=true]{outline:2px solid #436f3b;background:#e2efd8}
+.rh-pool-builder pre{max-width:100%;overflow:auto;padding:.55rem;background:#fff;border-radius:.5rem}
+@media(max-width:540px){.rh-pool-grid{grid-template-columns:1fr}.rh-pool-form label{flex-basis:100%}}
