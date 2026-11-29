@@ -8,6 +8,7 @@ import { changeRequiredDay, changeTeamLineup, createRehearsal, exchangeSeeds, fo
 import { readCommand } from "@/lib/rehearsal/commands";
 import { readNewtonAction, type NewtonContext } from "@/lib/rehearsal/assistant";
 import type { EventDraft } from "@/lib/events/model";
+import PlayerCapacityPanel from "./player-capacity";
 
 type Tab="groups"|"draws"|"schedule";
 type Preview={title:string;details:string;next:Rehearsal;tab?:Tab;day?:number;copy?:boolean};
@@ -437,6 +438,7 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
   const [grid,setGrid]=useState(false);
   const [page,setPage]=useState(0);
   const [inspect,setInspect]=useState("");
+  const [capacity,setCapacity]=useState(false);
   const actualCourt=court<=settings.courtCount?court:0;
   const text=search.trim().toLowerCase();
   const filtered=slots.filter(s=>{
@@ -476,6 +478,8 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
         <ul>{lab.schedule.unplaced.slice(0,5).map(u=><li key={u.id}>{draw.divisions.find(d=>d.id===draw.byId.get(u.game)?.division)?.name} · Match {draw.byId.get(u.game)?.number}. {u.reason}</li>)}
           {[...hard.slice(0,4),...possible.slice(0,4)].map(c=><li key={c.a.id+":"+c.b.id}><strong>{c.kind==="possible"?"Could clash":"Clash"}</strong> · {playerName(c.player)} {c.rest?"could need more rest":"appears in two overlapping slots"} between {draw.divisions.find(d=>d.id===draw.byId.get(c.a.game)?.division)?.name} at {clock(c.a.start)} and {draw.divisions.find(d=>d.id===draw.byId.get(c.b.game)?.division)?.name} at {clock(c.b.start)}.</li>)}</ul></details>}
     </div>
+    <div className="rh-actions"><button className="es-secondary" type="button" aria-expanded={capacity} onClick={()=>setCapacity(x=>!x)}>{capacity?"Hide player capacity":"Check player capacity"}</button></div>
+    {capacity&&<PlayerCapacityPanel lab={lab} played={played}/>}
     <p className="rh-note">Times are based on one repeatable run. Later rounds can change when different players advance.</p>
     <div className="rh-inputs">
       <label>Find a player, division or court<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder="Search this day"/></label>
