@@ -155,6 +155,28 @@ export async function organiserEntryList(account:string,eventId:string,divisionI
   return {more:rows.length>50,items:rows.slice(0,50).map(r=>({id:String(r.id),status:r.status as EntryStatus,lead:String(r.lead),
     partner:typeof r.partner==="string"?r.partner:null,holdUntil:r.hold_until===null?null:Number(r.hold_until)}))};
 }
+// Organiser-only read. Use rehearsal-local player numbers to join across
+// divisions without exposing person/account keys to this workspace.
+export async function rehearsalRoster(account:string,eventId:string) {
+  const rows=await queryD1(`SELECT t.id,t.division_id,t.lead_id,t.partner_id,l.display_name AS lead,p.display_name AS partner
+    FROM wpu_event_entries t JOIN wpu_studio_events e ON e.id=t.event_id
+    JOIN wpu_event_registration r ON r.event_id=t.event_id AND r.division_id=t.division_id
+    JOIN wpu_persons l ON l.id=t.lead_id LEFT JOIN wpu_persons p ON p.id=t.partner_id
+    WHERE t.event_id=? AND t.status='confirmed' AND (r.kind='singles' OR t.partner_id IS NOT NULL)
+    AND ${organiserPredicate("e.organisation_id")} ORDER BY t.division_id,t.created_at,t.id LIMIT 6001`,[eventId,account]);
+  if(rows.length>6000)return null;
+  const [waiting]=await queryD1(`SELECT count(*) AS pending FROM wpu_event_entries t JOIN wpu_studio_events e ON e.id=t.event_id
+    WHERE t.event_id=? AND t.status IN ('invited','offered','waitlisted','ready')
+    AND (t.hold_until IS NULL OR t.hold_until>?) AND ${organiserPredicate("e.organisation_id")}`,[eventId,now(),account]);
+  const people=new Map<string,number>();
+  function player(key:unknown,value:unknown){
+    const p=String(key);
+    if(!people.has(p))people.set(p,people.size+1);
+    return {id:people.get(p)!,label:String(value)};
+  }
+  return {entries:rows.map((r,i)=>({id:"confirmed-"+(i+1),division:String(r.division_id),
+    players:[player(r.lead_id,r.lead),...(r.partner_id?[player(r.partner_id,r.partner)]:[])]})),pending:Number(waiting?.pending??0)};
+}
 export async function registrationFor(slug:string,divisionId:string) {
   const [row]=await queryD1(`SELECT r.*,${divisionCategory} AS category,${ageMinimum} AS minimum_age,e.slug,e.organisation_id,json_extract(e.published_json,'$.programme.timezone') AS event_zone FROM wpu_event_registration r JOIN wpu_studio_events e ON e.id=r.event_id
     JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified'

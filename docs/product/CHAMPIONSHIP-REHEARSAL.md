@@ -42,3 +42,22 @@ Closures and reservations reduce the reported usable court hours. It
 recalculates as the rehearsal changes and does not set registration limits.
 It does not predict capacity for divisions the player has not entered or
 guarantee that a different schedule or outcome would give the same count.
+
+## Rehearse an event you created
+
+Open a saved event draft and choose **Rehearse this tournament**. The existing
+Schedule scenarios are the source of dates, court hours, reservations and
+division rules. Save at least one schedule first. One day is supported and a
+one-day rehearsal never schedules on a second day. If no per-division match
+length or rest time is set, confirm a default before running.
+
+Use **Expected entries** to check capacity before registration. The optional
+fictional multi-entry stress test is not a real roster check. **Confirmed players**
+uses an authorised snapshot of confirmed singles and doubles entries. Pending
+entries and incomplete pairs are excluded. Team lineups are not yet supplied by
+live registration. Scores, progression and seed order are still simulated.
+
+**Save settings to draft** writes only the selected schedule settings to the
+selected existing Schedule scenario. It checks both the event and schedule
+revisions. Private draws, entry data, scores, delays and proposed match moves
+do not carry over. The live tournament runner is unchanged in this release.

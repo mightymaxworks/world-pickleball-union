@@ -394,3 +394,13 @@
 .rh-capacity-events>li{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.15rem .55rem;padding:.3rem 0;border-top:1px solid #e2eadf}
 .rh-capacity-events li span{color:#495c50}
 .rh-capacity-reasons{padding-inline-start:1.25rem}
+
+.rh-draft-overview{border-color:#a3bca0;background:#f1f7ec}
+.rh-draft-overview h2{font-size:clamp(1.5rem,3.5vw,2.3rem)}
+.rh-issue-cards{display:grid;gap:.55rem}
+.rh-issue-cards .rh-card{background:#fff}
+.rh-issue-cards button,.rh-save-draft button{justify-self:start}
+.rh-save-draft{gap:.35rem}
+.rh-draft-fields{display:grid;gap:.55rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+.rh-draft-fields label{min-width:0;display:grid;gap:.2rem;padding:.5rem;border:1px solid #dbe4d6;border-radius:.45rem}
+.rh-draft-fields span,.rh-draft-fields small{font-size:.82rem;color:#495c50}

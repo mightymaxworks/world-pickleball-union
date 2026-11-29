@@ -27,11 +27,12 @@ export async function POST(request:Request) {
     const body=await controlBody(request,430_000);
     if(!body||!isEventId(body.event)||typeof body.revision!=="number"||!Number.isSafeInteger(body.revision)||body.revision<0)
       return controlError(400,"Select an event and schedule revision.");
+    if(body.eventRevision!==undefined&&(typeof body.eventRevision!=="number"||!Number.isSafeInteger(body.eventRevision)||body.eventRevision<1))return controlError(400,"Choose a saved event revision.");
     const book=parseScheduleBook(body.book);
     if(!book)return controlError(400,"Check the scenario names, court hours, and division windows before saving.");
     if(!await scheduleReady())return unavailable();
-    const result=await saveSchedule(account,body.event,body.revision,book);
+    const result=await saveSchedule(account,body.event,body.revision,book,typeof body.eventRevision==="number"?body.eventRevision:null);
     if(result.status==="ok")return controlJson({revision:result.revision,book});
-    return result.status==="missing"?missing():controlError(409,"Someone saved a newer schedule. Open Schedule in another tab to compare before discarding your edits.");
+    return result.status==="missing"?missing():controlError(409,"The event or its schedule changed after this was opened. Reload the event and review the latest draft before saving.");
   }catch{return unavailable();}
 }

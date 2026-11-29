@@ -4,7 +4,7 @@ import { MAX_DIVISIONS } from "@/lib/events/competition";
 import { getEvent } from "@/lib/events/service";
 import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
-import { entriesReady, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
+import { entriesReady, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Registration is temporarily unavailable.");
@@ -22,6 +22,10 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const user=await organiser(q.get("event"));if(user instanceof Response)return user;
     const {account,event}=user;
+    if(q.get("view")==="rehearsal"){
+      const roster=await rehearsalRoster(account,event.id);
+      return roster?controlJson({roster,revision:event.revision}):controlError(422,"This roster exceeds the size supported in rehearsal.");
+    }
     const [registered,setupReady]=await Promise.all([organiserRegistrations(account,event.id),registrationSetupReady()]);
     const division=q.get("division"), offset=q.get("offset")??"0";
     if(division!==null&&(!isEventId(division)||!registered.some(r=>r.divisionId===division)||!/^\d{1,5}$/.test(offset)))

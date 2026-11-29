@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { newDivision } from "../src/lib/events/competition.ts";
 import { changeEvent,createEvent } from "../src/lib/events/service.ts";
-import { acceptEntry,claimOffer,entriesReady,entryFor,entryPlayer,invitation,openRegistration,organiserEntryList,
+import { acceptEntry,claimOffer,entriesReady,entryFor,entryPlayer,invitation,openRegistration,organiserEntryList,rehearsalRoster,
   organiserRegistrationSetup,organiserRegistrations,playerEntries,publicRegistration,registrationFor,registrationSetupReady,resetUnusedRegistration,saveBirthDate,saveRegistrationSetup,saveRegistrationSetups,setRegistrationPaused,startEntry,withdrawEntry } from "../src/lib/entries/service.ts";
 import { checkoutConfig,processWebhook,settleCheckout,startCheckout,verifiedWebhook } from "../src/lib/entries/checkout.ts";
 import { entryReturnPath,feeUnit,meetsMinimumAge,parseRegistrationInput,parseRegistrationSetup,toMinorUnits,validBirthDate } from "../src/lib/entries/model.ts";
@@ -185,6 +185,10 @@ test("free singles can fill, waitlist and offer the next place without duplicati
  assert.deepEqual(await organiserRegistrations("a8",event.id),[]);
  assert.equal((await organiserEntryList("a1",event.id,div.id,0)).items.length,4);
  assert.deepEqual((await organiserEntryList("a8",event.id,div.id,0)).items,[]);
+ const roster=await rehearsalRoster("a1",event.id);
+ assert.ok(roster.entries.length>0);
+ assert.ok(roster.entries.every(e=>e.players.length===1&&e.players.every(p=>Number.isInteger(p.id))));
+ assert.deepEqual(await rehearsalRoster("a8",event.id),{entries:[],pending:0});
  const e1=await entryFor(context,p1.id);
  assert.equal(await withdrawEntry(context,p4.id,e1.id),false);
  assert.equal(await withdrawEntry(context,p1.id,e1.id),true);

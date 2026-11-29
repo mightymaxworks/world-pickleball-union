@@ -1,9 +1,9 @@
 import { dependencies, gameLines, playersOnLine, possibleEntries, resolve, slotId, type Draw, type Result } from "./draw.ts";
-import type { Fixture, Settings } from "./fixture.ts";
+import { courtHours, type Fixture, type Settings } from "./fixture.ts";
 
 export const step=5;
 const dayMinutes=1440;
-export type Slot={id:string;game:string;line:number;day:number;court:number;start:number;minutes:number;pinned:boolean};
+export type Slot={id:string;game:string;line:number;day:number;court:number;start:number;minutes:number;pinned:boolean;rest?:number};
 export type Schedule={slots:Map<string,Slot>;unplaced:{id:string;game:string;reason:string}[]};
 export type Conflict={a:Slot;b:Slot;player:number;kind:"confirmed"|"possible";rest:boolean};
 export const absolute=(s:{day:number;start:number})=>s.day*dayMinutes+s.start;
@@ -13,12 +13,14 @@ export const dayLabel=(s:string)=>new Intl.DateTimeFormat("en-GB",{weekday:"shor
 const begins=(s:Slot)=>absolute(s);
 const ends=(s:Slot)=>absolute(s)+s.minutes;
 
-export function timingIssue(s:Slot,settings:Settings,days:number,requiredDay?:number):string|null {
+export function timingIssue(s:Slot,settings:Settings,days:number,requiredDay?:number,division?:string):string|null {
   if(!Number.isInteger(s.day)||s.day<0||s.day>=days)return "Choose a tournament day.";
   if(!Number.isInteger(s.court)||s.court<1||s.court>settings.courtCount)return "That court is not in use.";
   if(requiredDay!==undefined&&requiredDay!==s.day)return "This division must play on its required day.";
   if(!Number.isInteger(s.start)||s.start%step!==0)return "Choose a start time on a five-minute mark.";
-  if(s.start<settings.opening||s.start+s.minutes>settings.closing)return "The match would be outside court hours.";
+  const hours=courtHours(settings,s.day,s.court),rule=division?settings.divisionWindows?.[division]:undefined;
+  if(!hours||s.start<hours.start||s.start+s.minutes>hours.end)return "The match would be outside this court’s hours.";
+  if(rule&&(rule.days.length&&!rule.days.includes(s.day)||s.start<rule.start||s.start+s.minutes>rule.end))return "The match would be outside the division’s allowed hours.";
   const block=settings.blocks.find(b=>b.court===s.court&&b.day===s.day&&s.start<b.end&&s.start+s.minutes>b.start);
   return block?"That court is reserved for "+block.name+".":null;
 }
@@ -33,6 +35,7 @@ function memberIndex(draw:Draw,results:Map<string,Result>) {
 class Calendar {
   private courts=new Map<number,Uint16Array>();
   private players=new Map<number,Uint16Array>();
+  private playerMatches=new Map<number,Uint16Array>();
   private days:number;
   private rest:number;
   constructor(days:number,rest:number,settings:Settings) {
@@ -49,7 +52,11 @@ class Calendar {
   }
   add(s:Slot,members:number[],amount=1) {
     this.mark(this.courts,s.court,begins(s),ends(s),amount);
-    for(const p of new Set(members))this.mark(this.players,p,begins(s)-this.rest,ends(s)+this.rest,amount);
+    for(const p of new Set(members)){
+      const rest=s.rest??this.rest;
+      this.mark(this.players,p,begins(s)-rest,ends(s)+rest,amount);
+      this.mark(this.playerMatches,p,begins(s),ends(s),amount);
+    }
   }
   private busyUntil(grid:Uint16Array|undefined,start:number,end:number) {
     if(!grid)return start;
@@ -60,14 +67,14 @@ class Calendar {
     }
     return start;
   }
-  free(court:number,start:number,end:number,people:number[]) {
+  free(court:number,start:number,end:number,people:number[],rest=this.rest) {
     let jump=this.busyUntil(this.courts.get(court),start,end);
-    for(const p of people)jump=Math.max(jump,this.busyUntil(this.players.get(p),start,end));
+    for(const p of people)jump=Math.max(jump,this.busyUntil(this.players.get(p),start,end),this.busyUntil(this.playerMatches.get(p),start-rest,end+rest)+rest);
     return jump;
   }
   conflict(slot:Slot,people:number[]) {
     if(this.busyUntil(this.courts.get(slot.court),begins(slot),ends(slot))>begins(slot))return "That court is busy at this time.";
-    if(people.some(p=>this.busyUntil(this.players.get(p),begins(slot),ends(slot))>begins(slot)))return "A player in this run has another match or needs more rest.";
+    if(this.free(slot.court,begins(slot),ends(slot),people,slot.rest)>begins(slot))return "A player in this run has another match or needs more rest.";
     return null;
   }
 }
@@ -76,7 +83,7 @@ export function allocate(fixture:Fixture,draw:Draw,projected:Map<string,Result>,
   prior?:Schedule,changedDivision?:string):Schedule {
   const slots=new Map<string,Slot>(),unplaced:Schedule["unplaced"]=[];
   const calendar=new Calendar(fixture.days.length,settings.rest,settings);
-  const members=memberIndex(draw,projected), finish=new Map<string,number>();
+  const members=memberIndex(draw,projected), finish=new Map<string,{end:number;rest:number}>(), divisionDay=new Map<string,number>();
   const pinned=new Map<string,Slot>(), wanted=new Map<string,Slot>();
   const candidates:Slot[]=[];
   const divMap=new Map(draw.divisions.map(d=>[d.id,d]));
@@ -85,55 +92,65 @@ export function allocate(fixture:Fixture,draw:Draw,projected:Map<string,Result>,
   for(let s of prior?.slots.values()??[]) {
     const match=draw.byId.get(s.game);
     if(!match||match.division===changedDivision)continue;
-    const duration=settings.minutes+(settings.extraMinutes?.[s.id]??0);
-    s={...s,minutes:duration};
+    const rule=settings.divisionWindows?.[match.division];
+    const duration=(rule?.minutes??settings.minutes)+(settings.extraMinutes?.[s.id]??0);
+    s={...s,minutes:duration,...(rule?{rest:rule.rest}:{})};
     if(!s.pinned){
       if(changedDivision)candidates.push(s);
       continue;
     }
     pinned.set(s.id,s);
-    if(!timingIssue(s,settings,fixture.days.length,divMap.get(match.division)?.requiredDay))calendar.add(s,members.get(s.id)??[]);
+    if(!timingIssue(s,settings,fixture.days.length,divMap.get(match.division)?.requiredDay,match.division)){
+      calendar.add(s,members.get(s.id)??[]);
+      if(rule&&!rule.split&&!divisionDay.has(match.division))divisionDay.set(match.division,s.day);
+    }
   }
   for(const s of candidates) {
     const people=members.get(s.id)??[];
     const required=divMap.get(draw.byId.get(s.game)!.division)?.requiredDay;
-    if(!timingIssue(s,settings,fixture.days.length,required)&&!calendar.conflict(s,people)){
+    if(!timingIssue(s,settings,fixture.days.length,required,draw.byId.get(s.game)!.division)&&!calendar.conflict(s,people)){
       wanted.set(s.id,s);calendar.add(s,people);
     }
   }
   const sorted=[...draw.games].sort((a,b)=>Number(divMap.get(b.division)?.requiredDay!==undefined)-Number(divMap.get(a.division)?.requiredDay!==undefined));
   for(const g of sorted){
     const div=divMap.get(g.division)!;
+    const rule=settings.divisionWindows?.[g.division],rest=rule?.rest??settings.rest;
     const dep=dependencies(draw,g);
-    const earliest=Math.max(0,...dep.map(p=>(finish.get(p)??Infinity)+settings.rest));
+    const earliest=Math.max(0,...dep.map(p=>{const t=finish.get(p);return t?t.end+Math.max(rest,t.rest):Infinity;}));
     const lines:Slot[]=[], unplacedBefore=unplaced.length;
     for(let i=0;i<gameLines(g);i++){
       const id=slotId(g,i),held=pinned.get(id),preferred=wanted.get(id),people=members.get(id)??[];
       if(preferred)calendar.add(preferred,people,-1);
       let result:Slot|undefined;
-      const allowedDays=div.requiredDay===undefined?fixture.days.map((_,n)=>n):[div.requiredDay];
-      const minutes=settings.minutes+(settings.extraMinutes?.[id]??0);
+      const fixed=div.requiredDay??(rule&&!rule.split?divisionDay.get(g.division):undefined);
+      const allowedDays=(fixed!==undefined?[fixed]:rule?.days.length?[...rule.days]:fixture.days.map((_,n)=>n)).sort((a,b)=>Number(b===rule?.preferred)-Number(a===rule?.preferred)||a-b);
+      const minutes=(rule?.minutes??settings.minutes)+(settings.extraMinutes?.[id]??0);
       if(held) {
         result=held;
-        let issue=timingIssue(result,settings,fixture.days.length,div.requiredDay);
+        let issue=timingIssue(result,settings,fixture.days.length,div.requiredDay,g.division);
         if(!issue){
           calendar.add(held,people,-1);
           issue=calendar.conflict(held,people);
           calendar.add(held,people);
         }
+        issue??=fixed!==undefined&&held.day!==fixed?"This division is set to play on one day.":null;
         issue??=earliest>begins(held)?"A kept time is earlier than a match it depends on.":null;
         if(issue)unplaced.push({id,game:g.id,reason:issue});
-      } else if(preferred&&earliest<=begins(preferred)&&!calendar.conflict(preferred,people)) {
+      } else if(preferred&&allowedDays.includes(preferred.day)&&earliest<=begins(preferred)&&!calendar.conflict(preferred,people)) {
         result=preferred;
       } else if(Number.isFinite(earliest)) {
         outer:for(const day of allowedDays) {
           const midnight=day*dayMinutes;
-          let at=Math.max(settings.opening,Math.ceil((earliest-midnight)/step)*step);
-          for(;at+minutes<=settings.closing;){
+          let at=Math.ceil(Math.max(settings.opening,rule?.start??0,earliest-midnight)/step)*step;
+          for(;at+minutes<=Math.min(settings.closing,rule?.end??1440);){
             let next=Infinity;
             for(let court=1;court<=settings.courtCount;court++) {
-              const time=midnight+at, free=calendar.free(court,time,time+minutes,people);
-              if(free===time){result={id,game:g.id,line:i,day,court,start:at,minutes,pinned:false};break outer;}
+              const hours=courtHours(settings,day,court);
+              if(!hours||at+minutes>hours.end)continue;
+              if(at<hours.start){next=Math.min(next,Math.ceil(hours.start/step)*step);continue;}
+              const time=midnight+at, free=calendar.free(court,time,time+minutes,people,rest);
+              if(free===time){result={id,game:g.id,line:i,day,court,start:at,minutes,pinned:false,...(rule?{rest}:{})};break outer;}
               next=Math.min(next,free-midnight);
             }
             at=Math.max(at+step,next);
@@ -143,9 +160,10 @@ export function allocate(fixture:Fixture,draw:Draw,projected:Map<string,Result>,
       if(result){
         if(!held)calendar.add(result,people);
         slots.set(id,result);lines.push(result);
+        if(rule&&!rule.split&&!divisionDay.has(g.division))divisionDay.set(g.division,result.day);
       } else unplaced.push({id,game:g.id,reason:Number.isFinite(earliest)?"No court time met the court hours and player rest rules.":"An earlier match in this draw has no time yet."});
     }
-    if(lines.length===gameLines(g)&&unplacedBefore===unplaced.length)finish.set(g.id,Math.max(...lines.map(ends)));
+    if(lines.length===gameLines(g)&&unplacedBefore===unplaced.length)finish.set(g.id,{end:Math.max(...lines.map(ends)),rest});
   }
   return {slots,unplaced};
 }
@@ -161,11 +179,12 @@ export function scanConflicts(draw:Draw,schedule:Schedule,visible:Map<string,Res
     return {m,known:new Set(tentativeReset?[]:ids(a,b)),
       all:new Set([...possible(m.a),...possible(m.b)].flatMap(e=>playersOnLine(e,s.line,m.team)))};
   });
-  const out:Conflict[]=[];
+  const out:Conflict[]=[],maxRest=slots.reduce((max,s)=>Math.max(max,s.rest??rest),rest);
   for(let i=0;i<slots.length;i++){
     const a=slots[i],x=data[i];
-    for(let j=i+1;j<slots.length&&begins(slots[j])<ends(a)+rest;j++){
+    for(let j=i+1;j<slots.length&&begins(slots[j])<ends(a)+maxRest;j++){
       const b=slots[j],y=data[j];
+      if(begins(b)>=ends(a)+Math.max(a.rest??rest,b.rest??rest))continue;
       let player=[...x.known].find(p=>y.known.has(p));
       const known=player!==undefined;
       if(!known&&x.m.division!==y.m.division) {
@@ -202,7 +221,7 @@ function moveChecker(fixture:Fixture,draw:Draw,schedule:Schedule,settings:Settin
           const parent=draw.byId.get(d)!;
           for(let j=0;j<gameLines(parent);j++){
             const p=get(slotId(parent,j));
-            if(!p||ends(p)+settings.rest>begins(s))return {error:"An earlier match in the draw must finish, with time for rest, before the next one starts."};
+            if(!p||ends(p)+Math.max(p.rest??settings.rest,s.rest??settings.rest)>begins(s))return {error:"An earlier match in the draw must finish, with time for rest, before the next one starts."};
           }
         }
       }
@@ -211,7 +230,9 @@ function moveChecker(fixture:Fixture,draw:Draw,schedule:Schedule,settings:Settin
     try{
       for(const s of changed){
         const game=draw.byId.get(s.game)!;
-        const issue=timingIssue(s,settings,fixture.days.length,divs.get(game.division)?.requiredDay)??calendar.conflict(s,players.get(s.id)??[]);
+        const rule=settings.divisionWindows?.[game.division];
+        const splitIssue=rule&&!rule.split&&[...schedule.slots.values()].some(old=>old.id!==s.id&&draw.byId.get(old.game)?.division===game.division&&(map.get(old.id)??old).day!==s.day)?"This division must stay on one day.":null;
+        const issue=timingIssue(s,settings,fixture.days.length,divs.get(game.division)?.requiredDay,game.division)??splitIssue??calendar.conflict(s,players.get(s.id)??[]);
         if(issue)return {error:`Match ${game.number}: ${issue}`};
         calendar.add(s,players.get(s.id)??[]);marked.push(s);
       }

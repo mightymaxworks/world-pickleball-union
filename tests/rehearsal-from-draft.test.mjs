@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {draftFixture,mergeRehearsalSettings} from "../src/lib/rehearsal/draft.ts";
+import {checkedFix,createRehearsal,projection,replaceSettings,resultsFor} from "../src/lib/rehearsal/session.ts";
+import {scanConflicts,timingIssue} from "../src/lib/rehearsal/schedule.ts";
+import {playerCapacity} from "../src/lib/rehearsal/player-capacity.ts";
+import {newDivision} from "../src/lib/events/competition.ts";
+
+const day="2027-06-03",open="10000000-0000-4000-8000-000000000001",mixed="10000000-0000-4000-8000-000000000002";
+function source() {
+  const plan={id:"baseline",name:"One-day check",days:[day],courts:[{id:"court-1",name:"Red court"},{id:"court-2",name:"Blue court"}],
+    windows:[{date:day,court:"court-1",start:540,end:720},{date:day,court:"court-2",start:600,end:690}],
+    bookings:[{id:"clinic",name:"Actual clinic",court:"court-1",date:day,start:540,minutes:30}],
+    rules:[{division:open,size:3,minutes:25,rest:20,days:[day],preferred:day,start:570,end:720,split:false}],
+    placements:[]};
+  return {revision:3,plan,book:{plans:[plan]},event:{id:"10000000-0000-4000-8000-000000000099",revision:5,publishedRevision:null,
+    draft:{title:"PRIME Masters",date:day,venue:"Actual sports centre",timezone:"Asia/Singapore",activities:[],description:"",
+      divisions:[{...newDivision("doubles",open,[]),name:"Open Doubles",format:"round-robin",capacity:4},
+        {...newDivision("mixed",mixed,[]),name:"Mixed Doubles",format:"single-elimination",capacity:4}]}}};
+}
+const timing={minutes:20,rest:15};
+const all={[open]:4,[mixed]:4};
+test("one day imports the actual venue, court windows, reservations, formats and field limits",()=>{
+  const draft=source(),fixture=draftFixture(draft,timing,all),r=createRehearsal(fixture);
+  assert.equal(fixture.entryMode,"expected");
+  assert.equal(fixture.name,"PRIME Masters");
+  assert.deepEqual(fixture.days,[day]);
+  assert.deepEqual(fixture.courts.map(c=>[c.name,c.venue]),[["Red court","Actual sports centre"],["Blue court","Actual sports centre"]]);
+  assert.deepEqual(fixture.settings.blocks.map(b=>b.name),["Actual clinic"]);
+  assert.equal(r.draw.groups[0].entries.length,4);
+  assert.equal(r.draw.groups[0].games.length,6);
+  assert.equal(r.draw.games.filter(g=>g.division===mixed).length,3);
+  assert.ok([...r.schedule.slots.values()].every(s=>s.day===0&&timingIssue(s,r.settings,1,undefined,r.draw.byId.get(s.game).division)===null));
+  assert.ok([...r.schedule.slots.values()].filter(s=>r.draw.byId.get(s.game).division===open).every(s=>s.minutes===25&&s.rest===20));
+  assert.throws(()=>draftFixture(draft,timing,{...all,[open]:5}),/supported expected field/);
+  assert.throws(()=>draftFixture({...draft,plan:{...draft.plan,days:["2027-06-02"]}},timing,all),/event date/);
+  const plain=playerCapacity(fixture,r.draw,r.schedule,r.settings,resultsFor(r),projection(r));
+  assert.equal(plain.openMinutes,240);
+  const tight=replaceSettings(r,{...r.settings,windows:[{day:0,court:1,start:540,end:595}],courtCount:1,opening:540,closing:595});
+  assert.ok(tight.schedule.unplaced.length>0);
+  assert.ok([...tight.schedule.slots.values()].every(s=>s.day===0));
+});
+test("draft handoff keeps only chosen schedule settings and preserves the other plans",()=>{
+  const draft=source();
+  draft.book={plans:[draft.plan,{...draft.plan,id:"alternative"}]};
+  const fixture=draftFixture(draft,timing,all);
+  const changed={...fixture.settings,minutes:30,rest:25,blocks:[...fixture.settings.blocks,{day:0,court:2,start:0,end:1440,name:"Test closure"}],
+    extraMinutes:{"simulated-score":99},divisionWindows:{...fixture.settings.divisionWindows,[mixed]:{days:[0],start:600,end:700,split:false,minutes:30,rest:25}}};
+  const backup=mergeRehearsalSettings(draft,fixture,changed,{courts:true,windows:false,timing:false});
+  assert.deepEqual(backup.plans[0].windows.map(w=>w.court),["court-1"]);
+  assert.deepEqual(backup.plans[0].rules,draft.plan.rules);
+  assert.equal(backup.plans[0].bookings[0].id,"clinic");
+  assert.equal(backup.plans[0].timing,undefined);
+  assert.deepEqual(backup.plans[1],draft.book.plans[1]);
+  const saved=mergeRehearsalSettings(draft,fixture,changed,{courts:false,windows:true,timing:true});
+  assert.deepEqual(saved.plans[0].windows,draft.plan.windows);
+  assert.deepEqual(saved.plans[0].timing,{minutes:30,rest:25});
+  assert.deepEqual(saved.plans[0].rules.find(rule=>rule.division===mixed).days,[day]);
+  assert.doesNotMatch(JSON.stringify(saved),/simulated-score|players|score|Test closure/);
+});
+test("a checked fix removes the named clash without touching the input rehearsal",()=>{
+  const draft=source();
+  draft.plan={...draft.plan,bookings:[],rules:[],windows:draft.plan.courts.map(c=>({date:day,court:c.id,start:540,end:780}))};
+  draft.event.draft.divisions[0].format="single-elimination";
+  const roster={pending:1,entries:[
+    {division:open,id:"a1",players:[{id:1,label:"Amira"},{id:2,label:"Ben"}]},
+    {division:open,id:"a2",players:[{id:3,label:"Chloe"},{id:4,label:"Diego"}]},
+    {division:mixed,id:"a3",players:[{id:1,label:"Amira"},{id:5,label:"Lee"}]},
+    {division:mixed,id:"a4",players:[{id:6,label:"Kim"},{id:7,label:"Noor"}]},
+  ]};
+  const r=createRehearsal(draftFixture(draft,timing,{},roster));
+  const [a,b]=[...r.schedule.slots.values()];
+  const withClash={...r,schedule:{...r.schedule,slots:new Map(r.schedule.slots).set(b.id,{...b,start:a.start,day:a.day,court:2})}};
+  const clashes=scanConflicts(withClash.draw,withClash.schedule,resultsFor(withClash),timing.rest);
+  assert.equal(clashes[0].kind,"confirmed");
+  assert.equal(clashes[0].player,1);
+  const fix=checkedFix(withClash,{conflict:clashes[0]});
+  assert.ok(fix);
+  assert.equal(fix.after.day,0);
+  assert.equal(scanConflicts(fix.state.draw,fix.state.schedule,resultsFor(fix.state),timing.rest).length,0);
+  assert.equal(withClash.schedule.slots.get(b.id).start,a.start);
+  assert.equal(r.fixture.playerLabels[1],"Amira");
+  assert.ok(r.fixture.notes[0].includes("pending"));
+});
+test("suggest a first slot only in existing hours, and do not move kept slots",()=>{
+  const r=createRehearsal(draftFixture(source(),timing,all));
+  const slot=[...r.schedule.slots.values()].at(-1);
+  const unplaced={id:slot.id,game:slot.game,reason:"No court time"};
+  const slots=new Map(r.schedule.slots);
+  slots.delete(slot.id);
+  const next={...r,schedule:{slots,unplaced:[unplaced]}};
+  const fix=checkedFix(next,{unplaced});
+  assert.ok(fix);
+  assert.equal(fix.before,undefined);
+  assert.equal(fix.after.day,0);
+  assert.equal(fix.state.schedule.unplaced.length,0);
+  assert.equal(checkedFix({...r,schedule:{...r.schedule,slots:new Map(r.schedule.slots).set(slot.id,{...slot,pinned:true})}},{unplaced}),null);
+});
