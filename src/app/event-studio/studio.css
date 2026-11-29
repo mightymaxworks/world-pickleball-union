@@ -325,3 +325,59 @@
 .es-schedule-compare caption{text-align:left;font-weight:750;padding:.4rem 0}
 .es-schedule-compare :is(th,td){padding:.45rem .55rem;border-bottom:1px solid var(--es-border)}
 @media(max-width:600px){.es-schedule-bar>.es-primary{width:100%}.es-schedule-slot{grid-template-columns:auto minmax(0,1fr) auto}.es-schedule-hours label:first-child{flex-basis:100%;max-width:none}}
+
+/* Rehearsal keeps the day list comfortable on a phone. The court board is optional. */
+.rh-studio-entry,.es-rehearsal{background:#fbfcf6;border:1px solid var(--es-border);border-radius:1rem;padding:clamp(1rem,3vw,2.4rem)}
+.rh-studio-entry{margin-top:1.25rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.es-rehearsal{display:grid;gap:1rem;overflow-wrap:anywhere;min-width:0}
+.es-rehearsal h1{font-size:clamp(2.2rem,6vw,4.6rem);margin:.3rem 0 .5rem}
+.es-rehearsal h2{font-size:1.4rem}
+.es-rehearsal :is(button,input,select){min-height:2.85rem}
+.es-rehearsal .es-back{justify-self:start}
+.rh-start,.rh-group-grid,.rh-settings{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
+.rh-start button{padding:1.2rem;background:#eaf2e2}
+.rh-start button+button{background:#e9eef9}
+.rh-start button+button+button{background:#f8efdd}
+.rh-toolbar,.rh-actions,.rh-inputs,.rh-tabs{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center}
+.rh-toolbar{justify-content:space-between}
+.rh-toolbar>div{min-width:0}
+.rh-actions>label,.rh-inputs label,.rh-toolbar label{display:grid;gap:.35rem;min-width:0;font-size:.9rem;font-weight:700}
+.rh-inputs{align-items:flex-end}
+.rh-inputs>div:first-child,.rh-inputs>h3,.rh-inputs>p{flex-basis:100%}
+.rh-check input[type=checkbox]{min-height:0;width:1.15rem;height:1.15rem;flex:none;accent-color:#426949}
+.es-rehearsal .rh-check{display:flex;align-items:center;gap:.5rem;min-height:2.85rem}
+.rh-tabs{padding:.4rem;border-radius:.65rem;background:#edf2e8}
+.rh-tabs .es-section-tab{border-radius:.48rem;border:1px solid #cddacb;background:#fbfcf8}
+.rh-tabs .es-section-tab[aria-pressed=true]{background:#d5e8cf;border-color:#82a781}
+.rh-panel,.rh-feedback,.rh-note,.rh-attention{border:1px solid var(--es-border);border-radius:.65rem;padding:clamp(.65rem,2vw,1rem);min-width:0}
+.rh-panel{background:#fff;display:grid;gap:.75rem}
+.rh-panel.rh-inputs{display:flex}
+.rh-note{background:#f0f4ec;color:#354839;font-size:.93rem}
+.rh-feedback{background:#eaf4e3}
+.rh-attention{background:#fff7e8;border-color:#decba8}
+.rh-urgent{background:#fff0e6;border-color:#c58a62}
+.rh-attention ul{padding-inline-start:1.35rem;margin:.4rem 0}
+.rh-attention li+li{margin-top:.3rem}
+.rh-review{background:#eef5e6;border-color:#88aa7c;scroll-margin:1rem}
+.rh-review:focus{outline:3px solid #6951a0;outline-offset:3px}
+.rh-card,.rh-court,.rh-settings>*{border:1px solid var(--es-border);border-radius:.55rem;padding:.65rem;background:#f6f8f2;min-width:0}
+.rh-card{display:grid;gap:.55rem;align-content:start}
+.rh-entries,.rh-matches,.rh-reservations{display:grid;gap:.45rem;list-style:none;padding:0;margin:.4rem 0;min-width:0}
+.rh-entries li,.rh-match,.rh-reservations li{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.55rem;border:1px solid #dbe4d6;border-radius:.45rem;background:#fff;min-width:0}
+.rh-entries li div,.rh-match>div:first-child,.rh-matches small{display:grid;gap:.2rem;min-width:0}
+.rh-entries li div span,.rh-matches small,.rh-light{color:#4a5e51}
+.rh-reservations li{display:block;background:#eef3e7}
+.es-rehearsal summary{cursor:pointer;font-weight:750;min-height:2.5rem;padding:.45rem 0}
+.rh-bracket{display:flex;gap:.6rem;max-width:100%;overflow-x:auto;padding:.5rem 0}
+.rh-bracket>div{flex:0 0 min(18rem,85%);min-width:0}
+.rh-bracket .rh-match,.rh-court .rh-match{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch}
+.rh-court-board{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));margin-top:.65rem}
+.rh-drop-slot{min-height:3.7rem;border-top:1px dashed #9db3a2;padding:.4rem .25rem}
+.rh-drop-slot:hover{background:#e7f0e5}
+.es-rehearsal [draggable=true]{cursor:grab}
+.es-rehearsal [draggable=true]:active{cursor:grabbing}
+@media(max-width:640px){
+ .rh-inputs label,.rh-tools>label{flex:1 1 min(100%,11rem)}
+ .rh-match{align-items:flex-start;flex-wrap:wrap}
+ .rh-entries .es-secondary,.rh-match .es-secondary{min-height:2.8rem}
+}

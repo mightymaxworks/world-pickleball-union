@@ -24,6 +24,10 @@
       "service": "world-pickleball-union"
     }
   ],
+  "ai": {"binding": "WPU_REHEARSAL_AI"},
+  "ratelimits": [
+    {"name": "WPU_REHEARSAL_RATE", "namespace_id": "716202611", "simple": {"limit": 6, "period": 60}}
+  ],
   "d1_databases": [
     {
       "binding": "WPU_DB",

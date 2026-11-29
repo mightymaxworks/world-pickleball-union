@@ -18,6 +18,7 @@ vm.runInNewContext(outputText,{
  require(id){
    if(id==="@/lib/events/model") return model;
    if(id==="@/lib/events/sanction") return sanction;
+   if(id==="next/dynamic") return {default:()=>()=>null};
    if(id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./run-tournament" || id==="./schedule-planner") return {default:()=>null};
    return require(id);
  },
