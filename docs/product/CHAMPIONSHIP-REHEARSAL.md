@@ -57,6 +57,15 @@ uses an authorised snapshot of confirmed singles and doubles entries. Pending
 entries and incomplete pairs are excluded. Team lineups are not yet supplied by
 live registration. Scores, progression and seed order are still simulated.
 
+The draft path guides the organiser through setup, results, issue review and
+choosing settings to keep. Results separate missing court time, clashes in the
+simulated run and possible clashes that depend on who advances. Review one
+issue at a time, preview a checked fix and undo it if needed. Skipping an issue
+only advances the review. It does not remove that issue from the counts.
+Schedule, Groups, Draws and Newton are available through **Open schedule tools**
+without completing issue review. **Practise with a sample** still opens the
+training tools directly after loading a sample.
+
 **Save settings to draft** writes only the selected schedule settings to the
 selected existing Schedule scenario. It checks both the event and schedule
 revisions. Private draws, entry data, scores, delays and proposed match moves

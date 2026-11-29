@@ -7,9 +7,10 @@ import { draftFixture, MAX_EXPECTED_ENTRIES, type ConfirmedRoster, type DraftSou
 import { clock, dayLabel } from "@/lib/rehearsal/schedule";
 import type { Fixture } from "@/lib/rehearsal/fixture";
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
+import RehearsalProgress from "./rehearsal-progress";
 
-export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending}:{draft:EventDraft;event?:EventRecord;
-  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onClose:()=>void;onOpenSchedule:()=>void;onStart:(fixture:Fixture,source:DraftSource)=>void;pending:boolean}){
+export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending,runError}:{draft:EventDraft;event?:EventRecord;
+  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onClose:()=>void;onOpenSchedule:()=>void;onStart:(fixture:Fixture,source:DraftSource)=>void;pending:boolean;runError?:string}){
   const [state,setState]=useState<{workspace?:ScheduleWorkspace;error?:string}>({});
   const [planId,setPlanId]=useState("");
   const [mode,setMode]=useState<"expected"|"confirmed">("expected");
@@ -29,6 +30,7 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
     return ()=>controller.abort();
   },[eventId,event?.revision,retry]);
   const ws=state.workspace,plan=ws?.book.plans.find(p=>p.id===planId)??ws?.book.plans[0];
+  const defaultTiming=plan?.timing??(draft.divisions.every(d=>plan?.rules.some(r=>r.division===d.id))?plan?.rules[0]:undefined);
   const ready=!!event&&!!ws&&ws.revision>0&&!!plan?.windows.length&&!!draft.venue.trim()&&!!draft.date&&plan.days[0]===draft.date&&!!draft.divisions.length;
   async function run(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
@@ -55,6 +57,7 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
     <button className="es-back" type="button" onClick={onClose}>Back to tournament</button>
     <div><p className="es-kicker">Your tournament · Private</p><h1>Rehearse this tournament</h1>
       <p><strong>{draft.title||"Untitled tournament"}</strong>{draft.venue?" · "+draft.venue:""}</p></div>
+    <RehearsalProgress step={1}/>
     <p className="rh-note">Check your real setup before you publish or open registration. No players are notified from rehearsal.</p>
     {!event?<div className="rh-panel"><h2>Save your current draft first</h2><p>Rehearsal starts from a saved tournament. Saving a draft does not publish it.</p>
       <button className="es-primary" type="button" disabled={savingEvent} onClick={onSaveEvent}>{savingEvent?"Saving…":"Save event draft"}</button>
@@ -62,7 +65,7 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
     state.error?<div className="rh-panel"><p role="alert">{state.error}</p><button className="es-secondary" onClick={()=>{setState({});setRetry(x=>x+1);}}>Try again</button></div>:
     !ws?<p role="status">Loading your schedule…</p>:<>
       <div className="rh-panel">
-        <h2>What this rehearsal uses</h2>
+        <h2>Check your tournament setup</h2>
         <p>Event draft revision {event.revision} · Times in {draft.timezone}</p>
         {ws.revision>0&&plan&&<>
           {ws.book.plans.length>1&&<label>Saved schedule<select value={plan.id} onChange={e=>{setPlanId(e.target.value);setError("");}}>{ws.book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
@@ -73,7 +76,8 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
         {!draft.date||!draft.venue.trim()||!draft.divisions.length?<p>Add a date, venue and at least one division to your tournament.</p>:
           !ready?<><p>{ws.revision===0?"Confirm and save your days and court hours in Schedule first. One day is enough.":
             plan?.days[0]!==draft.date?"The saved schedule must start on your event date. Correct it in Schedule.":"Add court hours to your saved schedule."}</p>
-            <button className="es-primary" type="button" onClick={onOpenSchedule}>Open schedule setup</button></>:null}
+            <button className="es-primary" type="button" onClick={onOpenSchedule}>Open schedule setup</button></>:
+          <button className="es-secondary rh-guide-inline" type="button" onClick={onOpenSchedule}>Change days or court hours</button>}
       </div>
       {ready&&<form className="rh-panel" key={plan?.id} onSubmit={e=>void run(e)}>
         <h2>Choose who to rehearse with</h2>
@@ -84,13 +88,17 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
           <input name={d.id} type="number" min={2} max={Math.min(d.capacity??MAX_EXPECTED_ENTRIES,MAX_EXPECTED_ENTRIES)} required defaultValue={d.capacity!==null&&d.capacity<=MAX_EXPECTED_ENTRIES?d.capacity:undefined} />
           <small>Expected {divisionKinds[d.kind].units}{d.capacity===null?"":` · Draft limit ${d.capacity}`}</small></label>)}</div>}
         {mode==="expected"&&<label className="rh-check"><input type="checkbox" name="overlap"/> Stress-test fictional players entering several divisions</label>}
-        <div className="rh-inputs">
-          <label>Minutes per match if not set for a division<input name="minutes" type="number" min={5} max={120} step={5} required defaultValue={plan?.timing?.minutes??(draft.divisions.every(d=>plan?.rules.some(r=>r.division===d.id))?plan?.rules[0]?.minutes:undefined)}/></label>
-          <label>Minimum rest in minutes if not set for a division<input name="rest" type="number" min={0} max={240} required defaultValue={plan?.timing?.rest??(draft.divisions.every(d=>plan?.rules.some(r=>r.division===d.id))?plan?.rules[0]?.rest:undefined)}/></label>
-        </div>
-        <p>Existing division windows, match lengths and rest rules take priority.</p>
+        <details open={defaultTiming?undefined:true} key={String(!!defaultTiming)}>
+          <summary>{defaultTiming?"Match length and rest time":"Set match length and rest time"}</summary>
+          <div className="rh-inputs">
+            <label>Minutes per match if not set for a division<input name="minutes" type="number" min={5} max={120} step={5} required defaultValue={defaultTiming?.minutes}/></label>
+            <label>Minimum rest in minutes if not set for a division<input name="rest" type="number" min={0} max={240} required defaultValue={defaultTiming?.rest}/></label>
+            <p>Existing division windows, match lengths and rest rules take priority.</p>
+          </div>
+        </details>
         {error&&<p className="es-error" role="alert">{error}</p>}
-        <button className="es-primary" type="submit" disabled={pending||loadingRoster}>{loadingRoster?"Loading confirmed players…":pending?"Checking…":"Run private rehearsal"}</button>
+        {runError&&!error&&<p className="es-error" role="alert">{runError}</p>}
+        <button className="es-primary rh-guide-inline" type="submit" disabled={pending||loadingRoster}>{loadingRoster?"Loading confirmed players…":pending?"Checking…":"Run private rehearsal"}</button>
       </form>}
     </>}
   </section>;

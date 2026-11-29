@@ -10,9 +10,12 @@ import { readNewtonAction, type NewtonContext } from "@/lib/rehearsal/assistant"
 import type { EventDraft, EventRecord } from "@/lib/events/model";
 import PlayerCapacityPanel from "./player-capacity";
 import RehearsalSetup from "./rehearsal-setup";
+import RehearsalProgress from "./rehearsal-progress";
 import { mergeRehearsalSettings, type DraftSource, type KeepSettings } from "@/lib/rehearsal/draft";
+import { guideIssueKey, nextGuideIssue } from "@/lib/rehearsal/guide";
 
 type Tab="groups"|"draws"|"schedule";
+type GuideStep=2|3|4;
 type Preview={title:string;details:string;next:Rehearsal;tab?:Tab;day?:number;copy?:boolean};
 type Edit={kind:"entrant";entry:Entry;group:number}|{kind:"slot";ids:string[];name:string;target?:Picked}|{kind:"seeds";entry?:Entry}|{kind:"lineup"};
 type Picked={day:number;court?:number;start:number};
@@ -29,15 +32,18 @@ function dragData(e:DragEvent){
   catch{return {};}
 }
 function allowDrop(e:DragEvent){if(e.dataTransfer.types.includes(dragType)){e.preventDefault();e.dataTransfer.dropEffect="move";}}
-function focusEdit(node:HTMLDivElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
+function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
 
 export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose}:{draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void}) {
   const [lab,setLab]=useState<Rehearsal|null>(null);
   const [source,setSource]=useState<DraftSource>();
-  const [saveSettings,setSaveSettings]=useState(false);
+  const [step,setStep]=useState<GuideStep>(2);
+  const [skipped,setSkipped]=useState<Set<string>>(()=>new Set());
+  const [showTools,setShowTools]=useState(false);
   const [savingSettings,setSavingSettings]=useState(false);
-  const [settingsSaved,setSettingsSaved]=useState("");
+  const [savedLab,setSavedLab]=useState<Rehearsal|null>(null);
+  const settingsSaved=lab!==null&&savedLab===lab;
   const [selectedIssues,setSelectedIssues]=useState(false);
   const [undo,setUndo]=useState<Rehearsal[]>([]);
   const [copies,setCopies]=useState<{name:string;lab:Rehearsal}[]>([]);
@@ -46,6 +52,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const [day,setDay]=useState(0);
   const [notice,setNotice]=useState("");
   const [error,setError]=useState("");
+  const [guidedFeedback,setGuidedFeedback]=useState(false);
   const [edit,setEdit]=useState<Edit|null>(null);
   const [review,setReview]=useState<Preview|null>(null);
   const [alternatives,setAlternatives]=useState<Picked[]>([]);
@@ -55,7 +62,10 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const [assistantOpen,showAssistant]=useState(false);
   const [asking,setAsking]=useState(false);
   const intent=useRef<AbortController|null>(null);
+  const guideHeading=useRef<HTMLHeadingElement|null>(null);
+  const toolsHeading=useRef<HTMLHeadingElement|null>(null);
   useEffect(()=>()=>intent.current?.abort(),[lab,division,day,tab]);
+  useEffect(()=>{if(source)focusEdit(guideHeading.current);},[source,step]);
   const played=useMemo(()=>lab?resultsFor(lab):new Map<string,Result>(),[lab]);
   const current=lab?.draw.divisions.find(d=>d.id===division)??lab?.draw.divisions[0];
   const groups=lab?.draw.groups.filter(g=>g.division===current?.id)??[];
@@ -64,6 +74,8 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const issues=lab?.schedule.unplaced.filter(u=>{const g=lab.draw.byId.get(u.game);return g&&isActive(g,played);})??[];
   const missing=issues.filter(u=>!lab?.schedule.slots.has(u.id)).length;
   const locksWithIssues=issues.length-missing;
+  const remaining=issues.length+hard.length+maybe.length;
+  const nextIssue=source&&step===3?nextGuideIssue(hard,issues,maybe,skipped):undefined;
   const fixture=lab?.fixture;
   const nameOf=(d:string)=>lab?.draw.divisions.find(x=>x.id===d)?.name??"Division";
 
@@ -74,22 +86,36 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       try {
         const next=createRehearsal(make());
         setLab(next);setSource(draftSource);setDivision(next.draw.divisions[0]?.id??"");setDay(next.draw.divisions[0]?.requiredDay??0);
-        setTab("schedule");setEdit(null);setReview(null);setUndo([]);setCopies([]);setNotice(draftSource?"Rehearsal ready. Nothing went live.":"Sample loaded. Nothing can be published from this workspace.");
-      } catch {setError("The sample couldn’t be prepared. Try the smaller club example.");}
+        setTab("schedule");setEdit(null);setReview(null);setRoom(null);setAlternatives([]);setUndo([]);setCopies([]);setStep(2);setSkipped(new Set());setShowTools(false);setSelectedIssues(false);setSavedLab(null);showSettings(false);showAssistant(false);
+        setNotice(draftSource?"":"Sample loaded. Nothing can be published from this workspace.");
+      } catch {setError(draftSource?"Couldn’t run the rehearsal. Check the setup and try again.":"The sample couldn’t be prepared. Try the smaller club example.");}
       finally {setPending(false);}
     },30);
   }
   function commit(next:Rehearsal,text:string){
     if(!lab||next===lab)return;
-    setUndo(list=>[...list.slice(-14),lab]);setLab(next);setReview(null);setEdit(null);setRoom(null);setAlternatives([]);setError("");setNotice(text);
+    setGuidedFeedback(review?.title==="Preview fix");
+    setUndo(list=>[...list.slice(-14),lab]);setLab(next);setReview(null);setEdit(null);setRoom(null);setAlternatives([]);setError("");setSavedLab(null);setNotice(text);
   }
   function undoLast(){
     const latest=undo.at(-1);
     if(!latest)return;
-    setLab(latest);setUndo(list=>list.slice(0,-1));setReview(null);setEdit(null);setError("");setNotice("Last change undone.");
+    setGuidedFeedback(true);
+    setLab(latest);setUndo(list=>list.slice(0,-1));setReview(null);setEdit(null);setError("");setSavedLab(null);setSkipped(new Set());setNotice("Last change undone. The schedule has been checked again.");
   }
   function exit(){
-    if(!lab||window.confirm("Leave rehearsal? Only settings you saved to the draft will be kept."))onClose();
+    if(!savingSettings&&(!lab||window.confirm("Leave rehearsal? Only settings you saved to the draft will be kept.")))onClose();
+  }
+  function goToStep(next:GuideStep){
+    if(savingSettings)return;
+    setGuidedFeedback(false);setNotice("");
+    setStep(next);setReview(null);setEdit(null);setError("");setSelectedIssues(false);
+  }
+  function openTools(settings=false){
+    setError("");setGuidedFeedback(false);
+    setShowTools(true);
+    if(settings)showSettings(true);
+    window.requestAnimationFrame(()=>focusEdit(toolsHeading.current));
   }
   function askDrawEdit(next:Rehearsal|null,title:string,extra:string,selected:Division,view:Tab){
     if(!lab||!next){setError("That change isn’t available. Choose another position.");return;}
@@ -209,6 +235,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   }
 
   function previewIssue(issue:IssueTarget){
+    setGuidedFeedback(true);
     if(!lab||!fixture)return;
     const fix=checkedFix(lab,issue);
     if(!fix){setError("No clash-free fix was found with the current courts and rules. Try changing court hours or review the affected match.");return;}
@@ -233,14 +260,13 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       if(!response.ok)throw new Error(result.error||"Couldn’t save your draft settings.");
       const plan=result.book.plans.find((p:{id:string})=>p.id===source.plan.id);
       setSource({...source,revision:result.revision,book:result.book,plan});
-      setSettingsSaved("Selected settings saved to Schedule in your tournament draft. Nothing went live.");
-      setSaveSettings(false);
+      setSavedLab(lab);
     }catch(err){setError(err instanceof Error?err.message:"Couldn’t save your draft settings.");}
     finally{setSavingSettings(false);}
   }
 
   if((!lab||!current||!fixture)&&draft)return <RehearsalSetup draft={draft} event={event} onSaveEvent={onSaveEvent}
-    savingEvent={savingEvent} eventError={eventError} onClose={onClose} onOpenSchedule={onOpenSchedule} onStart={(model,basis)=>start(()=>model,basis)} pending={pending}/>;
+    savingEvent={savingEvent} eventError={eventError} onClose={onClose} onOpenSchedule={onOpenSchedule} onStart={(model,basis)=>start(()=>model,basis)} pending={pending} runError={error}/>;
 
   if(!lab||!current||!fixture)return <section className="es-rehearsal">
     <button className="es-back" type="button" onClick={onClose}>Back to Event Studio</button>
@@ -258,38 +284,114 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const activeSlots=[...lab.schedule.slots.values()].filter(s=>isActive(lab.draw.byId.get(s.game)!,played));
   const slotCount=lab.draw.games.reduce((n,g)=>n+gameLines(g),0);
   const changeTab=(value:Tab)=>{setTab(value);setEdit(null);setError("");setReview(null);};
+  const guidePreview=step===3&&review?.title==="Preview fix"&&!!source;
+  const feedback=(notice||error)&&<div className="rh-feedback" aria-live="polite">{error?<p className="es-error" role="alert">{error}</p>:<p>{notice}</p>}</div>;
+  const preview=review&&<div className="rh-panel rh-review" tabIndex={-1} ref={focusEdit}><h2>{review.title}?</h2><p>{review.details}</p>
+      <div className="rh-actions">
+        <button className="es-primary" type="button" onClick={()=>{commit(review.next,review.title==="Preview fix"?"Fix applied in rehearsal. Nothing went live.":review.title+" applied.");if(review.tab)setTab(review.tab);if(review.day!==undefined)setDay(review.day);if(source&&step===3&&review.title==="Preview fix")focusEdit(guideHeading.current);}}>{review.title==="Preview fix"?"Apply in rehearsal":"Apply change"}</button>
+        {review.copy&&<button className="es-secondary" type="button" onClick={()=>{
+          setCopies(xs=>[...xs.slice(-3),{name:"Before the change "+(xs.length+1),lab}]);
+          commit(review.next,"Change applied. The earlier rehearsal remains in Saved rehearsal copies.");
+        }}>Try this in a copy</button>}
+        <button className="es-back" type="button" onClick={()=>setReview(null)}>Cancel</button>
+      </div></div>;
   return <section className="es-rehearsal">
-    <div className="rh-toolbar"><button className="es-back" type="button" onClick={exit}>Back to Event Studio</button>
-      <button className="es-secondary" type="button" disabled={!undo.length} onClick={undoLast}>Undo</button></div>
+    <div className="rh-toolbar"><button className="es-back" type="button" disabled={savingSettings} onClick={exit}>Back to Event Studio</button>
+      <button className="es-secondary" type="button" disabled={!undo.length||savingSettings} onClick={undoLast}>Undo</button></div>
     <div><p className="es-kicker">{source?"Private rehearsal · "+(fixture.entryMode==="confirmed"?"Confirmed players":"Expected entries"):"Private practice · Fictional entries"}</p><h1>{fixture.name}</h1>
       <p>{plural(fixture.participants,"player")} · {plural(lab.draw.entries.size,"entry").replace("entrys","entries")} · {plural(lab.draw.divisions.length,"division")}</p></div>
-    {source&&<section className="rh-panel rh-draft-overview" aria-label="Tournament fit">
-      <div><p className="es-kicker">Draft revision {source.event.revision} · {source.event.draft.venue}</p>
-        <h2>{missing||hard.length||locksWithIssues?"Doesn’t fit yet":maybe.length||fixture.entryMode==="confirmed"&&lab.draw.divisions.some(d=>d.entries.length<2)?"Fits in this run · check what’s uncertain":`Fits in ${fixture.days.length} ${fixture.days.length===1?"day":"days"}`}</h2></div>
-      <p>{plural(missing,"match slot")} without court time · {plural(hard.length,"clash")} in this run · {plural(maybe.length,"possible clash")}{locksWithIssues?` · ${plural(locksWithIssues,"kept time")} need attention`:""}</p>
-      <p>{fixture.days.map(dayLabel).join(", ")} · {plural(lab.settings.courtCount,"court")} · {source.event.draft.timezone}</p>
-      <div className="rh-actions">
-        <button type="button" className="es-primary" onClick={()=>setSelectedIssues(x=>!x)} aria-expanded={selectedIssues}>{selectedIssues?"Hide issue details":"Review what needs attention"}</button>
-        <button type="button" className="es-secondary" onClick={()=>setSaveSettings(x=>!x)} aria-expanded={saveSettings}>Save settings to draft</button>
-      </div>
-      {selectedIssues&&<IssueList lab={lab} issues={issues} hard={hard} possible={maybe} preview={previewIssue}/>}
-      {saveSettings&&<form className="rh-panel rh-save-draft" onSubmit={e=>void saveToDraft(e)}>
-        <h3>Choose what to keep</h3>
-        <p>These replace the selected settings in {source.plan.name}. Match moves, practice draws, entries and scores stay in rehearsal.</p>
-        <label className="rh-check"><input name="courts" type="checkbox" defaultChecked/> Courts, hours and reservations</label>
-        <p>Open court windows: {source.plan.windows.length} → {lab.settings.windows?.filter(w=>w.court<=lab.settings.courtCount&&!lab.settings.blocks.some(b=>b.day===w.day&&b.court===w.court&&b.start===0&&b.end===1440)).length??0}. Reservations: {source.plan.bookings.length} → {lab.settings.blocks.filter(b=>!(b.start===0&&b.end===1440)).length}.</p>
-        <label className="rh-check"><input name="windows" type="checkbox" defaultChecked/> Division scheduling windows</label>
-        <p>{Object.keys(lab.settings.divisionWindows??{}).length} division windows in this rehearsal.</p>
-        <label className="rh-check"><input name="timing" type="checkbox" defaultChecked/> Default match length and rest time</label>
-        <p>{source.plan.timing?source.plan.timing.minutes+" min match / "+source.plan.timing.rest+" min rest":"No rehearsal defaults saved"} → {lab.settings.minutes} min match / {lab.settings.rest} min rest.</p>
-        <p>Nothing is published and nobody is notified.</p>
-        <button type="submit" className="es-primary" disabled={savingSettings}>{savingSettings?"Saving…":"Save to draft only"}</button>
-      </form>}
-      {!!settingsSaved&&<p role="status">{settingsSaved}</p>}
-      {!!error&&(selectedIssues||saveSettings)&&<p role="alert" className="es-error">{error}</p>}
-    </section>}
+    {source&&<>
+      <RehearsalProgress step={step}/>
+      <section className="rh-panel rh-draft-overview" aria-labelledby="rh-guide-heading">
+        <div className="rh-guide-intro">
+          <p className="es-kicker">Step {step} of 4 · {source.plan.name}</p>
+          <h2 tabIndex={-1} ref={guideHeading} id="rh-guide-heading">{step===2?
+            missing||hard.length||locksWithIssues?"Doesn’t fit yet":maybe.length||fixture.entryMode==="confirmed"&&lab.draw.divisions.some(d=>d.entries.length<2)?"Fits in this run, with things to check":`Fits in ${fixture.days.length} ${fixture.days.length===1?"day":"days"}`:
+            step===3?"Check what needs attention":"Choose settings to keep"}</h2>
+        </div>
+        {step!==4&&<ul className="rh-guide-counts" aria-label="Schedule check">
+          <li><strong>{missing.toLocaleString("en-GB")}</strong> {missing===1?"match slot":"match slots"} waiting for court time</li>
+          <li><strong>{hard.length.toLocaleString("en-GB")}</strong> {hard.length===1?"clash":"clashes"} in this run</li>
+          <li><strong>{maybe.length.toLocaleString("en-GB")}</strong> possible if players advance</li>
+          {locksWithIssues>0&&<li><strong>{locksWithIssues.toLocaleString("en-GB")}</strong> {locksWithIssues===1?"kept time to check":"kept times to check"}</li>}
+        </ul>}
+        {step===2&&<>
+          <p>{fixture.days.map(dayLabel).join(", ")} · {plural(lab.settings.courtCount,"court")} · {source.event.draft.timezone}</p>
+          <p>{fixture.entryMode==="confirmed"?"Uses a snapshot of confirmed entries. Scores and who advances are simulated.":"Uses expected entries and fictional players. This checks court time, not real player clashes."}</p>
+          {!showTools&&feedback}
+          <div className="rh-actions">
+            <button type="button" className="es-primary" onClick={()=>goToStep(remaining?3:4)}>{remaining?"Check the first issue":"Review settings to save"}</button>
+            {remaining>0&&<button type="button" className="es-back" onClick={()=>goToStep(4)}>Go to draft settings</button>}
+          </div>
+        </>}
+        {step===3&&<>
+          {nextIssue?<div className="rh-panel rh-guide-issue">
+            <IssueDescription lab={lab} issue={nextIssue}/>
+            <div className="rh-actions">
+              {"unplaced" in nextIssue&&lab.schedule.slots.get(nextIssue.unplaced.id)?.pinned?
+                <button type="button" className="es-primary" onClick={()=>{
+                  changeTab("schedule");setDay(lab.schedule.slots.get(nextIssue.unplaced.id)?.day??0);
+                  const game=lab.draw.byId.get(nextIssue.unplaced.game);
+                  if(game)setDivision(game.division);
+                  openTools();
+                }}>Open court schedule</button>:
+                <button type="button" className="es-primary" onClick={()=>previewIssue(nextIssue)}>Find a checked fix</button>}
+              <button type="button" className="es-secondary" onClick={()=>{setSkipped(previous=>new Set(previous).add(guideIssueKey(nextIssue)));setReview(null);setError("");focusEdit(guideHeading.current);}}>Check another issue</button>
+            </div>
+          </div>:<p>{remaining?"You’ve reached the end of this pass. Skipped issues are still counted above.":"No unresolved schedule issues in this run."}</p>}
+          {remaining>0&&<div className="rh-actions">
+            <button type="button" className="es-secondary" onClick={()=>setSelectedIssues(x=>!x)} aria-expanded={selectedIssues}>{selectedIssues?"Hide all issues":"See all issues"}</button>
+            <button type="button" className="es-secondary" onClick={()=>openTools(true)}>Try different court hours</button>
+            {skipped.size>0&&<button type="button" className="es-back" onClick={()=>{setSkipped(new Set());setReview(null);setError("");focusEdit(guideHeading.current);}}>Start issue review again</button>}
+          </div>}
+          {selectedIssues&&remaining>0&&<IssueList lab={lab} issues={issues} hard={hard} possible={maybe} preview={previewIssue}/>}
+          {guidePreview&&preview}
+          {(!showTools||guidedFeedback)&&feedback}
+          <div className="rh-actions rh-guide-nav">
+            <button type="button" className="es-back" onClick={()=>goToStep(2)}>Back to results</button>
+            <button type="button" className={nextIssue?"es-back":"es-primary"} onClick={()=>goToStep(4)}>Review settings to save</button>
+          </div>
+        </>}
+        {step===4&&<>
+          {remaining>0&&<p className="rh-attention">{plural(remaining,"issue")} still {remaining===1?"needs":"need"} checking in this run. Saving settings doesn’t clear {remaining===1?"it":"them"}.</p>}
+          {!settingsSaved&&<form className="rh-panel rh-save-draft" onSubmit={e=>void saveToDraft(e)}>
+            <p>These replace the selected settings in {source.plan.name}. Match moves, practice draws, entries and scores stay in rehearsal.</p>
+            <label className="rh-check"><input name="courts" type="checkbox" defaultChecked/> Courts, hours and reservations</label>
+            <p>Open court windows: {source.plan.windows.length} → {lab.settings.windows?.filter(w=>w.court<=lab.settings.courtCount&&!lab.settings.blocks.some(b=>b.day===w.day&&b.court===w.court&&b.start===0&&b.end===1440)).length??0}. Reservations: {source.plan.bookings.length} → {lab.settings.blocks.filter(b=>!(b.start===0&&b.end===1440)).length}.</p>
+            <label className="rh-check"><input name="windows" type="checkbox" defaultChecked/> Division scheduling windows</label>
+            <p>{Object.keys(lab.settings.divisionWindows??{}).length} division windows in this rehearsal.</p>
+            <label className="rh-check"><input name="timing" type="checkbox" defaultChecked/> Default match length and rest time</label>
+            <p>{source.plan.timing?source.plan.timing.minutes+" min match / "+source.plan.timing.rest+" min rest":"No rehearsal defaults saved"} → {lab.settings.minutes} min match / {lab.settings.rest} min rest.</p>
+            <p>Nothing is published and nobody is notified.</p>
+            <button type="submit" className="es-primary" disabled={savingSettings}>{savingSettings?"Saving…":"Save to draft only"}</button>
+          </form>}
+          {feedback}
+          {settingsSaved&&<p className="rh-feedback" role="status">Selected settings saved to Schedule in your tournament draft. Nothing went live.</p>}
+          <div className="rh-actions rh-guide-nav">
+            <button type="button" className="es-back" disabled={savingSettings} onClick={()=>goToStep(2)}>Back to results</button>
+            {remaining>0&&<button type="button" className="es-secondary" disabled={savingSettings} onClick={()=>goToStep(3)}>Back to issue review</button>}
+            {settingsSaved&&<button type="button" className="es-secondary" onClick={()=>{setSavedLab(null);focusEdit(guideHeading.current);}}>Choose more settings</button>}
+            {settingsSaved&&<button type="button" className="es-primary" onClick={onClose}>Back to tournament</button>}
+          </div>
+        </>}
+      </section>
+    </>}
     <p className="rh-note">Changes stay in this rehearsal while it’s open. Nothing here publishes, changes entries or awards points.</p>
     {!!fixture.notes.length&&<details className="rh-panel"><summary>{source?"What this run uses":"Sample limits"}</summary><ul>{fixture.notes.map(note=><li key={note}>{note}</li>)}</ul></details>}
+    {!source&&feedback}
+    {!guidePreview&&preview}
+    {source&&<div className="rh-actions">
+      <button className="es-secondary" type="button" aria-expanded={showTools} aria-controls="rh-optional-tools" onClick={()=>{if(showTools){setShowTools(false);setEdit(null);setReview(null);}else openTools();}}>{showTools?"Hide schedule tools":"Open schedule tools"}</button>
+      <button className="es-back" type="button" disabled={savingSettings} onClick={()=>{
+        if(!undo.length||window.confirm("Run again? Unsaved changes to this rehearsal will be lost.")){
+          setLab(null);setSource(undefined);setNotice("");setError("");setReview(null);setEdit(null);
+        }
+      }}>Change inputs and rerun</button>
+    </div>}
+    <div className="rh-optional-tools" id={source?"rh-optional-tools":undefined} hidden={!!source&&!showTools}>
+    {source&&showTools&&<h2 tabIndex={-1} ref={toolsHeading}>{settingsOpen?"Schedule tools · Try a change":"Schedule tools"}</h2>}
+    {source&&showTools&&(step===2||step===3&&!guidedFeedback)&&feedback}
+    {(!source||showTools)&&<>
     <div className="rh-tabs" role="group" aria-label="Rehearsal view">{(["schedule","groups","draws"] as const).map(t=><button key={t} className="es-section-tab" type="button" aria-pressed={t===tab} onClick={()=>changeTab(t)}>{t[0].toUpperCase()+t.slice(1)}</button>)}</div>
     <div className="rh-toolbar rh-tools">
       <label>Division<select value={current.id} onChange={e=>{setDivision(e.target.value);setError("");setEdit(null);setReview(null);}}>{lab.draw.divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
@@ -316,16 +418,6 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     </form>}
     {settingsOpen&&<SettingsPanel key={current.id+":"+day} lab={lab} division={current} day={day} propose={proposeSchedule} onUpset={()=>{const next=forceUpset(lab,current.id);if(next)proposeSchedule(next,"Try an upset in the next round");else setError("No new match is ready for an upset in this division.");}}
       onWithdraw={entry=>{const next=withdraw(lab,entry);if(next)proposeSchedule(next,"Rehearse a withdrawal");else setError("Replay from the start before adding a withdrawal.");}}/>}
-    {(notice||error)&&<div className="rh-feedback" aria-live="polite">{error?<p className="es-error" role="alert">{error}</p>:<p>{notice}</p>}</div>}
-    {review&&<div className="rh-panel rh-review" tabIndex={-1} ref={focusEdit}><h2>{review.title}?</h2><p>{review.details}</p>
-      <div className="rh-actions">
-        <button className="es-primary" type="button" onClick={()=>{commit(review.next,review.title==="Preview fix"?"Fix applied in rehearsal. Nothing went live.":review.title+" applied.");if(review.tab)setTab(review.tab);if(review.day!==undefined)setDay(review.day);}}>{review.title==="Preview fix"?"Apply in rehearsal":"Apply change"}</button>
-        {review.copy&&<button className="es-secondary" type="button" onClick={()=>{
-          setCopies(xs=>[...xs.slice(-3),{name:"Before the change "+(xs.length+1),lab}]);
-          commit(review.next,"Change applied. The earlier rehearsal remains in Saved rehearsal copies.");
-        }}>Try this in a copy</button>}
-        <button className="es-back" type="button" onClick={()=>setReview(null)}>Cancel</button>
-      </div></div>}
     {edit&&<div className="rh-panel rh-review" tabIndex={-1} ref={focusEdit}>
       {edit.kind==="entrant"&&<GroupEditor key={edit.entry.id} entry={edit.entry} origin={edit.group} groups={groups} onMove={changeGroup}/>}
       {edit.kind==="lineup"&&<LineupEditor fixture={fixture} division={current} onSwap={(team,a,b)=>askDrawEdit(changeTeamLineup(lab,current.id,team.id,a,b),
@@ -345,31 +437,42 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         const settings={...lab.settings,extraMinutes:{...lab.settings.extraMinutes,[s.id]:(lab.settings.extraMinutes?.[s.id]??0)+15}};
         proposeSchedule(replaceSettings(lab,settings),"Rehearse this match finishing 15 minutes late");
       }} onDrop={move}/>}
+    </>}
+    </div>
   </section>;
+}
+
+function IssueDescription({lab,issue}:{lab:Rehearsal;issue:IssueTarget}){
+  const name=(id:string)=>{const game=lab.draw.byId.get(id);return (lab.draw.divisions.find(d=>d.id===game?.division)?.name??"Division")+" · Match "+game?.number;};
+  const when=(s:Slot)=>dayLabel(lab.fixture.days[s.day])+" at "+clock(s.start)+" on "+(lab.fixture.courts[s.court-1]?.name??"Court "+s.court);
+  if("unplaced" in issue){
+    const {unplaced}=issue,slot=lab.schedule.slots.get(unplaced.id);
+    return <><h3>{slot?"Kept time needs attention":"No court time yet"}</h3>
+      <p>{name(unplaced.game)}{slot?" · "+when(slot):""}. {unplaced.reason}</p></>;
+  }
+  const {conflict:c}=issue,possible=c.kind==="possible";
+  return <><h3>{playerLabel(lab.fixture,c.player)} {possible?"could have a clash":c.rest?"needs more rest":"is booked twice"}</h3>
+    <p>{name(c.a.game)} ({when(c.a)}) and {name(c.b.game)} ({when(c.b)}).</p>
+    {possible&&<p>This depends on who advances. It may not happen on the day.</p>}</>;
 }
 
 function IssueList({lab,issues,hard,possible,preview}:{lab:Rehearsal;issues:Schedule["unplaced"];
   hard:Attention;possible:Attention;preview:(issue:IssueTarget)=>void}){
-  const name=(id:string)=>{const game=lab.draw.byId.get(id);return (lab.draw.divisions.find(d=>d.id===game?.division)?.name??"Division")+" · Match "+game?.number;};
-  const when=(s:Slot)=>dayLabel(lab.fixture.days[s.day])+" at "+clock(s.start);
   const [more,setMore]=useState(6);
   return <div className="rh-issue-cards">
     {!issues.length&&!hard.length&&!possible.length&&<p>No issues found for this rehearsal.</p>}
-    {hard.slice(0,more).map(c=><article className="rh-card" key={c.a.id+":"+c.b.id}>
-      <h3>{playerLabel(lab.fixture,c.player)} {c.rest?"needs more rest":"is booked twice"}</h3>
-      <p>{name(c.a.game)} ({when(c.a)}) and {name(c.b.game)} ({when(c.b)}).</p>
+    {hard.slice(0,more).map(c=><article className="rh-card" key={guideIssueKey({conflict:c})}>
+      <IssueDescription lab={lab} issue={{conflict:c}}/>
       <button type="button" className="es-secondary" onClick={()=>preview({conflict:c})}>Find checked fix</button>
     </article>)}
     {issues.slice(0,more).map(u=><article className="rh-card" key={u.id}>
-      <h3>{lab.schedule.slots.has(u.id)?"Kept time needs attention":"No court time"} · {name(u.game)}</h3>
-      <p>{u.reason}</p>
+      <IssueDescription lab={lab} issue={{unplaced:u}}/>
       {lab.schedule.slots.get(u.id)?.pinned?<p>Review this kept time in Schedule to move it yourself.</p>:
         <button type="button" className="es-secondary" onClick={()=>preview({unplaced:u})}>Find checked fix</button>}
     </article>)}
     {possible.length>0&&<details><summary>Possible if players advance ({possible.length})</summary>
-      {possible.slice(0,more).map(c=><article className="rh-card" key={c.a.id+":"+c.b.id}>
-        <h3>{playerLabel(lab.fixture,c.player)} could clash if they advance</h3>
-        <p>{name(c.a.game)} ({when(c.a)}) and {name(c.b.game)} ({when(c.b)}).</p>
+      {possible.slice(0,more).map(c=><article className="rh-card" key={guideIssueKey({conflict:c})}>
+        <IssueDescription lab={lab} issue={{conflict:c}}/>
         <button type="button" className="es-secondary" onClick={()=>preview({conflict:c})}>Find checked fix</button>
       </article>)}</details>}
     {Math.max(hard.length,issues.length,possible.length)>more&&<button type="button" className="es-secondary" onClick={()=>setMore(n=>n+6)}>Show more issues</button>}
