@@ -1,5 +1,7 @@
 import { clockMinutes, knockoutMatches, lastSlotEnd, liveKnockoutPreview, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
 import { parseLeagueScoring } from "./league.ts";
+import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
+import { loadSchedule } from "../scheduling/service.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { isEventId } from "../events/model.ts";
@@ -28,7 +30,7 @@ export async function runChoices(account:string,event:string) {
 
 export async function runWorkspace(account:string,event:string,division:string) {
   const [row]=await queryD1(`SELECT r.division_name,r.closes_at,r.event_date,r.time_zone,${activeOffers} AS offers,
-    e.slug,x.revision,x.state_json,x.public_revision, r.division_json, (${poolFormat}) AS pools_format
+    json_array_length(e.published_json,\'$.programme.divisions\') AS event_division_count,e.slug,x.revision,x.state_json,x.public_revision,x.public_json, r.division_json, (${poolFormat}) AS pools_format
     ${fromRegistration} LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE ${scoped} AND r.division_id=?`,[event,account,division]);
   if(!row)return null;
@@ -47,7 +49,9 @@ export async function runWorkspace(account:string,event:string,division:string) 
       WHERE ${scoped} AND r.division_id=? AND a.action='correct' ORDER BY a.revision DESC LIMIT 10`,
       [event,account,division]):Promise.resolve([]),
   ]);
-  return {poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
+  const publicState=row.public_json?JSON.parse(String(row.public_json)) as PublicRun:undefined;
+  const publicFinal=publicState?.matches.filter(m=>m.stage==="knockout").at(-1);
+  return {publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
     candidates:confirmed.map((p):Pair=>({id:String(p.id),label:String(p.lead)+" / "+String(p.partner)})),
@@ -64,6 +68,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   const nextRevision=run.revision+1;
   let action=command.action;
   let detail:Record<string,unknown>={}, publish:string|null=null, lockIds:string[]|null=null;
+  let planGuard:{event:number;schedule:number}|null=null;
   if(action==="check-in"){
     if(state.pairs.length)return fail(409,"The roster is already locked.");
     const ids=command.ids;
@@ -113,6 +118,21 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(!knockout&&state.pools)state.pools.minutes=Number(command.minutes);
     state.matches=knockout?[...state.matches.filter(m=>m.stage!=="knockout"),...matches]:matches;
     detail={start:command.start,minutes:command.minutes,courts:command.courts,stage:knockout?"knockout":"pool-play"};
+  }else if(action==="proposed-court-move"){
+    const proposal=readCourtProposal(command.proposal);
+    if(!proposal||proposal.division!==division)return fail(422,"Choose a checked proposal for this division.");
+    const [workspace,choices]=await Promise.all([loadSchedule(account,event),runChoices(account,event)]);
+    if(run.eventDivisionCount!==1||choices.length!==1||choices[0].id!==division)return fail(422,"Direct rehearsal moves are supported for a single live division only.");
+    if(!workspace||workspace.eventRevision!==proposal.eventRevision||workspace.revision!==proposal.scheduleRevision)
+      return fail(409,"The court plan changed. Run rehearsal again before using this move.");
+    const plan=workspace.book.plans.find(p=>p.id===proposal.plan);
+    if(!plan)return fail(422,"This court plan is no longer available.");
+    const checked=validateCourtProposal(state,proposal,plan,run.eventDate);
+    if(!checked.ok)return fail(422,checked.reason);
+    if(command.confirmed!==true)return fail(422,"Confirm before changing the real schedule.");
+    planGuard={event:workspace.eventRevision,schedule:workspace.revision};
+    state.matches=checked.matches;action="schedule";
+    detail={kind:"rehearsal-move",match:checked.target.id,court:checked.target.court,time:checked.target.time};
   }else if(action==="score"){
     const match=state.matches.find(m=>m.id===command.match);
     const outcome=parseOutcome(command.outcome);
@@ -139,9 +159,13 @@ export async function changeRun(account:string,event:string,division:string,comm
     detail={matches:state.matches.length,replaces:run.publishedRevision};
   }else return fail(400,"Unknown tournament action.");
 
+  const currentPlan=planGuard?`AND e.revision=? AND json_array_length(e.published_json,\'$.programme.divisions\')=1 AND
+    coalesce((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=? AND
+    (SELECT count(*) FROM wpu_event_registration r JOIN wpu_studio_events e2 ON e2.id=r.event_id
+      WHERE e2.id=e.id AND ${eligible})=1`:"";
   const rows=await queryD1(`INSERT INTO wpu_tournament_runs(event_id,division_id,revision,state_json,public_json,public_revision,actor_account_id,action,detail_json)
     SELECT r.event_id,r.division_id,?,?,?,?,?,?,? ${fromRegistration}
-    WHERE ${scoped} AND r.division_id=? AND
+    WHERE ${scoped} AND r.division_id=? ${currentPlan} AND
       (? IS NULL OR (r.closes_at<=unixepoch() AND NOT ${activeOffers} AND
         (SELECT count(*) FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id
           AND t.status='confirmed' AND t.partner_id IS NOT NULL AND t.id IN (SELECT value FROM json_each(?)))=?))
@@ -150,7 +174,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       public_revision=coalesce(excluded.public_revision,wpu_tournament_runs.public_revision),
       actor_account_id=excluded.actor_account_id,action=excluded.action,detail_json=excluded.detail_json
     WHERE wpu_tournament_runs.revision=? RETURNING revision`,
-    [nextRevision,JSON.stringify(state),publish,publish?nextRevision:null,account,action,JSON.stringify(detail),event,account,division,
+    [nextRevision,JSON.stringify(state),publish,publish?nextRevision:null,account,action,JSON.stringify(detail),event,account,division,...(planGuard?[planGuard.event,planGuard.schedule]:[]),
       lockIds?1:null,JSON.stringify(lockIds??[]),lockIds?.length??0,run.revision]);
   if(!rows.length)return fail(409,"The roster or workspace changed. Reload before saving.");
   return {ok:true as const,run:await runWorkspace(account,event,division)};

@@ -6,6 +6,8 @@ import { assignCourts,circleDraw,parseOutcome,standings } from "../src/lib/tourn
 import { changeRun,publicResultFor,publicResultIds,runChoices,runWorkspace,tournamentRunReady } from "../src/lib/tournaments/service.ts";
 import { createEvent,changeEvent } from "../src/lib/events/service.ts";
 import { newDivision } from "../src/lib/events/competition.ts";
+import { saveSchedule } from "../src/lib/scheduling/service.ts";
+import { defaultPlan } from "../src/lib/scheduling/planner.ts";
 import { acceptEntry,entryFor,entryPlayer,openRegistration,registrationFor,startEntry } from "../src/lib/entries/service.ts";
 
 test("round robin creates every matchup once with no concurrent pair and handles byes",()=>{
@@ -41,7 +43,7 @@ test("validate completed games and count walkovers without fictitious margin",()
 const binding=Symbol.for("__cloudflare-context__");
 async function fixture(t,format="round-robin"){
  const db=new DatabaseSync(":memory:");
- for(const name of ["identity-foundation-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","event-studio-v1","event-sanction-v1","event-entries-v1","tournament-run-v1"]){
+ for(const name of ["identity-foundation-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","event-studio-v1","event-sanction-v1","event-entries-v1","event-schedule-v1","tournament-run-v1"]){
   db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
  }
  globalThis[binding]={env:{WPU_DB:{prepare:q=>({bind:(...params)=>({all:async()=>({results:db.prepare(q).all(...params)})})})}}};
@@ -176,4 +178,36 @@ test("live pools share league standings, block changed qualifiers after locking 
  assert.ok(published.result.pools.every(p=>p.rows[0].leaguePoints===3&&p.rows[0].pointsFor===11));
  assert.ok(ids.every(id=>!JSON.stringify(published).includes(id)));
  assert.doesNotMatch(JSON.stringify(published),/example.org|WPU-TEST/);
+});
+
+test("a checked rehearsal move can apply only to the exact real fixture without changing other matches",async t=>{
+ const {db,event,division}=await fixture(t,"pools");
+ const get=()=>runWorkspace("a1",event.id,division.id);
+ const act=(action,revision,fields={})=>changeRun("a1",event.id,division.id,{action,revision,...fields});
+ db.prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?").run(event.id);
+ const ids=(await get()).candidates.map(p=>p.id);
+ let run=(await act("check-in",0,{ids})).run;
+ run=(await act("lock",run.revision)).run;
+ run=(await act("schedule",run.revision,{start:"09:00",minutes:20,courts:["Court 1","Court 2"]})).run;
+ const target=run.state.matches[0],other=run.state.matches[1];
+ const plan=defaultPlan(run.eventDate);
+ plan.timing={minutes:20,rest:10};
+ plan.bookings.push({id:"reserved",name:"Clinic",date:run.eventDate,court:"court-2",start:575,minutes:30});
+ assert.equal((await saveSchedule("a1",event.id,0,{plans:[plan]})).status,"ok");
+ const proposal={division:division.id,plan:plan.id,eventRevision:event.revision,scheduleRevision:1,a:run.state.pairs[target.a].id,b:run.state.pairs[target.b].id,date:run.eventDate,court:"Court 2",start:620};
+ assert.equal((await act("proposed-court-move",run.revision,{proposal})).status,422);
+ assert.equal((await act("proposed-court-move",run.revision,{proposal:{...proposal,scheduleRevision:0},confirmed:true})).status,409);
+ assert.equal((await act("proposed-court-move",run.revision,{proposal:{...proposal,start:580},confirmed:true})).status,422);
+ assert.equal((await act("proposed-court-move",run.revision,{proposal:{...proposal,start:540},confirmed:true})).status,422);
+ assert.equal((await act("proposed-court-move",run.revision,{proposal:{...proposal,a:crypto.randomUUID()},confirmed:true})).status,422);
+ assert.equal((await get()).revision,run.revision);
+ const result=await act("proposed-court-move",run.revision,{proposal,confirmed:true});
+ assert.equal(result.ok,true,result.error);
+ assert.deepEqual(result.run.state.matches[0],{...target,court:"Court 2",time:"10:20"});
+ assert.deepEqual(result.run.state.matches[1],other);
+ assert.equal(result.run.publishedRevision,null);
+ assert.equal((await act("proposed-court-move",run.revision,{proposal,confirmed:true})).status,409);
+ const audited=db.prepare("SELECT action,detail_json FROM wpu_tournament_run_audit ORDER BY revision DESC LIMIT 1").get();
+ assert.equal(audited.action,"schedule");
+ assert.equal(JSON.parse(audited.detail_json).kind,"rehearsal-move");
 });

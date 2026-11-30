@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import * as model from "../src/lib/events/model.ts";
 import * as competition from "../src/lib/events/competition.ts";
+import * as workspace from "../src/lib/events/workspace.ts";
 import * as sanction from "../src/lib/events/sanction.ts";
 
 const source=readFileSync(new URL("../src/app/event-studio/studio.tsx",import.meta.url),"utf8");
@@ -19,10 +20,11 @@ vm.runInNewContext(outputText,{
  require(id){
    if(id==="@/lib/events/model") return model;
    if(id==="@/lib/events/competition") return competition;
+   if(id==="@/lib/events/workspace.ts") return workspace;
    if(id==="@/lib/events/sanction") return sanction;
    if(id==="next/dynamic") return {default:()=>()=>null};
    if(id==="../workspace-ui/workspace") return { WorkspaceStatus:({children})=>children, WorkspaceNext:({action})=>action };
-   if(id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./run-tournament" || id==="./schedule-planner" || id==="./time-select") return {default:()=>null};
+   if(id==="./connected-workspace" || id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./run-tournament" || id==="./schedule-planner" || id==="./time-select") return {default:()=>null};
    return require(id);
  },
 },{filename:"studio.tsx"});

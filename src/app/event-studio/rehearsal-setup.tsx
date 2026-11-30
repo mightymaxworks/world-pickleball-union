@@ -9,8 +9,8 @@ import type { Fixture } from "@/lib/rehearsal/fixture";
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 import RehearsalProgress from "./rehearsal-progress";
 
-export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending,runError}:{draft:EventDraft;event?:EventRecord;
-  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onClose:()=>void;onOpenSchedule:()=>void;onStart:(fixture:Fixture,source:DraftSource)=>void;pending:boolean;runError?:string}){
+export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending,runError,embedded=false}:{draft:EventDraft;event?:EventRecord;
+  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onClose:()=>void;onOpenSchedule:()=>void;onStart:(fixture:Fixture,source:DraftSource)=>void;pending:boolean;runError?:string;embedded?:boolean}){
   const [state,setState]=useState<{workspace?:ScheduleWorkspace;error?:string}>({});
   const [planId,setPlanId]=useState("");
   const [mode,setMode]=useState<"expected"|"confirmed">("expected");
@@ -54,10 +54,10 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
     finally{setLoadingRoster(false);}
   }
   return <section className="es-rehearsal">
-    <button className="es-back" type="button" onClick={onClose}>Back to tournament</button>
+    {!embedded&&<button className="es-back" type="button" onClick={onClose}>Back to tournament</button>}
     <div><p className="es-kicker">Your tournament · Private</p><h1>Rehearse this tournament</h1>
       <p><strong>{draft.title||"Untitled tournament"}</strong>{draft.venue?" · "+draft.venue:""}</p></div>
-    <RehearsalProgress step={1}/>
+    {!embedded&&<RehearsalProgress step={1}/>}
     <p className="rh-note">Check your real setup before you publish or open registration. No players are notified from rehearsal.</p>
     {!event?<div className="rh-panel"><h2>Save your current draft first</h2><p>Rehearsal starts from a saved tournament. Saving a draft does not publish it.</p>
       <button className="es-primary" type="button" disabled={savingEvent} onClick={onSaveEvent}>{savingEvent?"Saving…":"Save event draft"}</button>

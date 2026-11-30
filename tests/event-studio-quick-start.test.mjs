@@ -6,6 +6,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import * as model from "../src/lib/events/model.ts";
 import * as sanction from "../src/lib/events/sanction.ts";
+import * as workspace from "../src/lib/events/workspace.ts";
 import * as competition from "../src/lib/events/competition.ts";
 
 const require=createRequire(import.meta.url);
@@ -37,6 +38,7 @@ test("beginner flow requests only a private draft, then shows the event overview
   require(id){
    if(id==="react")return mockReact;
    if(id==="@/lib/events/model")return model;
+   if(id==="@/lib/events/workspace.ts")return workspace;
    if(id==="@/lib/events/sanction")return sanction;
    if(id==="@/lib/events/competition")return competition;
    if(id==="next/dynamic")return {default:()=>()=>null};
@@ -44,7 +46,7 @@ test("beginner flow requests only a private draft, then shows the event overview
    return require(id);
   },
  },{filename:"studio.tsx"});
- const render=()=>{cursor=0;return exports.default({organisations:[org],initialEvents:[]});};
+ const render=(connected=false)=>{cursor=0;return exports.default({organisations:[org],initialEvents:[],connected});};
  const click=(tree,label)=>element(tree,n=>n.type==="button"&&n.props.children===label).props.onClick();
  click(render(),"Create a tournament");
  let tree=render();
@@ -64,4 +66,15 @@ test("beginner flow requests only a private draft, then shows the event overview
  assert.equal(posts[0].body.draft.divisions[0].kind,"doubles");
  assert.equal(posts[0].body.draft.divisions[0].format,"round-robin");
  assert.ok(flatten(render()).some(x=>x.type==="h1"&&x.props.children==="Club Test"));
+ const shell=render(true);
+ assert.equal(shell.props.title,"Club Test");
+ shell.props.onView("courts");
+ render(true).props.onMode("rehearse");
+ assert.equal(render(true).props.view,"courts");
+ assert.equal(render(true).props.mode,"rehearse");
+ render(true).props.onMode("live");
+ assert.equal(render(true).type,shell.type);
+ assert.equal(render(true).props.view,"courts");
+ assert.equal(render(true).props.division,posts[0].body.draft.divisions[0].id);
+ assert.equal(posts.length,1,"switching views and modes should not send a mutation");
 });
