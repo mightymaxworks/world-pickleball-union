@@ -143,7 +143,7 @@ test('missing official points cannot be treated as an official ranking, manual l
   const seats=['0:1','1:2','2:1','3:2','1:1','0:2','3:1','2:2'];
   assert.deepEqual(validateBracket(qs,seats),[]);
   const bad=updatePoolDraw(r,d.id,settings,4,swapBracket(seats,1,5)).state;
-  assert.equal(resultsFor(bad).size,0);
+  assert.equal(resultsFor(bad).size,resultsFor(r).size);
   assert.match(certifyPoolDraw(runAll(bad),d.id,'manual').error,/first played/);
   const choice=updatePoolDraw(r,d.id,settings,4,seats).state;
   assert.deepEqual(poolReceipt(certifyPoolDraw(runAll(choice),d.id,'manual').state.draw.divisions[0]).slots,seats);
@@ -160,4 +160,32 @@ test('pool standing uses the head-to-head result ahead of points and does not ne
   assert.ok(standings(group,results).find(s=>s.entry===b).difference>standings(group,results)[0].difference);
   assert.deepEqual(standings(group,results).map(s=>s.entry.id),[a.id,b.id,c.id,x.id]);
   assert.equal(playDraw(draw,null).size,31);
+});
+
+test("a rehearsal start locks pools and a manual score survives knockout setup",async()=>{
+  const {startRehearsalMatch,scoreRehearsalMatch}=await import("../src/lib/rehearsal/session.ts");
+  const lab=createRehearsal(fixture(4,false)),d=lab.draw.divisions[0];
+  const game=lab.draw.groups.flatMap(g=>g.games).find(g=>lab.schedule.slots.has(g.id+".0"));
+  assert.ok(game);
+  const start=startRehearsalMatch(lab,game.id);
+  assert.ok(start.state,start.error);
+  assert.equal(moveEntrant(start.state,{division:d.id,entry:d.groups[0][0].id,group:1,swap:d.groups[1][0].id}),null);
+  assert.match(updatePoolDraw(start.state,d.id,{...d.poolPlan.settings,advance:1},4).error,/locked/);
+  assert.equal(scoreRehearsalMatch(start.state,game.id,{kind:"score",a:10,b:10}).state,undefined);
+  const scored=scoreRehearsalMatch(start.state,game.id,{kind:"score",a:11,b:4}).state;
+  assert.deepEqual(resultsFor(scored).get(game.id).scores,[[11,4]]);
+  assert.match(scoreRehearsalMatch(scored,game.id,{kind:"score",a:4,b:11}).error,/reason/);
+  const played=runAll(scored);
+  assert.deepEqual(resultsFor(played).get(game.id).scores,[[11,4]]);
+  const updated=updatePoolDraw(played,d.id,{...d.poolPlan.settings,mode:"random"},4).state;
+  assert.deepEqual(resultsFor(updated).get(game.id).scores,[[11,4]]);
+});
+
+test("opening byes are visible bracket seats, not scoreable matches",async()=>{
+  const {openingByes}=await import("../src/lib/rehearsal/pool-draw.ts");
+  const layout=buildBracket(qualification([4,4,4,4,4,4],2),"random","twelve").layout;
+  assert.equal(layout.seats.length,16);
+  assert.equal(openingByes(layout.seats).length,4);
+  assert.equal(new Set(openingByes(layout.seats).map(b=>b.index)).size,4);
+  assert.equal(openingByes(Array.from({length:16},(_,i)=>String(i))).length,0);
 });

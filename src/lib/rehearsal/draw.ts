@@ -1,3 +1,4 @@
+import type { Outcome } from "../tournaments/round-robin.ts";
 import { leagueStandings, type LeagueScoring, type LeagueRow } from "../tournaments/league.ts";
 import { drawFormats, type DrawFormat } from "../events/competition.ts";
 import { lotOrder, poolLabel, seedOrder } from "./pool-draw.ts";
@@ -206,12 +207,17 @@ function score(game:Game,a:Entry,b:Entry,seed:number,upset?:string,withdrawn?:st
   const aWon=scores.filter(([x,y])=>x>y).length>scores.length/2;
   return {a,b,winner:aWon?a:b,loser:aWon?b:a,scores};
 }
-export function playDraw(draw:Draw,played:Set<string>|null,seed=716,upset?:string,withdrawn?:string):Map<string,Result> {
+export function playDraw(draw:Draw,played:Set<string>|null,seed=716,upset?:string,withdrawn?:string,manual?:ReadonlyMap<string,Outcome>):Map<string,Result> {
   const results=new Map<string,Result>();
   for(const g of draw.games) {
     if(played&&(!played.has(g.id)||g.pendingDraw)||!isActive(g,results)||g.onlyIfBWon&&!results.has(g.onlyIfBWon))continue;
     const a=resolve(draw,g.a,results),b=resolve(draw,g.b,results);
-    if(a&&b)results.set(g.id,score(g,a,b,seed,upset,withdrawn));
+    if(!a||!b)continue;
+    const outcome=manual?.get(g.id);
+    if(!outcome){results.set(g.id,score(g,a,b,seed,upset,withdrawn));continue;}
+    const aWon=outcome.kind==="walkover"?outcome.winner==="a":outcome.a>outcome.b;
+    results.set(g.id,{a,b,winner:aWon?a:b,loser:aWon?b:a,scores:outcome.kind==="score"?[[outcome.a,outcome.b]]:[],walkover:outcome.kind==="walkover"});
+
   }
   return results;
 }

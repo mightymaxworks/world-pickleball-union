@@ -76,22 +76,22 @@ test("undersized championship reports all missing slots and propagates dependenc
   assert.ok(lab.schedule.unplaced.some(s=>s.reason.includes("No court time")));
 });
 
-test("pool moves keep untouched results, reset affected draws, and never edit a kept group's entries",()=>{
-  const lab=runAll(createRehearsal(sample("championship")));
+test("pool moves and reseeding lock only the divisions that have started",()=>{
+  const initial=createRehearsal(sample("championship"));
+  const lab=nextRound(initial,"open").state;
   const groups=lab.draw.groups.filter(g=>g.division==="senior"),original=groups[0].entries[0],other=groups[1].entries[0];
-  const held=keepGroup(lab,groups[1].id);
-  assert.equal(moveEntrant(held,{division:"senior",entry:original.id,group:1,swap:other.id}),null);
-  const next=moveEntrant(lab,{division:"senior",entry:original.id,group:1,swap:other.id});
+  const edit={division:"senior",entry:original.id,group:1,swap:other.id};
+  assert.equal(moveEntrant(keepGroup(lab,groups[1].id),edit),null);
+  assert.equal(moveEntrant(nextRound(lab,"senior").state,edit),null);
+  const next=moveEntrant(lab,edit);
   assert.ok(next);
   assert.ok(next.draw.groupById.get(groups[1].id).entries.some(e=>e.id===original.id));
-  assert.ok(groups[0].games.every(g=>!next.played.has(g.id)));
-  assert.ok(groups[2].games.every(g=>next.played.has(g.id)&&next.schedule.slots.get(slotId(g,0)).start===lab.schedule.slots.get(slotId(g,0)).start));
-  assert.ok(next.draw.games.filter(g=>g.division==="senior"&&!g.group).every(g=>!next.played.has(g.id)));
-  const untouched=lab.draw.games.find(g=>g.division==="open");
+  const untouched=lab.draw.games.find(g=>g.division==="open"&&lab.played.has(g.id));
   assert.deepEqual(resultsFor(next).get(untouched.id),resultsFor(lab).get(untouched.id));
-  const seeded=exchangeSeeds(lab,{division:"open",a:"open-entry-1",b:"open-entry-4"});
-  assert.equal(seeded.draw.entries.get("open-entry-4").seed,1);
-  assert.ok(seeded.draw.games.filter(g=>g.division==="open").every(g=>!seeded.played.has(g.id)));
+  const seed={division:"open",a:"open-entry-1",b:"open-entry-4"};
+  assert.equal(exchangeSeeds(lab,seed),null);
+  assert.equal(exchangeSeeds(initial,seed).draw.entries.get("open-entry-4").seed,1);
+
 });
 
 test("step-by-step results advance pool entrants and team lines have valid adjudication",()=>{
