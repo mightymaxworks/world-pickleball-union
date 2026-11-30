@@ -31,7 +31,7 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
   },[eventId,event?.revision,retry]);
   const ws=state.workspace,plan=ws?.book.plans.find(p=>p.id===planId)??ws?.book.plans[0];
   const defaultTiming=plan?.timing??(draft.divisions.every(d=>plan?.rules.some(r=>r.division===d.id))?plan?.rules[0]:undefined);
-  const ready=!!event&&!!ws&&ws.revision>0&&!!plan?.windows.length&&!!draft.venue.trim()&&!!draft.date&&plan.days[0]===draft.date&&!!draft.divisions.length;
+  const ready=!!event&&!!ws&&!!plan?.windows.length&&!!draft.venue.trim()&&!!draft.date&&plan.days[0]===draft.date&&!!draft.divisions.length;
   async function run(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(!ready||!event||!ws||!plan||pending||loadingRoster)return;
@@ -67,15 +67,15 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
       <div className="rh-panel">
         <h2>Check your tournament setup</h2>
         <p>Event draft revision {event.revision} · Times in {draft.timezone}</p>
-        {ws.revision>0&&plan&&<>
+        {plan&&<>
           {ws.book.plans.length>1&&<label>Saved schedule<select value={plan.id} onChange={e=>{setPlanId(e.target.value);setError("");}}>{ws.book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
           <p><strong>{plan.days.length} {plan.days.length===1?"day":"days"} · {plan.courts.length} {plan.courts.length===1?"court":"courts"}</strong>{plan.days.length?" · "+plan.days.map(dayLabel).join(", "):""}</p>
+          {ws.revision===0&&<p>Using default court hours. Change them in Schedule if the venue hours differ.</p>}
           <details><summary>Court hours and reservations</summary><ul>{plan.windows.map(w=><li key={w.date+w.court}>{dayLabel(w.date)} · {plan.courts.find(c=>c.id===w.court)?.name} · {clock(w.start)}–{clock(w.end)}</li>)}
             {plan.bookings.map(b=><li key={b.id}>Reserved · {b.name} · {dayLabel(b.date)} · {clock(b.start)}–{clock(b.start+b.minutes)}</li>)}</ul></details>
         </>}
         {!draft.date||!draft.venue.trim()||!draft.divisions.length?<p>Add a date, venue and at least one division to your tournament.</p>:
-          !ready?<><p>{ws.revision===0?"Confirm and save your days and court hours in Schedule first. One day is enough.":
-            plan?.days[0]!==draft.date?"The saved schedule must start on your event date. Correct it in Schedule.":"Add court hours to your saved schedule."}</p>
+          !ready?<><p>{plan?.days[0]!==draft.date?"The saved schedule must start on your event date. Correct it in Schedule.":"Add court hours to your saved schedule."}</p>
             <button className="es-primary" type="button" onClick={onOpenSchedule}>Open schedule setup</button></>:
           <button className="es-secondary rh-guide-inline" type="button" onClick={onOpenSchedule}>Change days or court hours</button>}
       </div>

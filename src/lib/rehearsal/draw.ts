@@ -1,16 +1,17 @@
+import { leagueStandings, type LeagueScoring, type LeagueRow } from "../tournaments/league.ts";
 import { drawFormats, type DrawFormat } from "../events/competition.ts";
 import { lotOrder, poolLabel, seedOrder } from "./pool-draw.ts";
 import type { PoolPlan } from "./pool-plan.ts";
 
 export type Format=DrawFormat;
 export type Entry={id:string;name:string;players:number[];seed:number;points?:number};
-export type Division={id:string;name:string;format:Format;unit:"singles"|"doubles"|"teams";entries:Entry[];groups:Entry[][];requiredDay?:number;poolSize?:number;poolPlan?:PoolPlan};
+export type Division={id:string;name:string;format:Format;unit:"singles"|"doubles"|"teams";entries:Entry[];groups:Entry[][];requiredDay?:number;poolSize?:number;poolPlan?:PoolPlan;leagueScoring?:LeagueScoring};
 export type Source={type:"entry";id:string}|{type:"winner"|"loser";id:string}|{type:"qualifier";id:string;position:number};
 export type Game={id:string;number:number;division:string;stage:string;round:number;a:Source;b:Source;group?:string;onlyIfBWon?:string;team:boolean;pendingDraw?:boolean;poolFeeds?:string[];lateWithdrawal?:string};
-export type Group={id:string;name:string;division:string;entries:Entry[];qualify:number;games:Game[];tieLot?:string;ineligible?:string};
+export type Group={id:string;name:string;division:string;entries:Entry[];qualify:number;games:Game[];tieLot?:string;ineligible?:string;scoring?:LeagueScoring};
 export type Draw={divisions:Division[];games:Game[];groups:Group[];byId:Map<string,Game>;groupById:Map<string,Group>;entries:Map<string,Entry>};
 export type Result={a:Entry;b:Entry;winner:Entry;loser:Entry;scores:[number,number][];walkover?:boolean};
-export type Standing={entry:Entry;played:number;wins:number;difference:number};
+export type Standing=LeagueRow<Entry>;
 export type GroupEdit={division:string;entry:string;group:number;swap?:string};
 export type SeedEdit={division:string;a:string;b:string};
 export const formatLabels=drawFormats;
@@ -71,7 +72,7 @@ export function makeDraw(divisions:Division[]):Draw {
         const entries=withdrew?.duringPools?entrants.filter(e=>e.id!==withdrew.id):entrants;
         const count=entrants.filter(e=>e.id!==withdrew?.id).length;
         const group:Group={id,name,division:d.id,entries,qualify:d.format==="pools"?(plan?Math.min(count,plan.settings.advance):2):0,games:[],
-          tieLot:plan?plan.settings.seed+":"+id:undefined,ineligible:withdrew?.id};
+          tieLot:plan?plan.settings.seed+":"+id:undefined,ineligible:withdrew?.id,scoring:d.leagueScoring};
         poolFeeds.push(id);
         groups.push(group);
         let ring:Seat[]=entrants.map(source);
@@ -162,37 +163,17 @@ export function dependencies(draw:Draw,g:Game):string[] {
 }
 
 export function standings(group:Group,results:Map<string,Result>):Standing[] {
-  const rows=new Map(group.entries.map(entry=>[entry.id,{entry,wins:0,played:0,difference:0}]));
-  for(const g of group.games) {
+  const matches=group.games.flatMap(g=>{
     const r=results.get(g.id);
-    if(!r)continue;
-    const a=rows.get(r.a.id)!,b=rows.get(r.b.id)!;
-    a.played++;b.played++;
-    rows.get(r.winner.id)!.wins++;
-    const delta=r.scores.reduce((n,[x,y])=>n+x-y,0);
-    a.difference+=delta;b.difference-=delta;
-  }
-  const ranked=[...rows.values()].sort((a,b)=>b.wins-a.wins);
-  if(!group.tieLot)return ranked.sort((a,b)=>b.wins-a.wins||b.difference-a.difference||a.entry.seed-b.entry.seed);
-  const lot=lotOrder(ranked.map(r=>r.entry.id),group.tieLot);
-  const complete=group.games.every(g=>results.has(g.id));
-  const out:Standing[]=[];
-  for(let i=0;i<ranked.length;){
-    let j=i+1;while(j<ranked.length&&ranked[j].wins===ranked[i].wins)j++;
-    const tied=ranked.slice(i,j), ids=new Set(tied.map(r=>r.entry.id));
-    const mini=new Map(tied.map(r=>[r.entry.id,{wins:0,difference:0}]));
-    if(complete&&tied.length>1)for(const g of group.games){
-      const r=results.get(g.id)!;
-      if(!ids.has(r.a.id)||!ids.has(r.b.id))continue;
-      mini.get(r.winner.id)!.wins++;
-      const delta=Math.max(-10,Math.min(10,r.scores.reduce((n,[x,y])=>n+x-y,0)));
-      mini.get(r.a.id)!.difference+=delta;mini.get(r.b.id)!.difference-=delta;
-    }
-    tied.sort((a,b)=>mini.get(b.entry.id)!.wins-mini.get(a.entry.id)!.wins||
-      mini.get(b.entry.id)!.difference-mini.get(a.entry.id)!.difference||lot.indexOf(a.entry.id)-lot.indexOf(b.entry.id));
-    out.push(...tied);i=j;
-  }
-  return out;
+    if(!r)return [];
+    return [{a:r.a.id,b:r.b.id,winner:r.winner.id,
+      pointsA:r.walkover?0:r.scores.reduce((n,[x])=>n+x,0),
+      pointsB:r.walkover?0:r.scores.reduce((n,[,y])=>n+y,0)}];
+  });
+  return leagueStandings([...group.entries].sort((a,b)=>a.seed-b.seed),matches,{
+    scoring:group.scoring,complete:matches.length===group.games.length,fallback:"seed",resolveProvisional:true,
+    lot:group.tieLot?lotOrder(group.entries.map(r=>r.id),group.tieLot):undefined,
+  });
 }
 export const eligibleStandings=(group:Group,results:Map<string,Result>)=>standings(group,results).filter(r=>r.entry.id!==group.ineligible);
 export function resolve(draw:Draw,s:Source,results:Map<string,Result>):Entry|undefined {

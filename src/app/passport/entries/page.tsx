@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { signedInAccount } from "@/lib/control/http";
 import { entriesReady, entryPlayer, playerEntries } from "@/lib/entries/service";
+import { WorkspaceStatus } from "../../workspace-ui/workspace";
 import { registrationStatus } from "@/lib/entries/model";
 import "../../event-studio/studio.css";
 
@@ -13,11 +14,12 @@ export default async function MyEntries(){
   const player=account&&ready?await entryPlayer(account).catch(()=>null):null;
   const entries=player?await playerEntries(player.id):[];
   return <main className="es"><div className="es-shell"><section className="es-gate es-entry-loop">
-    <Link href="/passport">Player Passport</Link><h1>My tournament entries</h1>
+    <Link href="/passport">Player Passport</Link><h1>My tournament entries</h1><p>See what’s confirmed and what needs your attention.</p>
     {!account?<Link className="es-primary" href="/join?mode=login">Sign in to WPU</Link>:
       !ready?<p>Tournament entries are temporarily unavailable.</p>:
-      !entries.length?<p>No tournament entries yet.</p>:<ul className="es-entry-list">{entries.map(entry=><li key={entry.id}>
-        <span><strong>{entry.eventTitle}</strong><br/>{entry.name} · {registrationStatus[entry.status]}</span>
+      !entries.length?<div><p>No tournament entries yet.</p><Link className="es-primary" href="/competitions">Find a competition</Link></div>:<ul className="es-entry-list">{entries.map(entry=><li key={entry.id}>
+        <div><strong>{entry.eventTitle}</strong><p>{entry.name}</p>
+          <WorkspaceStatus tone={entry.status==="confirmed"?"ready":entry.status==="invited"||entry.status==="paying"||entry.status==="ready"?"attention":"neutral"}>{registrationStatus[entry.status]}</WorkspaceStatus></div>
         <Link className="es-secondary" href={"/events/"+entry.eventSlug+"/enter/"+entry.divisionId}>View status</Link>
       </li>)}</ul>}
   </section></div></main>;

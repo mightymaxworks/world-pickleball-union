@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { WorkspaceNext } from "../workspace-ui/workspace";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { intakeDecisions, intakeOrganisationTypes, type IntakeCase, type IntakeDecision } from "@/lib/organisation-intake-types";
@@ -69,14 +70,9 @@ export default function RequestDetails({item}: {item:IntakeCase}) {
       <h3>{decisionHistory[item.review.decision]}</h3>
       <p>Recorded by {item.review.name} · {item.review.createdAt} UTC</p>
       <p>{item.review.reason}</p>
-      {orgHref && <>
-        <p>{item.review.decision==="approve_new" ? "An organisation record was created." : "The application was linked to an existing organisation."}
-          {" "}This decision did not change public access or send an email to the applicant.</p>
-        <Link prefetch={false} className="wc-link-button" href={orgHref}>Open organisation record →</Link>
-        {item.type==="national_federation" && <p className="wc-portal-note">{item.review.decision==="approve_new"
-          ? "The federation portal is not open. Continue setup from the organisation record."
-          : "Check the existing portal status on the organisation record."}</p>}
-      </>}
+      {orgHref&&<WorkspaceNext title="Open the approved record"
+        detail={item.review.decision==="approve_new"?"The new record is listed under Organisations. This approval does not publish a portal or send an email.":"The application is linked to an existing record. This approval doesn’t change its public access."}
+        action={<Link prefetch={false} className="wc-link-button" href={orgHref}>{item.type==="national_federation"?"Open federation record":"Open organisation record"}</Link>}/>}
     </div>}
     {item.closed && !item.review && <p>This legacy enquiry was already marked reviewed or closed.</p>}
     {!final && <>

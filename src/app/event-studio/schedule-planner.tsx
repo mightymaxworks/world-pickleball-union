@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import EventTiming from "./event-timing";
+import TimeSelect from "./time-select";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import { divisionKinds, drawFormats, type Division } from "@/lib/events/competition";
 import { displayDate, type EventDraft } from "@/lib/events/model";
-import { bookingIssue, defaultRule, drawForPlan, generatePlan, MAX_COURTS, MAX_DAYS, MAX_MATCHES, MAX_SCENARIOS, parseScheduleBook, placementIssue, supported, timeMinutes, timeText, type Booking, type DrawMatch, type Placement, type Plan, type Rule, type ScheduleBook } from "@/lib/scheduling/planner";
+import { bookingIssue, defaultPlan, defaultRule, drawForPlan, generatePlan, MAX_COURTS, MAX_DAYS, MAX_MATCHES, MAX_SCENARIOS, parseScheduleBook, placementIssue, supported, timeMinutes, timeText, type Booking, type DrawMatch, type Placement, type Plan, type Rule, type ScheduleBook } from "@/lib/scheduling/planner";
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 
-type View="courts"|"divisions"|"board";
-const views:readonly [View,string][]=[["courts","Days & courts"],["divisions","Division windows"],["board","Court board"]];
-const clock=(value:number)=>value===1440?"":timeText(value);
+type View="estimate"|"courts"|"divisions"|"board";
+const views:readonly [View,string][]=[["estimate","Estimate timing"],["courts","Days & courts"],["divisions","Division windows"],["board","Court board"]];
+
 const effectiveRule=(plan:Plan,d:Division)=>plan.rules.find(r=>r.division===d.id)??{...defaultRule(d),...plan.timing};
 const updateRules=(plan:Plan,rules:Rule[])=>({...plan,rules:[...plan.rules.filter(r=>!rules.some(x=>x.division===r.division)),...rules]});
 function nextDay(day:string) {
@@ -16,16 +18,18 @@ function nextDay(day:string) {
 }
 type BoardItem={kind:"match";at:Placement;match:DrawMatch|undefined}|{kind:"booking";at:Booking};
 
-export default function SchedulePlanner({active,eventId,draft,saveEvent,goCompetition,onDirty}:{active:boolean;eventId?:string;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onDirty:(dirty:boolean)=>void}) {
+export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onDirty:(dirty:boolean)=>void}) {
   const [workspace,setWorkspace]=useState<ScheduleWorkspace>();
   const [book,setBook]=useState<ScheduleBook>();
   const [planId,setPlanId]=useState("baseline");
   const [loadAttempt,setLoadAttempt]=useState(0);
   const [loadError,setLoadError]=useState("");
-  const [view,setView]=useState<View>("courts");
+  const [view,setView]=useState<View>("estimate");
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const [saving,setSaving]=useState(false);
+  const savingRef=useRef(false);
+  const [saveError,setSaveError]=useState("");
   const [selectedDay,setSelectedDay]=useState("");
   const [move,setMove]=useState<DrawMatch|null>(null);
   const [renaming,setRenaming]=useState(false);
@@ -62,18 +66,26 @@ export default function SchedulePlanner({active,eventId,draft,saveEvent,goCompet
     setError("");setMessage("");
   }
   async function save() {
-    if(!eventId||!workspace||!book||saving)return;
+    if(!eventId||!workspace||!book||savingRef.current)return;
     const clean=parseScheduleBook(book);
-    if(!clean){setError("Check the court hours and division windows before saving.");return;}
-    setSaving(true);setError("");setMessage("");
+    if(!clean){setSaveError("Check the court hours and division windows before saving.");return;}
+    const snapshot=book;
+    savingRef.current=true;setSaving(true);setSaveError("");
     try {
       const response=await fetch("/api/event-studio/schedule",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:eventId,revision:workspace.revision,book:clean})});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||"Couldn’t save the schedule.");
-      setBook(result.book);setWorkspace(result);setMessage("Schedule settings saved to your draft. Nothing went live.");
-    }catch(err){setError(err instanceof Error?err.message:"Couldn’t save the schedule.");}
-    finally{setSaving(false);}
+      setBook(latest=>latest===snapshot?result.book:latest);
+      setWorkspace({...result,eventRevision:workspace.eventRevision});
+    }catch(err){setSaveError(err instanceof Error?err.message:"Couldn’t save the schedule.");}
+    finally{savingRef.current=false;setSaving(false);}
   }
+  const autosave=useEffectEvent(()=>void save());
+  useEffect(()=>{
+    if(!eventId||!workspace||!dirty||saving||saveError)return;
+    const timer=window.setTimeout(autosave,700);
+    return ()=>window.clearTimeout(timer);
+  },[eventId,workspace,book,dirty,saving,saveError]);
   function generate() {
     if(!plan||!draw||overLimit)return;
     const placements=generatePlan(plan,draw.matches);
@@ -99,12 +111,15 @@ export default function SchedulePlanner({active,eventId,draft,saveEvent,goCompet
     setBook({plans:[...book.plans,copy]});setPlanId(copy.id);setRenaming(true);setRemoving(false);setMessage("");setError("");
   }
 
-  return <fieldset className="es-schedule" disabled={saving}>
+  return <fieldset className="es-schedule">
     <header className="es-schedule-head">
       <div><p className="es-kicker">Private simulation</p><h1>Schedule</h1><p>Try days, courts and division windows before you publish. Only your organising workspace can see these plans.</p></div>
-      {plan&&<div className="es-schedule-actions"><span className="es-pill">{dirty?"Unsaved plan":workspace?.revision?"Saved privately":"New plan"}</span><button type="button" className="es-primary" disabled={(!dirty&&workspace?.revision!==0)||saving} onClick={()=>void save()}>{saving?"Saving…":"Save plan"}</button></div>}
+      {plan&&<div className="es-schedule-actions"><span className="es-pill" role="status">{saving?"Saving plan…":saveError?"Plan not saved":dirty?"Saving shortly…":workspace?.revision?"Plan saved privately":"Default court hours"}</span>
+        {saveError&&<button type="button" className="es-primary" onClick={()=>void save()}>Retry save</button>}</div>}
     </header>
-    {!eventId?<div className="es-schedule-panel"><h2>Save your event draft to get started</h2><p>You don’t need to publish or open registration to plan a schedule.</p><button type="button" className="es-secondary" onClick={saveEvent}>Save event draft</button></div>:
+    {!eventId?<><EventTiming key={JSON.stringify([draft.date,draft.divisions,draft.timezone])} draft={draft} plan={defaultPlan(draft.date)} published={false}/>
+      <div className="es-schedule-panel"><p>This estimate starts with two courts, 09:00–17:00. Create the private draft to change venue hours or keep the plan.</p>
+        <button type="button" className="es-secondary" onClick={saveEvent}>Create private draft</button></div></>:
     !plan||!draw||!book?loadError?<div className="es-schedule-panel"><p role="alert">{loadError}</p><button type="button" className="es-secondary" onClick={()=>{setLoadError("");setLoadAttempt(n=>n+1);}}>Try again</button></div>:<p role="status">Loading private schedule…</p>:<>
       <div className="es-schedule-scenario">
         <label>Scenario<select value={plan.id} onChange={e=>{setPlanId(e.target.value);setMove(null);setRenaming(false);setRemoving(false);setError("");setMessage("");}}>{book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
@@ -121,14 +136,17 @@ export default function SchedulePlanner({active,eventId,draft,saveEvent,goCompet
       </div>
       {comparing&&book.plans.length>1&&<ScenarioCompare plans={book.plans} divisions={draft.divisions}/>}
       <nav className="es-schedule-steps" aria-label="Schedule setup">{views.map(([key,title],index)=><button type="button" key={key} className="es-section-tab" aria-pressed={view===key} onClick={()=>{setView(key);setMove(null);}}><span>{index+1}</span> {title}</button>)}</nav>
-      <div className="es-schedule-bar">
+      {view!=="estimate"&&<div className="es-schedule-bar">
         <div><strong>{plan.days.length} {plan.days.length===1?"day":"days"} · {plan.courts.length} courts</strong><p>{validPlaced} of {draw.matches.length} matches placed without conflicts{conflicts.size?` · ${conflicts.size} flagged items`:""}</p></div>
         <button type="button" className="es-primary" onClick={generate} disabled={overLimit||!draw.matches.length||!plan.windows.length}>{plan.placements.length?"Regenerate unpinned":"Generate schedule"}</button>
-      </div>
+      </div>}
+      {saveError&&<p className="es-error" role="alert">{saveError}</p>}
       {error&&<p className="es-error" role="alert">{error}</p>}
       {message&&<p className="es-message" role="status">{message}</p>}
       {overLimit&&<p className="es-blank">This version can place up to {MAX_MATCHES} simulated matches per scenario. Reduce the simulated field sizes to generate a test plan for this event.</p>}
-      {!draft.divisions.length&&<p className="es-blank">Add a round-robin division in <button type="button" className="es-back" onClick={goCompetition}>Competition</button> to generate matches. You can still plan court hours and reservations here.</p>}
+      {view!=="estimate"&&!draft.divisions.length&&<p className="es-blank">Add a round-robin division in <button type="button" className="es-back" onClick={goCompetition}>Competition</button> to generate matches. You can still plan court hours and reservations here.</p>}
+      {view==="estimate"&&<EventTiming key={JSON.stringify([plan,draft.date,draft.divisions,draft.timezone])} draft={draft} plan={plan} eventId={eventId} published={published}
+        onApply={next=>{update(()=>next);setMessage("Suggested days and timing added. Existing match pins and reservations are unchanged.");}}/>}
       {view==="courts"&&<CourtSetup key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
       {view==="divisions"&&<DivisionSetup key={plan.id} plan={plan} divisions={draft.divisions} update={update}/>}
       {view==="board"&&<section className="es-schedule-panel">
@@ -182,11 +200,11 @@ function DayPicker({plan,day,setDay}:{plan:Plan;day:string;setDay:(day:string)=>
 
 function readTimes(form:FormData,defaultStart=0,defaultEnd=1440) {
   const from=String(form.get("start")??""), to=String(form.get("end")??"");
-  return {start:from?timeMinutes(from):defaultStart,end:to?timeMinutes(to):defaultEnd};
+  return {start:from?timeMinutes(from):defaultStart,end:to==="24:00"?1440:to?timeMinutes(to):defaultEnd};
 }
 function validTimes(start:number,end:number) {return Number.isFinite(start)&&Number.isFinite(end)&&start<end;}
 function timeFields(start:number,end:number,required=false) {
-  return <><label>From<input name="start" type="time" required={required} defaultValue={start===0&&!required?"":clock(start)}/></label><label>Until<input name="end" type="time" required={required} defaultValue={clock(end)}/></label></>;
+  return <><label>From<TimeSelect name="start" required={required} defaultValue={start===0&&!required?"":timeText(start)} placeholder={required?"Choose a time":"No start restriction"}/></label><label>Until<TimeSelect name="end" midnight required={required} defaultValue={end===1440&&!required?"":timeText(end)} placeholder={required?"Choose a time":"No end restriction"}/></label></>;
 }
 type Update=(change:(plan:Plan)=>Plan)=>void;
 
@@ -257,7 +275,7 @@ function CourtSetup({plan,day,setDay,eventDate,timezone,update,matches}:{plan:Pl
       <form className="es-schedule-actions" key={day} onSubmit={putBooking}>
         <label>Reservation<input name="label" required maxLength={80} placeholder="Open final"/></label>
         <label>Court<select name="court" required>{plan.windows.filter(w=>w.date===day).map(w=><option key={w.court} value={w.court}>{plan.courts.find(c=>c.id===w.court)?.name}</option>)}</select></label>
-        <label>Start<input name="when" type="time" required/></label>
+        <label>Start<TimeSelect name="when" required/></label>
         <label>Minutes<input name="duration" type="number" min={5} max={1440} required defaultValue={30}/></label>
         <button type="submit" className="es-secondary" disabled={!plan.windows.some(w=>w.date===day)}>Add reservation</button>
       </form>
@@ -358,7 +376,7 @@ function MoveMatch({match,plan,day,submit,close}:{match:DrawMatch;plan:Plan;day:
     <div className="es-schedule-actions">
       <label>Day<select value={date} onChange={e=>{setDate(e.target.value);setError("");}} required><option value="" disabled>Choose a day</option>{plan.days.map(d=><option key={d} value={d}>{displayDate(d)}</option>)}</select></label>
       <label>Court<select key={date} name="court" defaultValue={current?.court} required>{plan.windows.filter(w=>w.date===date).map(w=><option key={w.court} value={w.court}>{plan.courts.find(c=>c.id===w.court)?.name}</option>)}</select></label>
-      <label>Start<input name="start" type="time" required defaultValue={current?timeText(current.start):""}/></label>
+      <label>Start<TimeSelect name="start" required defaultValue={current?timeText(current.start):""}/></label>
       <label className="es-schedule-check"><input type="checkbox" name="pin" defaultChecked/> Pin this match</label>
     </div>
     <div className="es-schedule-actions"><button type="submit" className="es-primary" disabled={!plan.windows.some(w=>w.date===date)}>Apply move</button><button type="button" className="es-back" onClick={close}>Cancel</button></div>

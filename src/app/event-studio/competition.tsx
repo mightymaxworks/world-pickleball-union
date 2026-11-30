@@ -101,7 +101,7 @@ export default function Competition({
   }
   return <div className="es-comp">
     <header className="es-comp-header">
-      <div><p className="es-kicker">Event Studio</p><h1>Competition</h1><p>Set up the divisions players can enter. Add schedule highlights in Programme when you’re ready.</p></div>
+      <div><p className="es-kicker">Event Studio</p><h1>Divisions</h1><p>Set up the divisions players can enter. Add schedule highlights in Programme when you’re ready.</p></div>
       <CompetitionStatus isPublic={isPublic} liveCount={Object.keys(workspace?.live??{}).length} hasLocal={draft.divisions.some(d=>d.entry.mode==="open"&&canSanctionDivision(d))}/>
     </header>
     <EventDetails draft={draft} change={change} compact/>
@@ -155,11 +155,29 @@ export default function Competition({
             </select></label>}
             <label>Division name<input maxLength={MAX_DIVISION_NAME} value={d.name} onChange={e=>update(d,{name:e.target.value})}/></label>
             <div className="es-comp-edit-row">
-              <label>Format<select value={d.format} onChange={e=>update(d,{format:e.target.value as DrawFormat})}>
+              <label>Format<select value={d.format} onChange={e=>{const format=e.target.value as DrawFormat;update(d,{format,leagueScoring:format==="pools"||format==="round-robin"?d.leagueScoring:undefined});}}>
                 {Object.entries(drawFormats).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
               <label>Capacity ({meta.units})<input type="number" inputMode="numeric" min={2} max={MAX_DIVISION_CAPACITY} step={1} value={d.capacity??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{capacity:Number.isSafeInteger(n)&&n>=0?n:null});}}/></label>
             </div>
-            {d.format==="pools"&&<p className="es-comp-help">Each entry plays every other entry in its group. In Rehearsal, choose who advances to the single-elimination bracket and how to draw it. Plan to run live draws and scoring outside Event Studio for this format for now.</p>}
+            {(d.format==="round-robin"||d.format==="pools")&&<fieldset className="es-fields es-league-settings">
+              <legend>Pool scoring</legend>
+              <label>How are entries ranked?<select value={d.leagueScoring?"league":"wins"} onChange={e=>update(d,{leagueScoring:e.target.value==="league"?{mode:"league",win:3,loss:0}:undefined})}>
+                <option value="wins">Most match wins</option><option value="league">League points</option>
+              </select></label>
+              {d.leagueScoring&&(()=>{
+                const scoring=d.leagueScoring;
+                return <div className="es-comp-edit-row">
+                  <label>Points for a win<select value={scoring.win} onChange={e=>{const win=Number(e.target.value);update(d,{leagueScoring:{...scoring,win,loss:Math.min(win-1,scoring.loss)}});}}>
+                    {Array.from({length:Math.max(10,scoring.win)},(_,i)=><option key={i+1}>{i+1}</option>)}
+                  </select></label>
+                  <label>Points for a loss<select value={scoring.loss} onChange={e=>update(d,{leagueScoring:{...scoring,loss:Number(e.target.value)}})}>
+                    {Array.from({length:scoring.win},(_,i)=><option key={i}>{i}</option>)}
+                  </select></label>
+                </div>;
+              })()}
+              <p className="es-comp-help">These rules don’t change WPU ranking points. A match must have a winner in this format. The published setup is locked when registration opens.</p>
+              {d.format==="pools"&&<p className="es-comp-help">Each pool plays a round robin. Use Rehearsal to compare group sizes and see how the knockout follows the tables.</p>}
+            </fieldset>}
             {d.kind!=="team"&&<label>Minimum age <small>Optional · measured on the event date</small>
               <input type="number" inputMode="numeric" min={1} max={120} step={1} value={d.minimumAge??""} onChange={e=>{
                 const n=e.target.valueAsNumber;if(e.target.value===""||validMinimumAge(n))update(d,{minimumAge:e.target.value===""?undefined:n});

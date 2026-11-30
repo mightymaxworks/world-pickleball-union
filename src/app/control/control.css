@@ -105,3 +105,9 @@ a.wc-row-title:hover, .wc-request-list a:hover .wc-row-title { text-decoration:u
 .wc-sanction-decision label{display:grid;gap:.35rem}
 .wc-sanction-decision textarea{max-width:34rem;width:100%;border:1px solid var(--line);border-radius:.35rem;padding:.5rem}
 .wc-sanction-error{color:#852e25;font-weight:650}
+
+/* Workspace actions remain easy to find on a phone or at high zoom. */
+.wc button,.wc-link-button,.wc-tabs a,.wc-filters a,.wc input,.wc select{min-height:2.75rem}
+.wc summary{cursor:pointer;padding:.5rem 0;font-weight:700}
+.wc button:focus-visible,.wc a:focus-visible,.wc summary:focus-visible{outline:2px solid #244472;outline-offset:3px}
+.wc-case .wpu-work-next p{margin:.45rem 0 0}

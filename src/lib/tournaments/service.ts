@@ -1,10 +1,14 @@
+import { clockMinutes, knockoutMatches, lastSlotEnd, liveKnockoutPreview, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
+import { parseLeagueScoring } from "./league.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { isEventId } from "../events/model.ts";
-import { assignCourts, circleDraw, emptyRun, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type Pair, type PublicRun, type RunState } from "./round-robin.ts";
+import { assignCourts, circleDraw, emptyRun, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type Pair, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
-const eligible=`r.kind IN ('doubles','mens-doubles','womens-doubles','mixed') AND r.fee_minor=0
-  AND r.capacity BETWEEN ${MIN_PAIRS} AND ${MAX_PAIRS} AND json_extract(r.division_json,'$.format')='round-robin'`;
+const poolFormat="json_extract(r.division_json,'$.format')='pools'";
+const eligible=`r.kind IN ('doubles','mens-doubles','womens-doubles','mixed') AND (
+  (r.fee_minor=0 AND r.capacity BETWEEN ${MIN_PAIRS} AND ${MAX_PAIRS} AND json_extract(r.division_json,'$.format')='round-robin') OR
+  (r.capacity BETWEEN ${MIN_POOL_PAIRS} AND ${MAX_POOL_PAIRS} AND ${poolFormat}))`;
 const fromRegistration="FROM wpu_event_registration r JOIN wpu_studio_events e ON e.id=r.event_id";
 const scoped=`r.event_id=? AND e.published_json IS NOT NULL AND ${eligible} AND ${organiserPredicate("e.organisation_id")}`;
 const activeOffers="EXISTS(SELECT 1 FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id AND t.status='offered' AND t.hold_until>unixepoch())";
@@ -24,23 +28,26 @@ export async function runChoices(account:string,event:string) {
 
 export async function runWorkspace(account:string,event:string,division:string) {
   const [row]=await queryD1(`SELECT r.division_name,r.closes_at,r.event_date,r.time_zone,${activeOffers} AS offers,
-    e.slug,x.revision,x.state_json,x.public_revision
+    e.slug,x.revision,x.state_json,x.public_revision, r.division_json, (${poolFormat}) AS pools_format
     ${fromRegistration} LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE ${scoped} AND r.division_id=?`,[event,account,division]);
   if(!row)return null;
   const state=row.state_json?JSON.parse(String(row.state_json)) as RunState:emptyRun();
+  const poolFormatEnabled=row.pools_format===1;
+  if(!state.pairs.length)state.scoring=parseLeagueScoring(JSON.parse(String(row.division_json)).leagueScoring)??undefined;
+  const maxPairs=poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,minPairs=poolFormatEnabled?MIN_POOL_PAIRS:MIN_PAIRS;
   const [confirmed,audit]=await Promise.all([
     state.pairs.length?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner
       ${fromRegistration} JOIN wpu_event_entries t ON t.event_id=r.event_id AND t.division_id=r.division_id
       JOIN wpu_persons l ON l.id=t.lead_id JOIN wpu_persons p ON p.id=t.partner_id
       WHERE ${scoped} AND r.division_id=? AND t.status='confirmed'
-      ORDER BY t.created_at,t.id LIMIT ${MAX_PAIRS+1}`,[event,account,division]),
+      ORDER BY t.created_at,t.id LIMIT ${maxPairs+1}`,[event,account,division]),
     row.revision?queryD1(`SELECT a.revision,a.detail_json,a.recorded_at
       ${fromRegistration} JOIN wpu_tournament_run_audit a ON a.event_id=r.event_id AND a.division_id=r.division_id
       WHERE ${scoped} AND r.division_id=? AND a.action='correct' ORDER BY a.revision DESC LIMIT 10`,
       [event,account,division]):Promise.resolve([]),
   ]);
-  return {divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
+  return {poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
     candidates:confirmed.map((p):Pair=>({id:String(p.id),label:String(p.lead)+" / "+String(p.partner)})),
@@ -53,14 +60,14 @@ export async function changeRun(account:string,event:string,division:string,comm
   const run=await runWorkspace(account,event,division);
   if(!run)return fail(404,"This division is not available in Run tournament.");
   if(command.revision!==run.revision)return fail(409,"This division changed. Reload before saving.");
-  const state=run.state;
+  let state=run.state;
   const nextRevision=run.revision+1;
   let action=command.action;
   let detail:Record<string,unknown>={}, publish:string|null=null, lockIds:string[]|null=null;
   if(action==="check-in"){
     if(state.pairs.length)return fail(409,"The roster is already locked.");
     const ids=command.ids;
-    if(!Array.isArray(ids)||ids.length>MAX_PAIRS||new Set(ids).size!==ids.length||
+    if(!Array.isArray(ids)||ids.length>run.maxPairs||new Set(ids).size!==ids.length||
       !ids.every(id=>isEventId(id)&&run.candidates.some(p=>p.id===id)))return fail(422,"Choose pairs from the confirmed entries.");
     state.checkedIn=ids;
     detail={checkedIn:ids};
@@ -69,34 +76,66 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(!run.registrationClosed||run.activeOffers)return fail(409,"Wait for the entry deadline and any active waitlist offers before locking the roster.");
     const pairs=run.candidates.filter(p=>state.checkedIn.includes(p.id));
     if(pairs.length!==state.checkedIn.length)return fail(409,"A checked-in pair is no longer confirmed. Review check-in before locking.");
-    if(pairs.length<MIN_PAIRS||pairs.length>MAX_PAIRS)return fail(422,"Check in between 3 and 16 confirmed pairs.");
+    if(pairs.length<run.minPairs||pairs.length>run.maxPairs)return fail(422,"Check in between "+run.minPairs+" and "+run.maxPairs+" confirmed pairs.");
+    if(run.poolFormat&&command.advance!==undefined&&command.advance!==1&&command.advance!==2)return fail(422,"Choose one or two qualifiers per pool.");
     state.pairs=pairs;
-    state.matches=circleDraw(pairs.length);
+    if(run.poolFormat){
+      state.pools=startLivePools(pairs.length,crypto.randomUUID(),command.advance===1?1:2);
+      state.matches=poolMatches(state.pools.groups);
+    }else state.matches=circleDraw(pairs.length);
     lockIds=pairs.map(p=>p.id);
-    detail={pairs:lockIds,matches:state.matches.length};
+    detail={pairs:lockIds,matches:state.matches.length,...(state.pools?{poolSeed:state.pools.seed,pools:state.pools.groups,advance:state.pools.advance}:{})};
+  }else if(action==="move-pool"){
+    const {from,to,pair,swap}=command;
+    if(typeof from!=="number"||typeof to!=="number"||typeof pair!=="number"||swap!==undefined&&typeof swap!=="number"||
+      ![from,to,pair,...(swap===undefined?[]:[swap])].every(Number.isInteger))return fail(422,"Choose valid pools and a pair.");
+    const amended=moveLivePool(state,from,to,pair,swap);
+    if(!amended)return fail(409,"Pool changes must leave enough entries in each pool and must happen before a score is recorded.");
+    if(state.matches.some(m=>m.court)&&command.confirmed!==true)return fail(422,"Confirm that changing groups clears their court schedule.");
+    state=amended;action="lock";detail={kind:"pool-move",from,to,pair,swap};
+  }else if(action==="lock-knockout"){
+    if(!state.pools||state.pools.knockout)return fail(409,"This knockout draw is not available to lock.");
+    if(command.confirmed!==true)return fail(422,"Confirm the qualifier review before locking the knockout.");
+    const preview=liveKnockoutPreview(state);
+    if(!preview)return fail(422,"Finish all pool matches before locking a valid knockout draw.");
+    state.pools.knockout=preview;
+    state.matches.push(...knockoutMatches(state));
+    action="lock";detail={kind:"knockout",seed:"knockout:"+state.pools.seed,seats:preview.seats,entries:preview.entries};
   }else if(action==="schedule"){
-    const matches=assignCourts(state.matches,command.start,command.minutes,command.courts);
+    const knockout=command.stage==="knockout";
+    if(knockout&&(!state.pools?.knockout||typeof command.start!=="string"||
+      clockMinutes(command.start)<lastSlotEnd(state.matches.filter(m=>m.stage!=="knockout"),state.pools.minutes??20)))
+      return fail(422,"Choose a knockout start after the last scheduled pool match.");
+    if(!knockout&&state.pools?.knockout)return fail(409,"Pool times are locked after the knockout draw.");
+    const target=state.matches.filter(m=>knockout?m.stage==="knockout":m.stage!=="knockout");
+    const matches=assignCourts(target,command.start,command.minutes,command.courts);
     if(!matches)return fail(422,"Choose distinct courts and valid match slots that fit on the event day. Scheduling is locked once a result is recorded.");
-    state.matches=matches;
-    detail={start:command.start,minutes:command.minutes,courts:command.courts};
+    if(!knockout&&state.pools)state.pools.minutes=Number(command.minutes);
+    state.matches=knockout?[...state.matches.filter(m=>m.stage!=="knockout"),...matches]:matches;
+    detail={start:command.start,minutes:command.minutes,courts:command.courts,stage:knockout?"knockout":"pool-play"};
   }else if(action==="score"){
     const match=state.matches.find(m=>m.id===command.match);
     const outcome=parseOutcome(command.outcome);
-    if(!match?.court||!outcome)return fail(422,"Choose a scheduled match and enter a valid completed score or walkover.");
+    if(!match?.court||!outcome||match.a<0||match.b<0)return fail(422,"Choose a scheduled match with both entries assigned, and enter a valid completed score or walkover.");
     if(JSON.stringify(match.outcome)===JSON.stringify(outcome))return {ok:true as const,run};
+    if(state.pools?.knockout&&match.stage!=="knockout")return fail(409,"Pool results are locked because the knockout draw is official.");
     const previous=match.outcome;
     if(previous){
       const reason=typeof command.reason==="string"?command.reason.trim():"";
       if(!reason||reason.length>300)return fail(422,"Give a correction reason of up to 300 characters.");
+      if(match.stage==="knockout"&&state.matches.some(m=>m.stage==="knockout"&&m.round>match.round&&m.outcome))
+        return fail(409,"A later knockout round has already been scored. This correction needs an official review.");
       action="correct";
       detail={match:match.id,previous,outcome,reason};
     }else detail={match:match.id,outcome};
     match.outcome=outcome;
+    if(match.stage==="knockout")state.matches=[...state.matches.filter(m=>m.stage!=="knockout"),...knockoutMatches(state)];
   }else if(action==="publish"){
-    if(!state.matches.length||state.matches.some(m=>!m.court||!m.outcome))return fail(422,"Record an outcome for every scheduled match before publishing.");
+    if(!state.matches.length||state.pools&&!state.pools.knockout||state.matches.some(m=>!m.court||!m.outcome))return fail(422,"Record an outcome for every scheduled match before publishing.");
     if(run.revision===run.publishedRevision)return {ok:true as const,run};
     if(command.confirmed!==true)return fail(422,"Confirm that the organiser has verified the results.");
-    publish=JSON.stringify(publicRun(state));
+    const pools:PublicPool[]|undefined=state.pools?livePoolTables(state).map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...r})=>({pair:entry.pair,...r}))})):undefined;
+    publish=JSON.stringify(publicRun(state,pools));
     detail={matches:state.matches.length,replaces:run.publishedRevision};
   }else return fail(400,"Unknown tournament action.");
 

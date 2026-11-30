@@ -39,7 +39,7 @@ test("validate completed games and count walkovers without fictitious margin",()
 });
 
 const binding=Symbol.for("__cloudflare-context__");
-async function fixture(t){
+async function fixture(t,format="round-robin"){
  const db=new DatabaseSync(":memory:");
  for(const name of ["identity-foundation-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","event-studio-v1","event-sanction-v1","event-entries-v1","tournament-run-v1"]){
   db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
@@ -55,7 +55,7 @@ async function fixture(t){
   db.prepare("INSERT INTO wpu_auth_emails(email_normalized,account_id,verified_at) VALUES(?,?,?)").run("p"+i+"@example.org","a"+i,"2026-01-01");
  }
  db.exec("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) VALUES('host','a1','organiser','organisation','one'),('other','a8','organiser','organisation','two')");
- const division={...newDivision("doubles",crypto.randomUUID(),[]),format:"round-robin",capacity:6};
+ const division={...newDivision("doubles",crypto.randomUUID(),[]),format,capacity:6,...(format==="pools"?{leagueScoring:{mode:"league",win:3,loss:0}}:{})};
  const draft={title:"Round robin rehearsal",date:new Date(Date.now()+8*86400000).toISOString().slice(0,10),timezone:"Asia/Singapore",venue:"Fixture courts",description:"",activities:[],divisions:[division]};
  const event=await createEvent("a1","one",draft);
  assert.equal((await changeEvent("a1",event.id,event.revision,"publish")).status,"ok");
@@ -124,4 +124,56 @@ test("isolated rehearsal from real entry workflow through verification and a pub
  const audit=db.prepare("SELECT action,detail_json FROM wpu_tournament_run_audit WHERE event_id=? ORDER BY revision").all(event.id);
  assert.deepEqual(audit.map(a=>a.action),["check-in","lock","schedule","score","score","score","publish","correct","publish"]);
  assert.deepEqual(JSON.parse(audit[7].detail_json).previous,{kind:"score",a:11,b:5});
+});
+
+test("live pools share league standings, block changed qualifiers after locking and publish only final results",async t=>{
+ const {db,event,division}=await fixture(t,"pools");
+ db.prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?").run(event.id);
+ const get=()=>runWorkspace("a1",event.id,division.id);
+ const pub=()=>publicResultFor(event.slug,division.id);
+ const act=(action,revision,fields={})=>changeRun("a1",event.id,division.id,{action,revision,...fields});
+ const ids=(await get()).candidates.map(p=>p.id);
+ assert.equal((await get()).poolFormat,true);
+ let run=(await act("check-in",0,{ids})).run;
+ run=(await act("lock",run.revision,{advance:2})).run;
+ assert.deepEqual(run.state.pools.groups.map(g=>g.length),[2,2]);
+ assert.equal(run.state.matches.length,2);
+ assert.equal(run.state.scoring.win,3);
+ assert.equal((await act("lock-knockout",run.revision,{confirmed:true})).status,422);
+ run=(await act("schedule",run.revision,{start:"09:00",minutes:20,courts:["Court 1","Court 2"]})).run;
+ const [[first],[second]]=run.state.pools.groups;
+ assert.equal((await act("move-pool",run.revision,{from:0,to:1,pair:first,swap:second})).status,422);
+ run=(await act("move-pool",run.revision,{from:0,to:1,pair:first,swap:second,confirmed:true})).run;
+ assert.equal(run.state.matches.every(m=>!m.time),true);
+ run=(await act("schedule",run.revision,{start:"09:00",minutes:20,courts:["Court 1","Court 2"]})).run;
+ for(const m of run.state.matches)run=(await act("score",run.revision,{match:m.id,outcome:{kind:"score",a:11,b:7}})).run;
+ assert.equal((await act("publish",run.revision,{confirmed:true})).status,422);
+ assert.equal((await act("move-pool",run.revision,{from:1,to:0,pair:first,swap:second,confirmed:true})).status,409);
+ assert.equal((await act("lock-knockout",run.revision)).status,422);
+ run=(await act("lock-knockout",run.revision,{confirmed:true})).run;
+ assert.ok(run.state.pools.knockout);
+ assert.deepEqual(run.state.matches.filter(m=>m.stage==="knockout").map(m=>m.round),[1,1,2]);
+ const membership=new Map(run.state.pools.groups.flatMap((g,i)=>g.map(p=>[p,i])));
+ for(const m of run.state.matches.filter(m=>m.stage==="knockout"&&m.round===1))assert.notEqual(membership.get(m.a),membership.get(m.b));
+ assert.equal((await act("schedule",run.revision,{stage:"knockout",start:"09:10",minutes:20,courts:["Court 1","Court 2"]})).status,422);
+ run=(await act("schedule",run.revision,{stage:"knockout",start:"09:20",minutes:20,courts:["Court 1","Court 2"]})).run;
+ const editPool=run.state.matches[0];
+ assert.equal((await act("score",run.revision,{match:editPool.id,reason:"Score correction",outcome:{kind:"score",a:7,b:11}})).status,409);
+ const final=run.state.matches.at(-1);
+ assert.equal((await act("score",run.revision,{match:final.id,outcome:{kind:"score",a:11,b:7}})).status,422);
+ for(const id of run.state.matches.filter(m=>m.stage==="knockout").map(m=>m.id)){
+  const response=await act("score",run.revision,{match:id,outcome:{kind:"score",a:11,b:7}});
+  assert.equal(response.ok,true,response.error);
+  run=response.run;
+ }
+ const firstKnockout=run.state.matches.find(m=>m.stage==="knockout");
+ assert.equal((await act("score",run.revision,{match:firstKnockout.id,reason:"Score correction",outcome:{kind:"score",a:7,b:11}})).status,409);
+ assert.equal(await pub(),null);
+ run=(await act("publish",run.revision,{confirmed:true})).run;
+ const published=await pub();
+ assert.ok(published.result.final);
+ assert.equal(published.result.pools.length,2);
+ assert.ok(published.result.pools.every(p=>p.rows[0].leaguePoints===3&&p.rows[0].pointsFor===11));
+ assert.ok(ids.every(id=>!JSON.stringify(published).includes(id)));
+ assert.doesNotMatch(JSON.stringify(published),/example.org|WPU-TEST/);
 });

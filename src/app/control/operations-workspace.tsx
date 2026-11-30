@@ -229,8 +229,8 @@ export async function OrganisationRequests({query,staff}: {query: ControlQuery; 
   const queueHref = controlHref("requests",{...filters,offset});
   return <>
     <section className={selected ? "wc-ops-intro wc-queue-intro wc-queue-intro-with-selection" : "wc-ops-intro wc-queue-intro"}>
-      <h2>Organisation participation requests</h2>
-      <p>Review new and existing applications. Approval does not open a portal or confer formal membership.</p>
+      <h2>Organisation applications</h2>
+      <p>Start with applications that need a decision. Approval does not open a portal or confer formal membership.</p>
     </section>
     <div className={selected ? "wc-request-grid has-selection" : "wc-request-grid"}>
       <section className="wc-box wc-request-queue" aria-labelledby="wc-queue-list">

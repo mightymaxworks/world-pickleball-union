@@ -19,7 +19,8 @@ vm.runInNewContext(outputText,{
    if(id==="@/lib/events/model") return model;
    if(id==="@/lib/events/sanction") return sanction;
    if(id==="next/dynamic") return {default:()=>()=>null};
-   if(id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./run-tournament" || id==="./schedule-planner") return {default:()=>null};
+   if(id==="../workspace-ui/workspace") return { WorkspaceStatus:({children})=>children, WorkspaceNext:({action})=>action };
+   if(id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./run-tournament" || id==="./schedule-planner" || id==="./time-select") return {default:()=>null};
    return require(id);
  },
 },{filename:"studio.tsx"});

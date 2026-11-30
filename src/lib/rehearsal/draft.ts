@@ -40,13 +40,13 @@ export function draftFixture(source:DraftSource,timing:{minutes:number;rest:numb
         for(const player of entry.players){seen.add(player.id);playerLabels[player.id]=player.label;}
         return {id:entry.id,players:entry.players.map(p=>p.id),name:entry.players.map(p=>p.label).join(" / "),seed:i+1};
       });
-      return {id:d.id,name:d.name,unit,format:d.format,entries,groups:rehearsalGroups(entries,d.format)};
+      return {id:d.id,name:d.name,unit,format:d.format,leagueScoring:d.leagueScoring,entries,groups:rehearsalGroups(entries,d.format)};
     }
     const size=counts[d.id];
     if(!Number.isInteger(size)||size<2||size>Math.min(d.capacity??MAX_EXPECTED_ENTRIES,MAX_EXPECTED_ENTRIES))throw new Error("Enter a supported expected field for "+d.name+".");
     const slots=size*(unit==="singles"?1:unit==="doubles"?2:8),people=Array.from({length:slots},(_,i)=>stressOverlap&&i<Math.min(8,count)?i+1:++count);
     people.forEach(id=>seen.add(id));
-    return division({id:d.id,name:d.name,unit,format:d.format,size,people});
+    return {...division({id:d.id,name:d.name,unit,format:d.format,size,people}),leagueScoring:d.leagueScoring};
   }).map(d=>{
     if(d.format!=="pools"||!d.groups.length)return d;
     const entries=roster?d.entries:d.entries.map(e=>({...e,points:d.entries.length-e.seed+1}));

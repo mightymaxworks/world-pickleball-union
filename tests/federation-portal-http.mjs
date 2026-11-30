@@ -179,7 +179,9 @@ const restored = (await list(detailPath)).member;
 assert.equal(restored.rosterStatus, "listed");
 assert.deepEqual(restored.history.map(event => event.status), ["listed", "on_hold"]);
 const staffPage = await request("/control", { id: "pilot-operator", staff: "pilot-operator" });
-assert.match(await staffPage.text(), /Federation Members/);
+const memberWorkspaceHtml=await staffPage.text();
+assert.match(memberWorkspaceHtml, /Federation members/);
+assert.match(memberWorkspaceHtml, /Find a member/);
 
 await issue(undefined, "bhutan-reference", 401);
 await issue("player", "bhutan-reference", 400, false);

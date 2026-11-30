@@ -10,7 +10,7 @@ export const isInvite=(value:unknown):value is string=>typeof value==="string"&&
 export type Currency="SGD"|"USD";
 export const isCurrency=(value:unknown):value is Currency=>value==="SGD"||value==="USD";
 export const registrationStatus={
- invited:"Partner invited",waitlisted:"Waitlisted",offered:"Place available",ready:"Ready to pay",paying:"Checkout in progress",
+ invited:"Waiting for partner",waitlisted:"Waitlisted",offered:"Place available",ready:"Ready to pay",paying:"Checkout in progress",
  confirmed:"Confirmed",withdrawn:"Withdrawn",expired:"Hold expired",
 } as const;
 export type EntryStatus=keyof typeof registrationStatus;

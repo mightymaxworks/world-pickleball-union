@@ -1,3 +1,4 @@
+import TimeSelect from "./time-select";
 import { useEffect, useRef, useState } from "react";
 import { canRegisterDivision, feeUnit, formatFee, registrationStatus, toMinorUnits, type Currency, type EntryStatus, type PilotKind, type Registration, type RegistrationSetup, type RegistrationSetupChange, type SavedRegistrationSetup } from "@/lib/entries/model";
 import { registrationStage } from "@/lib/entries/workspace";
@@ -33,7 +34,9 @@ function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
   const batch=choices.length>1;
   const initial=batch?undefined:setups.find(s=>s.divisionId===choices[0].id);
   const starting=initial?.settings??defaultSetup;
-  const [close,setClose]=useState(()=>localTime(starting.closesAt));
+  const deadline=localTime(starting.closesAt);
+  const [closeDate,setCloseDate]=useState(deadline.slice(0,10));
+  const [closeTime,setCloseTime]=useState(deadline.slice(11));
   const [paid,setPaid]=useState(starting.amount!==0);
   const [playerFee,setPlayerFee]=useState(starting.amount&&feeUnit(choices[0].kind)==="per player"?String(starting.amount/100):"");
   const [pairFee,setPairFee]=useState(starting.amount&&feeUnit(choices[0].kind)==="per pair"?String(starting.amount/100):"");
@@ -48,7 +51,8 @@ function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
 
   function save(){
     setError("");
-    const closesAt=close?Math.floor(new Date(close).getTime()/1000):null;
+    if(Boolean(closeDate)!==Boolean(closeTime)){setError("Choose both a deadline date and time, or leave both blank.");return;}
+    const closesAt=closeDate?Math.floor(new Date(closeDate+"T"+closeTime).getTime()/1000):null;
     const playerAmount=paid?toMinorUnits(playerFee):0, pairAmount=paid?toMinorUnits(pairFee):0;
     if(closesAt!==null&&!Number.isFinite(closesAt)||paid&&(
       hasPlayers&&!!playerFee.trim()&&(playerAmount===null||playerAmount<50)||
@@ -69,7 +73,8 @@ function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
     </div>}
     <fieldset className="es-fields es-setup-fields" disabled={busy}>
       <div className="es-comp-edit-row es-reg-field-row">
-        <label>Entry deadline <small>In your device’s time zone</small><input type="datetime-local" value={close} onChange={e=>setClose(e.target.value)}/></label>
+        <div className="es-comp-edit-row"><label>Entry deadline date<input type="date" value={closeDate} onChange={e=>setCloseDate(e.target.value)}/></label>
+          <label>Deadline time <small>Device time zone</small><TimeSelect value={closeTime} onChange={setCloseTime}/></label></div>
         <label>Organiser contact email <small>Shown to players when entries open</small><input type="email" maxLength={254} value={contact} onChange={e=>setContact(e.target.value)}/></label>
       </div>
       <label>Entry payment<select value={paid?"paid":"free"} onChange={e=>setPaid(e.target.value==="paid")}>

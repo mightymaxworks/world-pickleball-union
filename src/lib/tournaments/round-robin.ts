@@ -1,13 +1,15 @@
+import { leagueStandings, type LeagueScoring, type LeagueRow } from "./league.ts";
+import type { LivePools } from "./live-pools.ts";
 export const MIN_PAIRS=3, MAX_PAIRS=16;
 export const standingsRule="Match wins, then point difference from played games. Equal records share a place. Walkovers count as wins or losses but add no points.";
 export type Pair={id:string;label:string};
 export type Outcome={kind:"score";a:number;b:number}|{kind:"walkover";winner:"a"|"b"};
-export type Match={id:string;round:number;a:number;b:number;court?:string;time?:string;outcome?:Outcome};
-export type RunState={checkedIn:string[];pairs:Pair[];matches:Match[]};
+export type Match={id:string;round:number;a:number;b:number;court?:string;time?:string;outcome?:Outcome;pool?:number;stage?:"knockout"};
+export type RunState={checkedIn:string[];pairs:Pair[];matches:Match[];scoring?:LeagueScoring;pools?:LivePools};
 export const emptyRun=():RunState=>({checkedIn:[],pairs:[],matches:[]});
 
-export function circleDraw(count:number):Match[] {
-  if(!Number.isInteger(count)||count<MIN_PAIRS||count>MAX_PAIRS)return [];
+export function circleDraw(count:number,minimum=MIN_PAIRS):Match[] {
+  if(!Number.isInteger(count)||count<minimum||count>MAX_PAIRS)return [];
   let ring=Array.from({length:count+count%2},(_,i)=>i);
   const matches:Match[]=[];
   for(let round=1;round<ring.length;round++){
@@ -45,22 +47,23 @@ export function parseOutcome(value:unknown):Outcome|null {
   return hi===11&&lo<=9||hi>11&&hi-lo===2?{kind:"score",a:v.a,b:v.b}:null;
 }
 
-export type Standing={pair:number;place:number;wins:number;losses:number;difference:number};
-export function standings(pairCount:number,matches:Match[]):Standing[] {
-  const rows=Array.from({length:pairCount},(_,pair)=>({pair,place:0,wins:0,losses:0,difference:0}));
-  for(const {a,b,outcome:o} of matches){
-    if(!o)continue;
+export type Standing={pair:number;place:number;wins:number;losses:number;difference:number;pointsFor?:number;pointsAgainst?:number;played?:number;leaguePoints?:number;reason?:LeagueRow<{id:string}>["reason"]};
+export function standings(pairCount:number,matches:Match[],scoring?:LeagueScoring):Standing[] {
+  return leagueStandings(Array.from({length:pairCount},(_,i)=>({id:String(i),pair:i})),matches.flatMap(({a,b,outcome:o})=>{
+    if(!o)return [];
     const aWins=o.kind==="score"?o.a>o.b:o.winner==="a";
-    rows[aWins?a:b].wins++;
-    rows[aWins?b:a].losses++;
-    if(o.kind==="score"){rows[a].difference+=o.a-o.b;rows[b].difference+=o.b-o.a;}
-  }
-  rows.sort((a,b)=>b.wins-a.wins||b.difference-a.difference||a.pair-b.pair);
-  rows.forEach((row,i)=>{const prev=rows[i-1];row.place=prev&&prev.wins===row.wins&&prev.difference===row.difference?prev.place:i+1;});
-  return rows;
+    return [{a:String(a),b:String(b),winner:String(aWins?a:b),pointsA:o.kind==="score"?o.a:0,pointsB:o.kind==="score"?o.b:0}];
+  }),{scoring,complete:matches.every(m=>m.outcome),resolveProvisional:true,fallback:"difference"})
+    .map(({entry,...row})=>({pair:entry.pair,...row}));
 }
 
-export function publicRun(state:RunState) {
-  return {pairs:state.pairs.map(p=>p.label),matches:state.matches,standings:standings(state.pairs.length,state.matches)};
+export type PublicPool={name:string;advances:number;rows:Standing[]};
+export function publicRun(state:RunState,pools?:PublicPool[]) {
+  const final=state.pools?.knockout?state.matches.filter(m=>m.stage==="knockout").at(-1):undefined;
+  const winner=final?.outcome&&(final.outcome.kind==="walkover"?final[final.outcome.winner]:
+    final.outcome.a>final.outcome.b?final.a:final.b);
+  return {pairs:state.pairs.map(p=>p.label),matches:state.matches,standings:pools?[]:standings(state.pairs.length,state.matches,state.scoring),
+    ...(state.scoring?{scoring:state.scoring}:{}),...(pools?{pools}:{}),
+    ...(winner!==undefined&&final?{final:{winner,runnerUp:winner===final.a?final.b:final.a}}:{})};
 }
 export type PublicRun=ReturnType<typeof publicRun>;

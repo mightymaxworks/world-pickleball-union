@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { feeUnit, formatFee, registrationStatus, type EntryView, type Registration } from "@/lib/entries/model";
+import { WorkspaceStatus } from "../../../../workspace-ui/workspace";
+import Link from "next/link";
 import { isSinglesKind } from "@/lib/events/competition";
 
 type State={hasBirthDate:boolean;entry:EntryView|null;invitedBy:string|null;accepting:boolean;eligibilityError:string|null};
@@ -60,12 +62,14 @@ export default function EntryForm({event,division,invite,plan,returned}:{
     {error&&<p role="alert" className="es-error">{error}</p>}
     {!profile&&!error&&<p role="status">Checking your entry…</p>}
     {entry&&<div className="es-entry-notice" aria-live="polite">
-      <strong>{registrationStatus[entry.status]}</strong>
+      <WorkspaceStatus tone={entry.status==="confirmed"?"ready":entry.status==="withdrawn"||entry.status==="expired"?"neutral":"attention"}>{registrationStatus[entry.status]}</WorkspaceStatus>
       {entry.holdUntil&&<p>{entry.status==="invited"?"Invite expires":"Claim by"} {new Date(entry.holdUntil*1000).toLocaleString()}.</p>}
       {entry.status==="invited"&&<p>{entry.seatHeld?"A place is held until your partner accepts or the invite expires.":"The draw is full. If your partner accepts while it’s still full, your pair joins the waitlist."} Nobody pays before both players accept.</p>}
+      {entry.status==="ready"&&<p>{entry.canPay?"Your entry can proceed to payment. The entry isn’t confirmed until payment clears.":"Your partner can pay for your pair. You don’t need to pay separately."}</p>}
       {entry.status==="waitlisted"&&<p>You have not been charged. Check back here to claim a place if one opens.</p>}
       {entry.status==="paying"&&<p>{entry.canPay?"You started checkout. Resume it here if you haven’t paid.":"Your partner started checkout. You don’t need to pay."} Confirmation appears after the payment is verified.</p>}
-      {entry.status==="confirmed"&&<p>{isSinglesKind(entry.kind)?"You’re in.":"Your pair is in."}{entry.fee.amount>0?" Payment confirmed.":""}</p>}
+      {entry.status==="confirmed"&&<><p>{isSinglesKind(entry.kind)?"You have a spot.":"Your pair has a spot."}{entry.fee.amount>0?" Payment confirmed.":""}</p>
+        <Link className="es-primary" href={"/events/"+event}>View event details</Link></>}
     </div>}
     {!current&&profile?.accepting&&(!invite||profile.invitedBy)&&(!profile.hasBirthDate?
       <form className="es-fields" onSubmit={e=>{e.preventDefault();void action("birthDate");}}>
@@ -93,6 +97,6 @@ export default function EntryForm({event,division,invite,plan,returned}:{
         <button className="es-secondary" disabled={busy} onClick={()=>void action("withdraw")}>Confirm withdrawal</button>
         <button className="es-back" onClick={()=>setWithdraw(false)}>Keep entry</button>
       </div>:<button className="es-back" disabled={busy} onClick={()=>setWithdraw(true)}>Withdraw entry</button>)}
-    <button className="es-secondary" disabled={busy} onClick={()=>{setError("");setLoad(n=>n+1);}}>Refresh status</button>
+    {(!entry||entry.status!=="confirmed")&&<button className="es-secondary" disabled={busy} onClick={()=>{setError("");setLoad(n=>n+1);}}>Refresh status</button>}
   </div>;
 }

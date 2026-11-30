@@ -111,3 +111,26 @@ games, a withdrawal before lock can promote the next eligible entry from the
 same pool, and a withdrawal after lock can be tested as a walkover without
 redrawing. This version supports one simulated withdrawal per division and
 does not change live scoring, standings, rankings or participant records.
+
+### Timing and draft editing
+
+Open **Schedule → Estimate timing** to check all divisions against the same
+courts, venue hours, reservations, and player rest. Expected entries use
+fictional rosters and match lengths. With a published event and a confirmed
+roster, the same participant is recognised across divisions. Suggested
+starts and finishes are given for the whole event and each division. New
+days use the last open day's court hours as an assumption. The forecast
+does not treat existing manual match pins as fixed forecast matches or
+reserve programme activities without court bookings. Using the suggestion
+keeps existing reservations, locked placements and date rules.
+
+Once a private event draft exists, edits autosave after a pause. Applied
+schedule changes also autosave. New draft creation, publishing, opening
+registration, live results and lock actions remain explicit. Failed saves
+show a retry without clearing current edits, and revision checks are not
+bypassed. Event Studio uses hour and minute dropdowns at time-of-day fields.
+
+The Pool-to-Knockout builder opens on **Pool table**. Pick one pool, move an
+entry, or compare several pools for drag-and-drop. Knockout and advanced
+options have separate views. Safe rehearsal edits apply immediately with
+Undo. Changes that reset played results are still reviewed.

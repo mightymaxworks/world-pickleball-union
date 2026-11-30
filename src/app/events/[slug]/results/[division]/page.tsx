@@ -14,15 +14,19 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
   if(!isEventSlug(slug)||!isEventId(division))notFound();
   const published=await publicResultFor(slug,division);
   if(!published)notFound();
-  const {matches,pairs,standings}=published.result;
+  const {matches,pairs,standings,scoring,pools,final}=published.result;
   return <main className="es">
     <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link><Link className="es-passport" href="/competitions">WPU Competitions</Link></header>
     <div className="es-shell es-run-results">
       <header className="es-reg-head"><p className="es-kicker">Organiser-verified results</p><h1>{published.name}</h1>
-        <p>{published.title} · {displayDate(published.eventDate)} · Round robin</p></header>
-      <RunStandings rows={standings} pairs={pairs}/>
+        <p>{published.title} · {displayDate(published.eventDate)} · {pools?"Pools, then knockout":"Round robin"}</p></header>
+      {final&&<section className="es-run-card"><h2>Final placings</h2><p><strong>Winner</strong> · {pairs[final.winner]}</p>
+        <p><strong>Runner-up</strong> · {pairs[final.runnerUp]}</p></section>}
+      {pools?<details className="es-run-card"><summary>View pool standings</summary>
+        {pools.map(p=><RunStandings key={p.name} title={p.name} rows={p.rows} pairs={pairs} scoring={scoring} advances={p.advances}/>)}
+      </details>:<RunStandings rows={standings} pairs={pairs} scoring={scoring}/>}
       <section className="es-run-card"><h2>Match outcomes</h2><ul className="es-run-matches">{matches.map(m=><li key={m.id}>
-        <p className="es-kicker">Round {m.round}{m.court?" · "+m.court:""}</p>
+        <p className="es-kicker">{m.stage==="knockout"?"Knockout · ":m.pool===undefined?"":(pools?.[m.pool]?.name??"Pool")+" · "}Round {m.round}{m.court?" · "+m.court:""}</p>
         <strong>{pairs[m.a]} <span className="es-run-versus">vs</span> {pairs[m.b]}</strong>
         {m.outcome?.kind==="score"?<p>{m.outcome.a}–{m.outcome.b}</p>:m.outcome&&<p>Walkover to {pairs[m.outcome.winner==="a"?m.a:m.b]}</p>}
       </li>)}</ul></section>
