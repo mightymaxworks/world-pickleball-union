@@ -2,6 +2,7 @@
 
 import LeagueTable from "./league-table";
 import PoolPicker from "./pool-picker";
+import PoolStandingsSummary from "./pool-standings-summary";
 import WorkspacePanel from "./workspace-panel";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import {compareCourtSlots,type CourtImpact,type CourtSlotChange,type PracticeProgress,type PracticeView} from "@/lib/events/workspace.ts";
@@ -744,16 +745,22 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
   const n=8;
   return <section className={connected?"es-pool-board":"rh-panel"}><div className="rh-toolbar"><h2>{connected?(format==="round-robin"?"One round-robin group":"All pools"):"Groups"}</h2>{connected&&groups.length>0&&<PoolPicker pools={poolLabels} selected={poolFocus} onSelect={setPoolFocus}/>} {compact&&<button type="button" className="es-secondary" onClick={()=>setAllPools(false)}>Show one pool</button>}</div>
     {!groups.length?<p>{format==="pools"||format==="round-robin"?"There aren’t enough entries to form a group yet. Check the rehearsal entries.":"This division goes straight into a knockout draw. Choose Draws to see it."}</p>:<>
-      <p>{format==="round-robin"&&connected?"This division plays in one group. There are no separate pools.":locked?"Pool assignments are locked in this rehearsal. Undo the draw to edit again.":connected?"Select Move to transfer or swap a pair.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
+      <p>{format==="round-robin"&&connected?"This division plays in one group. There are no separate pools.":locked?"Pool assignments are locked in this rehearsal. Undo the draw to edit again.":connected?"Compare standings across groups. Select Move to transfer or swap an entry.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
       <div className="rh-group-grid">{(connected?groups:groups.slice(page*n,(page+1)*n)).map((g,i)=>{
         const rows=standings(g,played),complete=g.games.every(m=>played.has(m.id)), advances=new Set(eligibleStandings(g,played).slice(0,g.qualify).map(r=>r.entry.id));
         return <article className="rh-card" key={g.id} onDragOver={locked||keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,(connected?0:page*n)+i);}}>
           <h3>{g.name}</h3><p>{plural(g.entries.length,"entry").replace("entrys","entries")} · {g.qualify?g.qualify+" advance":"Group standings only"}</p>
-          <ol className="rh-entries">{rows.map(row=><li key={row.entry.id} draggable={!locked&&!keptGroups.has(g.id)} onDragStart={e=>startDrag(e,"entrant",row.entry.id)}
-            onDragOver={locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");}} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,(connected?0:page*n)+i,row.entry.id);}}>
+          {connected?<><p className="es-pool-summary-note">{complete?"Final standings":rows.some(r=>r.played)?"Standings so far":"No scores yet"}</p>
+            <PoolStandingsSummary name={g.name} rows={rows} leaguePoints={!!g.scoring} advances={complete?advances:undefined} ineligible={g.ineligible}
+              action={!locked&&!keptGroups.has(g.id)&&groups.length>1?row=><button type="button" className="es-secondary" onClick={()=>onEntrant(row.entry,i)} aria-label={"Move "+row.entry.name}>Move</button>:undefined}
+              dragRow={row=>({draggable:!locked&&!keptGroups.has(g.id),onDragStart:e=>startDrag(e,"entrant",row.entry.id),
+                onDragOver:locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");},onDragLeave:clearDrop,
+                onDrop:locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();delete e.currentTarget.dataset.dropReady;onDrop(e,i,row.entry.id);}})}/>
+          </>:<ol className="rh-entries">{rows.map(row=><li key={row.entry.id} draggable={!locked&&!keptGroups.has(g.id)} onDragStart={e=>startDrag(e,"entrant",row.entry.id)}
+            onDragOver={locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");}} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,page*n+i,row.entry.id);}}>
             <div><strong>{row.entry.name}</strong><span>{row.played?row.wins+" wins · "+row.played+" played":"Seed "+row.entry.seed}{row.entry.id===g.ineligible?" · Withdrawn":complete&&advances.has(row.entry.id)?" · Advances":""}</span></div>
-            {(!connected||groups.length>1)&&<button type="button" className="es-secondary" disabled={locked||keptGroups.has(g.id)} onClick={()=>onEntrant(row.entry,(connected?0:page*n)+i)} aria-label={"Move "+row.entry.name}>Move</button>}
-          </li>)}</ol>
+            <button type="button" className="es-secondary" disabled={locked||keptGroups.has(g.id)} onClick={()=>onEntrant(row.entry,page*n+i)} aria-label={"Move "+row.entry.name}>Move</button>
+          </li>)}</ol>}
           {connected?<button type="button" className="es-secondary es-pool-open" onClick={()=>setPoolFocus(String(i))}>View {g.name}</button>:<details><summary>See group matches</summary><ul className="rh-matches">{g.games.map(m=><li key={m.id}><strong>Match {m.number} · Round {m.round}</strong><small>{played.get(m.id)?played.get(m.id)!.winner.name+" won":"Not played"}</small></li>)}</ul></details>}
           {!connected&&<div className="rh-actions"><button className="es-secondary" type="button" onClick={()=>onTimes(g)}>Move all {g.name} matches</button>
             <button className="es-secondary" type="button" onClick={()=>onKeepGroup(g)}>{keptGroups.has(g.id)?"Allow group edits":"Keep this group"}</button></div>}

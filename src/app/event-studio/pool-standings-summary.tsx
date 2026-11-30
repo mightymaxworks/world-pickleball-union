@@ -1,0 +1,32 @@
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import type { LeagueRow } from "@/lib/tournaments/league";
+
+type Entry={id:string;name:string};
+type Props<T extends Entry>={
+  name:string;rows:LeagueRow<T>[];leaguePoints?:boolean;advances?:ReadonlySet<string>;ineligible?:string;
+  action?:(row:LeagueRow<T>)=>ReactNode;dragRow?:(row:LeagueRow<T>)=>ComponentPropsWithoutRef<"tr">;
+};
+
+export default function PoolStandingsSummary<T extends Entry>({name,rows,leaguePoints,advances,ineligible,action,dragRow}:Props<T>){
+  const started=rows.some(row=>row.played>0);
+  return <table className="es-pool-summary-table">
+    <caption className="es-sr-only">{name} standings</caption>
+    <thead><tr>
+      <th scope="col"><abbr title="Place">#</abbr></th>
+      <th scope="col">Entry</th>
+      <th scope="col"><abbr title="Wins and losses">W–L</abbr></th>
+      <th scope="col"><abbr title={leaguePoints?"League points":"Point difference"}>{leaguePoints?"Pts":"Diff"}</abbr></th>
+      {action&&<th scope="col"><span className="es-sr-only">Move or swap</span></th>}
+    </tr></thead>
+    <tbody>{rows.map(row=>{
+      const status=row.entry.id===ineligible?"Withdrawn":advances?.has(row.entry.id)?"Advances":null;
+      return <tr key={row.entry.id} {...dragRow?.(row)}>
+        <td>{started?row.place:"—"}</td>
+        <th scope="row">{row.entry.name}{status&&<small className="es-pool-summary-status">{status}</small>}</th>
+        <td>{row.wins}–{row.losses}</td>
+        <td>{leaguePoints?row.leaguePoints:(row.difference>0?"+":"")+row.difference}</td>
+        {action&&<td>{action(row)}</td>}
+      </tr>;
+    })}</tbody>
+  </table>;
+}
