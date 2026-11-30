@@ -12,6 +12,9 @@ import PublicProgramme from "./programme";
 import Entries from "./entries";
 import RunTournament from "./run-tournament";
 import SchedulePlanner from "./schedule-planner";
+import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
+import ConnectedWorkspace from "./connected-workspace";
+import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, type WorkspaceDivision, type EntryProgress, type LiveProgress, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
 import Competition, { CompetitionStatus, EventDetails } from "./competition";
 
 const RehearsalWorkspace=dynamic(()=>import("./rehearsal"),{loading:()=> <p className="es-message" role="status">Opening private rehearsal…</p>});
@@ -27,7 +30,7 @@ function activity(kind: ActivityKind):Activity {
   return {id:crypto.randomUUID(),kind,title:kinds[kind].example,time:"",location:"",description:""};
 }
 
-export default function Studio({organisations,initialEvents}:{organisations:Organisation[];initialEvents:EventRecord[]}) {
+export default function Studio({organisations,initialEvents,connected=false}:{organisations:Organisation[];initialEvents:EventRecord[];connected?:boolean}) {
   const [events,setEvents]=useState(initialEvents);
   const [eventFilter,setEventFilter]=useState<"all"|"draft"|"public"|"past">("all");
   const [eventSearch,setEventSearch]=useState("");
@@ -40,6 +43,20 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
   const [section,setSection]=useState<"basics"|"overview"|"programme"|"competition"|"registration"|"schedule"|"run">("overview");
   const [scheduleDirty,setScheduleDirty]=useState(false);
   const [rehearsal,setRehearsal]=useState(false);
+  const [mode,setMode]=useState<Mode>("prepare");
+  const [workspaceView,setWorkspaceView]=useState<View>("home");
+  const [division,setDivision]=useState("");
+  const [liveDivision,setLiveDivision]=useState("");
+  const [liveDivisions,setLiveDivisions]=useState<WorkspaceDivision[]>();
+  const [practiceStarted,setPracticeStarted]=useState(false);
+  const [practiceDay,setPracticeDay]=useState<number|null>(null);
+  const [planningRefresh,setPlanningRefresh]=useState(0);
+  const [newton,setNewton]=useState(false);
+  const [courtProposal,setCourtProposal]=useState<CourtProposal>();
+  const [settings,setSettings]=useState(false);
+  const [liveProgress,setLiveProgress]=useState<LiveProgress>();
+  const [practiceProgress,setPracticeProgress]=useState<PracticeProgress>();
+  const [entryProgress,setEntryProgress]=useState<EntryProgress>();
   const [audience,setAudience]=useState<"player"|"spectator">("player");
   const [openActivity,setOpenActivity]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
@@ -97,15 +114,44 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
     window.addEventListener("beforeunload",warn);
     return ()=>window.removeEventListener("beforeunload",warn);
   },[view,current,dirty,scheduleDirty,savingDraft]);
+  const positionId=current&&"wpu:event-workspace:"+current.organisation.id+":"+current.id;
+  useEffect(()=>{
+    if(!connected||!positionId||view==="list")return;
+    try{localStorage.setItem(positionId,JSON.stringify({mode,view:workspaceView,division:mode==="live"?liveDivision||division:division}));}catch{/* optional browser preference */}
+  },[connected,positionId,view,mode,workspaceView,division,liveDivision]);
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  function resetWorkspace(){
+    setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
+    setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setNewton(false);setSettings(false);setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
+  }
+  function chooseMode(value:Mode){
+    if(value==="rehearse"&&scheduleDirty){setError("Save your court plan before starting rehearsal. Your changes are still here.");return;}
+    if(value==="rehearse")setPracticeStarted(true);
+    setMode(value);setSettings(false);setError("");
+  }
+  function chooseView(value:View){
+    setWorkspaceView(value);setSettings(false);setError("");
+    if(mode==="prepare"&&(value==="groups"||value==="draw"))setPracticeStarted(true);
+  }
   function start(kinds:ActivityKind[],competition=false) {
-    setScheduleDirty(false);setCurrent(null);setDraft({...emptyDraft(),timezone:initialZone(),activities:kinds.map(activity)});
+    resetWorkspace();setScheduleDirty(false);setCurrent(null);setDraft({...emptyDraft(),timezone:initialZone(),activities:kinds.map(activity)});
     setStarterKind("doubles");setSection(competition?"basics":"programme");
     setView("edit");setMessage("");setError("");setDraftSaveError("");setOpenActivity(null);setConfirmation(null);setReview(false);
   }
   function open(event:EventRecord) {
-    setScheduleDirty(false);setCurrent(event);setDraft(event.draft);setOrganisation(event.organisation.id);
+    resetWorkspace();setScheduleDirty(false);setCurrent(event);setDraft(event.draft);setOrganisation(event.organisation.id);
     setSection("overview");
+    if(connected){
+      try{
+        const last=readWorkspacePosition(localStorage.getItem("wpu:event-workspace:"+event.organisation.id+":"+event.id),event.publishedRevision!==null);
+        if(last){
+          setMode(last.mode);setWorkspaceView(last.view);
+          if(last.mode==="live")setLiveDivision(last.division);
+          else setDivision(last.division);
+          setPracticeStarted(last.mode==="rehearse"||last.mode==="prepare"&&(last.view==="groups"||last.view==="draw"));
+        }
+      }catch{/* optional browser preference */}
+    }
     setView("edit");setMessage("");setError("");setDraftSaveError("");setConfirmation(null);setOpenActivity(null);setReview(false);
   }
   function change<K extends keyof EventDraft>(key:K,value:EventDraft[K]) {
@@ -146,7 +192,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
   }
   function preview() {
     setAudience("player");setView("preview");setConfirmation(null);setReview(false);
-    window.scrollTo({top:0});
+    if(!connected)window.scrollTo({top:0});
   }
   function openReview() {
     setReview(true);setConfirmation(null);
@@ -158,6 +204,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
     toolbar.current?.querySelector<HTMLButtonElement>(".es-review-trigger")?.focus({preventScroll:true});
   }
   function openRehearsal(){
+    if(connected&&view==="edit"){chooseMode("rehearse");setWorkspaceView("courts");return;}
     if(scheduleDirty&&!window.confirm("The schedule still has unsaved changes. Open rehearsal with the last saved version?"))return;
     setScheduleDirty(false);setRehearsal(true);
   }
@@ -180,7 +227,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
       eventFilter==="public"&&e.publishedRevision!==null||
       eventFilter==="past"&&e.publishedRevision!==null&&!!e.draft.date&&e.draft.date<localDate)&&
       (e.draft.title||"Untitled event").toLowerCase().includes(eventSearch.trim().toLowerCase()));
-    return <div className="es-start es-workspace-home">
+    return <div className={"es-start es-workspace-home"+(connected?" es-connected-lobby":"")}>
       <section className="es-start-top"><div><p className="es-kicker">Event Studio · <strong>{organiser.name}</strong></p><h1>Your events</h1>
         <p>Pick up where you left off, or start a new event.</p>
         <div className="es-actions"><button className="es-primary" onClick={()=>start([],true)}>Create a tournament</button>
@@ -208,7 +255,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
     </div>;
   }
 
-  if(view==="edit"&&section==="basics")return <section className="es-comp-shell es-quick-start">
+  if(view==="edit"&&section==="basics")return <section className={"es-comp-shell es-quick-start"+(connected?" es-connected-quick":"")}>
     <button type="button" className="es-back" disabled={busy} onClick={back}>Back to your events</button>
     <p className="es-kicker">Private draft · {organiser.name}</p><h1>Start a tournament</h1>
     <p>Add the essentials first. You can change the format, add divisions and plan the schedule after saving.</p>
@@ -229,9 +276,27 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
       <button type="submit" className="es-primary" disabled={busy}>{busy?"Creating draft…":"Create private draft"}</button>
     </form></section>;
 
+  const activeDivision=draft.divisions.find(d=>d.id===division)??draft.divisions[0];
+  const divisionId=activeDivision?.id??"";
+  const useConnected=connected&&!!current;
+  const liveOperational=mode==="live"&&workspaceView!=="entries";
+  const eligibleDivisions=liveDivisions??[];
+  const toolbarDivisions=liveOperational?eligibleDivisions:draft.divisions;
+  const selectedLiveDivision=workspaceDivisionId(eligibleDivisions,liveDivision||divisionId);
+  const practiceVisible=view==="edit"&&!settings&&(mode==="rehearse"&&workspaceView!=="entries"||
+    mode==="prepare"&&(workspaceView==="groups"||workspaceView==="draw"));
+  const connectedSchedule=view==="edit"&&mode==="prepare"&&workspaceView==="courts"&&!settings;
+  const connectedRun=view==="edit"&&mode==="live"&&workspaceView!=="entries"&&!settings;
+  const connectedEntries=view==="edit"&&workspaceView==="entries"&&!settings&&mode!=="rehearse";
+  const progress=mode==="live"&&liveProgress?liveProgressLabel(liveProgress):
+    mode==="rehearse"&&practiceProgress?practiceProgress.entries+" practice entries · "+practiceProgress.groups+" pools · "+practiceProgress.issues+" court issues · "+practiceProgress.scored+" practice scores":
+    mode==="rehearse"?"Set up a practice run. Nothing here changes the real event.":
+    mode==="prepare"&&practiceVisible&&practiceProgress?practiceProgress.groups+" practice pools · "+practiceProgress.issues+" court issues · No real changes":
+    (activeDivision?.name??"No division yet")+" · "+(entryProgress?entryProgress.confirmed+" of "+entryProgress.capacity+" entries confirmed · "+(entryProgress.open?"Entries open":"Entries closed"):"Entry status not available yet");
+  const eventSetup=(value:"competition"|"programme")=>{setSection(value);setSettings(true);};
   const ordered=[...draft.activities].sort((a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99"));
-  return <div className="es-studio">
-    <div className="es-toolbar" ref={toolbar}><button className="es-back" disabled={busy||savingDraft} onClick={back}>{view==="preview"?"Back to studio":"All events"}</button><span className="es-pill">{status}</span>
+  const editor=<div className="es-studio">
+    <div className="es-toolbar" ref={toolbar}>{(!useConnected||view==="preview")&&<button className="es-back" disabled={busy||savingDraft} onClick={back}>{view==="preview"?"Close preview":"All events"}</button>}<span className="es-pill">{status}</span>
       {current&&<span className="es-draft-status" role="status">{savingDraft?"Saving draft…":dirty?(draftSaveError||!cleanDraft?"Draft not saved":"Saving shortly…"):"Draft saved"}</span>}
       <div className="es-actions">
         {view==="edit" ? <button className="es-secondary" disabled={busy} onClick={preview}>Preview</button> :
@@ -318,9 +383,60 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
         <EventDetails draft={draft} change={change}/>
       </fieldset>}
     </>}
-    <fieldset className="es-comp-shell" hidden={view!=="edit"||section!=="schedule"} disabled={busy}>
-      <SchedulePlanner key={current?.id??"new"} active={view==="edit"&&section==="schedule"} eventId={current?.id} published={isPublic} draft={draft} onDirty={setScheduleDirty}
-        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")} onRehearse={openRehearsal}/>
+    <fieldset className="es-comp-shell" hidden={useConnected?!connectedSchedule:view!=="edit"||section!=="schedule"} disabled={busy}>
+      <SchedulePlanner key={(current?.id??"new")+"-"+planningRefresh} active={useConnected?connectedSchedule:view==="edit"&&section==="schedule"} eventId={current?.id} published={isPublic} draft={draft} onDirty={setScheduleDirty}
+        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>useConnected?eventSetup("competition"):setSection("competition")} onRehearse={openRehearsal}/>
     </fieldset>
   </div>;
+  if(!useConnected)return editor;
+  return <ConnectedWorkspace title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:divisionId} divisions={toolbarDivisions} mode={mode}
+    view={workspaceView} progress={progress} visibility={isPublic?"Page public":"Private draft"} busy={busy} onBack={back}
+    onMode={m=>{if(view==="preview")setView("edit");chooseMode(m);}} onView={v=>{if(view==="preview")setView("edit");chooseView(v);}}
+    onDivision={id=>{
+      if(liveOperational)setLiveDivision(id);else{setDivision(id);setEntryProgress(undefined);}
+      setLiveProgress(undefined);
+    }} onNewton={()=>setNewton(x=>!x)}>
+    {editor}
+    {newton&&view==="edit"&&!practiceVisible&&<aside className="es-connected-help" aria-label="Newton">
+      <h2>Newton</h2>
+      {mode==="live"?<><p>{liveProgress?liveProgressLabel(liveProgress):"Open an eligible division to check what’s ready."}</p>
+        <p>I can point you to the next task. I don’t change live matches or submit scores.</p>
+        <button className="es-secondary" onClick={()=>chooseView(liveProgress&&liveProgress.scheduled<liveProgress.matches?"courts":"home")}>
+          {liveProgress&&liveProgress.scheduled<liveProgress.matches?"Show courts":"Show the next task"}</button></>:
+        <><p>I can check court conflicts and preview a fix without changing the tournament.</p>
+        <button className="es-secondary" onClick={openRehearsal}>Open practice courts</button></>}
+      <button className="es-back" onClick={()=>setNewton(false)}>Close Newton</button>
+    </aside>}
+    {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="home"&&<div className="es-connected-columns">
+      <section className="es-connected-surface"><h1>Event home</h1>
+        <p>{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""}</p>
+        <WorkspaceNext title={entryProgress?.confirmed?"Your entries are taking shape":draft.divisions.length?"Your first division is ready":"Add your first division"}
+          detail={entryProgress?.confirmed?"Review who’s in before you arrange groups and assign courts.":draft.divisions.length?"Set up entries, then check your groups and court plan.":"Start with the format and who can enter."}
+          action={<button className="es-primary" onClick={()=>draft.divisions.length?chooseView("entries"):eventSetup("competition")}>{entryProgress?.confirmed?"Review entries":draft.divisions.length?"Set up entries":"Add division"}</button>}/>
+        <div className="es-connected-lower"><button className="es-secondary" onClick={()=>eventSetup("competition")}>Event settings</button>
+          <button className="es-secondary" onClick={()=>chooseView("courts")}>Plan courts</button></div>
+      </section>
+      <aside className="es-connected-surface"><h2>What players can see</h2>
+        <p>{!isPublic?"Nothing yet. This event is private.":isCurrent?"Your event page is public.":"The last published version. Draft changes aren’t public."}</p>
+        <p>Publishing the page does not open entries.</p><button className="es-secondary" onClick={openReview}>Review event page</button>
+      </aside>
+    </div>}
+    {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="results"&&<WorkspaceNext title="No draft results"
+      detail="Use Live to see official results, or Rehearse to practise a draw. Practice scores are never published."
+      action={<button className="es-primary" onClick={()=>chooseMode("live")}>View real results</button>}/>}
+    {mode==="rehearse"&&workspaceView==="entries"&&view==="edit"&&!settings&&<WorkspaceNext title="Entries don’t change in practice"
+      detail="Rehearsal uses expected entries or a private snapshot of confirmed entries. Go to Prepare to manage registration."
+      action={<button className="es-primary" onClick={()=>chooseMode("prepare")}>View real entries</button>}/>}
+    <fieldset className="es-comp-shell" hidden={!connectedEntries} disabled={busy}><Entries key={current.id} event={current} dirty={dirty}
+      division={divisionId} onProgress={setEntryProgress} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} reviewEvent={openReview}/></fieldset>
+    <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current}
+      active={connectedRun} division={liveDivision||divisionId} onDivisions={setLiveDivisions} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveViews[workspaceView==="entries"?"home":workspaceView]}
+      onView={v=>chooseView(eventView(v))} onProgress={setLiveProgress}/></fieldset>
+    {practiceStarted&&<div hidden={!practiceVisible}><RehearsalWorkspace key={current.id} draft={draft} event={!dirty?current:undefined}
+      onSaveEvent={()=>void save("save")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}
+      onOpenSchedule={()=>{chooseMode("prepare");chooseView("courts");}} onClose={()=>chooseMode("prepare")}
+      connected={{view:practiceView(workspaceView),changeView:v=>chooseView(rehearsalView(v)),division:divisionId,onDivision:setDivision,day:practiceDay,onDay:setPracticeDay,
+        preparing:mode==="prepare",newton,onNewton:setNewton,onProgress:setPracticeProgress,canKeepPlan:!dirty&&!scheduleDirty,onKeepPlan:()=>{setCourtProposal(undefined);setPlanningRefresh(v=>v+1);},
+        onProposal:proposal=>{setCourtProposal(proposal);setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
+  </ConnectedWorkspace>;
 }

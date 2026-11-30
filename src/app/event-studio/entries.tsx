@@ -1,3 +1,4 @@
+import type { EntryProgress } from "@/lib/events/workspace.ts";
 import TimeSelect from "./time-select";
 import { useEffect, useRef, useState } from "react";
 import { canRegisterDivision, feeUnit, formatFee, registrationStatus, toMinorUnits, type Currency, type EntryStatus, type PilotKind, type Registration, type RegistrationSetup, type RegistrationSetupChange, type SavedRegistrationSetup } from "@/lib/entries/model";
@@ -99,8 +100,8 @@ function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
   </form>;
 }
 
-export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent}:{
-  event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;
+export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,division,onProgress}:{
+  event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;division?:string;onProgress?:(p:EntryProgress|undefined)=>void;
 }){
   const [panel,setPanel]=useState<Panel>({kind:"overview"});
   const [selecting,setSelecting]=useState(false);
@@ -139,6 +140,11 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
 
   const fresh=loaded?.key===key;
   const workspace=loaded?.scope===scope?loaded.data:undefined;
+  useEffect(()=>{
+    if(!onProgress)return;
+    const entry=workspace?.registered.find(r=>r.divisionId===division);
+    onProgress(entry?{confirmed:entry.counts?.confirmed??0,capacity:entry.capacity,open:entry.accepting&&!entry.ended}:undefined);
+  },[workspace,onProgress,division]);
   const page={date:event?.draft.date??"",timezone:event?.draft.timezone??"UTC",publishedCurrent:!!event&&published===revision&&!dirty,payments:workspace?.payments===true};
   const live=new Map(workspace?.registered.map(r=>[r.divisionId,r]));
   const setups=new Map(workspace?.setups.map(s=>[s.divisionId,s]));
