@@ -5,7 +5,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { bracketSize, drawModes, earliestPoolRematch, firstOpponents, opponentOptions, protectedSeats, qualifierKey, seedOrder, slotLabel, swapBracket, validateBracket, type DrawMode, type PoolMethod, type Seat } from "@/lib/rehearsal/pool-draw";
 import { poolReceipt, pointsOf, previewQualifiers, type PoolSettings } from "@/lib/rehearsal/pool-plan";
 import { type Division, type Group, type Result } from "@/lib/rehearsal/draw";
-import { poolQualifiers, type Rehearsal } from "@/lib/rehearsal/session";
+import { divisionHasStarted, poolQualifiers, type Rehearsal } from "@/lib/rehearsal/session";
 
 type Props={startOnKnockout?:boolean;lab:Rehearsal;division:Division;played:Map<string,Result>;groups:Group[];
   poolTable:ReactNode;onStart:()=>void;onUpdate:(settings:PoolSettings,count:number,seats?:Seat[],reseed?:boolean)=>void;
@@ -95,7 +95,7 @@ function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdra
     </nav>
     {view==="pools"&&<>
       {poolTable}
-    {!locked&&<details><summary>Change pool setup</summary><form className="rh-inputs rh-pool-form" onSubmit={configure}>
+    {!locked&&!divisionHasStarted(lab,division.id)&&<details><summary>Change pool setup</summary><form className="rh-inputs rh-pool-form" onSubmit={configure}>
       <label>Number of pools<input type="number" min={1} max={max} value={count} disabled={method==="manual"} onChange={e=>setCount(e.target.valueAsNumber||0)} required/></label>
       <label>Pool placement<select value={method} onChange={e=>{const next=e.target.value as PoolMethod;setMethod(next);if(next==="manual")setCount(groups.length);}}>
         <option value="snake">Snake seeding</option><option value="pots">Draw within seed pots</option><option value="manual">Place entries manually</option></select></label>

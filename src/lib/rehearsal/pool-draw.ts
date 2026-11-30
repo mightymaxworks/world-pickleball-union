@@ -331,3 +331,13 @@ export function earliestPoolRematch(seats:readonly Seat[]):string|undefined {
   }
   return distance===0?undefined:distance===2?"Final":distance===4?"Semifinals":distance===8?"Quarterfinals":"Round of "+distance;
 }
+
+// Byes are display positions, never playable fixtures.
+export function openingByes(seats:readonly Seat[]):{index:number;qualifier:string}[]{
+  const byes:{index:number;qualifier:string}[]=[];
+  for(let i=0;i+1<seats.length;i+=2){
+    const [a,b]=[seats[i],seats[i+1]];
+    if(a&&!b||b&&!a)byes.push({index:i/2,qualifier:(a??b)!});
+  }
+  return byes;
+}

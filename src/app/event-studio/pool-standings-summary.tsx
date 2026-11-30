@@ -3,7 +3,7 @@ import type { LeagueRow } from "@/lib/tournaments/league";
 
 type Entry={id:string;name:string};
 type Props<T extends Entry>={
-  name:string;rows:LeagueRow<T>[];players?:(entry:T)=>readonly string[];leaguePoints?:boolean;advances?:ReadonlySet<string>;ineligible?:string;
+  name:string;rows:LeagueRow<T>[];players?:(entry:T)=>readonly string[];leaguePoints?:boolean;advances?:ReadonlySet<string>;provisional?:ReadonlySet<string>;ineligible?:string;
   action?:(row:LeagueRow<T>)=>ReactNode;dragRow?:(row:LeagueRow<T>)=>ComponentPropsWithoutRef<"tr">;
 };
 
@@ -11,7 +11,7 @@ function initials(name:string){
   return name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]??"").join("").toUpperCase()||"–";
 }
 
-export default function PoolStandingsSummary<T extends Entry>({name,rows,players,leaguePoints,advances,ineligible,action,dragRow}:Props<T>){
+export default function PoolStandingsSummary<T extends Entry>({name,rows,players,leaguePoints,advances,provisional,ineligible,action,dragRow}:Props<T>){
   const started=rows.some(row=>row.played>0);
   return <table className="es-pool-summary-table">
     <caption className="es-sr-only">{name} standings</caption>
@@ -23,7 +23,7 @@ export default function PoolStandingsSummary<T extends Entry>({name,rows,players
       {action&&<th scope="col"><span className="es-sr-only">Move or swap</span></th>}
     </tr></thead>
     <tbody>{rows.map(row=>{
-      const status=row.entry.id===ineligible?"Withdrawn":advances?.has(row.entry.id)?"Advances":null;
+      const status=row.entry.id===ineligible?"Withdrawn":advances?.has(row.entry.id)?"Advances":started&&provisional?.has(row.entry.id)?"In qualifying position":null;
       const names=players?.(row.entry)??row.entry.name.split(" / ");
       const faces=names.length>0&&names.length<=2?names:[row.entry.name];
       return <tr key={row.entry.id} {...dragRow?.(row)}>
