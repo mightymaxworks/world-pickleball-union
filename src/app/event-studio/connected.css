@@ -91,3 +91,36 @@
 .es-connected-settings{margin-bottom:.6rem}
 .es-connected-nav{padding-block:.35rem}
 @media(max-width:430px){.es-connected-head{justify-content:space-between}.es-connected-options summary{padding-inline:.5rem}.es-connected-nav nav{width:auto}}
+
+/* Compact viewport workspace controls. The phone gets one view picker, not wrapped tabs. */
+.es-connected-mobile-view{display:none}
+.es-connected-scope{min-width:0}
+.es-connected-nav :is(.es-connected-div,.es-connected-single){color:#35595b;overflow-wrap:anywhere}
+.es-connected-nav .es-connected-div select{background:#f4f8f7;border-color:#b7cdc7;color:#142d32}
+@media(max-width:640px){
+  .es:has(.es-connected) > .es-shell{padding:.35rem}
+  .es-connected{border-radius:.9rem;box-shadow:none}
+  .es-connected-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.6rem;padding:.7rem .75rem .75rem;border-radius:.85rem .85rem 0 0}
+  .es-connected-main{display:grid;min-width:0;gap:0}
+  .es-connected-back{justify-self:start;padding:0;font-size:.85rem}
+  .es-connected-title{font-size:clamp(1.15rem,5vw,1.4rem);line-height:1.2}
+  .es-connected-options{grid-column:2;grid-row:1;align-self:start}
+  .es-connected-options summary{font-size:.85rem;padding-inline:.55rem}
+  .es-connected-modes{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.2rem}
+  .es-connected-modes button{min-width:0;padding-inline:.25rem;font-size:.95rem}
+  .es-connected-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:.5rem .65rem;padding:.65rem .75rem}
+  .es-connected-nav > nav{display:none}
+  .es-connected-mobile-view,.es-connected-nav .es-connected-div{display:grid;gap:.2rem;min-width:0;color:#35595b;font-size:.82rem;font-weight:700}
+  .es-connected-nav:not(:has(.es-connected-scope)) .es-connected-mobile-view{grid-column:1/-1}
+  .es-connected-nav :is(.es-connected-mobile-view select,.es-connected-div select){width:100%;max-width:none;min-width:0;min-height:44px;font:inherit;font-size:1rem;background:#f4f8f7;border:1px solid #b7cdc7;border-radius:.6rem;color:#142d32;padding:.4rem}
+  .es-connected-single{display:block;padding:.35rem 0;font-size:.85rem}
+  .es-connected-state{justify-self:start;grid-column:1/-1;padding:.15rem 0;background:none!important;font-size:.8rem}
+  .es-connected-body{min-width:0;padding:.75rem}
+  .es-connected-context{margin-bottom:.6rem;font-size:.84rem}
+  .es-connected :is(.es-comp-shell,.es-run-card,.rh-panel,.es-reg-card,.es-connected-surface,.es-connected-court,.es-connected-pool){min-width:0;padding:.75rem}
+  .es-connected .es-comp-edit-row{grid-template-columns:minmax(0,1fr)}
+  .es-connected :is(.es-court-grid,.es-league-scroll,.rh-board-scroll){max-width:100%;overflow-x:auto}
+  .es-connected :is(.es-reg-head h1,.es-rehearsal h1){font-size:clamp(1.45rem,6vw,2rem);line-height:1.15}
+  .es-connected .rh-inputs > label{flex-basis:100%}
+  .es-connected .es-connected-pool li > strong{min-width:0}
+}
