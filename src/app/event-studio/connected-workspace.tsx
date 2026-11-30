@@ -38,12 +38,12 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,p
       <nav aria-label="Event views">{workspaceViews.map(v=><button type="button" key={v.id} aria-current={view===v.id?"page":undefined}
         disabled={busy} onClick={()=>onView(v.id)}>{viewLabel(v)}</button>)}</nav>
       <label className="es-connected-mobile-view"><span>View</span>
-        <select value={view} disabled={busy} onChange={e=>{const next=workspaceViews.find(v=>v.id===e.target.value);if(next)onView(next.id);}}>
+        <select aria-label="View" value={view} disabled={busy} onChange={e=>{const next=workspaceViews.find(v=>v.id===e.target.value);if(next)onView(next.id);}}>
           {workspaceViews.map(v=><option key={v.id} value={v.id}>{viewLabel(v)}</option>)}
         </select>
       </label>
       {divisions.length>0&&<div className="es-connected-scope">
-        {divisions.length>1?<label className="es-connected-div"><span>Division</span><select value={division} disabled={busy}
+        {divisions.length>1?<label className="es-connected-div"><span>Division</span><select aria-label="Division" value={division} disabled={busy}
           onChange={e=>onDivision(e.target.value)}>{divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>:
           divisions.length===1&&<span className="es-connected-single">{divisions[0].name}</span>}
       </div>}
