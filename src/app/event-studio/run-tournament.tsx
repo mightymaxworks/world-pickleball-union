@@ -8,6 +8,7 @@ import type { runWorkspace } from "@/lib/tournaments/service";
 import type { EventRecord } from "@/lib/events/model";
 import RunStandings from "./run-standings";
 import LeagueTable from "./league-table";
+import PoolPicker from "./pool-picker";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { formatClock, lastSlotEnd, liveKnockoutPreview, livePoolTables, poolName } from "@/lib/tournaments/live-pools";
 
@@ -82,6 +83,7 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
   const view=controlledView??ownView;
   const setView=onView??setOwnView;
   const [pool,setPool]=useState(0);
+  const [poolFocus,setPoolFocus]=useState("");
   const [editing,setEditing]=useState<string|null>(null);
   const [move,setMove]=useState<{pair:number;from:number}|null>(null);
   const [moved,setMoved]=useState<number[]>([]);
@@ -166,21 +168,36 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
         <RunSchedule busy={busy} scheduled={scheduled} send={send}/></details>}
       {pools?.knockout&&knockout.some(m=>!m.court)&&<button type="button" className="es-primary" onClick={()=>setView("knockout")}>Schedule the knockout</button>}
     </section>}
-    {view==="pools"&&connected&&pools&&<section className="es-run-card">
-      <div className="es-run-section-head"><div><h2>All pools</h2><p>{complete?"Groups are locked because scoring has started.":"Move or swap a pair before the first score. No dragging needed."}</p></div><WorkspaceStatus>{tables.length} pools</WorkspaceStatus></div>
+    {view==="pools"&&connected&&pools&&<section className="es-pool-board">
+      <div className="es-run-section-head"><div><h2>{(poolFocus&&tables[Number(poolFocus)]?.name)||"All pools"}</h2>
+        <p>{complete?"Groups are locked because scoring has started.":"See who’s in each pool. Move or swap before scoring."}</p></div>
+        <PoolPicker pools={tables.map(t=>t.name)} selected={poolFocus} onSelect={id=>{setPoolFocus(id);setMove(null);}}/>
+      </div>
       <div className={move?"es-connected-dock":undefined}>
-        <div className="es-connected-pools">{tables.map((t,i)=><article className="es-connected-pool" key={t.name}>
-          <h3>{t.name} · {t.rows.length} pairs</h3>
-          {complete?<LeagueTable rows={t.rows} title={t.name+" standings"} scoring={run.state.scoring} complete={t.complete} advances={new Set(t.rows.slice(0,t.advances).map(r=>r.entry.id))}/>:
-            <ol>{pools.groups[i].map(pair=><li key={pair} data-selected={move?.pair===pair} className={moved.includes(pair)?"es-connected-picked":undefined}><strong>{pairs[pair]}</strong>
-              {tables.length>1&&<button type="button" className="es-secondary" aria-label={"Move or swap "+pairs[pair]} onClick={()=>setMove({pair,from:i})}>Move / Swap</button>}</li>)}</ol>}
-        </article>)}</div>
+        <div className="es-connected-pools">{tables.map((t,i)=>{
+          if(poolFocus&&Number(poolFocus)!==i)return null;
+          const rows=t.rows, focused=poolFocus!=="";
+          return <article className="es-connected-pool" key={t.name}>
+            {!focused&&<h3>{t.name}</h3>}
+            <p>{rows.length} pairs · {t.played} of {t.total} matches played</p>
+            {focused&&t.played>0?<LeagueTable rows={rows} title={t.name+" standings"} scoring={run.state.scoring} complete={t.complete}
+              advances={new Set(rows.slice(0,t.advances).map(r=>r.entry.id))}/>:
+              <ol>{(t.played?rows.map(r=>r.entry.pair):pools.groups[i]).map(pair=><li key={pair} data-selected={move?.pair===pair} className={moved.includes(pair)?"es-connected-picked":undefined}><strong>{pairs[pair]}</strong>
+                {!complete&&tables.length>1&&<button type="button" className="es-secondary" aria-label={"Move or swap "+pairs[pair]} onClick={()=>setMove({pair,from:i})}>Move / Swap</button>}</li>)}</ol>}
+            {focused?<details><summary>Pool matches</summary><ul className="es-run-matches">{poolMatches.filter(m=>m.pool===i).map(m=><li key={m.id}>
+              <strong>{pairs[m.a]} vs {pairs[m.b]}</strong><span>{[m.time,m.court,describe(m)].filter(Boolean).join(" · ")}</span>
+            </li>)}</ul></details>:<button type="button" className="es-secondary es-pool-open" onClick={()=>{setPoolFocus(String(i));setMove(null);}}>View {t.name}</button>}
+          </article>})}</div>
         {!complete&&move&&<MoveLivePair key={move.pair} run={run} pair={move.pair} from={move.from} busy={busy} onCancel={()=>setMove(null)} send={(command,onSaved)=>send(command,()=>{setMoved([Number(command.pair),...(command.swap===undefined?[]:[Number(command.swap)])]);onSaved?.();})} inline/>}
       </div>
       {!!complete&&<details><summary>Scoring and tie-breaks</summary><p>League points or match wins come first. A two-way tie uses head-to-head. Larger ties use the results between the tied pairs and then a recorded draw if needed.</p></details>}
       {allPoolDone&&<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>Review draw</button>}
     </section>}
-    {view==="pools"&&(!connected||!pools)&&(pools&&table?<section className="es-run-card">
+    {view==="pools"&&connected&&!pools&&<section className="es-pool-board">
+      <div><h2>One round-robin group</h2><p>This division plays in one group. There are no separate pools.</p></div>
+      <RunStandings rows={standings(pairs.length,matches,run.state.scoring)} pairs={pairs} scoring={run.state.scoring}/>
+    </section>}
+    {view==="pools"&&!connected&&(pools&&table?<section className="es-run-card">
       <div className="es-run-section-head"><h2>Pool standings</h2><label>Choose a pool<select value={pool} onChange={e=>{setPool(Number(e.target.value));setMove(null);}}>
         {tables.map((t,i)=><option value={i} key={i}>{t.name} · {t.played} of {t.total} played</option>)}</select></label></div>
       <p>{table.played} of {table.total} matches complete · {table.advances===1?"Pool winner advances":"Top "+table.advances+" advance"}</p>

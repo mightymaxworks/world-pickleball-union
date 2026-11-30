@@ -124,3 +124,18 @@
   .es-connected .rh-inputs > label{flex-basis:100%}
   .es-connected .es-connected-pool li > strong{min-width:0}
 }
+
+/* The canvas owns the page gutter. Boards use breathing room only inside their cards. */
+.es-connected-body > .es-comp-shell,.es-connected .es-studio > .es-comp-shell{padding:0;margin:0}
+.es-connected-body .es-comp-shell > .es-comp{padding:0}
+.es-connected-body > :not(.es-studio) > .es-rehearsal{background:none;border:0;border-radius:0}
+.es-connected :is(.es-reg-head,.es-pool-board) > :first-child{margin-top:0}
+.es-pool-board{display:grid;gap:.8rem;min-width:0}
+.es-pool-board :is(h2,h3,p){margin-block:0 .4rem}
+.es-pool-board .es-connected-pool :is(details,.es-pool-open){margin-top:.65rem}
+.es-pool-picker{display:grid;gap:.25rem;min-width:0;font-weight:700}
+.es-pool-picker select{min-height:44px;min-width:9rem;max-width:100%;border:1px solid #b7cdc7;border-radius:.55rem;background:#f4f8f7;color:#142d32;font:inherit;padding:.35rem .5rem}
+@media(max-width:640px){
+  .es-pool-board :is(.es-run-section-head,.rh-toolbar)>.es-pool-picker{flex:1 0 100%}
+  .es-pool-board .es-pool-picker select{width:100%}
+}
