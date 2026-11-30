@@ -1,6 +1,6 @@
 import { buildBracket, defaultPoolCount, lotOrder, poolLabel, qualification, qualifierKey, seedPools, type Seat } from "../rehearsal/pool-draw.ts";
 import { leagueStandings, type LeagueRow } from "./league.ts";
-import { circleDraw, type Match, type RunState } from "./round-robin.ts";
+import { circleDraw, outcomeWinner, outcomePoints, type Match, type RunState } from "./round-robin.ts";
 
 export const MIN_POOL_PAIRS=4, MAX_POOL_PAIRS=64;
 export type LivePools={
@@ -10,7 +10,7 @@ export type LivePools={
 const entry=(state:RunState,i:number)=>({id:String(i),name:state.pairs[i].label,pair:i});
 export type LivePoolRow=LeagueRow<ReturnType<typeof entry>>;
 export type LivePoolTable={name:string;rows:LivePoolRow[];played:number;total:number;complete:boolean;advances:number};
-export const matchWinner=(m:Match)=>!m.outcome?null:m.outcome.kind==="walkover"?m[m.outcome.winner]:m.outcome.a>m.outcome.b?m.a:m.b;
+export const matchWinner=(m:Match)=>!m.outcome?null:m[outcomeWinner(m.outcome)];
 export const poolName=(i:number)=>"Pool "+poolLabel(i);
 export function poolMatches(groups:number[][]):Match[] {
   return groups.flatMap((g,pool)=>circleDraw(g.length,2).map(m=>({...m,id:"pool-"+pool+"-"+m.id,pool,a:g[m.a],b:g[m.b]})))
@@ -36,9 +36,8 @@ export function livePoolTables(state:RunState):LivePoolTable[] {
     const matches=state.matches.filter(m=>m.pool===i),played=matches.filter(m=>m.outcome),complete=matches.length>0&&played.length===matches.length;
     const entries=g.map(n=>entry(state,n));
     return {name:poolName(i),complete,played:played.length,total:matches.length,advances:Math.min(g.length,pools.advance),
-      rows:leagueStandings(entries,played.map(m=>({a:String(m.a),b:String(m.b),winner:String(matchWinner(m)),
-        pointsA:m.outcome?.kind==="score"?m.outcome.a:0,pointsB:m.outcome?.kind==="score"?m.outcome.b:0})),
-        {scoring:state.scoring,complete,lot:lotOrder(entries.map(e=>e.id),pools.seed+":"+i)})};
+      rows:leagueStandings(entries,played.map(m=>{const [pointsA,pointsB]=outcomePoints(m.outcome!);return {a:String(m.a),b:String(m.b),winner:String(matchWinner(m)),pointsA,pointsB};}),
+        {scoring:state.scoring,complete,totalPointTieBreak:!!state.matchFormats,lot:lotOrder(entries.map(e=>e.id),pools.seed+":"+i)})};
   });
 }
 export function liveKnockoutPreview(state:RunState) {

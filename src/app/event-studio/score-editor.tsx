@@ -1,33 +1,42 @@
 import { useEffect, useRef, useState } from "react";
-import { parseOutcome, type Outcome } from "@/lib/tournaments/round-robin";
+import { gamesWon, outcomeGames, outcomeText, outcomeWinner, parseOutcome, validGame, type MatchFormat, type Outcome, type GameScore } from "@/lib/tournaments/round-robin";
+import PlayerLabel from "./player-label";
 
-export default function ScoreEditor({names,previous,busy,onCancel,onSave}:{names:[string,string];previous?:Outcome;busy:boolean;onCancel:()=>void;onSave:(outcome:Outcome,reason:string)=>void}) {
-  const [kind,setKind]=useState<"score"|"walkover">(previous?.kind??"score");
-  const [a,setA]=useState(previous?.kind==="score"?String(previous.a):"");
-  const [b,setB]=useState(previous?.kind==="score"?String(previous.b):"");
+export default function ScoreEditor({names,previous,format=1,busy,onCancel,onSave}:{names:[string,string];previous?:Outcome;format?:MatchFormat;busy:boolean;onCancel:()=>void;onSave:(outcome:Outcome,reason:string)=>void}) {
+  const [kind,setKind]=useState<"games"|"walkover">(previous?.kind==="walkover"?"walkover":"games");
+  const [rows,setRows]=useState<[string,string][]>(()=>previous&&previous.kind!=="walkover"?outcomeGames(previous).map(([a,b])=>[String(a),String(b)]):[["",""]]);
   const [winner,setWinner]=useState<"a"|"b"| "">(previous?.kind==="walkover"?previous.winner:"");
   const [reason,setReason]=useState("");
   const [error,setError]=useState("");
-  function save(){
-    const candidate:Outcome|{kind:"walkover";winner:""}=kind==="score"?{kind,a:a===""?NaN:Number(a),b:b===""?NaN:Number(b)}:{kind,winner};
-    const outcome=parseOutcome(candidate);
-    if(!outcome){setError("Enter a finished game to 11, win by two, or choose the walkover winner.");return;}
-    if(previous&&!reason.trim()){setError("Add a reason for the correction.");return;}
-    onSave(outcome,reason.trim());
-  }
+  const games=rows.map(([a,b]):GameScore=>[a===""?NaN:Number(a),b===""?NaN:Number(b)]);
+  const filled=games.every(([a,b])=>validGame(a,b));
+  const canAdd=format===3&&filled&&rows.length<3&&!gamesWon(games).includes(2);
+  const outcome=parseOutcome(kind==="walkover"?{kind,winner}:format===1?{kind:"score",a:games[0][0],b:games[0][1]}:{kind:"series",games},format);
   const first=useRef<HTMLInputElement>(null);
   useEffect(()=>{first.current?.focus({preventScroll:true});},[]);
-  return <form className="es-fields es-run-score" onSubmit={e=>{e.preventDefault();save();}}>
+  return <form className="es-fields es-run-score" onSubmit={e=>{
+    e.preventDefault();
+    if(!outcome){setError("Enter valid game scores to 11, win by two, until the match has a winner.");return;}
+    if(previous&&!reason.trim()){setError("Add a reason for the correction.");return;}
+    onSave(outcome,reason.trim());
+  }}>
     <fieldset className="es-fields es-setup-fields" disabled={busy}>
-      <label>Outcome<select value={kind} onChange={e=>setKind(e.target.value==="walkover"?"walkover":"score")}><option value="score">Played game</option><option value="walkover">Walkover</option></select></label>
-      {kind==="score"?<div className="es-comp-edit-row">
-        <label>{names[0]}<input ref={first} type="number" inputMode="numeric" min={0} max={99} required value={a} onChange={e=>setA(e.target.value)}/></label>
-        <label>{names[1]}<input type="number" inputMode="numeric" min={0} max={99} required value={b} onChange={e=>setB(e.target.value)}/></label>
-      </div>:<label>Winner<select required value={winner} onChange={e=>setWinner(e.target.value as "a"|"b"|"")}><option value="">Choose the winner</option><option value="a">{names[0]}</option><option value="b">{names[1]}</option></select></label>}
+      <legend>{format===3?"Best of three · First to two games":"One game to 11"}</legend>
+      <label>Outcome<select value={kind} onChange={e=>{setKind(e.target.value==="walkover"?"walkover":"games");setError("");}}><option value="games">Played match</option><option value="walkover">Walkover</option></select></label>
+      {kind==="games"?<>
+        {rows.map((row,i)=><div key={i} className="es-score-game">
+          <strong>Game {i+1}</strong>
+          <div className="es-comp-edit-row">
+            {row.map((value,j)=><label key={j}><PlayerLabel name={names[j]}/><input aria-label={"Game "+(i+1)+" score for "+names[j]} ref={i===0&&j===0?first:undefined}
+              type="number" inputMode="numeric" min={0} max={99} required value={value} onChange={e=>{setError("");setRows(rows.map((r,n)=>n===i?(j===0?[e.target.value,r[1]]:[r[0],e.target.value]):r));}}/></label>)}
+          </div>
+        </div>)}
+        <div className="es-reg-actions">{canAdd&&<button className="es-secondary" type="button" onClick={()=>setRows([...rows,["",""]])}>Add game {rows.length+1}</button>}
+          {rows.length>1&&<button className="es-secondary" type="button" onClick={()=>setRows(rows.slice(0,-1))}>Remove last game</button>}</div>
+      </>:<label>Winner<select required value={winner} onChange={e=>setWinner(e.target.value as "a"|"b"|"")}><option value="">Choose the winner</option><option value="a">{names[0]}</option><option value="b">{names[1]}</option></select></label>}
       {previous&&<label>Correction reason<input required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
     </fieldset>
-    {kind==="score"&&parseOutcome({kind,a:a===""?NaN:Number(a),b:b===""?NaN:Number(b)})&&
-      <p role="status"><strong>{names[Number(a)>Number(b)?0:1]} win {Math.max(Number(a),Number(b))}–{Math.min(Number(a),Number(b))}.</strong> Saving updates the standings or knockout.</p>}
+    {outcome&&<p role="status"><strong>{names[outcomeWinner(outcome)==="a"?0:1]} win · {outcomeText(outcome)}.</strong> Saving updates the standings or knockout.</p>}
     {error&&<p className="es-error" role="alert">{error}</p>}
     <div className="es-reg-actions"><button className="es-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button>
       <button className="es-primary" type="submit" disabled={busy}>{previous?"Save correction":"Save score"}</button></div>

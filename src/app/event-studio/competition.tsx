@@ -159,6 +159,14 @@ export default function Competition({
                 {Object.entries(drawFormats).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
               <label>Capacity ({meta.units})<input type="number" inputMode="numeric" min={2} max={MAX_DIVISION_CAPACITY} step={1} value={d.capacity??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{capacity:Number.isSafeInteger(n)&&n>=0?n:null});}}/></label>
             </div>
+            {d.kind!=="team"&&<fieldset className="es-fields es-league-settings">
+              <legend>Match format</legend>
+              <div className="es-comp-edit-row">{(d.format==="pools"?["pool","knockout"] as const:d.format==="round-robin"?["pool"] as const:["knockout"] as const).map(stage=>
+                <label key={stage}>{stage==="pool"?"Pool matches":"Knockout matches"}<select value={d.matchFormats?.[stage]??1} onChange={e=>update(d,{matchFormats:{pool:d.matchFormats?.pool??1,knockout:d.matchFormats?.knockout??1,[stage]:e.target.value==="3"?3:1}})}>
+                  <option value={1}>One game to 11</option><option value={3}>Best of three to 11</option>
+                </select></label>)}</div>
+              <p className="es-comp-help">Publish these settings before locking the live roster. In pools, tied records are ranked by total point difference across all games in new live runs.</p>
+            </fieldset>}
             {(d.format==="round-robin"||d.format==="pools")&&<fieldset className="es-fields es-league-settings">
               <legend>Pool scoring</legend>
               <label>How are entries ranked?<select value={d.leagueScoring?"league":"wins"} onChange={e=>update(d,{leagueScoring:e.target.value==="league"?{mode:"league",win:3,loss:0}:undefined})}>

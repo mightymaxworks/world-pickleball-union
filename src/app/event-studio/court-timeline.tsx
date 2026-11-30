@@ -1,5 +1,6 @@
 "use client";
 
+import PlayerLabel from "./player-label";
 import { useState, type ReactNode } from "react";
 
 export type TimelineItem={id:string;time:string;court:string;title:string;state:"Upcoming"|"In play"|"Finished";action?:ReactNode};
@@ -26,7 +27,7 @@ export default function CourtTimeline({items}:{items:TimelineItem[]}){
         <tbody>{times.map(time=><tr key={time} data-current={bySlot.has(chosen+"\0"+time)}>
           <th scope="row">{time}</th>{courts.map(name=><td key={name} data-current={name===chosen}>{bySlot.get(name+"\0"+time)?.map(item=>
             <div key={item.id} className="es-timeline-match" data-state={item.state}>
-              <strong>{item.title}</strong><small>{item.state}</small>{item.action}
+              <strong>{item.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>)}</strong><small>{item.state}</small>{item.action}
             </div>)}</td>)}
         </tr>)}</tbody>
       </table>

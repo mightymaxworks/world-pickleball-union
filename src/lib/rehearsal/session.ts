@@ -1,4 +1,4 @@
-import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
+import { parseOutcome, outcomeWinner, type Outcome } from "../tournaments/round-robin.ts";
 import { dependencies, isActive, resolve, eligibleStandings, editGroup, makeDraw, playDraw, readyWave, swapSeeds, type Draw, type GroupEdit, type SeedEdit, type Division } from "./draw.ts";
 import { buildBracket, validateBracket, type Qualifier, type Seat } from "./pool-draw.ts";
 import { pointsOf, poolDefaults, previewPlan, seedDivision, type PoolPlan, type PoolSettings } from "./pool-plan.ts";
@@ -191,12 +191,12 @@ export function startRehearsalMatch(r:Rehearsal,id:string):PlanChange {
 export function scoreRehearsalMatch(r:Rehearsal,id:string,outcome:Outcome,reason=""):PlanChange {
   const lookup=rehearsalMatchStatus(r,id);
   if("error" in lookup)return {error:lookup.error!};
-  const valid=parseOutcome(outcome);
+  const valid=parseOutcome(outcome,lookup.game.bestOf);
   if(!valid)return {error:"Enter a completed score or choose the walkover winner."};
   if(lookup.previous&&!reason.trim())return {error:"Add a correction reason."};
   const d=r.draw.divisions.find(d=>d.id===lookup.game.division);
   if(lookup.game.group&&d?.poolPlan?.certified)return {error:"Pool scores are locked because the knockout draw is official."};
-  const winner=valid.kind==="score"?(valid.a>valid.b?lookup.a:lookup.b):(valid.winner==="a"?lookup.a:lookup.b);
+  const winner=outcomeWinner(valid)==="a"?lookup.a:lookup.b;
   if(lookup.previous&&lookup.previous.winner.id!==winner.id){
     const affected=new Set([id]);
     for(const game of r.draw.games)if(game.id!==id&&dependencies(r.draw,game).some(key=>affected.has(key))){

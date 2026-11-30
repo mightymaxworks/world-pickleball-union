@@ -1,3 +1,4 @@
+import PlayerLabel from "./player-label";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import type { LeagueRow } from "@/lib/tournaments/league";
 
@@ -6,10 +7,6 @@ type Props<T extends Entry>={
   name:string;rows:LeagueRow<T>[];players?:(entry:T)=>readonly string[];leaguePoints?:boolean;advances?:ReadonlySet<string>;provisional?:ReadonlySet<string>;ineligible?:string;
   action?:(row:LeagueRow<T>)=>ReactNode;dragRow?:(row:LeagueRow<T>)=>ComponentPropsWithoutRef<"tr">;
 };
-
-function initials(name:string){
-  return name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]??"").join("").toUpperCase()||"–";
-}
 
 export default function PoolStandingsSummary<T extends Entry>({name,rows,players,leaguePoints,advances,provisional,ineligible,action,dragRow}:Props<T>){
   const started=rows.some(row=>row.played>0);
@@ -29,8 +26,7 @@ export default function PoolStandingsSummary<T extends Entry>({name,rows,players
       return <tr key={row.entry.id} {...dragRow?.(row)}>
         <td>{started?row.place:"—"}</td>
         <th scope="row"><div className="es-pool-identity">
-          <span className="es-pool-avatars" aria-hidden="true">{faces.map((face,i)=><span key={i}>{initials(face)}</span>)}</span>
-          <span>{row.entry.name}{status&&<small className="es-pool-summary-status">{status}</small>}</span>
+          <span><PlayerLabel name={row.entry.name} players={players&&faces.length<=2?faces.map(name=>({name})):undefined}/>{status&&<small className="es-pool-summary-status">{status}</small>}</span>
         </div></th>
         <td>{row.wins}–{row.losses}</td>
         <td>{leaguePoints?row.leaguePoints:(row.difference>0?"+":"")+row.difference}</td>

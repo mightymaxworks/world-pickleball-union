@@ -1,11 +1,12 @@
 "use client";
 
+import PlayerLabel from "./player-label";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
-export type LadderSide={name:string;source?:string;from?:string;score?:number;won?:boolean};
+export type LadderSide={name:string;source?:string;from?:string;score?:number|string;won?:boolean};
 export type LadderMatch={id:string;label:string;round:string;position?:number;sides:[LadderSide,LadderSide];status:string;meta?:string;action?:ReactNode};
 
-export default function DrawLadder({matches,label="Knockout ladder",slots}:{matches:LadderMatch[];label?:string;slots?:number}){
+export default function DrawLadder({matches,label="Knockout ladder",slots,note}:{matches:LadderMatch[];label?:string;slots?:number;note?:string}){
   const prefix=useId();
   const [roundIndex,setRoundIndex]=useState(0);
   const track=useRef<HTMLDivElement>(null);
@@ -25,6 +26,28 @@ export default function DrawLadder({matches,label="Knockout ladder",slots}:{matc
     const board=track.current,svg=lines.current;
     if(!board||!svg)return;
     const refresh=()=>{
+      const desktop=window.matchMedia("(min-width: 641px)").matches;
+      const cards=new Map(matches.map(m=>[m.id,document.getElementById(anchors.get(m.id)??"")]));
+      // Align each card with its feeders. Normal document flow is the floor, so long names can never overlap the previous card.
+      rounds.forEach((round,column)=>{
+        matches.filter(m=>m.round===round).forEach(m=>{
+          const card=cards.get(m.id);
+          if(!card)return;
+          card.style.marginBlockStart="";
+          if(!desktop||column===0)return;
+          const feeders=m.sides.flatMap(side=>{
+            const source=side.from?cards.get(side.from):null;
+            if(!source||!source.getClientRects().length)return [];
+            const r=source.getBoundingClientRect();
+            return [(r.top+r.bottom)/2];
+          });
+          if(!feeders.length)return;
+          const rect=card.getBoundingClientRect();
+          const midpoint=feeders.reduce((sum,y)=>sum+y,0)/feeders.length;
+          const top=Math.max(0,Math.round(midpoint-(rect.top+rect.bottom)/2));
+          if(top)card.style.marginBlockStart=top+"px";
+        });
+      });
       const parent=board.getBoundingClientRect();
       const paths:string[]=[];
       const roundFor=new Map(matches.map(m=>[m.id,rounds.indexOf(m.round)]));
@@ -50,10 +73,14 @@ export default function DrawLadder({matches,label="Knockout ladder",slots}:{matc
     refresh();
     return ()=>observer.disconnect();
   },[anchors,matches,rounds]);
+  const feeds=new Map<string,LadderMatch[]>();
+  for(const m of matches)for(const side of m.sides){
+    if(side.from){const route=feeds.get(side.from)??[];if(!route.includes(m))feeds.set(side.from,[...route,m]);}
+  }
   const byes=matches.filter(m=>m.status==="Bye").length;
   if(!rounds.length)return null;
   return <section className="es-draw-ladder" aria-label={label}>
-    <div className="es-ladder-intro"><h3>{label}</h3>{!!slots&&<p><strong>{slots-byes} qualifiers · {slots} slots · {slots/2-byes} opening matches · {byes} byes</strong></p>}<p>Read from the opening round to the final. Select a round or a match link to follow the path.</p></div>
+    <div className="es-ladder-intro"><h3>{label}</h3>{!!slots&&<p><strong>{slots-byes} qualifiers · {slots} slots · {slots/2-byes} opening matches · {byes} byes</strong></p>}{note&&<p className="es-ladder-note">{note}</p>}<p>Read from the opening round to the final. Select a round or a match link to follow the path.</p></div>
     {rounds.length>1&&<nav aria-label="Jump to round">{rounds.map((r,i)=><button type="button" key={r} className="es-secondary" aria-pressed={active===i} onClick={()=>jump(prefix+"-round-"+i,i)}>{r}</button>)}</nav>}
     <div className="es-ladder-track" ref={track}>
       <svg className="es-ladder-connectors" ref={lines} aria-hidden="true"><path/></svg>
@@ -62,11 +89,14 @@ export default function DrawLadder({matches,label="Knockout ladder",slots}:{matc
         <ol>{matches.filter(m=>m.round===r).map(m=><li key={m.id} className="es-ladder-match" data-bye={m.status==="Bye"||undefined} id={anchors.get(m.id)} tabIndex={-1}>
           <header><strong>{m.label}</strong><span>{m.status}</span></header>
           <ol>{m.sides.map((side,i)=><li key={i} id={anchors.get(m.id)+"-side-"+i} data-won={side.won||undefined}>
-            <div><strong>{side.name}</strong>{side.source&&(side.from&&anchors.has(side.from)?
+            <div><strong><PlayerLabel name={side.name}/></strong>{side.source&&(side.from&&anchors.has(side.from)?
               <button type="button" className="es-ladder-source" onClick={()=>jump(anchors.get(side.from!)!,rounds.indexOf(matches.find(m=>m.id===side.from)!.round))}>{side.source}</button>:<small>{side.source}</small>)}</div>
             {side.score!==undefined&&<span className="es-ladder-score">{side.score}</span>}{side.won&&<small className="es-ladder-won">Winner</small>}
           </li>)}</ol>
-          {(m.meta||m.action)&&<footer>{m.meta&&<small>{m.meta}</small>}{m.action}</footer>}
+          {(m.meta||m.action||feeds.has(m.id))&&<footer>{m.meta&&<small>{m.meta}</small>}{m.action}
+            {feeds.get(m.id)?.map(next=><button key={next.id} type="button" className="es-ladder-source es-ladder-forward"
+              onClick={()=>jump(anchors.get(next.id)!,rounds.indexOf(next.round))}>Next · {next.label}</button>)}
+          </footer>}
         </li>)}</ol>
       </section>)}
     </div>

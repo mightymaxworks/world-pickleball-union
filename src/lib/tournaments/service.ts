@@ -1,3 +1,4 @@
+import { parseMatchFormats } from "../events/competition.ts";
 import { clockMinutes, knockoutMatches, lastSlotEnd, liveKnockoutPreview, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
 import { parseLeagueScoring } from "./league.ts";
 import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
@@ -31,13 +32,18 @@ export async function runChoices(account:string,event:string) {
 
 export async function runWorkspace(account:string,event:string,division:string) {
   const [row]=await queryD1(`SELECT r.division_name,r.closes_at,r.event_date,r.time_zone,${activeOffers} AS offers,
-    json_array_length(e.published_json,\'$.programme.divisions\') AS event_division_count,e.slug,x.revision,x.state_json,x.public_revision,x.public_json, r.division_json, (${poolFormat}) AS pools_format
+    json_array_length(e.published_json,\'$.programme.divisions\') AS event_division_count,e.slug,x.revision,x.state_json,x.public_revision,x.public_json, r.division_json,(SELECT json_extract(d.value,'$.matchFormats') FROM json_each(e.published_json,'$.programme.divisions') d
+      WHERE json_extract(d.value,'$.id')=r.division_id LIMIT 1) AS match_formats, (${poolFormat}) AS pools_format
     ${fromRegistration} LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE ${scoped} AND r.division_id=?`,[event,account,division]);
   if(!row)return null;
   const state=row.state_json?JSON.parse(String(row.state_json)) as RunState:emptyRun();
   const poolFormatEnabled=row.pools_format===1;
-  if(!state.pairs.length)state.scoring=parseLeagueScoring(JSON.parse(String(row.division_json)).leagueScoring)??undefined;
+  if(!state.pairs.length){
+    const rules=JSON.parse(String(row.division_json));
+    state.scoring=parseLeagueScoring(rules.leagueScoring)??undefined;
+    state.matchFormats??=parseMatchFormats(row.match_formats?JSON.parse(String(row.match_formats)):rules.matchFormats)??{pool:1,knockout:1};
+  }
   const maxPairs=poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,minPairs=poolFormatEnabled?MIN_POOL_PAIRS:MIN_PAIRS;
   const [confirmed,audit,priorLengths]=await Promise.all([
     state.pairs.length?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner
@@ -97,7 +103,14 @@ export async function changeRun(account:string,event:string,division:string,comm
   let detail:Record<string,unknown>={}, publish:string|null=null, lockIds:string[]|null=null;
   let planGuard:{event:number;schedule:number;single?:boolean}|null=null;
   let peerGuard:string|null=null;
-  if(action==="check-in"){
+  if(action==="set-match-formats"){
+    if(state.matches.some(m=>m.startedAt||m.outcome)||state.pools?.knockout)return fail(409,"Match formats are locked once play starts.");
+    const formats=parseMatchFormats(command.formats);
+    if(!formats||!run.poolFormat&&formats.knockout!==1)return fail(422,"Choose one game or best of three for each available stage.");
+    const previous=state.matchFormats??{pool:1,knockout:1};
+    state.matchFormats=formats;
+    action="schedule";detail={kind:"match-format",previous,formats};
+  }else if(action==="check-in"){
     if(state.pairs.length)return fail(409,"The roster is already locked.");
     const ids=command.ids;
     if(!Array.isArray(ids)||ids.length>run.maxPairs||new Set(ids).size!==ids.length||
@@ -196,7 +209,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     detail={kind:"rehearsal-move",match:checked.target.id,court:checked.target.court,time:checked.target.time};
   }else if(action==="score"){
     const match=state.matches.find(m=>m.id===command.match);
-    const outcome=parseOutcome(command.outcome);
+    const outcome=parseOutcome(command.outcome,match?.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool);
     if(!match?.court||!outcome||match.a<0||match.b<0)return fail(422,"Choose a scheduled match with both entries assigned, and enter a valid completed score or walkover.");
     if(JSON.stringify(match.outcome)===JSON.stringify(outcome))return {ok:true as const,run};
     if(state.pools?.knockout&&match.stage!=="knockout")return fail(409,"Pool results are locked because the knockout draw is official.");
@@ -204,8 +217,8 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(previous){
       const reason=typeof command.reason==="string"?command.reason.trim():"";
       if(!reason||reason.length>300)return fail(422,"Give a correction reason of up to 300 characters.");
-      if(match.stage==="knockout"&&state.matches.some(m=>m.stage==="knockout"&&m.round>match.round&&m.outcome))
-        return fail(409,"A later knockout round has already been scored. This correction needs an official review.");
+      if(match.stage==="knockout"&&state.matches.some(m=>m.stage==="knockout"&&m.round>match.round&&(m.outcome||m.startedAt)))
+        return fail(409,"A later knockout round has already started or been scored. This correction needs an official review.");
       action="correct";
       detail={match:match.id,previous,outcome,reason};
     }else detail={match:match.id,outcome};

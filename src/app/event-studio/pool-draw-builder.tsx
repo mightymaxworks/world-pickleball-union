@@ -108,7 +108,7 @@ function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdra
       {uneven&&<p>Pool sizes differ. The number of opponents and the share of each pool advancing may not be the same.</p>}
       <ul>{groups.map(g=><li key={g.id}>{g.name} · {g.entries.length} entries · {g.games.length} matches · {g.qualify} advance
         {g.entries.length%2!==0?" · One entry rests each round":""}{g.ineligible?" · Withdrawal recorded":""}</li>)}</ul>
-      <p>Standings use wins, head-to-head for two tied entries, then a mini-table for larger ties. The mini-table uses wins, point difference capped at 10 per match, then a recorded lot.</p>
+      {division.matchFormats?<p>Ties use total point difference across all games, then a recorded draw if still tied. A series counts as one match.</p>:<p>Standings use wins, head-to-head for two tied entries, then a mini-table for larger ties. The mini-table uses wins, point difference capped at 10 per match, then a recorded lot.</p>}
     </details>
       <button type="button" className="es-primary rh-guide-inline" onClick={()=>onView("draw")}>View knockout</button>
     </>}

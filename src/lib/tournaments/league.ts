@@ -9,8 +9,8 @@ export function parseLeagueScoring(value:unknown):LeagueScoring|null {
 }
 export type LeagueMatch={a:string;b:string;winner:string;pointsA:number;pointsB:number};
 export type LeagueRow<T>={entry:T;played:number;wins:number;losses:number;pointsFor:number;pointsAgainst:number;difference:number;leaguePoints:number;place:number;
-  reason?:"head-to-head"|"tied-pool-wins"|"tied-point-difference"|"recorded-lot"};
-type LeagueOptions={scoring?:LeagueScoring;complete:boolean;lot?:readonly string[];fallback?:"seed"|"difference";resolveProvisional?:boolean};
+  reason?:"head-to-head"|"tied-pool-wins"|"tied-point-difference"|"total-point-difference"|"recorded-lot"};
+type LeagueOptions={scoring?:LeagueScoring;complete:boolean;lot?:readonly string[];fallback?:"seed"|"difference";resolveProvisional?:boolean;totalPointTieBreak?:boolean};
 export function leagueStandings<T extends {id:string}>(entries:readonly T[],matches:readonly LeagueMatch[],opt:LeagueOptions):LeagueRow<T>[] {
   const rows=new Map(entries.map((entry,i)=>[entry.id,{entry,played:0,wins:0,losses:0,pointsFor:0,pointsAgainst:0,difference:0,leaguePoints:0,place:0,order:i} as LeagueRow<T>&{order:number}]));
   const valid=matches.filter(m=>m.a!==m.b&&rows.has(m.a)&&rows.has(m.b)&&(m.winner===m.a||m.winner===m.b));
@@ -30,7 +30,13 @@ export function leagueStandings<T extends {id:string}>(entries:readonly T[],matc
   for(let i=0;i<ranked.length;){
     let j=i+1;while(j<ranked.length&&ranked[i].leaguePoints===ranked[j].leaguePoints)j++;
     const tied=ranked.slice(i,j);
-    if(opt.lot&&opt.complete&&tied.length>1){
+    if(opt.totalPointTieBreak){
+      tied.sort((a,b)=>b.difference-a.difference||(opt.complete?(lotOrder.get(a.entry.id)??a.order)-(lotOrder.get(b.entry.id)??b.order):a.order-b.order));
+      tied.forEach((r,k)=>{
+        r.place=k>0&&r.difference===tied[k-1].difference&&!(opt.complete&&opt.lot)?tied[k-1].place:i+k+1;
+        if(tied.length>1)r.reason=tied.some(x=>x!==r&&x.difference===r.difference)?(opt.complete&&opt.lot?"recorded-lot":undefined):"total-point-difference";
+      });
+    } else if(opt.lot&&opt.complete&&tied.length>1){
       const mini=new Map(tied.map(r=>[r.entry.id,{win:0,diff:0}]));
       for(const m of valid){
         const a=mini.get(m.a),b=mini.get(m.b);if(!a||!b)continue;
@@ -60,5 +66,6 @@ export const tieReason={
   "head-to-head":"Head-to-head result",
   "tied-pool-wins":"Wins in matches between the tied entries",
   "tied-point-difference":"Point difference between tied entries (capped per match)",
+  "total-point-difference":"Total point difference across all games",
   "recorded-lot":"Recorded tie-break draw",
 } as const;

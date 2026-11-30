@@ -1,3 +1,4 @@
+import PlayerLabel from "./player-label";
 import { Fragment, useState, type ReactNode } from "react";
 import { leagueRule, tieReason, type LeagueRow, type LeagueScoring } from "@/lib/tournaments/league";
 
@@ -21,7 +22,7 @@ export default function LeagueTable<T extends Entry>({rows,scoring,title="Pool s
         const status=id===ineligible?"Withdrawn":complete&&advances?.has(id)?"Advances":null;
         return <Fragment key={id}><tr className={status==="Advances"?"es-league-advances":undefined}>
           <th scope="row" {...drag?.(r)}>
-            <button type="button" className="es-league-name" aria-label={r.entry.name+" · Standings details"} aria-expanded={open} onClick={()=>setExpanded(open?undefined:id)}>{r.entry.name}</button>
+            <button type="button" className="es-league-name" aria-label={r.entry.name+" · Standings details"} aria-expanded={open} onClick={()=>setExpanded(open?undefined:id)}><PlayerLabel name={r.entry.name}/></button>
             {status&&<span className="es-league-tag">{status}</span>}
           </th>
           <td className="es-league-extra">{r.played}</td><td className="es-league-wide">{r.wins}</td><td className="es-league-wide">{r.losses}</td>
