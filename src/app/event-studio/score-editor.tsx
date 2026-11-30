@@ -31,8 +31,8 @@ export default function ScoreEditor({names,previous,format=1,busy,onCancel,onSav
               type="number" inputMode="numeric" min={0} max={99} required value={value} onChange={e=>{setError("");setRows(rows.map((r,n)=>n===i?(j===0?[e.target.value,r[1]]:[r[0],e.target.value]):r));}}/></label>)}
           </div>
         </div>)}
-        <div className="es-reg-actions">{canAdd&&<button className="es-secondary" type="button" onClick={()=>setRows([...rows,["",""]])}>Add game {rows.length+1}</button>}
-          {rows.length>1&&<button className="es-secondary" type="button" onClick={()=>setRows(rows.slice(0,-1))}>Remove last game</button>}</div>
+        <div className="es-reg-actions">{format===3&&rows.length<3&&(!filled||!gamesWon(games).includes(2))&&<button className="es-secondary" type="button" disabled={!canAdd} onClick={()=>setRows([...rows,["",""]])}>Add game {rows.length+1}</button>}
+          {format===3&&!filled&&<small>Complete the current game to add another.</small>}{rows.length>1&&<button className="es-secondary" type="button" onClick={()=>setRows(rows.slice(0,-1))}>Remove last game</button>}</div>
       </>:<label>Winner<select required value={winner} onChange={e=>setWinner(e.target.value as "a"|"b"|"")}><option value="">Choose the winner</option><option value="a">{names[0]}</option><option value="b">{names[1]}</option></select></label>}
       {previous&&<label>Correction reason<input required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
     </fieldset>

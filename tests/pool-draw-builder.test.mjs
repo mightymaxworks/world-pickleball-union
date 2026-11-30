@@ -189,3 +189,19 @@ test("opening byes are visible bracket seats, not scoreable matches",async()=>{
   assert.equal(new Set(openingByes(layout.seats).map(b=>b.index)).size,4);
   assert.equal(openingByes(Array.from({length:16},(_,i)=>String(i))).length,0);
 });
+
+test("private match formats can change before play without replacing the schedule",async()=>{
+  const {setRehearsalMatchFormats,startRehearsalMatch,scoreRehearsalMatch}=await import("../src/lib/rehearsal/session.ts");
+  const lab=createRehearsal(fixture(4,false)),d=lab.draw.divisions[0];
+  const game=lab.draw.groups.flatMap(g=>g.games).find(g=>lab.schedule.slots.has(g.id+".0"));
+  assert.ok(game);
+  const changed=setRehearsalMatchFormats(lab,d.id,{pool:3,knockout:1}).state;
+  assert.equal(changed.schedule,lab.schedule);
+  assert.equal(changed.fixture,lab.fixture);
+  assert.deepEqual(changed.draw.games.map(g=>g.id),lab.draw.games.map(g=>g.id));
+  assert.equal(changed.draw.byId.get(game.id).bestOf,3);
+  const started=startRehearsalMatch(changed,game.id).state;
+  assert.match(setRehearsalMatchFormats(started,d.id,{pool:1,knockout:1}).error,/locked/);
+  assert.match(scoreRehearsalMatch(started,game.id,{kind:"score",a:11,b:9}).error,/completed score/);
+  assert.deepEqual(resultsFor(scoreRehearsalMatch(started,game.id,{kind:"series",games:[[11,7],[8,11],[11,9]]}).state).get(game.id).scores,[[11,7],[8,11],[11,9]]);
+});

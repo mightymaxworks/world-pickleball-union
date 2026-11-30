@@ -17,6 +17,7 @@ import RunStandings from "./run-standings";
 import LeagueTable from "./league-table";
 import PoolPicker, { PoolJumps } from "./pool-picker";
 import PoolChangeReceipt, { type PoolChange } from "./pool-change";
+import PoolCardHeading from "./pool-card-heading";
 import PoolStandingsSummary from "./pool-standings-summary";
 import WorkspacePanel from "./workspace-panel";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
@@ -216,9 +217,8 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
         <PoolPicker pools={tables.map(t=>t.name)} selected={poolFocus} onSelect={id=>{setPoolFocus(id);setMove(null);}}/>
       </div>
       <PoolJumps pools={tables.map(t=>t.name)} prefix="es-live-pool"/>
-      <div className="es-connected-pools">{tables.map((t,i)=><article className="es-connected-pool" key={t.name} id={"es-live-pool-"+i} tabIndex={-1}>
-        <h3>{t.name}</h3><p>{t.rows.length} pairs · {t.advances} advance</p>
-        <p className="es-pool-summary-note">{t.complete?"Final standings":t.played?"Provisional standings":"No scores yet"}</p>
+      <div className="es-connected-pools">{tables.map((t,i)=><article className="es-connected-pool es-pool-card" key={t.name} id={"es-live-pool-"+i} tabIndex={-1}>
+        <PoolCardHeading name={t.name} entries={t.rows.length} advances={t.advances} played={t.played} total={t.total}/>
         <PoolStandingsSummary name={t.name} rows={t.rows} leaguePoints={!!run.state.scoring} provisional={!t.complete&&t.rows[t.advances-1]?new Set(t.rows.filter(r=>r.place<=t.advances&&t.rows.filter(x=>x.place<=r.place).length<=t.advances).map(r=>r.entry.id)):undefined} advances={t.complete?new Set(t.rows.slice(0,t.advances).map(r=>r.entry.id)):undefined}
           action={!complete&&!matches.some(m=>m.startedAt)&&tables.length>1?row=><button type="button" className="es-secondary" aria-label={"Move or swap "+row.entry.name} onClick={()=>setMove({pair:row.entry.pair,from:i})}>Move</button>:undefined}
           dragRow={row=>({className:onReviewCourtImpact&&poolReceipt?.moves.some(m=>m.id===row.entry.id)?"es-connected-picked":undefined})}/>

@@ -4,11 +4,13 @@ import { gamesWon } from "@/lib/tournaments/round-robin";
 import { buildBracket, openingByes } from "@/lib/rehearsal/pool-draw";
 import PlayerLabel from "./player-label";
 import CourtTimeline from "./court-timeline";
+import RehearsalMatchFormats from "./rehearsal-match-formats";
 import ScoreEditor from "./score-editor";
 import DrawLadder, { type LadderMatch, type LadderSide } from "./draw-ladder";
 import LeagueTable from "./league-table";
 import PoolPicker, { PoolJumps } from "./pool-picker";
 import PoolChangeReceipt, { type PoolChange } from "./pool-change";
+import PoolCardHeading from "./pool-card-heading";
 import PoolStandingsSummary from "./pool-standings-summary";
 import WorkspacePanel from "./workspace-panel";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
@@ -19,7 +21,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, t
 import { formatLabels, gameLines, isActive, makeDraw, readyWave, playersOnLine, resolve, slotId, standings, eligibleStandings, type Division, type Draw, type Entry, type Game, type Group, type Result, type Source } from "@/lib/rehearsal/draw";
 import { courtHours, playerLabel, sample, type Fixture, type Settings } from "@/lib/rehearsal/fixture";
 import { absolute, clock, courtDropTarget, dayLabel, makeRoom, minute, moveSlots, scanConflicts, suggestTimes, type Schedule, type Slot } from "@/lib/rehearsal/schedule";
-import { divisionHasStarted, poolQualifiers, rehearsalMatchStatus, scoreRehearsalMatch, startRehearsalMatch, changeRequiredDay, changeTeamLineup, checkedFix, createRehearsal, exchangeSeeds, forceUpset, keepGroup, moveEntrant, nextRound, projection, replay, replaceSettings, resultsFor, runAll, withdraw, certifyPoolDraw, updatePoolDraw, startPoolBuilder, rehearsePoolWithdrawal, type IssueTarget, type PlanChange, type Rehearsal } from "@/lib/rehearsal/session";
+import { setRehearsalMatchFormats, divisionHasStarted, poolQualifiers, rehearsalMatchStatus, scoreRehearsalMatch, startRehearsalMatch, changeRequiredDay, changeTeamLineup, checkedFix, createRehearsal, exchangeSeeds, forceUpset, keepGroup, moveEntrant, nextRound, projection, replay, replaceSettings, resultsFor, runAll, withdraw, certifyPoolDraw, updatePoolDraw, startPoolBuilder, rehearsePoolWithdrawal, type IssueTarget, type PlanChange, type Rehearsal } from "@/lib/rehearsal/session";
 import { readCommand } from "@/lib/rehearsal/commands";
 import { readNewtonAction, type NewtonContext } from "@/lib/rehearsal/assistant";
 import type { EventDraft, EventRecord } from "@/lib/events/model";
@@ -75,6 +77,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const [ownDay,setOwnDay]=useState(0);
   const day=connected?.day??ownDay, setDay=connected?.onDay??setOwnDay;
   const [poolReceipt,setPoolReceipt]=useState<PoolChange>();
+  const [showMatchFormats,setShowMatchFormats]=useState(false);
   const [scoreMatch,setScoreMatch]=useState<string>();
   const [scoreGroup,setScoreGroup]=useState<string>();
   const [scoreError,setScoreError]=useState("");
@@ -398,8 +401,22 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       <button type="button" className="es-secondary" onClick={()=>openScore(g.id)}>{check.previous?"Correct score":"Enter score"}</button>
     </div>;
   };
-  const scorePanel=connected&&scoreMatch&&activeScore&&!("error" in activeScore)&&<WorkspacePanel title={activeScore.previous?"Correct a score":"Enter score"} onClose={()=>setScoreMatch(undefined)}>
-    <p>Private rehearsal · Match {activeScore.game.number}</p>
+  const formats=current.matchFormats??{pool:1,knockout:1};
+  const formatsLocked=divisionHasStarted(lab,current.id)||!!current.poolPlan?.certified;
+  const stages=current.format==="pools"?["pool","knockout"] as const:current.format==="round-robin"?["pool"] as const:["knockout"] as const;
+  const formatSummary=stages.map(stage=>(stage==="pool"?"Pools":"Knockout")+" · "+(formats[stage]===3?"Best of three":"One game to 11")).join(" / ");
+  const formatPanel=connected&&showMatchFormats&&current.unit!=="teams"&&<WorkspacePanel title="Rehearsal match formats" onClose={()=>setShowMatchFormats(false)}>
+    {formatsLocked?<p>Formats are locked for this rehearsal. If you’ve only just started the match, close the scoring panels and use <strong>Undo last change</strong> before changing the format.</p>:
+    <RehearsalMatchFormats key={current.id} current={formats} stages={stages} onSave={next=>{
+      const result=setRehearsalMatchFormats(lab,current.id,next);
+      if("error" in result){setError(result.error);return;}
+      commit(result.state,"Rehearsal match format updated. Live is unchanged.");setShowMatchFormats(false);
+    }}/>}
+  </WorkspacePanel>;
+  const scorePanel=connected&&!showMatchFormats&&scoreMatch&&activeScore&&!("error" in activeScore)&&<WorkspacePanel title={activeScore.previous?"Correct a score":"Enter score"} onClose={()=>setScoreMatch(undefined)}>
+    <div className="es-rehearsal-format-bar"><p>Private rehearsal · Match {activeScore.game.number}</p>
+      <button className="es-secondary" type="button" onClick={()=>setShowMatchFormats(true)}>{formatsLocked?"Why is the format locked?":"Change rehearsal format"}</button>
+    </div>
     {scoreError&&<p className="es-error" role="alert">{scoreError}</p>}
     <ScoreEditor key={scoreMatch} names={[activeScore.a.name,activeScore.b.name]} format={activeScore.game.bestOf} previous={activeScore.previous?(activeScore.previous.walkover?
       {kind:"walkover",winner:activeScore.previous.winner.id===activeScore.a.id?"a":"b"}:
@@ -430,7 +447,9 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         {!!groups.length&&<button type="button" className="es-secondary" onClick={()=>setTab("groups")}>View standings</button>}
         {!!undo.length&&<button type="button" className="es-back" onClick={undoLast}>Undo last change</button>}
       </div>
-      {scorePanel}
+      {current.unit!=="teams"&&<div className="es-rehearsal-format-bar"><p>{formatSummary}{formatsLocked?" · Locked":""}</p>
+        <button className="es-secondary" type="button" onClick={()=>setShowMatchFormats(true)}>Match formats</button></div>}
+      {scorePanel}{formatPanel}
       <div className="es-score-update"><p role="status">{error||notice||plural(completed.length,"result")+" recorded in this rehearsal."}</p>{standingsAction}</div>
       <div className="es-connected-columns">
         <section className="es-connected-surface"><h2>Up next</h2>
@@ -481,7 +500,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const scheduleReview=connected&&tab==="schedule"&&review?.tab==="schedule"?compareCourtSlots(describeSlots(lab),describeSlots(review.next)):undefined;
   const clearGroupEdit=()=>{setEdit(null);setReview(null);setError("");setRoom(null);setAlternatives([]);};
   return <section className={"es-rehearsal"+(groupBoard?" es-rehearsal-rosters":"")}>
-    {scorePanel}{(tab==="schedule"||tab==="draws")&&standingsAction}
+    {scorePanel}{formatPanel}{(tab==="schedule"||tab==="draws")&&standingsAction}
     {!groupBoard&&<div className="rh-toolbar">{!connected&&<button className="es-back" type="button" disabled={savingSettings} onClick={exit}>Back to Event Studio</button>}
       <button className="es-secondary" type="button" disabled={!undo.length||savingSettings} onClick={undoLast}>Undo</button></div>}
     {!groupBoard&&<div><p className="es-kicker">{connected?.preparing?"Private planning preview":source?"Private rehearsal · "+(fixture.entryMode==="confirmed"?"Confirmed players":"Expected entries"):"Private practice · Fictional entries"}</p><h1>{connected?tab==="groups"?"Groups":tab==="draws"?"Draw preview":"Courts":fixture.name}</h1>
@@ -853,19 +872,18 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
       {connected&&<PoolJumps pools={poolLabels} prefix="es-practice-pool"/>}
       <div className="rh-group-grid">{(connected?groups:groups.slice(page*n,(page+1)*n)).map((g,i)=>{
         const rows=standings(g,played),complete=g.games.every(m=>played.has(m.id)), advances=new Set(eligibleStandings(g,played).slice(0,g.qualify).map(r=>r.entry.id));
-        return <article className="rh-card" key={g.id} id={connected?"es-practice-pool-"+i:undefined} tabIndex={connected?-1:undefined} onDragOver={locked||keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,(connected?0:page*n)+i);}}>
-          <h3>{g.name}</h3><p>{plural(g.entries.length,"entry").replace("entrys","entries")} · {g.qualify?g.qualify+" advance":"Group standings only"}</p>
-          {connected?<><p className="es-pool-summary-note">{complete?"Final standings":rows.some(r=>r.played)?"Provisional standings":"No scores yet"}</p>
+        return <article className={"rh-card"+(connected?" es-pool-card":"")} key={g.id} id={connected?"es-practice-pool-"+i:undefined} tabIndex={connected?-1:undefined} onDragOver={locked||keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,(connected?0:page*n)+i);}}>
+          {connected?<><PoolCardHeading name={g.name} entries={g.entries.length} advances={g.qualify} played={g.games.filter(m=>played.has(m.id)).length} total={g.games.length}/>
             <PoolStandingsSummary name={g.name} rows={rows} players={players} leaguePoints={!!g.scoring} advances={complete?advances:undefined} provisional={!complete?new Set(rows.filter(r=>r.entry.id!==g.ineligible&&r.place<=g.qualify&&rows.filter(x=>x.entry.id!==g.ineligible&&x.place<=r.place).length<=g.qualify).map(r=>r.entry.id)):undefined} ineligible={g.ineligible}
               action={!locked&&!keptGroups.has(g.id)&&groups.length>1?row=><button type="button" className="es-secondary" onClick={()=>onEntrant(row.entry,i)} aria-label={"Move "+row.entry.name}>Move</button>:undefined}
               dragRow={row=>({className:moved?.includes(row.entry.id)?"es-connected-picked":undefined,draggable:!locked&&!keptGroups.has(g.id),onDragStart:e=>startDrag(e,"entrant",row.entry.id),
                 onDragOver:locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");},onDragLeave:clearDrop,
                 onDrop:locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();delete e.currentTarget.dataset.dropReady;onDrop(e,i,row.entry.id);}})}/>
-          </>:<ol className="rh-entries">{rows.map(row=><li key={row.entry.id} draggable={!locked&&!keptGroups.has(g.id)} onDragStart={e=>startDrag(e,"entrant",row.entry.id)}
+          </>:<><h3>{g.name}</h3><p>{g.entries.length} entries{g.qualify?" · "+g.qualify+" advance":""}</p><ol className="rh-entries">{rows.map(row=><li key={row.entry.id} draggable={!locked&&!keptGroups.has(g.id)} onDragStart={e=>startDrag(e,"entrant",row.entry.id)}
             onDragOver={locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");}} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,page*n+i,row.entry.id);}}>
             <div><strong>{row.entry.name}</strong><span>{row.played?row.wins+" wins · "+row.played+" played":"Seed "+row.entry.seed}{row.entry.id===g.ineligible?" · Withdrawn":complete&&advances.has(row.entry.id)?" · Advances":""}</span></div>
             <button type="button" className="es-secondary" disabled={locked||keptGroups.has(g.id)} onClick={()=>onEntrant(row.entry,page*n+i)} aria-label={"Move "+row.entry.name}>Move</button>
-          </li>)}</ol>}
+          </li>)}</ol></>}
           {connected?<button type="button" className="es-secondary es-pool-open" onClick={()=>setPoolFocus(String(i))}>View {g.name}</button>:<details><summary>See group matches</summary><ul className="rh-matches">{g.games.map(m=><li key={m.id}><strong>Match {m.number} · Round {m.round}</strong><small>{played.get(m.id)?played.get(m.id)!.winner.name+" won":"Not played"}</small></li>)}</ul></details>}
           {!connected&&<div className="rh-actions"><button className="es-secondary" type="button" onClick={()=>onTimes(g)}>Move all {g.name} matches</button>
             <button className="es-secondary" type="button" onClick={()=>onKeepGroup(g)}>{keptGroups.has(g.id)?"Allow group edits":"Keep this group"}</button></div>}

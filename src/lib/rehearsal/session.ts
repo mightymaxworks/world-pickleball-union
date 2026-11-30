@@ -1,4 +1,4 @@
-import { parseOutcome, outcomeWinner, type Outcome } from "../tournaments/round-robin.ts";
+import { parseOutcome, outcomeWinner, type MatchFormats, type Outcome } from "../tournaments/round-robin.ts";
 import { dependencies, isActive, resolve, eligibleStandings, editGroup, makeDraw, playDraw, readyWave, swapSeeds, type Draw, type GroupEdit, type SeedEdit, type Division } from "./draw.ts";
 import { buildBracket, validateBracket, type Qualifier, type Seat } from "./pool-draw.ts";
 import { pointsOf, poolDefaults, previewPlan, seedDivision, type PoolPlan, type PoolSettings } from "./pool-plan.ts";
@@ -162,6 +162,14 @@ export function changeTeamLineup(r:Rehearsal,division:string,entry:string,a:numb
 
 export function divisionHasStarted(r:Rehearsal,id:string){
   return r.draw.games.some(g=>g.division===id&&(r.played.has(g.id)||r.started?.has(g.id)));
+}
+export function setRehearsalMatchFormats(r:Rehearsal,id:string,formats:MatchFormats):PlanChange{
+  const division=r.draw.divisions.find(d=>d.id===id);
+  if(!division||division.unit==="teams")return {error:"Match formats aren’t available for this division."};
+  if(divisionHasStarted(r,id)||division.poolPlan?.certified)return {error:"Match formats are locked once play starts or the draw is locked."};
+  if(![1,3].includes(formats.pool)||![1,3].includes(formats.knockout))return {error:"Choose one game or best of three."};
+  // The scoring format does not change opponents, fixture IDs or the court schedule.
+  return {state:{...r,draw:makeDraw(r.draw.divisions.map(d=>d.id===id?{...d,matchFormats:formats}:d))}};
 }
 export function rehearsalMatchStatus(r:Rehearsal,id:string,results=resultsFor(r)){
   const game=r.draw.byId.get(id);

@@ -19,10 +19,10 @@ vm.runInNewContext(outputText,{exports,require:id=>id==="./player-label"?labelMo
 const entries=[{id:"a",name:"Lee / Tan"},{id:"b",name:"Ng / Lau"}];
 const render=(props)=>renderToStaticMarkup(createElement(exports.default,{name:"Pool A",...props}));
 
-test("unplayed pools show teams and zero scores without suggesting a rank",()=>{
+test("unplayed pools show teams and blank scores without suggesting a rank",()=>{
   const html=render({rows:leagueStandings(entries,[],{complete:false})});
   assert.match(html,/<caption[^>]*>Pool A standings<\/caption>/);
-  assert.match(html,/<td>—<\/td><th scope="row">.*Lee.*Tan.*<\/th><td>0–0<\/td><td>0<\/td>/);
+  assert.match(html,/<td>—<\/td><th scope="row">.*Lee.*Tan.*<\/th><td>—<\/td><td>—<\/td>/);
   assert.match(html,/aria-hidden="true">L<\/span>.*aria-hidden="true">T<\/span>/);
   assert.doesNotMatch(html,/Advances|Court|Schedule|vs/);
 });
@@ -32,8 +32,8 @@ test("compact standings show result order, win and loss, league points and quali
     complete:true,scoring:{mode:"league",win:3,loss:1}
   });
   const html=render({rows,leaguePoints:true,advances:new Set(["b"])});
-  assert.match(html,/<td>1<\/td><th scope="row">.*Ng.*Lau.*<small[^>]*>Advances<\/small>.*<\/th><td>1–0<\/td><td>3<\/td>/);
-  assert.match(html,/<td>2<\/td><th scope="row">.*Lee.*Tan.*<\/th><td>0–1<\/td><td>1<\/td>/);
+  assert.match(html,/<td>1<\/td><th scope="row">.*Ng.*Lau.*<small[^>]*>Advances<\/small>.*<\/th><td>1–0<\/td><td>3<\/td><td>\+4<\/td>/);
+  assert.match(html,/<td>2<\/td><th scope="row">.*Lee.*Tan.*<\/th><td>0–1<\/td><td>1<\/td><td>-4<\/td>/);
   assert.doesNotMatch(html,/Court|Schedule|vs/);
 });
 
