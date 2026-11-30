@@ -23,3 +23,23 @@ test("live selection only uses divisions eligible on the server, not the draft l
  assert.equal(workspaceDivisionId(eligible,"draft-only"),"old");
  assert.equal(workspaceDivisionId([],"draft-only"),"");
 });
+
+test("progress keeps practice counts separate from the live event",async()=>{
+ const {workspaceMilestones}=await import("../src/lib/events/workspace.ts");
+ const simulation={entries:24,groups:6,issues:28,scored:14};
+ const actual={checked:8,pairs:8,pools:2,scheduled:8,matches:12,scored:4,qualifiers:0,published:false,correction:false};
+ assert.equal(workspaceMilestones("live",undefined,simulation,actual).find(x=>x.view==="courts").detail,"8 of 12 assigned");
+ assert.equal(workspaceMilestones("rehearse",undefined,simulation,actual).find(x=>x.view==="courts").detail,"28 practice issues");
+ assert.equal(workspaceMilestones("prepare",undefined,simulation,actual).find(x=>x.view==="groups").detail,"6 practice");
+});
+
+test("court impact compares times and pairings without counting unchanged slots",async()=>{
+ const {compareCourtSlots}=await import("../src/lib/events/workspace.ts");
+ const slot=(key,location,assignment="A v B")=>({key,label:key,location,assignment});
+ const edited=compareCourtSlots([slot("same","10:00"),slot("changed","11:00"),slot("removed","12:00"),slot("same slot","9:00")],
+   [slot("same","10:00"),slot("changed","13:00"),slot("added","15:00"),slot("same slot","9:00","C v D")]);
+ assert.equal(edited.total,4);
+ assert.ok(edited.changes.some(s=>s.includes("Not assigned")));
+ assert.ok(edited.changes.some(s=>s.includes("different pairing")));
+ assert.equal(compareCourtSlots([slot("same","10:00")],[slot("same","10:00")]).total,0);
+});

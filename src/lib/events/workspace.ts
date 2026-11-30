@@ -44,3 +44,33 @@ export function readWorkspacePosition(raw:string|null,published:boolean):Workspa
 export function workspaceDivisionId(divisions:readonly WorkspaceDivision[],preferred:string){
   return divisions.some(d=>d.id===preferred)?preferred:divisions[0]?.id??"";
 }
+
+export type CourtImpact={summary:string;changes:string[];total:number};
+export type WorkspaceMilestone={view:View;label:string;detail?:string};
+export function workspaceMilestones(mode:Mode,entries?:EntryProgress,practice?:PracticeProgress,live?:LiveProgress,impact?:CourtImpact):WorkspaceMilestone[]{
+  const simulated=mode!=="live"?practice:undefined;
+  const actual=mode==="live"?live:undefined;
+  return [
+    {view:"entries",label:"Entries",detail:mode==="rehearse"?(simulated?simulated.entries+" practice":undefined):entries?entries.confirmed+" confirmed":undefined},
+    {view:"groups",label:"Pools",detail:actual?.pools?actual.pools+" locked":simulated?.groups?simulated.groups+" practice":undefined},
+    {view:"courts",label:"Courts",detail:impact?(actual?impact.total?impact.total+" to assign":"No times cleared":impact.total?impact.total+" changes":"No slot changes"):
+      actual?.matches?actual.scheduled+" of "+actual.matches+" assigned":simulated?simulated.issues?simulated.issues+" practice issues":"Practice checked":undefined},
+    {view:"home",label:"Play",detail:actual?.matches?actual.scored+" of "+actual.matches+" scored":simulated?simulated.scored+" practice scores":undefined},
+    {view:"results",label:"Results",detail:actual?.published?actual.correction?"Update pending":"Published":mode==="rehearse"?"Practice only":undefined},
+  ];
+}
+
+export type CourtSlotChange={key:string;label:string;location:string;assignment:string};
+export function compareCourtSlots(before:readonly CourtSlotChange[],after:readonly CourtSlotChange[]):CourtImpact {
+  const next=new Map(after.map(s=>[s.key,s]));
+  const previous=new Map(before.map(s=>[s.key,s]));
+  const changes:string[]=[];
+  for(const slot of before){
+    const updated=next.get(slot.key);
+    if(!updated){changes.push(slot.label+" · "+slot.location+" → Not assigned");continue;}
+    if(slot.location!==updated.location)changes.push(updated.label+" · "+slot.location+" → "+updated.location);
+    else if(slot.assignment!==updated.assignment)changes.push(updated.label+" · Same court time, different pairing · "+updated.location);
+  }
+  for(const slot of after)if(!previous.has(slot.key))changes.push(slot.label+" · Newly assigned · "+slot.location);
+  return {summary:changes.length?"The private court plan was recalculated. Nothing in the real event changed.":"No court assignments changed in this practice run.",changes:changes.slice(0,12),total:changes.length};
+}

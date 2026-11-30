@@ -2,8 +2,9 @@
 
 import LeagueTable from "./league-table";
 import PoolPicker from "./pool-picker";
+import WorkspacePanel from "./workspace-panel";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
-import type { PracticeProgress, PracticeView } from "@/lib/events/workspace.ts";
+import {compareCourtSlots,type CourtImpact,type CourtSlotChange,type PracticeProgress,type PracticeView} from "@/lib/events/workspace.ts";
 
 import TimeSelect from "./time-select";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
@@ -38,7 +39,7 @@ function clearDrop(e:DragEvent<HTMLElement>){
 function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
 
 type ConnectedPractice={view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
-  preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
+  preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
 export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected}:{draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
   const [lab,setLab]=useState<Rehearsal|null>(null);
@@ -103,7 +104,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     // Let the loading state paint before building the large private example.
     window.setTimeout(()=>{
       try {
-        const next=createRehearsal(make());setOffer(undefined);
+        const next=createRehearsal(make());setOffer(undefined);connected?.onCourtImpact(undefined);
         setLab(next);setSource(draftSource);if(!connected)setDivision(next.draw.divisions[0]?.id??"");if(!connected||connected.day===null)setDay(next.draw.divisions.find(d=>d.id===connected?.division)?.requiredDay??next.draw.divisions[0]?.requiredDay??0);
         if(!connected)setTab("schedule");setEdit(null);setReview(null);setRoom(null);setAlternatives([]);setUndo([]);setCopies([]);setStep(2);setSkipped(new Set());setShowTools(!!connected);setSelectedIssues(false);setSavedLab(null);showSettings(false);if(!connected)showAssistant(false);
         setNotice(draftSource?"":"Sample loaded. Nothing can be published from this workspace.");
@@ -114,6 +115,16 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   function commit(next:Rehearsal,text:string){
     if(!lab||next===lab)return;
     setGuidedFeedback(review?.title==="Preview fix");
+    if(connected&&review?.tab==="groups"){
+      const describeSlots=(state:Rehearsal):CourtSlotChange[]=>[...state.schedule.slots.values()].flatMap(slot=>{
+        const game=state.draw.byId.get(slot.game);
+        if(!game)return [];
+        return [{key:slot.id,label:(state.draw.divisions.find(d=>d.id===game.division)?.name??"Division")+" · Match "+game.number,
+          location:dayLabel(state.fixture.days[slot.day])+ " "+clock(slot.start)+" · "+(state.fixture.courts.find(c=>c.id===slot.court)?.name??"Court "+slot.court),
+          assignment:JSON.stringify([game.a,game.b])}];
+      });
+      connected.onCourtImpact(compareCourtSlots(describeSlots(lab),describeSlots(next)));
+    }else connected?.onCourtImpact(undefined);
     setOffer(undefined);
     if(connected&&source&&fixture?.entryMode==="confirmed"&&next.draw===lab.draw&&next.schedule!==lab.schedule){
       const changed=[...next.schedule.slots.values()].filter(slot=>{
@@ -133,7 +144,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   function undoLast(){
     const latest=undo.at(-1);
     if(!latest)return;
-    setGuidedFeedback(true);
+    setGuidedFeedback(true);connected?.onCourtImpact(undefined);
     setLab(latest);setUndo(list=>list.slice(0,-1));setReview(null);setEdit(null);setError("");setSavedLab(null);setSkipped(new Set());setNotice("Last change undone. The schedule has been checked again.");
   }
   function exit(){
@@ -381,14 +392,16 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         }}>Try this in a copy</button>}
         <button className="es-back" type="button" onClick={()=>setReview(null)}>Cancel</button>
       </div></div>;
-  const poolTable=<GroupsPanel compact={current.format==="pools"&&!connected} connected={!!connected} format={current.format} key={current.id} groups={groups} played={played} locked={!!current.poolPlan?.certified} keptGroups={lab.keptGroups} onKeepGroup={g=>commit(keepGroup(lab,g.id),lab.keptGroups.has(g.id)?g.name+" can be edited again.":g.name+" will keep its members.")} onEntrant={(entry,group)=>{setEdit({kind:"entrant",entry,group});setError("");}}
+  const poolTable=<GroupsPanel compact={current.format==="pools"&&!connected} connected={!!connected} format={current.format} onReviewCourtImpact={connected?.onReviewCourtImpact} key={current.id} groups={groups} played={played} locked={!!current.poolPlan?.certified} keptGroups={lab.keptGroups} onKeepGroup={g=>commit(keepGroup(lab,g.id),lab.keptGroups.has(g.id)?g.name+" can be edited again.":g.name+" will keep its members.")} onEntrant={(entry,group)=>{setEdit({kind:"entrant",entry,group});setError("");}}
       onDrop={(e,group,swap)=>{const id=readDrag(e,"entrant");const entry=id&&lab.draw.entries.get(id);if(entry){setError("");changeGroup(entry,group,swap);}}}
       onTimes={g=>{setTab("schedule");openMove(g.games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),g.name);}}/>;
-  return <section className="es-rehearsal">
-    <div className="rh-toolbar">{!connected&&<button className="es-back" type="button" disabled={savingSettings} onClick={exit}>Back to Event Studio</button>}
-      <button className="es-secondary" type="button" disabled={!undo.length||savingSettings} onClick={undoLast}>Undo</button></div>
-    <div><p className="es-kicker">{connected?.preparing?"Private planning preview":source?"Private rehearsal · "+(fixture.entryMode==="confirmed"?"Confirmed players":"Expected entries"):"Private practice · Fictional entries"}</p><h1>{connected?tab==="groups"?"Groups":tab==="draws"?"Draw preview":"Practice courts":fixture.name}</h1>
-      <p>{plural(fixture.participants,"player")} · {plural(lab.draw.entries.size,"entry").replace("entrys","entries")} · {plural(lab.draw.divisions.length,"division")}</p></div>
+  const groupBoard=!!connected&&tab==="groups";
+  const clearGroupEdit=()=>{setEdit(null);setReview(null);setError("");setRoom(null);setAlternatives([]);};
+  return <section className={"es-rehearsal"+(groupBoard?" es-rehearsal-rosters":"")}>
+    {!groupBoard&&<div className="rh-toolbar">{!connected&&<button className="es-back" type="button" disabled={savingSettings} onClick={exit}>Back to Event Studio</button>}
+      <button className="es-secondary" type="button" disabled={!undo.length||savingSettings} onClick={undoLast}>Undo</button></div>}
+    {!groupBoard&&<div><p className="es-kicker">{connected?.preparing?"Private planning preview":source?"Private rehearsal · "+(fixture.entryMode==="confirmed"?"Confirmed players":"Expected entries"):"Private practice · Fictional entries"}</p><h1>{connected?tab==="groups"?"Groups":tab==="draws"?"Draw preview":"Practice courts":fixture.name}</h1>
+      <p>{plural(fixture.participants,"player")} · {plural(lab.draw.entries.size,"entry").replace("entrys","entries")} · {plural(lab.draw.divisions.length,"division")}</p></div>}
     {!connected&&taskBar}
     {source&&!showTools&&(!connected||tab==="schedule")&&<>
       <RehearsalProgress step={step}/>
@@ -472,10 +485,10 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         </>}
       </section>
     </>}
-    <p className="rh-note">{connected?"This private scenario stays open as you switch views or modes. It does not change real entries, matches or results.":"Changes stay in this rehearsal while it’s open. Nothing here publishes, changes entries or awards points."}</p>
-    {!!fixture.notes.length&&<details className="rh-panel"><summary>{source?"What this run uses":"Sample limits"}</summary><ul>{fixture.notes.map(note=><li key={note}>{note}</li>)}</ul></details>}
+    {!groupBoard&&<p className="rh-note">{connected?"This private scenario stays open as you switch views or modes. It does not change real entries, matches or results.":"Changes stay in this rehearsal while it’s open. Nothing here publishes, changes entries or awards points."}</p>}
+    {!groupBoard&&!!fixture.notes.length&&<details className="rh-panel"><summary>{source?"What this run uses":"Sample limits"}</summary><ul>{fixture.notes.map(note=><li key={note}>{note}</li>)}</ul></details>}
     {!source&&feedback}
-    {!guidePreview&&(!connected||!review?.tab||review.tab===tab)&&preview}
+    {!groupBoard&&!guidePreview&&(!connected||!review?.tab||review.tab===tab)&&preview}
     {connected&&source&&showTools&&!connected.preparing&&tab==="schedule"&&<details className="rh-panel"><summary>Keep settings in the private court plan</summary>
       <p>Only the settings you choose are copied. Practice matches, draw positions and scores stay here.</p>
       {!connected.canKeepPlan?<p>Save your current court plan in Prepare before replacing its settings.</p>:
@@ -491,7 +504,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       <p>{offer.court} · {clock(offer.start)}. Live will check for an exact match and recheck the court and rest time. Nothing has been applied.</p>
       <button className="es-primary" type="button" onClick={()=>{connected.onProposal(offer);connected.onReviewLive();}}>Review in Live</button>
     </aside>}
-    {source&&<div className="rh-actions">
+    {!groupBoard&&source&&<div className="rh-actions">
       {(!connected||!connected.preparing&&tab==="schedule")&&<button className="es-secondary" type="button" aria-expanded={showTools} aria-controls="rh-optional-tools" onClick={()=>{if(showTools){setShowTools(false);setStep(2);setEdit(null);setReview(null);}else openTools();}}>{showTools?(connected?"Guided court check":"Back to rehearsal summary"):(connected?"Back to court board":"Open rehearsal tools")}</button>}
       <button className="es-back" type="button" disabled={savingSettings} onClick={()=>{
         if(!undo.length||window.confirm("Run again? Unsaved changes to this rehearsal will be lost.")){
@@ -500,10 +513,10 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       }}>Change inputs and rerun</button>
     </div>}
     <div className="rh-optional-tools" id={source?"rh-optional-tools":undefined} hidden={!!source&&!showTools&&(!connected||tab==="schedule")}>
-    {(!source||localViews)&&<h2 className="rh-tools-heading" tabIndex={-1} ref={toolsHeading}>{settingsOpen?"Rehearsal tools and settings":tab==="schedule"?"Court schedule":tab==="groups"?"Groups":"Draws"}</h2>}
-    {source&&showTools&&feedback}
+    {!groupBoard&&(!source||localViews)&&<h2 className="rh-tools-heading" tabIndex={-1} ref={toolsHeading}>{settingsOpen?"Rehearsal tools and settings":tab==="schedule"?"Court schedule":tab==="groups"?"Groups":"Draws"}</h2>}
+    {!groupBoard&&source&&showTools&&feedback}
     {(!source||localViews)&&<>
-    <div className="rh-toolbar rh-tools">
+    {!groupBoard&&<div className="rh-toolbar rh-tools">
       {!connected&&<label>Division<select value={current.id} onChange={e=>{
         const value=e.target.value;setDivision(value);setError("");setEdit(null);setReview(null);
         if(!activeSlots.some(s=>s.day===day&&lab.draw.byId.get(s.game)?.division===value)){
@@ -517,14 +530,14 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       }}>Play next round</button>
       <button className="es-secondary" type="button" onClick={()=>{const next=runAll(lab);commit(next,unlockedPools?"Available matches played. Open Draws to lock any remaining pool draws.":"Rehearsal finished. See who advanced in Draws.");}}>{unlockedPools?"Run available matches":"Run whole tournament"}</button>
       {played.size>0&&<button className="es-back" type="button" onClick={()=>commit(replay(lab),"Unlocked results reset. Locked pool standings stay in place.")}>Replay results</button>}</div>}
-    </div>
-    <p className="rh-note">{plural(played.size,"result")} played. Simulated games use a repeatable result pattern for this scenario.</p>
-    <div className="rh-actions">{!connected&&<button className="es-secondary" type="button" aria-expanded={assistantOpen} onClick={()=>showAssistant(!assistantOpen)}>Ask Newton</button>}
+    </div>}
+    {!groupBoard&&<p className="rh-note">{plural(played.size,"result")} played. Simulated games use a repeatable result pattern for this scenario.</p>}
+    {!groupBoard&&<div className="rh-actions">{!connected&&<button className="es-secondary" type="button" aria-expanded={assistantOpen} onClick={()=>showAssistant(!assistantOpen)}>Ask Newton</button>}
       <button className="es-secondary" type="button" aria-expanded={settingsOpen} onClick={()=>showSettings(v=>!v)}>Try a change</button>
       {copies.length>0&&<label>Saved rehearsal copies<select value="" onChange={e=>{
         const copy=copies[Number(e.target.value)];
         if(copy)commit(copy.lab,"Opened "+copy.name+".");
-      }}><option value="" disabled>Choose a copy</option>{copies.map((c,i)=><option key={i} value={i}>{c.name}</option>)}</select></label>}</div>
+      }}><option value="" disabled>Choose a copy</option>{copies.map((c,i)=><option key={i} value={i}>{c.name}</option>)}</select></label>}</div>}
     {assistantOpen&&connected&&remaining>0&&<aside className="es-connected-help"><h2>Check a court issue</h2>
       <p>Newton can preview a checked fix without moving the real tournament.</p>
       <button className="es-secondary" type="button" onClick={()=>{const issue=nextGuideIssue(hard,issues,maybe,new Set());
@@ -537,8 +550,35 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     </form>}
     {settingsOpen&&<SettingsPanel key={current.id+":"+day} lab={lab} division={current} day={day} propose={proposeSchedule} onUpset={()=>{const next=forceUpset(lab,current.id);if(next)proposeSchedule(next,"Try an upset in the next round");else setError("No new match is ready for an upset in this division.");}}
       onWithdraw={entry=>{const next=withdraw(lab,entry);if(next)proposeSchedule(next,"Rehearse a withdrawal");else setError("Replay from the start before adding a withdrawal.");}}/>}
-    {tab==="groups"&&connected&&poolTable}
-    {edit&&(!connected||(edit.kind==="slot"?tab==="schedule":edit.kind==="entrant"?tab==="groups":tab==="draws"))&&<div className="rh-panel rh-review" tabIndex={-1} ref={focusEdit}>
+    {groupBoard&&<>
+      {poolTable}
+      {notice&&!edit&&<div className="es-group-feedback" role="status">{notice}{undo.length>0&&<button className="es-secondary" type="button" onClick={undoLast}>Undo</button>}</div>}
+      {error&&!edit&&!review&&<p className="es-error" role="alert">{error}</p>}
+      <details className="es-practice-settings"><summary>Practice settings</summary>
+        <p>Practice changes don’t affect real entries, schedules or results.</p>
+        {fixture.notes.length>0&&<ul>{fixture.notes.map(note=><li key={note}>{note}</li>)}</ul>}
+        {source&&<button className="es-secondary" type="button" disabled={savingSettings} onClick={()=>{
+          if(!undo.length||window.confirm("Run again? Unsaved practice changes will be lost.")){
+            setOffer(undefined);setLab(null);setSource(undefined);setNotice("");setError("");clearGroupEdit();connected?.onCourtImpact(undefined);
+          }
+        }}>Change inputs and rerun</button>}
+        {copies.length>0&&<label className="es-pool-picker">Saved rehearsal copies<select value="" onChange={e=>{
+          const copy=copies[Number(e.target.value)];if(copy)commit(copy.lab,"Opened "+copy.name+".");
+        }}><option value="" disabled>Choose a copy</option>{copies.map((c,i)=><option key={i} value={i}>{c.name}</option>)}</select></label>}
+      </details>
+      {(edit?.kind==="entrant"||review?.tab==="groups")&&<WorkspacePanel title={review?.title??"Move or swap a pair"} onClose={clearGroupEdit}>
+        {error&&<p className="es-error" role="alert">{error}</p>}
+        {review?.tab==="groups"?<><p>{review.details}</p><p>This will recheck the practice court plan. No real assignments will change.</p><div className="rh-actions">
+          <button className="es-primary" type="button" onClick={()=>commit(review.next,review.title+". Practice updated.")}>Apply change</button>
+          {review.copy&&<button className="es-secondary" type="button" onClick={()=>{
+            setCopies(xs=>[...xs.slice(-3),{name:"Before the change "+(xs.length+1),lab}]);
+            commit(review.next,"Change applied. The earlier rehearsal remains in Saved rehearsal copies.");
+          }}>Try this in a copy</button>}
+          <button className="es-secondary" type="button" onClick={()=>setReview(null)}>Back to selection</button>
+        </div></>:edit?.kind==="entrant"&&<GroupEditor key={edit.entry.id} entry={edit.entry} origin={edit.group} groups={groups} initialTarget={edit.target} kept={lab.keptGroups} onMove={changeGroup}/>}
+      </WorkspacePanel>}
+    </>}
+    {edit&&!groupBoard&&(!connected||(edit.kind==="slot"?tab==="schedule":edit.kind==="entrant"?tab==="groups":tab==="draws"))&&<div className="rh-panel rh-review" tabIndex={-1} ref={focusEdit}>
       {edit.kind==="entrant"&&<GroupEditor key={edit.entry.id} entry={edit.entry} origin={edit.group} groups={groups} initialTarget={edit.target} kept={lab.keptGroups} onMove={changeGroup}/>}
       {edit.kind==="lineup"&&<LineupEditor fixture={fixture} division={current} onSwap={(team,a,b)=>askDrawEdit(changeTeamLineup(lab,current.id,team.id,a,b),
         "Change "+team.name+"’s lineup",playerLabel(fixture,team.players[a])+" and "+playerLabel(fixture,team.players[b])+" will swap places.",current,"draws")}/>}
@@ -662,18 +702,19 @@ function SlotEditor({fixture,settings,schedule,ids,target,name,onMove,alternativ
   </form>;
 }
 
-function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGroup,locked,compact=false,connected=false,format}:{compact?:boolean;connected?:boolean;format?:Division["format"];groups:Group[];played:Map<string,Result>;keptGroups:Set<string>;locked:boolean;onKeepGroup:(g:Group)=>void;onEntrant:(entry:Entry,i:number)=>void;onDrop:(e:DragEvent,i:number,swap?:string)=>void;onTimes:(g:Group)=>void}) {
+function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGroup,locked,compact=false,connected=false,format,onReviewCourtImpact}:{compact?:boolean;onReviewCourtImpact?:()=>void;connected?:boolean;format?:Division["format"];groups:Group[];played:Map<string,Result>;keptGroups:Set<string>;locked:boolean;onKeepGroup:(g:Group)=>void;onEntrant:(entry:Entry,i:number)=>void;onDrop:(e:DragEvent,i:number,swap?:string)=>void;onTimes:(g:Group)=>void}) {
   const [page,setPage]=useState(0);
   const [pool,setPool]=useState(0);
   const [allPools,setAllPools]=useState(false);
   const [poolFocus,setPoolFocus]=useState("");
   const poolLabels=groups.map(g=>g.name);
   const current=Math.min(connected&&poolFocus?Number(poolFocus):pool,Math.max(0,groups.length-1)), group=groups[current];
+  let detail:ReactNode=null;
   if(group&&(connected?poolFocus!=="":compact&&!allPools)){
     const rows=standings(group,played), complete=group.games.every(g=>played.has(g.id)), kept=keptGroups.has(group.id);
     const advances=new Set(eligibleStandings(group,played).slice(0,group.qualify).map(r=>r.entry.id));
-    return <section className={connected?"es-pool-board":"rh-panel rh-pool-table"}>
-      <div className="rh-toolbar"><h3>{connected?group.name:"Pool standings"}</h3>{connected?<PoolPicker pools={poolLabels} selected={poolFocus} onSelect={setPoolFocus}/>:<label>Pool<select value={current} onChange={e=>setPool(Number(e.target.value))}>
+    detail=<section className={connected?"es-pool-board":"rh-panel rh-pool-table"}>
+      <div className="rh-toolbar">{!connected&&<h3>Pool standings</h3>}{!connected&&<label>Pool<select value={current} onChange={e=>setPool(Number(e.target.value))}>
         {groups.map((g,i)=><option key={g.id} value={i}>{g.name} · {g.entries.length} entries</option>)}</select></label>}
         {!connected&&groups.length>1&&<button type="button" className="es-secondary" onClick={()=>setAllPools(true)}>Compare pools</button>}</div>
       <p>{group.entries.length} entries · {group.games.length} matches{group.qualify?" · "+group.qualify+" advance":""}{locked?" · Locked":""}</p>
@@ -698,19 +739,20 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
           {!locked&&<button type="button" className="es-secondary" onClick={()=>onKeepGroup(group)}>{kept?"Allow pool edits":"Keep this pool"}</button>}
         </div></details>
     </section>;
+    if(!connected)return detail;
   }
   const n=8;
   return <section className={connected?"es-pool-board":"rh-panel"}><div className="rh-toolbar"><h2>{connected?(format==="round-robin"?"One round-robin group":"All pools"):"Groups"}</h2>{connected&&groups.length>0&&<PoolPicker pools={poolLabels} selected={poolFocus} onSelect={setPoolFocus}/>} {compact&&<button type="button" className="es-secondary" onClick={()=>setAllPools(false)}>Show one pool</button>}</div>
     {!groups.length?<p>{format==="pools"||format==="round-robin"?"There aren’t enough entries to form a group yet. Check the rehearsal entries.":"This division goes straight into a knockout draw. Choose Draws to see it."}</p>:<>
-      <p>{format==="round-robin"&&connected?"This division plays in one group. There are no separate pools.":locked?"Pool assignments are locked in this rehearsal. Undo the draw to edit again.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
+      <p>{format==="round-robin"&&connected?"This division plays in one group. There are no separate pools.":locked?"Pool assignments are locked in this rehearsal. Undo the draw to edit again.":connected?"Select Move to transfer or swap a pair.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
       <div className="rh-group-grid">{(connected?groups:groups.slice(page*n,(page+1)*n)).map((g,i)=>{
         const rows=standings(g,played),complete=g.games.every(m=>played.has(m.id)), advances=new Set(eligibleStandings(g,played).slice(0,g.qualify).map(r=>r.entry.id));
-        return <article className="rh-card" key={g.id} onDragOver={locked||keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,page*n+i);}}>
+        return <article className="rh-card" key={g.id} onDragOver={locked||keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,(connected?0:page*n)+i);}}>
           <h3>{g.name}</h3><p>{plural(g.entries.length,"entry").replace("entrys","entries")} · {g.qualify?g.qualify+" advance":"Group standings only"}</p>
           <ol className="rh-entries">{rows.map(row=><li key={row.entry.id} draggable={!locked&&!keptGroups.has(g.id)} onDragStart={e=>startDrag(e,"entrant",row.entry.id)}
-            onDragOver={locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");}} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,page*n+i,row.entry.id);}}>
+            onDragOver={locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");}} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,(connected?0:page*n)+i,row.entry.id);}}>
             <div><strong>{row.entry.name}</strong><span>{row.played?row.wins+" wins · "+row.played+" played":"Seed "+row.entry.seed}{row.entry.id===g.ineligible?" · Withdrawn":complete&&advances.has(row.entry.id)?" · Advances":""}</span></div>
-            {(!connected||groups.length>1)&&<button type="button" className="es-secondary" disabled={locked||keptGroups.has(g.id)} onClick={()=>onEntrant(row.entry,page*n+i)} aria-label={"Move "+row.entry.name}>Move</button>}
+            {(!connected||groups.length>1)&&<button type="button" className="es-secondary" disabled={locked||keptGroups.has(g.id)} onClick={()=>onEntrant(row.entry,(connected?0:page*n)+i)} aria-label={"Move "+row.entry.name}>Move</button>}
           </li>)}</ol>
           {connected?<button type="button" className="es-secondary es-pool-open" onClick={()=>setPoolFocus(String(i))}>View {g.name}</button>:<details><summary>See group matches</summary><ul className="rh-matches">{g.games.map(m=><li key={m.id}><strong>Match {m.number} · Round {m.round}</strong><small>{played.get(m.id)?played.get(m.id)!.winner.name+" won":"Not played"}</small></li>)}</ul></details>}
           {!connected&&<div className="rh-actions"><button className="es-secondary" type="button" onClick={()=>onTimes(g)}>Move all {g.name} matches</button>
@@ -718,7 +760,8 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
         </article>;
       })}</div>
       {!connected&&groups.length>n&&<Pagination page={page} total={groups.length} per={n} setPage={setPage}/>}
-      <p className="rh-note">{groups.some(g=>g.tieLot)?"Pool standings use wins, head-to-head for a two-way tie, then the mini-table and published lot fallback.":"Sample standings use wins, then point difference, then seed to break ties."}</p>
+      {!connected&&<p className="rh-note">{groups.some(g=>g.tieLot)?"Pool standings use wins, head-to-head for a two-way tie, then the mini-table and published lot fallback.":"Sample standings use wins, then point difference, then seed to break ties."}</p>}
+      {connected&&detail&&group&&<WorkspacePanel title={group.name} onClose={()=>setPoolFocus("")}>{detail}{onReviewCourtImpact&&<button className="es-secondary" type="button" onClick={onReviewCourtImpact}>Review court impact</button>}</WorkspacePanel>}
     </>}
   </section>;
 }
