@@ -7,7 +7,7 @@ import { poolReceipt, pointsOf, previewQualifiers, type PoolSettings } from "@/l
 import { type Division, type Group, type Result } from "@/lib/rehearsal/draw";
 import { poolQualifiers, type Rehearsal } from "@/lib/rehearsal/session";
 
-type Props={lab:Rehearsal;division:Division;played:Map<string,Result>;groups:Group[];
+type Props={startOnKnockout?:boolean;lab:Rehearsal;division:Division;played:Map<string,Result>;groups:Group[];
   poolTable:ReactNode;onStart:()=>void;onUpdate:(settings:PoolSettings,count:number,seats?:Seat[],reseed?:boolean)=>void;
   onLock:()=>void;onWithdraw:(entry:string)=>void};
 type BuilderView="pools"|"draw"|"options";
@@ -15,7 +15,7 @@ const fmt=(n:number)=>n.toLocaleString("en-GB");
 
 export default function PoolDrawBuilder(props:Props){
   const {division,groups,onStart}=props;
-  const [view,setView]=useState<BuilderView>("pools");
+  const [view,setView]=useState<BuilderView>(props.startOnKnockout?"draw":"pools");
   const plan=division.poolPlan;
   if(!groups.length)return null;
   if(!plan)return <section className="rh-panel rh-pool-builder"><h3>Pool-to-knockout builder</h3>

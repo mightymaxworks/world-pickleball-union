@@ -43,3 +43,11 @@ test("court impact compares times and pairings without counting unchanged slots"
  assert.ok(edited.changes.some(s=>s.includes("different pairing")));
  assert.equal(compareCourtSlots([slot("same","10:00")],[slot("same","10:00")]).total,0);
 });
+
+test("Rehearse Play has its own view and Courts still maps to the schedule",async()=>{
+ const {practiceView,rehearsalView}=await import("../src/lib/events/workspace.ts");
+ assert.equal(practiceView("home"),"play");
+ assert.equal(rehearsalView("play"),"home");
+ assert.equal(practiceView("courts"),"schedule");
+ assert.equal(practiceView("draw"),"draws");
+});
