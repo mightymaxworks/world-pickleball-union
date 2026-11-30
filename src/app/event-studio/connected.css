@@ -71,3 +71,23 @@
 .es-connected-milestone{padding:.8rem;border:1px solid #73ad9e;border-radius:.85rem;background:var(--es-mode-wash)}
 .es-connected .es-connected-picked{animation:es-court-arrival .5s ease-out both}
 @keyframes es-court-arrival{from{box-shadow:inset 0 0 0 2px #127e64;background:#c3f3df}to{box-shadow:inset 0 0 0 0 transparent;background:var(--es-mint)}}
+
+/* Inside an event, the workspace header replaces the site masthead. */
+.es:has(.es-connected) > .es-header{display:none}
+.es:has(.es-connected) > .es-shell{padding-top:clamp(.65rem,2vw,1.5rem)}
+.es-connected-head{gap:.5rem .8rem;padding-block:.7rem}
+.es-connected-body > .es-studio{box-shadow:none;border:0;background:transparent}
+.es-connected-body > .es-studio:not(:has(.es-toolbar:not([hidden]), .es-message, .es-error, .es-publish, fieldset:not([hidden]), .es-connected-settings)){display:none}
+.es-connected-context{margin:0 0 .7rem;color:#35595b;font-size:.9rem;font-weight:650}
+.es-connected-context:empty{margin:0}
+.es-connected-options{position:relative;color:#fff}
+.es-connected-options summary{display:flex;align-items:center;min-height:44px;cursor:pointer;padding:.4rem .75rem;border-radius:.65rem;background:#244449;font-weight:700;list-style:none}
+.es-connected-options summary::-webkit-details-marker{display:none}
+.es-connected-options[open] summary{background:#d5eee6;color:#142d32}
+.es-connected-options > div{position:absolute;z-index:12;right:0;top:calc(100% + .4rem);display:grid;width:max-content;max-width:min(18rem,80vw);padding:.35rem;border:1px solid var(--es-line);border-radius:.65rem;background:#fff;box-shadow:0 8px 24px #102e3230}
+.es-connected-options :is(a,button){display:flex;align-items:center;min-height:44px;padding:.45rem .7rem;background:#fff;color:#142d32;border:0;border-radius:.45rem;text-align:left;font:inherit;text-decoration:none;cursor:pointer}
+.es-connected-options :is(a,button):hover{background:var(--es-mint)}
+.es-connected-options a:focus-visible{outline:3px solid #2d9b76;outline-offset:2px}
+.es-connected-settings{margin-bottom:.6rem}
+.es-connected-nav{padding-block:.35rem}
+@media(max-width:430px){.es-connected-head{justify-content:space-between}.es-connected-options summary{padding-inline:.5rem}.es-connected-nav nav{width:auto}}
