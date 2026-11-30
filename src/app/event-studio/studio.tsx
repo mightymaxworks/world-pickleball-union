@@ -99,8 +99,8 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
   const isPublic=current?.publishedRevision!=null;
   const isCurrent=!!current && isPublic && !dirty && current.publishedRevision===current.revision;
   useEffect(()=>{
-    if(review) reviewHeading.current?.focus({preventScroll:true});
-  },[review]);
+    if(review) reviewHeading.current?.focus({preventScroll:!connected});
+  },[review,connected]);
   useEffect(()=>{if(confirmation) confirmPrompt.current?.focus();},[confirmation]);
   const saveInBackground=useEffectEvent(()=>void save("save",true));
   useEffect(()=>{
@@ -208,12 +208,14 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
     if(scheduleDirty&&!window.confirm("The schedule still has unsaved changes. Open rehearsal with the last saved version?"))return;
     setScheduleDirty(false);setRehearsal(true);
   }
-  function back() {
-    if (view==="preview") {setView("edit");setReview(false);setConfirmation(null);return;}
+  function leave(closePreview:boolean) {
+    if (closePreview&&view==="preview") {setView("edit");setReview(false);setConfirmation(null);return;}
     if(savingDraft)return;
     if ((!current || dirty || scheduleDirty) && !window.confirm("Leave with changes still unsaved?")) return;
     setView("list");setMessage("");setError("");setConfirmation(null);setReview(false);
   }
+
+  function back(){leave(true);}
 
   if(rehearsal) return <RehearsalWorkspace draft={view==="edit"?draft:undefined} event={view==="edit"&&!dirty?current??undefined:undefined}
     onSaveEvent={()=>void save(current?"save":"create")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}
@@ -290,13 +292,13 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
   const connectedEntries=view==="edit"&&workspaceView==="entries"&&!settings&&mode!=="rehearse";
   const progress=mode==="live"&&liveProgress?liveProgressLabel(liveProgress):
     mode==="rehearse"&&practiceProgress?practiceProgress.entries+" practice entries · "+practiceProgress.groups+" pools · "+practiceProgress.issues+" court issues · "+practiceProgress.scored+" practice scores":
-    mode==="rehearse"?"Set up a practice run. Nothing here changes the real event.":
-    mode==="prepare"&&practiceVisible&&practiceProgress?practiceProgress.groups+" practice pools · "+practiceProgress.issues+" court issues · No real changes":
-    (activeDivision?.name??"No division yet")+" · "+(entryProgress?entryProgress.confirmed+" of "+entryProgress.capacity+" entries confirmed · "+(entryProgress.open?"Entries open":"Entries closed"):"Entry status not available yet");
+    mode==="rehearse"?"":
+    mode==="prepare"&&practiceVisible&&practiceProgress?practiceProgress.groups+" practice pools · "+practiceProgress.issues+" court issues":
+    entryProgress?entryProgress.confirmed+" of "+entryProgress.capacity+" entries confirmed · "+(entryProgress.open?"Entries open":"Entries closed"):"";
   const eventSetup=(value:"competition"|"programme")=>{setSection(value);setSettings(true);};
   const ordered=[...draft.activities].sort((a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99"));
   const editor=<div className="es-studio">
-    <div className="es-toolbar" ref={toolbar}>{(!useConnected||view==="preview")&&<button className="es-back" disabled={busy||savingDraft} onClick={back}>{view==="preview"?"Close preview":"All events"}</button>}<span className="es-pill">{status}</span>
+    <div className="es-toolbar" ref={toolbar} hidden={useConnected&&view!=="preview"&&!draftSaveError}>{(!useConnected||view==="preview")&&<button className="es-back" disabled={busy||savingDraft} onClick={back}>{view==="preview"?"Close preview":"All events"}</button>}<span className="es-pill">{status}</span>
       {current&&<span className="es-draft-status" role="status">{savingDraft?"Saving draft…":dirty?(draftSaveError||!cleanDraft?"Draft not saved":"Saving shortly…"):"Draft saved"}</span>}
       <div className="es-actions">
         {view==="edit" ? <button className="es-secondary" disabled={busy} onClick={preview}>Preview</button> :
@@ -330,8 +332,8 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
     {view==="preview" ? <>
       {draft.divisions.length>0 && <aside className="es-comp-preview-status" aria-label="Preview only"><div><strong>{audience==="player"?"Player preview":"Spectator preview"}</strong><p>Nothing changes on your public page until you publish.</p></div><CompetitionStatus isPublic={current?.publishedRevision!=null} liveCount={liveCount} hasLocal={hasLocal}/></aside>}
       <PublicProgramme event={{organiser:organiser.name,programme:draft,tiers:previewTiers}} spectator={audience==="spectator"} preview/>
-    </> : <>
-      <nav className="es-studio-sections" aria-label="Event workspace">
+    </> : (!useConnected||settings) && <>
+      {!useConnected&&<nav className="es-studio-sections" aria-label="Event workspace">
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="overview"} onClick={()=>setSection("overview")}>Overview</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="programme"} onClick={()=>setSection("programme")}>Programme</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="competition"} onClick={()=>setSection("competition")}>Divisions</button>
@@ -339,7 +341,12 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="schedule"} onClick={()=>setSection("schedule")}>Schedule{scheduleDirty?" •":""}</button>
         <button className="es-section-tab" disabled={busy||savingDraft} onClick={openRehearsal}>Rehearsal</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="run"} onClick={()=>setSection("run")}>Live desk</button>
-      </nav>
+      </nav>}
+      {useConnected&&settings&&<nav className="es-studio-sections es-connected-settings" aria-label="Event settings">
+        <button className="es-section-tab" aria-pressed={section==="competition"} onClick={()=>eventSetup("competition")}>Event and divisions</button>
+        <button className="es-section-tab" aria-pressed={section==="programme"} onClick={()=>eventSetup("programme")}>Programme</button>
+        <button className="es-back" onClick={()=>setSettings(false)}>Close settings</button>
+      </nav>}
       {section==="overview" ? <section className="es-comp-shell es-event-overview">
         <header className="es-reg-head"><p className="es-kicker">{organiser.name}</p><h1>{draft.title||"Untitled event"}</h1>
           <p>{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""} · {isPublic?"Public event":"Private draft"}</p></header>
@@ -390,8 +397,11 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
   </div>;
   if(!useConnected)return editor;
   return <ConnectedWorkspace title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:divisionId} divisions={toolbarDivisions} mode={mode}
-    view={workspaceView} progress={progress} visibility={isPublic?"Page public":"Private draft"} busy={busy} onBack={back}
-    onMode={m=>{if(view==="preview")setView("edit");chooseMode(m);}} onView={v=>{if(view==="preview")setView("edit");chooseView(v);}}
+    view={workspaceView} progress={progress} visibility={isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
+    canEditPage={mode==="prepare"} onPreview={preview} onReview={openReview}
+    onSettings={()=>{setView("edit");chooseMode("prepare");eventSetup("competition");}}
+    onMode={m=>{if(view==="preview")setView("edit");setReview(false);setConfirmation(null);chooseMode(m);}}
+    onView={v=>{if(view==="preview")setView("edit");setReview(false);setConfirmation(null);chooseView(v);}}
     onDivision={id=>{
       if(liveOperational)setLiveDivision(id);else{setDivision(id);setEntryProgress(undefined);}
       setLiveProgress(undefined);
