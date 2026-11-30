@@ -4,6 +4,7 @@ import Link from "next/link";
 import { signedInAccount } from "@/lib/control/http";
 import { eventStudioReady, listEvents, listOrganisations } from "@/lib/events/service";
 import Studio from "./studio";
+import { connectedWorkspaceIsDefault } from "@/lib/events/workspace";
 import "./studio.css";
 import "./connected.css";
 
@@ -26,7 +27,7 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
     <Link className="es-primary" href="/join?mode=login&from=event-studio">Sign in to WPU</Link></section>
     : state.status==="pending" ? <section className="es-gate"><h1>Event Studio is not available yet.</h1><p>Please check back shortly.</p></section>
     : state.status==="unavailable" ? <section className="es-gate"><h1>Event Studio is temporarily unavailable.</h1><p>Reload the page to try again.</p></section>
-    : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} connected={params.workspace==="connected"}/>
+    : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} connected={connectedWorkspaceIsDefault(params.workspace)}/>
     : <section className="es-gate"><p className="es-kicker">Organiser access</p><h1>No workspace assigned.</h1>
       <p>You’re signed in. Ask WPU to enable organiser access for your organisation.</p>
       <Link className="es-secondary" href="/passport">Go to Player Passport</Link></section>;

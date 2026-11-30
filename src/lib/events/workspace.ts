@@ -27,3 +27,20 @@ export function liveProgressLabel(p:LiveProgress) {
   if(p.published)items.push(p.correction?"Correction not yet public":"Results public");
   return items.join(" · ");
 }
+
+export type WorkspaceDivision={id:string;name:string};
+export type WorkspacePosition={mode:Mode;view:View;division:string};
+export const connectedWorkspaceIsDefault=(value:string|string[]|undefined)=>value!=="classic";
+export function readWorkspacePosition(raw:string|null,published:boolean):WorkspacePosition|null {
+  if(!raw)return null;
+  try{
+    const data=JSON.parse(raw);
+    if(!data||!workspaceModes.some(m=>m.id===data.mode)||!workspaceViews.some(v=>v.id===data.view)||
+      typeof data.division!=="string"||data.division.length>100)return null;
+    if(data.mode==="live"&&!published)return {mode:"prepare",view:"home",division:data.division};
+    return {mode:data.mode,view:data.view,division:data.division};
+  }catch{return null;}
+}
+export function workspaceDivisionId(divisions:readonly WorkspaceDivision[],preferred:string){
+  return divisions.some(d=>d.id===preferred)?preferred:divisions[0]?.id??"";
+}

@@ -75,6 +75,8 @@ test("beginner flow requests only a private draft, then shows the event overview
  render(true).props.onMode("live");
  assert.equal(render(true).type,shell.type);
  assert.equal(render(true).props.view,"courts");
+ assert.equal(render(true).props.division,"","an unpublished draft is not an eligible Live division");
+ render(true).props.onMode("prepare");
  assert.equal(render(true).props.division,posts[0].body.draft.divisions[0].id);
  assert.equal(posts.length,1,"switching views and modes should not send a mutation");
 });

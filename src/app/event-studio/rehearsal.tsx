@@ -36,7 +36,7 @@ function clearDrop(e:DragEvent<HTMLElement>){
 }
 function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
 
-type ConnectedPractice={view:PracticeView;changeView:(v:PracticeView)=>void;division:string;day:number|null;onDay:(day:number)=>void;
+type ConnectedPractice={view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
   preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
 export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected}:{draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
@@ -53,7 +53,8 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const [copies,setCopies]=useState<{name:string;lab:Rehearsal}[]>([]);
   const [ownTab,setOwnTab]=useState<Tab>("schedule");
   const tab=connected?.view??ownTab, setTab=connected?.changeView??setOwnTab;
-  const [division,setDivision]=useState("");
+  const [division,setOwnDivision]=useState("");
+  const setDivision=connected?.onDivision??setOwnDivision;
   const [ownDay,setOwnDay]=useState(0);
   const day=connected?.day??ownDay, setDay=connected?.onDay??setOwnDay;
   const [notice,setNotice]=useState("");
@@ -69,13 +70,13 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const assistantOpen=connected?.newton??ownAssistant, showAssistant=connected?.onNewton??showOwnAssistant;
   const [asking,setAsking]=useState(false);
   const [offer,setOffer]=useState<CourtProposal>();
-  const localViews=!connected||showTools;
+  const localViews=!connected||showTools||tab!=="schedule";
   const intent=useRef<AbortController|null>(null);
   const guideHeading=useRef<HTMLHeadingElement|null>(null);
   const toolsHeading=useRef<HTMLHeadingElement|null>(null);
   const actionFeedback=useRef<HTMLDivElement|null>(null);
   useEffect(()=>()=>intent.current?.abort(),[lab,division,day,tab]);
-  useEffect(()=>{if(source&&!connected)focusEdit(guideHeading.current);},[source,step,connected]);
+  useEffect(()=>{if(source&&!showTools)focusEdit(guideHeading.current);},[source,step,showTools]);
   useEffect(()=>{if(error&&actionFeedback.current&&!guidedFeedback)focusEdit(actionFeedback.current);},[error,guidedFeedback]);
   const played=useMemo(()=>lab?resultsFor(lab):new Map<string,Result>(),[lab]);
   const current=lab?.draw.divisions.find(d=>d.id===(connected?.division??division))??lab?.draw.divisions[0];
@@ -102,7 +103,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     window.setTimeout(()=>{
       try {
         const next=createRehearsal(make());setOffer(undefined);
-        setLab(next);setSource(draftSource);setDivision(next.draw.divisions[0]?.id??"");if(!connected||connected.day===null)setDay(next.draw.divisions.find(d=>d.id===connected?.division)?.requiredDay??next.draw.divisions[0]?.requiredDay??0);
+        setLab(next);setSource(draftSource);if(!connected)setDivision(next.draw.divisions[0]?.id??"");if(!connected||connected.day===null)setDay(next.draw.divisions.find(d=>d.id===connected?.division)?.requiredDay??next.draw.divisions[0]?.requiredDay??0);
         if(!connected)setTab("schedule");setEdit(null);setReview(null);setRoom(null);setAlternatives([]);setUndo([]);setCopies([]);setStep(2);setSkipped(new Set());setShowTools(!!connected);setSelectedIssues(false);setSavedLab(null);showSettings(false);if(!connected)showAssistant(false);
         setNotice(draftSource?"":"Sample loaded. Nothing can be published from this workspace.");
       } catch {setError(draftSource?"Couldn’t run the rehearsal. Check the setup and try again.":"The sample couldn’t be prepared. Try the smaller club example.");}
@@ -365,14 +366,14 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         <strong>{title}</strong><small>{detail}</small>
       </button>)}
   </div>;
-  const guidePreview=!connected&&step===3&&review?.title==="Preview fix"&&!!source;
+  const guidePreview=!showTools&&step===3&&review?.title==="Preview fix"&&!!source;
   const feedback=(notice||error)&&<div className="rh-feedback" tabIndex={-1} ref={showTools||!source?actionFeedback:undefined} aria-live="polite">
     {error?<p className="es-error" role="alert">{error}</p>:<p>{notice}</p>}
     {!error&&notice.startsWith("Moved to ")&&undo.length>0&&<button type="button" className="es-secondary" onClick={undoLast}>Undo move</button>}
   </div>;
   const preview=review&&<div className="rh-panel rh-review" tabIndex={-1} ref={connected?undefined:focusEdit}><h2>{review.title}?</h2><p>{review.details}</p>
       <div className="rh-actions">
-        <button className="es-primary" type="button" onClick={()=>{commit(review.next,review.title==="Preview fix"?"Fix applied in rehearsal. Nothing went live.":review.title+" applied.");if(review.tab)setTab(review.tab);if(review.day!==undefined)setDay(review.day);if(!connected&&source&&step===3&&review.title==="Preview fix")focusEdit(guideHeading.current);}}>{review.title==="Preview fix"?"Apply in rehearsal":"Apply change"}</button>
+        <button className="es-primary" type="button" onClick={()=>{commit(review.next,review.title==="Preview fix"?"Fix applied in rehearsal. Nothing went live.":review.title+" applied.");if(review.tab)setTab(review.tab);if(review.day!==undefined)setDay(review.day);if(!showTools&&source&&step===3&&review.title==="Preview fix")focusEdit(guideHeading.current);}}>{review.title==="Preview fix"?"Apply in rehearsal":"Apply change"}</button>
         {review.copy&&<button className="es-secondary" type="button" onClick={()=>{
           setCopies(xs=>[...xs.slice(-3),{name:"Before the change "+(xs.length+1),lab}]);
           commit(review.next,"Change applied. The earlier rehearsal remains in Saved rehearsal copies.");
@@ -388,7 +389,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     <div><p className="es-kicker">{connected?.preparing?"Private planning preview":source?"Private rehearsal · "+(fixture.entryMode==="confirmed"?"Confirmed players":"Expected entries"):"Private practice · Fictional entries"}</p><h1>{connected?tab==="groups"?"All pools":tab==="draws"?"Draw preview":"Practice courts":fixture.name}</h1>
       <p>{plural(fixture.participants,"player")} · {plural(lab.draw.entries.size,"entry").replace("entrys","entries")} · {plural(lab.draw.divisions.length,"division")}</p></div>
     {!connected&&taskBar}
-    {source&&!showTools&&<>
+    {source&&!showTools&&(!connected||tab==="schedule")&&<>
       <RehearsalProgress step={step}/>
       <section className="rh-panel rh-draft-overview" aria-labelledby="rh-guide-heading">
         <div className="rh-guide-intro">
@@ -465,7 +466,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
             <button type="button" className="es-back" disabled={savingSettings} onClick={()=>goToStep(2)}>Back to results</button>
             {remaining>0&&<button type="button" className="es-secondary" disabled={savingSettings} onClick={()=>goToStep(3)}>Back to issue review</button>}
             {settingsSaved&&<button type="button" className="es-secondary" onClick={()=>{setSavedLab(null);focusEdit(guideHeading.current);}}>Choose more settings</button>}
-            {settingsSaved&&<button type="button" className="es-primary" onClick={onClose}>Back to tournament</button>}
+            {settingsSaved&&<button type="button" className="es-primary" onClick={onClose}>{connected?"Return to Prepare":"Back to tournament"}</button>}
           </div>
         </>}
       </section>
@@ -474,7 +475,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     {!!fixture.notes.length&&<details className="rh-panel"><summary>{source?"What this run uses":"Sample limits"}</summary><ul>{fixture.notes.map(note=><li key={note}>{note}</li>)}</ul></details>}
     {!source&&feedback}
     {!guidePreview&&(!connected||!review?.tab||review.tab===tab)&&preview}
-    {connected&&source&&!connected.preparing&&tab==="schedule"&&<details className="rh-panel"><summary>Keep settings in the private court plan</summary>
+    {connected&&source&&showTools&&!connected.preparing&&tab==="schedule"&&<details className="rh-panel"><summary>Keep settings in the private court plan</summary>
       <p>Only the settings you choose are copied. Practice matches, draw positions and scores stay here.</p>
       {!connected.canKeepPlan?<p>Save your current court plan in Prepare before replacing its settings.</p>:
       <form onSubmit={e=>void saveToDraft(e)} className="es-fields">
@@ -490,15 +491,15 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       <button className="es-primary" type="button" onClick={()=>{connected.onProposal(offer);connected.onReviewLive();}}>Review in Live</button>
     </aside>}
     {source&&<div className="rh-actions">
-      {!connected&&<button className="es-secondary" type="button" aria-expanded={showTools} aria-controls="rh-optional-tools" onClick={()=>{if(showTools){setShowTools(false);setEdit(null);setReview(null);}else openTools();}}>{showTools?"Back to rehearsal summary":"Open rehearsal tools"}</button>}
+      {(!connected||!connected.preparing&&tab==="schedule")&&<button className="es-secondary" type="button" aria-expanded={showTools} aria-controls="rh-optional-tools" onClick={()=>{if(showTools){setShowTools(false);setStep(2);setEdit(null);setReview(null);}else openTools();}}>{showTools?(connected?"Guided court check":"Back to rehearsal summary"):(connected?"Back to court board":"Open rehearsal tools")}</button>}
       <button className="es-back" type="button" disabled={savingSettings} onClick={()=>{
         if(!undo.length||window.confirm("Run again? Unsaved changes to this rehearsal will be lost.")){
           setOffer(undefined);setLab(null);setSource(undefined);setNotice("");setError("");setReview(null);setEdit(null);
         }
       }}>Change inputs and rerun</button>
     </div>}
-    <div className="rh-optional-tools" id={source?"rh-optional-tools":undefined} hidden={!!source&&!showTools}>
-    {(!source||showTools)&&<h2 className="rh-tools-heading" tabIndex={-1} ref={toolsHeading}>{settingsOpen?"Rehearsal tools and settings":tab==="schedule"?"Court schedule":tab==="groups"?"Groups":"Draws"}</h2>}
+    <div className="rh-optional-tools" id={source?"rh-optional-tools":undefined} hidden={!!source&&!showTools&&(!connected||tab==="schedule")}>
+    {(!source||localViews)&&<h2 className="rh-tools-heading" tabIndex={-1} ref={toolsHeading}>{settingsOpen?"Rehearsal tools and settings":tab==="schedule"?"Court schedule":tab==="groups"?"Groups":"Draws"}</h2>}
     {source&&showTools&&feedback}
     {(!source||localViews)&&<>
     <div className="rh-toolbar rh-tools">
