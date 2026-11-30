@@ -1,6 +1,7 @@
 "use client";
 
 import LeagueTable from "./league-table";
+import PoolPicker from "./pool-picker";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import type { PracticeProgress, PracticeView } from "@/lib/events/workspace.ts";
 
@@ -380,13 +381,13 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         }}>Try this in a copy</button>}
         <button className="es-back" type="button" onClick={()=>setReview(null)}>Cancel</button>
       </div></div>;
-  const poolTable=<GroupsPanel compact={current.format==="pools"&&!connected} connected={!!connected} key={current.id} groups={groups} played={played} locked={!!current.poolPlan?.certified} keptGroups={lab.keptGroups} onKeepGroup={g=>commit(keepGroup(lab,g.id),lab.keptGroups.has(g.id)?g.name+" can be edited again.":g.name+" will keep its members.")} onEntrant={(entry,group)=>{setEdit({kind:"entrant",entry,group});setError("");}}
+  const poolTable=<GroupsPanel compact={current.format==="pools"&&!connected} connected={!!connected} format={current.format} key={current.id} groups={groups} played={played} locked={!!current.poolPlan?.certified} keptGroups={lab.keptGroups} onKeepGroup={g=>commit(keepGroup(lab,g.id),lab.keptGroups.has(g.id)?g.name+" can be edited again.":g.name+" will keep its members.")} onEntrant={(entry,group)=>{setEdit({kind:"entrant",entry,group});setError("");}}
       onDrop={(e,group,swap)=>{const id=readDrag(e,"entrant");const entry=id&&lab.draw.entries.get(id);if(entry){setError("");changeGroup(entry,group,swap);}}}
       onTimes={g=>{setTab("schedule");openMove(g.games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),g.name);}}/>;
   return <section className="es-rehearsal">
     <div className="rh-toolbar">{!connected&&<button className="es-back" type="button" disabled={savingSettings} onClick={exit}>Back to Event Studio</button>}
       <button className="es-secondary" type="button" disabled={!undo.length||savingSettings} onClick={undoLast}>Undo</button></div>
-    <div><p className="es-kicker">{connected?.preparing?"Private planning preview":source?"Private rehearsal · "+(fixture.entryMode==="confirmed"?"Confirmed players":"Expected entries"):"Private practice · Fictional entries"}</p><h1>{connected?tab==="groups"?"All pools":tab==="draws"?"Draw preview":"Practice courts":fixture.name}</h1>
+    <div><p className="es-kicker">{connected?.preparing?"Private planning preview":source?"Private rehearsal · "+(fixture.entryMode==="confirmed"?"Confirmed players":"Expected entries"):"Private practice · Fictional entries"}</p><h1>{connected?tab==="groups"?"Groups":tab==="draws"?"Draw preview":"Practice courts":fixture.name}</h1>
       <p>{plural(fixture.participants,"player")} · {plural(lab.draw.entries.size,"entry").replace("entrys","entries")} · {plural(lab.draw.divisions.length,"division")}</p></div>
     {!connected&&taskBar}
     {source&&!showTools&&(!connected||tab==="schedule")&&<>
@@ -661,23 +662,25 @@ function SlotEditor({fixture,settings,schedule,ids,target,name,onMove,alternativ
   </form>;
 }
 
-function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGroup,locked,compact=false,connected=false}:{compact?:boolean;connected?:boolean;groups:Group[];played:Map<string,Result>;keptGroups:Set<string>;locked:boolean;onKeepGroup:(g:Group)=>void;onEntrant:(entry:Entry,i:number)=>void;onDrop:(e:DragEvent,i:number,swap?:string)=>void;onTimes:(g:Group)=>void}) {
+function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGroup,locked,compact=false,connected=false,format}:{compact?:boolean;connected?:boolean;format?:Division["format"];groups:Group[];played:Map<string,Result>;keptGroups:Set<string>;locked:boolean;onKeepGroup:(g:Group)=>void;onEntrant:(entry:Entry,i:number)=>void;onDrop:(e:DragEvent,i:number,swap?:string)=>void;onTimes:(g:Group)=>void}) {
   const [page,setPage]=useState(0);
   const [pool,setPool]=useState(0);
   const [allPools,setAllPools]=useState(false);
-  const current=Math.min(pool,Math.max(0,groups.length-1)), group=groups[current];
-  if(compact&&group&&!allPools){
+  const [poolFocus,setPoolFocus]=useState("");
+  const poolLabels=groups.map(g=>g.name);
+  const current=Math.min(connected&&poolFocus?Number(poolFocus):pool,Math.max(0,groups.length-1)), group=groups[current];
+  if(group&&(connected?poolFocus!=="":compact&&!allPools)){
     const rows=standings(group,played), complete=group.games.every(g=>played.has(g.id)), kept=keptGroups.has(group.id);
     const advances=new Set(eligibleStandings(group,played).slice(0,group.qualify).map(r=>r.entry.id));
-    return <section className="rh-panel rh-pool-table">
-      <div className="rh-toolbar"><h3>Pool standings</h3><label>Pool<select value={current} onChange={e=>setPool(Number(e.target.value))}>
-        {groups.map((g,i)=><option key={g.id} value={i}>{g.name} · {g.entries.length} entries</option>)}</select></label>
-        {groups.length>1&&<button type="button" className="es-secondary" onClick={()=>setAllPools(true)}>Compare pools</button>}</div>
-      <p>{group.qualify} advance · {group.games.length} matches{locked?" · Locked":""}</p>
+    return <section className={connected?"es-pool-board":"rh-panel rh-pool-table"}>
+      <div className="rh-toolbar"><h3>{connected?group.name:"Pool standings"}</h3>{connected?<PoolPicker pools={poolLabels} selected={poolFocus} onSelect={setPoolFocus}/>:<label>Pool<select value={current} onChange={e=>setPool(Number(e.target.value))}>
+        {groups.map((g,i)=><option key={g.id} value={i}>{g.name} · {g.entries.length} entries</option>)}</select></label>}
+        {!connected&&groups.length>1&&<button type="button" className="es-secondary" onClick={()=>setAllPools(true)}>Compare pools</button>}</div>
+      <p>{group.entries.length} entries · {group.games.length} matches{group.qualify?" · "+group.qualify+" advance":""}{locked?" · Locked":""}</p>
       <LeagueTable rows={rows} scoring={group.scoring} title={group.name+" standings"} complete={complete} advances={advances} ineligible={group.ineligible}
         action={row=><div className="rh-pair-move">
           {!locked&&!kept&&<span className="rh-drag-label" aria-hidden="true" draggable onDragStart={e=>startDrag(e,"entrant",row.entry.id)}>⋮⋮ Drag</span>}
-          <button type="button" className="es-secondary" disabled={locked||kept} onClick={()=>onEntrant(row.entry,current)} aria-label={"Move "+row.entry.name}>Move</button>
+          {(!connected||groups.length>1)&&<button type="button" className="es-secondary" disabled={locked||kept} onClick={()=>onEntrant(row.entry,current)} aria-label={"Move "+row.entry.name}>Move</button>}
         </div>}
         drag={row=>({draggable:!locked&&!kept,className:"rh-pool-entry",onDragStart:e=>startDrag(e,"entrant",row.entry.id)})}/>
       {!locked&&groups.length>1&&<div className="rh-pool-targets" aria-label="Drop an entry into a different pool">
@@ -685,7 +688,7 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
         <div className="rh-actions">{groups.slice(Math.floor(current/8)*8,Math.floor(current/8)*8+8).map((g,j)=>{
           const i=Math.floor(current/8)*8+j;
           return <button type="button" key={g.id} className="es-secondary" disabled={keptGroups.has(g.id)}
-            onClick={()=>setPool(i)} aria-pressed={i===current} onDragOver={keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop}
+            onClick={()=>(connected?setPoolFocus(String(i)):setPool(i))} aria-pressed={i===current} onDragOver={keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop}
             onDrop={keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,i);}}>{g.name}</button>;
         })}</div>
       </div>}
@@ -697,9 +700,9 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
     </section>;
   }
   const n=8;
-  return <section className="rh-panel"><div className="rh-toolbar"><h2>{connected?"All pools":"Groups"}</h2>{compact&&<button type="button" className="es-secondary" onClick={()=>setAllPools(false)}>Show one pool</button>}</div>
-    {!groups.length?<p>This division goes straight into a knockout draw. Choose Draws to see it.</p>:<>
-      <p>{locked?"Pool assignments are locked in this rehearsal. Undo the draw to edit again.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
+  return <section className={connected?"es-pool-board":"rh-panel"}><div className="rh-toolbar"><h2>{connected?(format==="round-robin"?"One round-robin group":"All pools"):"Groups"}</h2>{connected&&groups.length>0&&<PoolPicker pools={poolLabels} selected={poolFocus} onSelect={setPoolFocus}/>} {compact&&<button type="button" className="es-secondary" onClick={()=>setAllPools(false)}>Show one pool</button>}</div>
+    {!groups.length?<p>{format==="pools"||format==="round-robin"?"There aren’t enough entries to form a group yet. Check the rehearsal entries.":"This division goes straight into a knockout draw. Choose Draws to see it."}</p>:<>
+      <p>{format==="round-robin"&&connected?"This division plays in one group. There are no separate pools.":locked?"Pool assignments are locked in this rehearsal. Undo the draw to edit again.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
       <div className="rh-group-grid">{(connected?groups:groups.slice(page*n,(page+1)*n)).map((g,i)=>{
         const rows=standings(g,played),complete=g.games.every(m=>played.has(m.id)), advances=new Set(eligibleStandings(g,played).slice(0,g.qualify).map(r=>r.entry.id));
         return <article className="rh-card" key={g.id} onDragOver={locked||keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,page*n+i);}}>
@@ -707,11 +710,11 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
           <ol className="rh-entries">{rows.map(row=><li key={row.entry.id} draggable={!locked&&!keptGroups.has(g.id)} onDragStart={e=>startDrag(e,"entrant",row.entry.id)}
             onDragOver={locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");}} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,page*n+i,row.entry.id);}}>
             <div><strong>{row.entry.name}</strong><span>{row.played?row.wins+" wins · "+row.played+" played":"Seed "+row.entry.seed}{row.entry.id===g.ineligible?" · Withdrawn":complete&&advances.has(row.entry.id)?" · Advances":""}</span></div>
-            <button type="button" className="es-secondary" disabled={locked||keptGroups.has(g.id)} onClick={()=>onEntrant(row.entry,page*n+i)} aria-label={"Move "+row.entry.name}>Move</button>
+            {(!connected||groups.length>1)&&<button type="button" className="es-secondary" disabled={locked||keptGroups.has(g.id)} onClick={()=>onEntrant(row.entry,page*n+i)} aria-label={"Move "+row.entry.name}>Move</button>}
           </li>)}</ol>
-          <details><summary>See group matches</summary><ul className="rh-matches">{g.games.map(m=><li key={m.id}><strong>Match {m.number} · Round {m.round}</strong><small>{played.get(m.id)?played.get(m.id)!.winner.name+" won":"Not played"}</small></li>)}</ul></details>
-          <div className="rh-actions"><button className="es-secondary" type="button" onClick={()=>onTimes(g)}>Move all {g.name} matches</button>
-            <button className="es-secondary" type="button" onClick={()=>onKeepGroup(g)}>{keptGroups.has(g.id)?"Allow group edits":"Keep this group"}</button></div>
+          {connected?<button type="button" className="es-secondary es-pool-open" onClick={()=>setPoolFocus(String(i))}>View {g.name}</button>:<details><summary>See group matches</summary><ul className="rh-matches">{g.games.map(m=><li key={m.id}><strong>Match {m.number} · Round {m.round}</strong><small>{played.get(m.id)?played.get(m.id)!.winner.name+" won":"Not played"}</small></li>)}</ul></details>}
+          {!connected&&<div className="rh-actions"><button className="es-secondary" type="button" onClick={()=>onTimes(g)}>Move all {g.name} matches</button>
+            <button className="es-secondary" type="button" onClick={()=>onKeepGroup(g)}>{keptGroups.has(g.id)?"Allow group edits":"Keep this group"}</button></div>}
         </article>;
       })}</div>
       {!connected&&groups.length>n&&<Pagination page={page} total={groups.length} per={n} setPage={setPage}/>}
