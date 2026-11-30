@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { allowDrag, readDrag, startDrag } from "@/lib/scheduling/move-input";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { bracketSize, drawModes, earliestPoolRematch, firstOpponents, opponentOptions, protectedSeats, qualifierKey, seedOrder, slotLabel, swapBracket, validateBracket, type DrawMode, type PoolMethod, type Seat } from "@/lib/rehearsal/pool-draw";
 import { poolReceipt, pointsOf, previewQualifiers, type PoolSettings } from "@/lib/rehearsal/pool-plan";
 import { type Division, type Group, type Result } from "@/lib/rehearsal/draw";
@@ -9,7 +10,6 @@ import { poolQualifiers, type Rehearsal } from "@/lib/rehearsal/session";
 type Props={lab:Rehearsal;division:Division;played:Map<string,Result>;groups:Group[];
   poolTable:ReactNode;onStart:()=>void;onUpdate:(settings:PoolSettings,count:number,seats?:Seat[],reseed?:boolean)=>void;
   onLock:()=>void;onWithdraw:(entry:string)=>void};
-const seatType="application/x-wpu-pool-slot";
 type BuilderView="pools"|"draw"|"options";
 const fmt=(n:number)=>n.toLocaleString("en-GB");
 
@@ -173,17 +173,12 @@ function BracketSeats({seats,editable,available,qualifiers,onApply,names,shownSe
   const [selected,setSelected]=useState(-1);
   const [page,setPage]=useState(0);
   const visible=editable?draft:seats;
+  const changed=draft.some((s,i)=>seats[i]!==s);
   const start=page*16, errors=editable?validateBracket(qualifiers,draft):[];
   function move(a:number,b:number){setDraft(current=>swapBracket(current,a,b));setSelected(-1);}
   function click(i:number){if(selected===i){setSelected(-1);return;}if(selected<0)setSelected(i);else move(selected,i);}
-  function drag(ev:DragEvent<HTMLButtonElement>,i:number){ev.dataTransfer.setData(seatType,String(i));ev.dataTransfer.effectAllowed="move";}
-  function drop(ev:DragEvent<HTMLButtonElement>,i:number){
-    if(!ev.dataTransfer.types.includes(seatType))return;
-    ev.preventDefault();const origin=Number(ev.dataTransfer.getData(seatType));
-    move(origin,i);
-  }
   return <div className="rh-pool-seats">
-    {editable&&<p>Click or tap two slots to swap them, or drag one onto the other. Byes can be swapped the same way.</p>}
+    {editable&&<p>Choose a slot, then choose where it should go. You can also drag it onto a second slot. No draw changes until you apply them.</p>}
     {editable&&selected>=0&&<div className="rh-actions"><label>Swap slot {selected+1} with<select value="" onChange={e=>move(selected,Number(e.target.value))}>
       <option value="" disabled>Choose any slot</option>{visible.map((s,i)=>i!==selected&&<option key={i} value={i}>Slot {i+1} · {s?slotLabel(s):"Bye"}</option>)}</select></label>
       <button type="button" className="es-back" onClick={()=>setSelected(-1)}>Cancel selection</button></div>}
@@ -191,11 +186,15 @@ function BracketSeats({seats,editable,available,qualifiers,onApply,names,shownSe
       const i=start+pos, text=(s&&available.includes(s)?slotLabel(s):s?"No longer qualifies":"Bye")+" · "+(i<visible.length/2?"Top half":"Bottom half");
       const annotation=s?[names.get(s),shownSeeds.has(s)?"Protected seed "+shownSeeds.get(s):undefined].filter(Boolean).join(" · "):"";
       return <li key={i}>{editable?<button type="button" className="es-secondary" aria-pressed={selected===i} aria-label={"Slot "+(i+1)+" "+text} draggable
-        onClick={()=>click(i)} onDragStart={e=>drag(e,i)} onDragOver={e=>{if(e.dataTransfer.types.includes(seatType))e.preventDefault();}} onDrop={e=>drop(e,i)}>{text}</button>:<span>{text}{annotation&&<small>{annotation}</small>}</span>}</li>;
+        onClick={()=>click(i)} onDragStart={e=>startDrag(e,"bracket",i)} onDragOver={e=>{if(allowDrag(e,"bracket"))e.currentTarget.dataset.dropReady="true";}}
+        onDragLeave={e=>{delete e.currentTarget.dataset.dropReady;}} onDrop={e=>{delete e.currentTarget.dataset.dropReady;const from=readDrag(e,"bracket");if(from!==undefined&&from!==i&&from<visible.length)move(from,i);}}>
+        <span>Slot {i+1} · {text}</span>{annotation&&<small>{annotation}</small>}</button>:<span>{text}{annotation&&<small>{annotation}</small>}</span>}</li>;
     })}</ol>
     {visible.length>16&&<div className="rh-actions"><button type="button" className="es-secondary" disabled={!page} onClick={()=>setPage(p=>p-1)}>Previous slots</button>
       <button type="button" className="es-secondary" disabled={start+16>=visible.length} onClick={()=>setPage(p=>p+1)}>Next slots</button></div>}
     {editable&&<><div aria-live="polite">{!errors.length&&earliestPoolRematch(visible)!=="Final"&&earliestPoolRematch(visible)&&<p className="rh-attention">This layout allows a pool rematch in the {earliestPoolRematch(visible)?.toLowerCase()}.</p>}{errors.map(error=><p key={error} className="es-error">{error}</p>)}</div>
-      <button type="button" className="es-primary rh-guide-inline" disabled={!!errors.length||draft.every((s,i)=>seats[i]===s)} onClick={()=>onApply(draft)}>Use manual placement</button></>}
+      <div className="rh-actions"><button type="button" className="es-primary rh-guide-inline" disabled={!!errors.length||!changed} onClick={()=>onApply(draft)}>Apply slot changes</button>
+        {changed&&<button type="button" className="es-secondary" onClick={()=>{setDraft(seats);setSelected(-1);}}>Reset changes</button>}
+        {changed&&<span role="status">Slot changes haven’t been applied yet.</span>}</div></>}
   </div>;
 }
