@@ -27,7 +27,7 @@ export function validateCourtProposal(state:RunState,p:CourtProposal,plan:Plan,e
   {ok:true;target:Match;matches:Match[]}|{ok:false;reason:string} {
   const fail=(reason:string)=>({ok:false as const,reason});
   const duration=state.pools?.minutes;
-  if(!duration||state.pools?.knockout||state.matches.some(m=>m.outcome||!m.court||!m.time))
+  if(!duration||state.pools?.knockout||state.matches.some(m=>m.outcome||m.startedAt||!m.court||!m.time))
     return fail("Assign pool court times first. This type of move is available before scoring starts.");
   const target=matchForCourtProposal(state,p);
   if(!target)return fail("These two confirmed pairs don’t have a matching live pool fixture.");
