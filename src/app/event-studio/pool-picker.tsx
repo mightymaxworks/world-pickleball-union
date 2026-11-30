@@ -6,3 +6,14 @@ export default function PoolPicker({pools,selected,onSelect}:{pools:readonly str
     </select>
   </label>;
 }
+
+export function PoolJumps({pools,prefix}:{pools:readonly string[];prefix:string}){
+  if(pools.length<2)return null;
+  return <nav className="es-pool-jumps" aria-label="Jump to pool">
+    {pools.map((name,i)=><button key={i} className="es-secondary" type="button" aria-label={"Jump to "+name} onClick={()=>{
+      const pool=document.getElementById(prefix+"-"+i);
+      pool?.focus({preventScroll:true});
+      pool?.scrollIntoView({block:"start",behavior:"instant"});
+    }}>{name.replace(/^(?:Group|Pool) /,"")}</button>)}
+  </nav>;
+}
