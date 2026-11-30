@@ -22,7 +22,7 @@ export function startLivePools(size:number,seed:string,advance:1|2):LivePools {
 }
 export function moveLivePool(state:RunState,from:number,to:number,pair:number,swap?:number):RunState|null {
   const p=state.pools;
-  if(!p||p.knockout||state.matches.some(m=>m.outcome)||from===to)return null;
+  if(!p||p.knockout||state.matches.some(m=>m.outcome||m.startedAt)||from===to)return null;
   const a=p.groups[from],b=p.groups[to];
   if(!a?.includes(pair)||!b||swap===undefined&&(a.length<=2||b.length>=16)||
     swap!==undefined&&!b.includes(swap))return null;

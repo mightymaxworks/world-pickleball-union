@@ -33,6 +33,6 @@ export async function POST(request:Request) {
     const ctx=await scope(body.event);
     if(ctx instanceof Response)return ctx;
     const result=await changeRun(ctx.account,ctx.event,body.division,body);
-    return result.ok?controlJson({run:result.run}):controlError(result.status,result.error);
+    return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({run:result.run})):controlError(result.status,result.error);
   }catch{return unavailable();}
 }

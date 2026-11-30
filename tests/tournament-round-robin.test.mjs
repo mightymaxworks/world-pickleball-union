@@ -211,3 +211,58 @@ test("a checked rehearsal move can apply only to the exact real fixture without 
  assert.equal(audited.action,"schedule");
  assert.equal(JSON.parse(audited.detail_json).kind,"rehearsal-move");
 });
+
+test("live court edits preview without writing, reject conflicts and record exactly the confirmed changes",async t=>{
+ const {db,event,division}=await fixture(t,"pools");
+ const act=(action,revision,fields={})=>changeRun("a1",event.id,division.id,{action,revision,...fields});
+ db.prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?").run(event.id);
+ const get=()=>runWorkspace("a1",event.id,division.id);
+ const ids=(await get()).candidates.map(p=>p.id);
+ let run=(await act("check-in",0,{ids})).run;
+ run=(await act("lock",run.revision)).run;
+ const [first,second]=run.state.matches;
+ const edit=(match,court,time,extra={})=>act("match-court",run.revision,{match:match.id,court,time,shiftLater:false,...extra});
+ const preview=await edit(first,"Court 1","09:00",{minutes:20,preview:true});
+ assert.ok(preview.ok,preview.error);
+ assert.deepEqual(preview.preview.map(x=>x.after),[{court:"Court 1",time:"09:00"}]);
+ assert.equal((await get()).revision,run.revision);
+ assert.equal((await edit(first,"Court 1","09:00",{minutes:20})).status,422);
+ run=(await edit(first,"Court 1","09:00",{minutes:20,confirmed:true})).run;
+ assert.equal((await edit(second," court 1 ","09:15",{preview:true})).status,422);
+ run=(await edit(second,"Court 1","09:20",{confirmed:true})).run;
+ const delay=await edit(first,"Court 1","09:15",{shiftLater:true,preview:true});
+ assert.deepEqual(delay.preview.map(x=>x.after.time),["09:15","09:35"]);
+ assert.deepEqual((await get()).state.matches.map(m=>m.time),["09:00","09:20"]);
+ run=(await edit(first,"Court 1","09:15",{shiftLater:true,confirmed:true})).run;
+ assert.deepEqual(run.state.matches.map(m=>m.time),["09:15","09:35"]);
+ run=(await act("start-match",run.revision,{match:first.id})).run;
+ assert.ok(run.state.matches[0].startedAt);
+ assert.equal((await act("start-match",run.revision,{match:second.id})).status,422);
+ assert.equal((await edit(first,"Court 2","10:20",{preview:true})).status,422);
+ run=(await act("score",run.revision,{match:first.id,outcome:{kind:"score",a:11,b:7}})).run;
+ run=(await edit(second,"Court 2","10:20",{confirmed:true})).run;
+ assert.deepEqual(run.state.matches.map(m=>m.time),["09:15","10:20"]);
+ assert.equal(run.state.matches[0].outcome.a,11);
+ assert.equal(run.publishedRevision,null);
+ const audited=db.prepare("SELECT action,detail_json FROM wpu_tournament_run_audit ORDER BY revision DESC LIMIT 1").get();
+ assert.equal(audited.action,"schedule");
+ assert.equal(JSON.parse(audited.detail_json).changes[0].id,second.id);
+});
+
+test("court checks detect closed slots, pair overlap and other divisions",async ()=>{
+ const {checkCourtEdit}=await import("../src/lib/tournaments/court-board.ts");
+ const day="2026-12-12",plan=defaultPlan(day);
+ plan.bookings=[{id:"blocked",name:"Clinic",date:day,court:"court-2",start:600,minutes:30}];
+ const matches=circleDraw(4);
+ matches[1]={...matches[1],court:"Court 1",time:"09:00"};
+ const state={pairs:[{id:"a"},{id:"b"},{id:"c"},{id:"d"}],courtMinutes:{play:20},matches};
+ const edit={match:matches[0].id,court:"Court 1",time:"09:05",shiftLater:false};
+ const scope={day,division:"open",plan};
+ assert.match(checkCourtEdit(state,edit,scope).error,/already booked/);
+ assert.match(checkCourtEdit(state,{...edit,court:"Court 2",time:"10:15"},scope).error,/closed or reserved/);
+ const peer={name:"Senior doubles",state:{matches:[{id:"peer",a:0,b:1,court:"Court 2",time:"11:00"}],pairs:[{id:"x"},{id:"y"}],courtMinutes:{play:20}}};
+ assert.match(checkCourtEdit(state,{...edit,court:"Court 2",time:"11:10"},{...scope,peers:[peer]}).error,/Senior doubles/);
+ const players=new Map([["a",["one","two"]],["x",["one","three"]]]);
+ assert.match(checkCourtEdit(state,{...edit,court:"Court 1",time:"11:10"},{...scope,peers:[peer],players}).error,/player has another match/);
+ assert.equal(checkCourtEdit(state,{...edit,court:"Court 1",time:"11:20"},{...scope,peers:[peer],players}).ok,true);
+});

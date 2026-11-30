@@ -4,8 +4,8 @@ export const MIN_PAIRS=3, MAX_PAIRS=16;
 export const standingsRule="Match wins, then point difference from played games. Equal records share a place. Walkovers count as wins or losses but add no points.";
 export type Pair={id:string;label:string};
 export type Outcome={kind:"score";a:number;b:number}|{kind:"walkover";winner:"a"|"b"};
-export type Match={id:string;round:number;a:number;b:number;court?:string;time?:string;outcome?:Outcome;pool?:number;stage?:"knockout"};
-export type RunState={checkedIn:string[];pairs:Pair[];matches:Match[];scoring?:LeagueScoring;pools?:LivePools};
+export type Match={id:string;round:number;a:number;b:number;court?:string;time?:string;startedAt?:string;outcome?:Outcome;pool?:number;stage?:"knockout"};
+export type RunState={checkedIn:string[];pairs:Pair[];matches:Match[];scoring?:LeagueScoring;pools?:LivePools;courtMinutes?:{play?:number;knockout?:number}};
 export const emptyRun=():RunState=>({checkedIn:[],pairs:[],matches:[]});
 
 export function circleDraw(count:number,minimum=MIN_PAIRS):Match[] {
@@ -23,7 +23,7 @@ export function circleDraw(count:number,minimum=MIN_PAIRS):Match[] {
 }
 
 export function assignCourts(matches:Match[],start:unknown,minutes:unknown,courts:unknown):Match[]|null {
-  if(!matches.length||matches.some(m=>m.outcome)||typeof start!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||
+  if(!matches.length||matches.some(m=>m.outcome||m.startedAt)||typeof start!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||
     typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<5||minutes>120||!Array.isArray(courts)||!courts.length||courts.length>8)return null;
   const labels=courts.map(x=>typeof x==="string"?x.trim():"");
   if(labels.some(x=>!x||x.length>30)||new Set(labels.map(x=>x.toLowerCase())).size!==labels.length)return null;

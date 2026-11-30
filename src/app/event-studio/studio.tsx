@@ -45,6 +45,7 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
   const [scheduleDirty,setScheduleDirty]=useState(false);
   const [rehearsal,setRehearsal]=useState(false);
   const [courtImpact,setCourtImpact]=useState<CourtImpact>();
+  const [courtFocus,setCourtFocus]=useState(false);
   const [showCourtImpact,setShowCourtImpact]=useState(false);
   const [mode,setMode]=useState<Mode>("prepare");
   const [workspaceView,setWorkspaceView]=useState<View>("home");
@@ -125,7 +126,7 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function resetWorkspace(){
     setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
-    setCourtImpact(undefined);setShowCourtImpact(false);setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setNewton(false);setSettings(false);setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
+    setCourtImpact(undefined);setShowCourtImpact(false);setCourtFocus(false);setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setNewton(false);setSettings(false);setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
   }
   function chooseMode(value:Mode){
     if(value==="rehearse"&&scheduleDirty){setError("Save your court plan before starting rehearsal. Your changes are still here.");return;}
@@ -134,7 +135,7 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
     setMode(value);setSettings(false);setError("");
   }
   function chooseView(value:View){
-    setWorkspaceView(value);setSettings(false);setError("");
+    setWorkspaceView(value);setCourtFocus(false);setSettings(false);setError("");
     if(mode==="prepare"&&(value==="groups"||value==="draw"))setPracticeStarted(true);
   }
   function start(kinds:ActivityKind[],competition=false) {
@@ -419,7 +420,7 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
       <p>{courtImpact.summary}</p>
       {courtImpact.changes.length>0&&<ul>{courtImpact.changes.map((change,i)=><li key={i}>{change}</li>)}</ul>}
       {courtImpact.total>courtImpact.changes.length&&<p>{courtImpact.total-courtImpact.changes.length} more changes on the court board.</p>}
-      <button className="es-secondary" type="button" onClick={()=>{setShowCourtImpact(false);chooseView("courts");}}>Open court board</button>
+      <button className="es-secondary" type="button" onClick={()=>{setShowCourtImpact(false);chooseView("courts");setCourtFocus(mode==="live"&&courtImpact.total>0);}}>{mode==="live"&&courtImpact.total>0?"See matches that need courts":"Open court board"}</button>
     </WorkspacePanel>}
     {newton&&view==="edit"&&!practiceVisible&&<aside className="es-connected-help" aria-label="Newton">
       <h2>Newton</h2>
@@ -428,7 +429,7 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
         <button className="es-secondary" onClick={()=>chooseView(liveProgress&&liveProgress.scheduled<liveProgress.matches?"courts":"home")}>
           {liveProgress&&liveProgress.scheduled<liveProgress.matches?"Show courts":"Show the next task"}</button></>:
         <><p>I can check court conflicts and preview a fix without changing the tournament.</p>
-        <button className="es-secondary" onClick={openRehearsal}>Open practice courts</button></>}
+        <button className="es-secondary" onClick={openRehearsal}>Open Courts in Rehearse</button></>}
       <button className="es-back" onClick={()=>setNewton(false)}>Close Newton</button>
     </aside>}
     {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="home"&&<div className="es-connected-columns">
@@ -455,7 +456,7 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
       division={divisionId} onProgress={setEntryProgress} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} reviewEvent={openReview}/></fieldset>
     <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current}
       active={connectedRun} division={liveDivision||divisionId} onDivisions={setLiveDivisions} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveViews[workspaceView==="entries"?"home":workspaceView]}
-      onView={v=>chooseView(eventView(v))} onCourtImpact={reportCourtImpact} onReviewCourtImpact={courtImpact?()=>setShowCourtImpact(true):undefined} onProgress={setLiveProgress}/></fieldset>
+      onView={v=>chooseView(eventView(v))} courtFocus={courtFocus} onCourtFocus={setCourtFocus} onCourtImpact={reportCourtImpact} onReviewCourtImpact={courtImpact?()=>setShowCourtImpact(true):undefined} onProgress={setLiveProgress}/></fieldset>
     {practiceStarted&&<div hidden={!practiceVisible}><RehearsalWorkspace key={current.id} draft={draft} event={!dirty?current:undefined}
       onSaveEvent={()=>void save("save")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}
       onOpenSchedule={()=>{chooseMode("prepare");chooseView("courts");}} onClose={()=>chooseMode("prepare")}

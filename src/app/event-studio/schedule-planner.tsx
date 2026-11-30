@@ -154,7 +154,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
 
   return <fieldset className="es-schedule">
     <header className="es-schedule-head">
-      <div><p className="es-kicker">Private simulation</p><h1>Schedule</h1><p>Try days, courts and division windows before you publish. Only your organising workspace can see these plans.</p></div>
+      <div><p className="es-kicker">Private draft</p><h1>Courts</h1><p>Try days, courts and division windows before you publish. Only your organising workspace can see these plans.</p></div>
       {plan&&<div className="es-schedule-actions"><span className="es-pill" role="status">{saving?"Saving plan…":saveError?"Plan not saved":dirty?"Saving shortly…":workspace?.revision?"Plan saved privately":"Default court hours"}</span>
         {saveError&&<button type="button" className="es-primary" onClick={()=>void save()}>Retry save</button>}</div>}
     </header>
