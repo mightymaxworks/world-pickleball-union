@@ -310,3 +310,27 @@
 .es-ladder-forward{min-height:32px}
 .es-ladder-note{padding:.4rem .55rem;margin:.35rem 0;background:#fff4d8;border-radius:.35rem}
 @media(max-width:640px){.es-ladder-forward{min-height:44px}}
+
+.es-rehearsal-format-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap;padding:.55rem .65rem;border:1px solid #d8e6df;border-radius:.55rem;background:#f4f8f6}
+.es-rehearsal-format-bar p{margin:0;font-size:.9rem}
+
+.es-connected .es-pool-board .es-pool-card{padding:0;border:1px solid #cbded5;border-radius:.85rem;background:#fff;overflow:hidden}
+.es-pool-card-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem .6rem;padding:.8rem .8rem .6rem;background:#f0f7f3}
+.es-pool-card .es-pool-card-heading h3{margin:0;font-size:1.02rem}
+.es-pool-card .es-pool-card-heading p{margin:0;color:#4c6a61;font-size:.8rem}
+.es-pool-state{align-self:start;border-radius:1rem;padding:.2rem .45rem;background:#e3ede8;color:#315a4d;font-size:.7rem;font-weight:750;line-height:1.2;text-align:center}
+.es-pool-state[data-final=true]{background:#d4efdc;color:#205438}
+.es-pool-card-progress{grid-column:1/-1;display:flex;align-items:center;gap:.5rem;color:#48675b;font-size:.75rem}
+.es-pool-card-progress progress{width:auto;min-width:2rem;flex:1;height:.5rem;accent-color:#287b5f}
+.es-pool-card .es-pool-summary-table thead{background:#f8faf9}
+.es-pool-card .es-pool-summary-table :is(th,td){padding:.4rem .3rem;border-color:#e5eee8}
+.es-pool-card .es-pool-summary-table :is(th,td):first-child{padding-left:.7rem}
+.es-pool-card .es-pool-summary-table :is(th,td):last-child{padding-right:.7rem}
+.es-pool-card .es-pool-summary-table th[scope=col]{font-size:.7rem;color:#45665b}
+.es-pool-card .es-pool-summary-table td:first-child{color:#476d61}
+.es-pool-card .es-pool-summary-table tr[data-qualifies=true]{background:#edf8f0}
+.es-pool-card .es-pool-summary-status{display:inline-block;margin-top:.2rem;font-size:.68rem;color:#1d624a}
+.es-pool-card .es-player-label{display:grid;gap:.2rem}
+.es-pool-card .es-player-label-part{gap:.25rem}
+.es-pool-card .es-player-avatar{width:1.12rem;height:1.12rem;font-size:.54rem}
+.es-pool-card .es-pool-open{margin:.55rem .7rem .65rem;font-size:.78rem}
