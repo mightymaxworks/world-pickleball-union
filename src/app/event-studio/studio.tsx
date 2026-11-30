@@ -405,7 +405,7 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
   if(!useConnected)return editor;
   return <ConnectedWorkspace title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:divisionId} divisions={toolbarDivisions} mode={mode}
     view={workspaceView} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
-    milestones={summary} hasCourtImpact={!!courtImpact} onCourtImpact={()=>setShowCourtImpact(true)}
+    milestones={summary}
     canEditPage={mode==="prepare"} onPreview={preview} onReview={openReview}
     onSettings={()=>{setView("edit");chooseMode("prepare");eventSetup("competition");}}
     onMode={m=>{if(view==="preview")setView("edit");setReview(false);setConfirmation(null);chooseMode(m);}}
@@ -415,10 +415,6 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
       setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
     }} onNewton={()=>setNewton(x=>!x)}>
     {editor}
-    {view==="edit"&&!settings&&workspaceView==="groups"&&courtImpact&&<div className="es-impact-notice">
-      <span role="status">{courtImpact.total?courtImpact.total+(mode==="live"?" court times to assign":" court changes to review"):"No court times changed"}</span>
-      <button className="es-secondary" type="button" onClick={()=>setShowCourtImpact(true)}>Review court impact</button>
-    </div>}
     {showCourtImpact&&courtImpact&&<WorkspacePanel title="Court impact" onClose={()=>setShowCourtImpact(false)}>
       <p>{courtImpact.summary}</p>
       {courtImpact.changes.length>0&&<ul>{courtImpact.changes.map((change,i)=><li key={i}>{change}</li>)}</ul>}
