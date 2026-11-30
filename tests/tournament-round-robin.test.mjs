@@ -39,7 +39,7 @@ test("validate completed games and count walkovers without fictitious margin",()
 });
 
 const binding=Symbol.for("__cloudflare-context__");
-async function fixture(t){
+async function fixture(t,format="round-robin"){
  const db=new DatabaseSync(":memory:");
  for(const name of ["identity-foundation-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","event-studio-v1","event-sanction-v1","event-entries-v1","tournament-run-v1"]){
   db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
@@ -55,7 +55,7 @@ async function fixture(t){
   db.prepare("INSERT INTO wpu_auth_emails(email_normalized,account_id,verified_at) VALUES(?,?,?)").run("p"+i+"@example.org","a"+i,"2026-01-01");
  }
  db.exec("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) VALUES('host','a1','organiser','organisation','one'),('other','a8','organiser','organisation','two')");
- const division={...newDivision("doubles",crypto.randomUUID(),[]),format:"round-robin",capacity:6};
+ const division={...newDivision("doubles",crypto.randomUUID(),[]),format,capacity:6,...(format==="pools"?{leagueScoring:{mode:"league",win:3,loss:0}}:{})};
  const draft={title:"Round robin rehearsal",date:new Date(Date.now()+8*86400000).toISOString().slice(0,10),timezone:"Asia/Singapore",venue:"Fixture courts",description:"",activities:[],divisions:[division]};
  const event=await createEvent("a1","one",draft);
  assert.equal((await changeEvent("a1",event.id,event.revision,"publish")).status,"ok");
@@ -127,11 +127,8 @@ test("isolated rehearsal from real entry workflow through verification and a pub
 });
 
 test("live pools share league standings, block changed qualifiers after locking and publish only final results",async t=>{
- const {db,event,division}=await fixture(t);
- const modified={...division,format:"pools",leagueScoring:{mode:"league",win:3,loss:0}};
- // The test starts with confirmed roster data. Emulate a newly opened pool division
- // using the same published registration snapshot read by the live desk.
- db.prepare("UPDATE wpu_event_registration SET division_json=?,closes_at=unixepoch()-1 WHERE event_id=?").run(JSON.stringify(modified),event.id);
+ const {db,event,division}=await fixture(t,"pools");
+ db.prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?").run(event.id);
  const get=()=>runWorkspace("a1",event.id,division.id);
  const pub=()=>publicResultFor(event.slug,division.id);
  const act=(action,revision,fields={})=>changeRun("a1",event.id,division.id,{action,revision,...fields});
