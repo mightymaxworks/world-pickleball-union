@@ -9,6 +9,7 @@ import type { EventRecord } from "@/lib/events/model";
 import RunStandings from "./run-standings";
 import LeagueTable from "./league-table";
 import PoolPicker from "./pool-picker";
+import PoolStandingsSummary from "./pool-standings-summary";
 import WorkspacePanel from "./workspace-panel";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { formatClock, lastSlotEnd, liveKnockoutPreview, livePoolTables, poolName } from "@/lib/tournaments/live-pools";
@@ -176,8 +177,10 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
       </div>
       <div className="es-connected-pools">{tables.map((t,i)=><article className="es-connected-pool" key={t.name}>
         <h3>{t.name}</h3><p>{t.rows.length} pairs · {t.advances} advance</p>
-        <ol>{pools.groups[i].map(pair=><li key={pair} data-selected={move?.pair===pair} className={moved.includes(pair)?"es-connected-picked":undefined}><strong>{pairs[pair]}</strong>
-          {!complete&&tables.length>1&&<button type="button" className="es-secondary" aria-label={"Move or swap "+pairs[pair]} onClick={()=>setMove({pair,from:i})}>Move / Swap</button>}</li>)}</ol>
+        <p className="es-pool-summary-note">{t.complete?"Final standings":t.played?"Standings so far":"No scores yet"}</p>
+        <PoolStandingsSummary name={t.name} rows={t.rows} leaguePoints={!!run.state.scoring} advances={t.complete?new Set(t.rows.slice(0,t.advances).map(r=>r.entry.id)):undefined}
+          action={!complete&&tables.length>1?row=><button type="button" className="es-secondary" aria-label={"Move or swap "+row.entry.name} onClick={()=>setMove({pair:row.entry.pair,from:i})}>Move</button>:undefined}
+          dragRow={row=>({className:moved.includes(row.entry.pair)?"es-connected-picked":undefined})}/>
         <button type="button" className="es-secondary es-pool-open" onClick={()=>{setPoolFocus(String(i));setMove(null);}}>View {t.name}</button>
       </article>)}</div>
       {focusedPool&&<WorkspacePanel title={focusedPool.name} onClose={()=>setPoolFocus("")}>
