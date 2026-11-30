@@ -1,3 +1,4 @@
+import type { MatchFormats } from "../tournaments/round-robin.ts";
 import { parseLeagueScoring, type LeagueScoring } from "../tournaments/league.ts";
 import { parseStartingScores, startingScoreIssues, type StartingScorePlan } from "./starting-score.ts";
 
@@ -53,6 +54,7 @@ export type Division = {
   minimumAge?:number;
   startingScore?:StartingScorePlan;
   leagueScoring?:LeagueScoring;
+  matchFormats?:MatchFormats;
 };
 
 export const MAX_DIVISIONS=64;
@@ -148,7 +150,7 @@ export function parseDivisions(input:unknown,validId:(value:unknown)=>value is s
   if (!Array.isArray(input) || input.length>MAX_DIVISIONS) return null;
   const ids=new Set<string>(), divisions:Division[]=[];
   for (const value of input) {
-    if (!object(value) || !hasOnly(value,["id","kind","name","format","capacity","entry","startingScore","minimumAge","leagueScoring"])) return null;
+    if (!object(value) || !hasOnly(value,["id","kind","name","format","capacity","entry","startingScore","minimumAge","leagueScoring","matchFormats"])) return null;
     const {id,kind,name,format,capacity}=value;
     if (!validId(id) || ids.has(id) || !own(kind,divisionKinds) || !own(format,drawFormats)) return null;
     if (typeof name!=="string" || name.length>MAX_DIVISION_NAME || (capacity!==null && !draftNumber(capacity))) return null;
@@ -156,12 +158,14 @@ export function parseDivisions(input:unknown,validId:(value:unknown)=>value is s
     if (!entry) return null;
     const startingScore=value.startingScore===undefined?undefined:parseStartingScores(value.startingScore);
     if (value.startingScore!==undefined && (!startingScore || kind!=="doubles")) return null;
+    const matchFormats=parseMatchFormats(value.matchFormats);
+    if(value.matchFormats!==undefined&&!matchFormats)return null;
     const leagueScoring=value.leagueScoring===undefined?undefined:parseLeagueScoring(value.leagueScoring);
     if(value.leagueScoring!==undefined&&(!leagueScoring||(format!=="pools"&&format!=="round-robin")))return null;
     const minimumAge=value.minimumAge;
     if (minimumAge!==undefined && (!validMinimumAge(minimumAge)||kind==="team")) return null;
     ids.add(id);
-    divisions.push({id,kind,name:name.trim(),format,capacity,entry,...(startingScore?{startingScore}:{}),...(leagueScoring?{leagueScoring}:{}),...(minimumAge===undefined?{}:{minimumAge})});
+    divisions.push({id,kind,name:name.trim(),format,capacity,entry,...(startingScore?{startingScore}:{}),...(leagueScoring?{leagueScoring}:{}),...(matchFormats?{matchFormats}:{}),...(minimumAge===undefined?{}:{minimumAge})});
   }
   return divisions;
 }
@@ -197,11 +201,16 @@ export function describeEntry(division:Division,formatDate:(date:string)=>string
 }
 
 export function publicDivisions(divisions:readonly Division[]) {
-  return divisions.map(({id,kind,name,format,capacity,entry,startingScore,minimumAge,leagueScoring}):Division=>({
+  return divisions.map(({id,kind,name,format,capacity,entry,startingScore,minimumAge,leagueScoring,matchFormats}):Division=>({
     id,kind,name,format,capacity,
     ...(startingScore?{startingScore}:{}),
-    ...(leagueScoring?{leagueScoring}:{}),
+    ...(leagueScoring?{leagueScoring}:{}),...(matchFormats?{matchFormats}:{}),
     ...(minimumAge===undefined?{}:{minimumAge}),
     entry:entry.mode==="open"?{mode:"open"}:{mode:"ranking",track:entry.track,minimum:entry.minimum,cutoffDate:entry.cutoffDate},
   }));
+}
+
+export function parseMatchFormats(value:unknown):MatchFormats|undefined{
+  if(!object(value)||!hasOnly(value,["pool","knockout"]))return undefined;
+  return (value.pool===1||value.pool===3)&&(value.knockout===1||value.knockout===3)?{pool:value.pool,knockout:value.knockout}:undefined;
 }

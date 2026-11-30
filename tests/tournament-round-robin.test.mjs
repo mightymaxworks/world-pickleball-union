@@ -174,6 +174,7 @@ test("live pools share league standings, block changed qualifiers after locking 
  run=(await act("publish",run.revision,{confirmed:true})).run;
  const published=await pub();
  assert.ok(published.result.final);
+ assert.deepEqual(published.result.bracket.seats,run.state.pools.knockout.seats);
  assert.equal(published.result.pools.length,2);
  assert.ok(published.result.pools.every(p=>p.rows[0].leaguePoints===3&&p.rows[0].pointsFor===11));
  assert.ok(ids.every(id=>!JSON.stringify(published).includes(id)));
@@ -265,4 +266,48 @@ test("court checks detect closed slots, pair overlap and other divisions",async 
  const players=new Map([["a",["one","two"]],["x",["one","three"]]]);
  assert.match(checkCourtEdit(state,{...edit,court:"Court 1",time:"11:10"},{...scope,peers:[peer],players}).error,/player has another match/);
  assert.equal(checkCourtEdit(state,{...edit,court:"Court 1",time:"11:20"},{...scope,peers:[peer],players}).ok,true);
+});
+
+test("best of three validates the deciding game and counts the match once",async()=>{
+ const {parseOutcome,outcomeWinner,outcomePoints}=await import("../src/lib/tournaments/round-robin.ts");
+ const result={kind:"series",games:[[11,0],[9,11],[9,11]]};
+ assert.deepEqual(parseOutcome(result,3),result);
+ assert.equal(outcomeWinner(result),"b");
+ assert.deepEqual(outcomePoints(result),[29,22]);
+ assert.equal(parseOutcome(result,1),null);
+ assert.equal(parseOutcome({kind:"series",games:[[11,6],[11,7],[11,8]]},3),null);
+ assert.equal(parseOutcome({kind:"series",games:[[11,6],[9,11]]},3),null);
+ assert.equal(standings(2,[{id:"m",round:1,a:0,b:1,outcome:result}])[0].wins,1);
+});
+
+test("tied pool places use total point difference, not head-to-head or games won",async()=>{
+ const {livePoolTables}=await import("../src/lib/tournaments/live-pools.ts");
+ const state={pairs:[{label:"A"},{label:"B"},{label:"C"}],matchFormats:{pool:3,knockout:1},pools:{groups:[[0,1,2]],advance:1,seed:"fixture"},matches:[
+  {a:0,b:1,pool:0,outcome:{kind:"series",games:[[11,9],[11,9]]}},
+  {a:1,b:2,pool:0,outcome:{kind:"series",games:[[11,0],[11,0]]}},
+  {a:2,b:0,pool:0,outcome:{kind:"series",games:[[11,9],[11,9]]}},
+ ]};
+ const table=livePoolTables(state)[0];
+ assert.deepEqual(table.rows.map(r=>[r.entry.name,r.wins,r.difference]),[["B",1,18],["A",1,0],["C",1,-18]]);
+ assert.equal(table.rows[0].reason,"total-point-difference");
+});
+
+test("Live stores the stage formats, rejects an incomplete series and locks the format at first score",async t=>{
+ const {db,event,division}=await fixture(t,"pools");
+ const get=()=>runWorkspace("a1",event.id,division.id);
+ const act=(action,revision,fields={})=>changeRun("a1",event.id,division.id,{action,revision,...fields});
+ db.prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?").run(event.id);
+ const formats={pool:3,knockout:1};
+ let run=(await act("set-match-formats",0,{formats})).run;
+ assert.deepEqual(run.state.matchFormats,formats);
+ run=(await act("check-in",run.revision,{ids:(await get()).candidates.map(p=>p.id)})).run;
+ run=(await act("lock",run.revision)).run;
+ assert.deepEqual(run.state.matchFormats,formats);
+ run=(await act("schedule",run.revision,{start:"09:00",minutes:30,courts:["Court 1","Court 2"]})).run;
+ const match=run.state.matches[0].id;
+ assert.equal((await act("score",run.revision,{match,outcome:{kind:"score",a:11,b:7}})).status,422);
+ const outcome={kind:"series",games:[[11,0],[9,11],[9,11]]};
+ run=(await act("score",run.revision,{match,outcome})).run;
+ assert.deepEqual((await get()).state.matches[0].outcome,outcome);
+ assert.equal((await act("set-match-formats",run.revision,{formats:{pool:1,knockout:1}})).status,409);
 });

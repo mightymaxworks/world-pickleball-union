@@ -1,6 +1,8 @@
 "use client";
 
+import { gamesWon } from "@/lib/tournaments/round-robin";
 import { buildBracket, openingByes } from "@/lib/rehearsal/pool-draw";
+import PlayerLabel from "./player-label";
 import CourtTimeline from "./court-timeline";
 import ScoreEditor from "./score-editor";
 import DrawLadder, { type LadderMatch, type LadderSide } from "./draw-ladder";
@@ -399,8 +401,9 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const scorePanel=connected&&scoreMatch&&activeScore&&!("error" in activeScore)&&<WorkspacePanel title={activeScore.previous?"Correct a score":"Enter score"} onClose={()=>setScoreMatch(undefined)}>
     <p>Private rehearsal · Match {activeScore.game.number}</p>
     {scoreError&&<p className="es-error" role="alert">{scoreError}</p>}
-    <ScoreEditor key={scoreMatch} names={[activeScore.a.name,activeScore.b.name]} previous={activeScore.previous?(activeScore.previous.walkover?
+    <ScoreEditor key={scoreMatch} names={[activeScore.a.name,activeScore.b.name]} format={activeScore.game.bestOf} previous={activeScore.previous?(activeScore.previous.walkover?
       {kind:"walkover",winner:activeScore.previous.winner.id===activeScore.a.id?"a":"b"}:
+      activeScore.game.bestOf===3?{kind:"series",games:activeScore.previous.scores}:
       {kind:"score",a:activeScore.previous.scores[0][0],b:activeScore.previous.scores[0][1]}):undefined} busy={false} onCancel={()=>setScoreMatch(undefined)}
       onSave={(outcome,reason)=>{
         const next=scoreRehearsalMatch(lab,scoreMatch,outcome,reason);
@@ -431,14 +434,14 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       <div className="es-score-update"><p role="status">{error||notice||plural(completed.length,"result")+" recorded in this rehearsal."}</p>{standingsAction}</div>
       <div className="es-connected-columns">
         <section className="es-connected-surface"><h2>Up next</h2>
-          {wave.length?<ul className="es-play-fixtures">{wave.slice(0,8).map(g=><li key={g.id}><small>Match {g.number} · {g.stage}</small><strong>{gameText(lab.draw,g,played)}</strong>{scoreAction(g)}</li>)}</ul>:
+          {wave.length?<ul className="es-play-fixtures">{wave.slice(0,8).map(g=><li key={g.id}><small>Match {g.number} · {g.stage}</small><strong><PlayerLabel name={sourceName(lab.draw,g.a,played)}/> vs <PlayerLabel name={sourceName(lab.draw,g.b,played)}/></strong>{scoreAction(g)}</li>)}</ul>:
             <p>{awaitingDraw?"Review and lock the rehearsal knockout before continuing.":"There are no more matches ready to play."}</p>}
           {wave.length>8&&<p>And {wave.length-8} more in this round.</p>}
         </section>
         <section className="es-connected-surface"><h2>Recent results</h2>
           {completed.length?<ul className="es-play-fixtures">{completed.slice(-8).reverse().map(g=>{
             const result=played.get(g.id)!;
-            return <li key={g.id}><small>Match {g.number} · {g.stage}</small><strong>{result.winner.name} won</strong><span>{result.walkover?"Walkover":result.scores.map(score=>score.join("–")).join(" · ")}</span>{scoreAction(g)}</li>;
+            return <li key={g.id}><small>Match {g.number} · {g.stage}</small><strong><PlayerLabel name={result.winner.name}/> won</strong><span>{result.walkover?"Walkover":(g.bestOf===3&&!g.team?Math.max(...gamesWon(result.scores))+"–"+Math.min(...gamesWon(result.scores))+" in games · ":"")+result.scores.map(score=>score.join("–")).join(" · ")}</span>{scoreAction(g)}</li>;
           })}</ul>:<p>No scores yet. Play the first round to see results here.</p>}
         </section>
       </div>
@@ -914,7 +917,7 @@ function RehearsalLadder({lab,division,played,scoreAction}:{lab:Rehearsal;divisi
       const origin=source.type==="entry"?undefined:source.type==="qualifier"?(bye?"Advanced by bye · ":"")+sourceName(lab.draw,source,new Map()):
         (source.type==="winner"?"Winner of ":"Loser of ")+"Match "+(reference?.number??"—");
       return {name:side?.name??known?.name??(source.type==="qualifier"?"Pool place pending":"To be decided"),
-        source:origin,from:reference?.id??(bye?"opening-bye-"+bye.index:undefined),score:result&&!result.walkover&&!game.team?result.scores[0]?.[index]:undefined,won:!!side&&result?.winner.id===side.id};
+        source:origin,from:reference?.id??(bye?"opening-bye-"+bye.index:undefined),score:result&&!result.walkover&&!game.team?result.scores.map(g=>g[index]).join(" · "):undefined,won:!!side&&result?.winner.id===side.id};
     };
     const remainingRounds=lastRound-game.round;
     const round=game.stage==="Winners’ bracket"||game.stage==="Losers’ bracket"?game.stage+" · Round "+game.round:
@@ -922,7 +925,7 @@ function RehearsalLadder({lab,division,played,scoreAction}:{lab:Rehearsal;divisi
     const seat=game.round===1?seats.findIndex(k=>k===qualifierKey(game.a)):-1;
     return {id:game.id,position:seat>=0?Math.floor(seat/2):undefined,label:"Match "+game.number,round,sides:[makeSide(game.a,0),makeSide(game.b,1)],
       status:result?result.walkover?"Walkover":"Complete":game.pendingDraw?"Provisional":!isActive(game,played)?"Not needed":game.onlyIfBWon?"If needed":"Not played",
-      action:game.pendingDraw?<small>Lock the knockout draw first.</small>:scoreAction(game),meta:result&&game.team&&!result.walkover?result.scores.map(s=>s.join("–")).join(" · "):undefined};
+      action:game.pendingDraw?undefined:scoreAction(game),meta:result&&!result.walkover?(game.team?result.scores.map(s=>s.join("–")).join(" · "):game.bestOf===3?Math.max(...gamesWon(result.scores))+"–"+Math.min(...gamesWon(result.scores))+" in games":undefined):undefined};
   });
   const round=matches.find(m=>m.position!==undefined)?.round??(seats.length===4?"Semifinals":"Round of "+seats.length);
   const opening:LadderMatch[]=byes.map(({index,qualifier})=>{
@@ -931,7 +934,7 @@ function RehearsalLadder({lab,division,played,scoreAction}:{lab:Rehearsal;divisi
       sides:[{name:name??sourceName(lab.draw,source,new Map())},{name:"No opponent",source:"Advances automatically"}]};
   });
   const all=byes.length?[...matches.filter(m=>m.position!==undefined),...opening].sort((a,b)=>a.position!-b.position!).concat(matches.filter(m=>m.position===undefined)):matches;
-  return <DrawLadder slots={seats.length||undefined} matches={all}/>;
+  return <DrawLadder slots={seats.length||undefined} matches={all} note={games.some(g=>g.pendingDraw)?"Provisional draw. Lock the knockout before scoring.":undefined}/>;
 }
 function DrawPanel({lab,division,played,onSeed,onSeedDrop,onTimes,onLineup}:{lab:Rehearsal;division:Division;played:Map<string,Result>;onLineup:()=>void;onSeed:(entry?:Entry)=>void;onSeedDrop:(e:DragEvent,entry:Entry)=>void;onTimes:(games:Game[],label:string)=>void}) {
   const [stage,setStage]=useState("all");
@@ -1006,7 +1009,7 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
     const label=g.team?"Team tie "+g.number+" · Line "+(s.line+1):"Match "+g.number;
     return <li className="rh-match" key={s.id} draggable={!isPlayed(s)} onDragStart={e=>startDrag(e,"slot",s.id)}>
       <div><small>{clock(s.start)} · {fixture.courts[s.court-1]?.name??"Closed court"} · {other?.name}</small>
-        <strong>{gameText(draw,g,played)}</strong><small>{label}{s.pinned?" · Time kept":""}{played.has(s.game)?" · Played":lab.started?.has(s.game)?" · In play":""}{g.onlyIfBWon?" · If needed":""}</small></div>
+        <strong><PlayerLabel name={sourceName(draw,g.a,g.pendingDraw?new Map():played)}/> vs <PlayerLabel name={sourceName(draw,g.b,g.pendingDraw?new Map():played)}/></strong><small>{label}{s.pinned?" · Time kept":""}{played.has(s.game)?" · Played":lab.started?.has(s.game)?" · In play":""}{g.onlyIfBWon?" · If needed":""}</small></div>
       {scoreAction?.(g)}
       {!isPlayed(s)&&<div className="rh-actions">
         {compact&&<span className="rh-drag-label" aria-hidden="true" draggable onDragStart={e=>startDrag(e,"slot",s.id)}>⋮⋮ Drag</span>}

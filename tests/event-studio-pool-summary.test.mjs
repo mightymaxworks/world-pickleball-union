@@ -11,15 +11,19 @@ import { leagueStandings } from "../src/lib/tournaments/league.ts";
 const source=readFileSync(new URL("../src/app/event-studio/pool-standings-summary.tsx",import.meta.url),"utf8");
 const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}});
 const exports={};
-vm.runInNewContext(outputText,{exports,require:createRequire(import.meta.url)});
+const require=createRequire(import.meta.url);
+const labelModule={};
+const labelSource=readFileSync(new URL("../src/app/event-studio/player-label.tsx",import.meta.url),"utf8");
+vm.runInNewContext(ts.transpileModule(labelSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports:labelModule,require});
+vm.runInNewContext(outputText,{exports,require:id=>id==="./player-label"?labelModule:require(id)});
 const entries=[{id:"a",name:"Lee / Tan"},{id:"b",name:"Ng / Lau"}];
 const render=(props)=>renderToStaticMarkup(createElement(exports.default,{name:"Pool A",...props}));
 
 test("unplayed pools show teams and zero scores without suggesting a rank",()=>{
   const html=render({rows:leagueStandings(entries,[],{complete:false})});
   assert.match(html,/<caption[^>]*>Pool A standings<\/caption>/);
-  assert.match(html,/<td>—<\/td><th scope="row">.*Lee \/ Tan.*<\/th><td>0–0<\/td><td>0<\/td>/);
-  assert.match(html,/aria-hidden="true"><span>L<\/span><span>T<\/span>/);
+  assert.match(html,/<td>—<\/td><th scope="row">.*Lee.*Tan.*<\/th><td>0–0<\/td><td>0<\/td>/);
+  assert.match(html,/aria-hidden="true">L<\/span>.*aria-hidden="true">T<\/span>/);
   assert.doesNotMatch(html,/Advances|Court|Schedule|vs/);
 });
 
@@ -28,8 +32,8 @@ test("compact standings show result order, win and loss, league points and quali
     complete:true,scoring:{mode:"league",win:3,loss:1}
   });
   const html=render({rows,leaguePoints:true,advances:new Set(["b"])});
-  assert.match(html,/<td>1<\/td><th scope="row">.*Ng \/ Lau<small[^>]*>Advances<\/small>.*<\/th><td>1–0<\/td><td>3<\/td>/);
-  assert.match(html,/<td>2<\/td><th scope="row">.*Lee \/ Tan.*<\/th><td>0–1<\/td><td>1<\/td>/);
+  assert.match(html,/<td>1<\/td><th scope="row">.*Ng.*Lau.*<small[^>]*>Advances<\/small>.*<\/th><td>1–0<\/td><td>3<\/td>/);
+  assert.match(html,/<td>2<\/td><th scope="row">.*Lee.*Tan.*<\/th><td>0–1<\/td><td>1<\/td>/);
   assert.doesNotMatch(html,/Court|Schedule|vs/);
 });
 
@@ -43,7 +47,7 @@ test("a swap receipt shows both directions and keeps practice undo separate from
     pools:[{name:"Pool A",size:4},{name:"Pool B",size:4}],impact:{total:2,changes:[],summary:"Moved"}};
   const view=(practice)=>renderToStaticMarkup(createElement(receiptModule.default,{change,practice,onReview:()=>{},onUndo:practice?()=>{}:undefined,onDismiss:()=>{}}));
   assert.match(view(true),/Swap saved in rehearsal/);
-  assert.match(view(true),/Lee \/ Tan.*Pool A.*→.*Pool B.*Ng \/ Lau.*Pool B.*→.*Pool A/);
+  assert.match(view(true),/Lee \/ Tan.*Pool A.*→.*Pool B.*Ng.*Lau.*Pool B.*→.*Pool A/);
   assert.match(view(true),/2 court slots changed in rehearsal. The live event is unchanged./);
   assert.match(view(true),/>Undo</);
   assert.match(view(false),/2 court slots to assign again./);

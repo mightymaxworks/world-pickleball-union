@@ -1,4 +1,4 @@
-import type { Outcome } from "../tournaments/round-robin.ts";
+import { outcomeGames, outcomeWinner, gamesWon, type MatchFormats, type Outcome } from "../tournaments/round-robin.ts";
 import { leagueStandings, type LeagueScoring, type LeagueRow } from "../tournaments/league.ts";
 import { drawFormats, type DrawFormat } from "../events/competition.ts";
 import { lotOrder, poolLabel, seedOrder } from "./pool-draw.ts";
@@ -6,10 +6,10 @@ import type { PoolPlan } from "./pool-plan.ts";
 
 export type Format=DrawFormat;
 export type Entry={id:string;name:string;players:number[];seed:number;points?:number};
-export type Division={id:string;name:string;format:Format;unit:"singles"|"doubles"|"teams";entries:Entry[];groups:Entry[][];requiredDay?:number;poolSize?:number;poolPlan?:PoolPlan;leagueScoring?:LeagueScoring};
+export type Division={id:string;name:string;format:Format;unit:"singles"|"doubles"|"teams";entries:Entry[];groups:Entry[][];requiredDay?:number;poolSize?:number;poolPlan?:PoolPlan;leagueScoring?:LeagueScoring;matchFormats?:MatchFormats};
 export type Source={type:"entry";id:string}|{type:"winner"|"loser";id:string}|{type:"qualifier";id:string;position:number};
-export type Game={id:string;number:number;division:string;stage:string;round:number;a:Source;b:Source;group?:string;onlyIfBWon?:string;team:boolean;pendingDraw?:boolean;poolFeeds?:string[];lateWithdrawal?:string};
-export type Group={id:string;name:string;division:string;entries:Entry[];qualify:number;games:Game[];tieLot?:string;ineligible?:string;scoring?:LeagueScoring};
+export type Game={id:string;number:number;division:string;stage:string;round:number;a:Source;b:Source;group?:string;onlyIfBWon?:string;team:boolean;pendingDraw?:boolean;poolFeeds?:string[];lateWithdrawal?:string;bestOf?:1|3};
+export type Group={id:string;name:string;division:string;entries:Entry[];qualify:number;games:Game[];tieLot?:string;ineligible?:string;scoring?:LeagueScoring;totalPointTieBreak?:boolean};
 export type Draw={divisions:Division[];games:Game[];groups:Group[];byId:Map<string,Game>;groupById:Map<string,Group>;entries:Map<string,Entry>};
 export type Result={a:Entry;b:Entry;winner:Entry;loser:Entry;scores:[number,number][];walkover?:boolean};
 export type Standing=LeagueRow<Entry>;
@@ -53,7 +53,7 @@ export function makeDraw(divisions:Division[]):Draw {
     let number=0;
     function game(stage:string,round:number,a:Source,b:Source,group?:string,onlyIfBWon?:string,fixtureKey?:string):Game {
       number++;
-      const m={id:fixtureKey??d.id+"-match-"+number,number,division:d.id,stage,round,a,b,group,onlyIfBWon,team:d.unit==="teams"};
+      const m:Game={bestOf:d.matchFormats?.[group||d.format==="round-robin"?"pool":"knockout"],id:fixtureKey??d.id+"-match-"+number,number,division:d.id,stage,round,a,b,group,onlyIfBWon,team:d.unit==="teams"};
       games.push(m);return m;
     }
     function play(stage:string,round:number,a?:Seat,b?:Seat,ifB?:string):{win:Seat;lose:Seat;match?:Game} {
@@ -73,7 +73,7 @@ export function makeDraw(divisions:Division[]):Draw {
         const entries=withdrew?.duringPools?entrants.filter(e=>e.id!==withdrew.id):entrants;
         const count=entrants.filter(e=>e.id!==withdrew?.id).length;
         const group:Group={id,name,division:d.id,entries,qualify:d.format==="pools"?(plan?Math.min(count,plan.settings.advance):2):0,games:[],
-          tieLot:plan?plan.settings.seed+":"+id:undefined,ineligible:withdrew?.id,scoring:d.leagueScoring};
+          tieLot:plan?plan.settings.seed+":"+id:undefined,ineligible:withdrew?.id,scoring:d.leagueScoring,totalPointTieBreak:!!d.matchFormats};
         poolFeeds.push(id);
         groups.push(group);
         let ring:Seat[]=entrants.map(source);
@@ -172,7 +172,7 @@ export function standings(group:Group,results:Map<string,Result>):Standing[] {
       pointsB:r.walkover?0:r.scores.reduce((n,[,y])=>n+y,0)}];
   });
   return leagueStandings([...group.entries].sort((a,b)=>a.seed-b.seed),matches,{
-    scoring:group.scoring,complete:matches.length===group.games.length,fallback:"seed",resolveProvisional:true,
+    scoring:group.scoring,totalPointTieBreak:group.totalPointTieBreak,complete:matches.length===group.games.length,fallback:"seed",resolveProvisional:true,
     lot:group.tieLot?lotOrder(group.entries.map(r=>r.id),group.tieLot):undefined,
   });
 }
@@ -198,12 +198,13 @@ export function hash(text:string) {
 function score(game:Game,a:Entry,b:Entry,seed:number,upset?:string,withdrawn?:string):Result {
   withdrawn=game.lateWithdrawal??withdrawn;
   if(a.id===withdrawn||b.id===withdrawn)return {a,b,winner:a.id===withdrawn?b:a,loser:a.id===withdrawn?a:b,scores:[],walkover:true};
-  const scores:[number,number][]=Array.from({length:gameLines(game)},(_,i)=>{
+  const scores:[number,number][]=Array.from({length:game.team?gameLines(game):game.bestOf??1},(_,i)=>{
     const r=hash([seed,game.id,a.id,b.id,i].join(":")),favouredA=a.seed<=b.seed;
     const aWins=upset===game.id?!favouredA:r%100<68?favouredA:!favouredA;
     const points=3+(r>>>8)%7;
     return aWins?[11,points]:[points,11];
   });
+  if(!game.team&&game.bestOf===3&&gamesWon(scores.slice(0,2)).includes(2))scores.pop();
   const aWon=scores.filter(([x,y])=>x>y).length>scores.length/2;
   return {a,b,winner:aWon?a:b,loser:aWon?b:a,scores};
 }
@@ -215,8 +216,8 @@ export function playDraw(draw:Draw,played:Set<string>|null,seed=716,upset?:strin
     if(!a||!b)continue;
     const outcome=manual?.get(g.id);
     if(!outcome){results.set(g.id,score(g,a,b,seed,upset,withdrawn));continue;}
-    const aWon=outcome.kind==="walkover"?outcome.winner==="a":outcome.a>outcome.b;
-    results.set(g.id,{a,b,winner:aWon?a:b,loser:aWon?b:a,scores:outcome.kind==="score"?[[outcome.a,outcome.b]]:[],walkover:outcome.kind==="walkover"});
+    const aWon=outcomeWinner(outcome)==="a";
+    results.set(g.id,{a,b,winner:aWon?a:b,loser:aWon?b:a,scores:outcomeGames(outcome),walkover:outcome.kind==="walkover"});
 
   }
   return results;
