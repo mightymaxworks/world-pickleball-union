@@ -62,7 +62,7 @@ export function knockoutMatches(state:RunState):Match[] {
       if(a===null||b===null){next.push(a??b);continue;}
       const id="knockout-"+round+"-"+i/2,prior=previous.get(id);
       const match:Match={id,round,a,b,stage:"knockout",court:prior?.court,time:prior?.time,
-        outcome:prior?.a===a&&prior?.b===b?prior.outcome:undefined};
+        outcome:prior?.a===a&&prior?.b===b?prior.outcome:undefined,startedAt:prior?.a===a&&prior?.b===b?prior.startedAt:undefined};
       matches.push(match);next.push(matchWinner(match)??-1);
     }
     field=next;round++;

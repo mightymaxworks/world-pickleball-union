@@ -8,6 +8,8 @@ import Link from "next/link";
 import { parseOutcome, standings, type Match, type Outcome } from "@/lib/tournaments/round-robin";
 import type { runWorkspace } from "@/lib/tournaments/service";
 import type { EventRecord } from "@/lib/events/model";
+import DrawLadder, { type LadderMatch, type LadderSide } from "./draw-ladder";
+import { slotLabel } from "@/lib/rehearsal/pool-draw";
 import RunStandings from "./run-standings";
 import LeagueTable from "./league-table";
 import PoolPicker, { PoolJumps } from "./pool-picker";
@@ -15,7 +17,7 @@ import PoolChangeReceipt, { type PoolChange } from "./pool-change";
 import PoolStandingsSummary from "./pool-standings-summary";
 import WorkspacePanel from "./workspace-panel";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
-import { formatClock, lastSlotEnd, liveKnockoutPreview, livePoolTables, poolName } from "@/lib/tournaments/live-pools";
+import { formatClock, lastSlotEnd, knockoutMatches, liveKnockoutPreview, livePoolTables, poolName } from "@/lib/tournaments/live-pools";
 
 type Run=NonNullable<Awaited<ReturnType<typeof runWorkspace>>>;
 type Choice={id:string;name:string;started:boolean;published:boolean};
@@ -48,6 +50,28 @@ function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
     <p className="es-comp-help">{dirty?"Save your check-in changes first.":ids.length<run.minPairs?"At least "+run.minPairs+" checked-in pairs are needed.":
       !run.registrationClosed?"The roster can be locked after the entry deadline.":run.activeOffers?"Wait for active waitlist offers to be claimed or expire.":run.poolFormat?"Pairs are placed in balanced pools. You can move them before scoring starts.":"The draw is a single round robin, with no ranking-based seeding."}</p>
   </section>;
+}
+
+function liveLadder(state:Run["state"],draw:NonNullable<ReturnType<typeof liveKnockoutPreview>>,official:Match[],openScore:(id:string)=>void):LadderMatch[]{
+  const fixtures=official.length?official:knockoutMatches({...state,pools:{...state.pools!,knockout:draw}});
+  const labels=new Map(fixtures.map((m,i)=>[m.id,"Match "+(i+1)]));
+  const qualifierLabels=new Map(Object.entries(draw.entries).map(([key,pair])=>[pair,"Pool place "+slotLabel(key)]));
+  return fixtures.map((m)=>{
+    const position=Number(m.id.split("-").at(-1));
+    const field=draw.seats.length/2**(m.round-1);
+    const side=(index:0|1):LadderSide=>{
+      const pair=index===0?m.a:m.b;
+      const from="knockout-"+(m.round-1)+"-"+(position*2+index),prior=labels.get(from);
+      const result=m.outcome,score=result?.kind==="score"?(index===0?result.a:result.b):undefined;
+      const won=result?.kind==="score"?(index===0?result.a>result.b:result.b>result.a):result?.winner===(index===0?"a":"b");
+      return {name:state.pairs[pair]?.label??"To be decided",from:prior?from:undefined,
+        source:prior?"Winner of "+prior:qualifierLabels.get(pair)?(m.round>1?"Bye · ":"")+qualifierLabels.get(pair):undefined,score,won};
+    };
+    return {id:m.id,label:labels.get(m.id)!,round:field===2?"Final":field===4?"Semifinals":field===8?"Quarterfinals":"Round of "+field,
+      sides:[side(0),side(1)],status:m.outcome?m.outcome.kind==="walkover"?"Walkover":"Complete":m.startedAt?"In play":!official.length?"Preview":m.court?"Scheduled":"Not scheduled",
+      meta:m.court&&m.time?m.time+" · "+m.court:undefined,
+      action:official.length>0&&m.court&&m.a>=0&&m.b>=0?<button type="button" className="es-secondary" onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":"Enter score"}</button>:undefined};
+  });
 }
 
 function ScoreEditor({match,pairs,busy,onCancel,send}:{match:Match;pairs:string[];busy:boolean;onCancel:()=>void;send:Send}) {
@@ -266,9 +290,10 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
         <WorkspaceStatus tone={pools.knockout?"ready":"attention"}>{pools.knockout?"Official draw":"Preview only"}</WorkspaceStatus>
         <p>{Object.keys(preview.entries).length} qualifiers · {preview.seats.length} places · {preview.seats.filter(x=>!x).length} byes</p>
         <details open={review||undefined}><summary>Who advances</summary><ul className="es-run-matches">{tables.map((t,i)=><li key={t.name}><strong>{poolName(i)}</strong><p>{t.rows.slice(0,t.advances).map(r=>r.entry.name).join(" · ")}</p></li>)}</ul></details>
+        {connected?<DrawLadder matches={liveLadder(run.state,preview,knockout,openScore)}/>:
         <details><summary>View opening draw</summary><ul className="es-run-matches">{Array.from({length:preview.seats.length/2},(_,i)=>{
           const [a,b]=preview.seats.slice(i*2,i*2+2);return <li key={i}>{a&&b?pairs[preview.entries[a]]+" vs "+pairs[preview.entries[b]]:a||b?pairs[preview.entries[(a??b)!]]+" · Bye":"No match"}</li>;
-        })}</ul></details>
+        })}</ul></details>}
         {!pools.knockout?<div className="es-reg-actions">
           {!review?<button className="es-primary" onClick={()=>setReview(true)}>Review qualifiers</button>:<>
             {connected&&<label className="es-run-toggle"><input type="checkbox" checked={confirmDraw} onChange={e=>setConfirmDraw(e.target.checked)}/>
@@ -280,9 +305,9 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
         </div>:<>
           {!knockout.some(m=>m.outcome)&&<RunSchedule key="knockout" busy={busy} scheduled={knockout.every(m=>m.time&&m.court)} send={send} stage="knockout"
             initial={Math.max(0,lastSlotEnd(poolMatches,pools.minutes??20))}/>}
-          <ul className="es-run-matches">{knockout.map(m=><li key={m.id}><strong>{m.a<0?"Earlier match winner":pairs[m.a]} vs {m.b<0?"Earlier match winner":pairs[m.b]}</strong>
+          {!connected&&<ul className="es-run-matches">{knockout.map(m=><li key={m.id}><strong>{m.a<0?"Earlier match winner":pairs[m.a]} vs {m.b<0?"Earlier match winner":pairs[m.b]}</strong>
             <p>Round {m.round}{m.time?" · "+m.time+" · "+m.court:""} · {describe(m)}</p>
-            {m.a>=0&&m.b>=0&&m.court&&<button className="es-secondary" onClick={()=>openScore(m.id)}>{m.outcome?"Review score":"Enter score"}</button>}</li>)}</ul>
+            {m.a>=0&&m.b>=0&&m.court&&<button className="es-secondary" onClick={()=>openScore(m.id)}>{m.outcome?"Review score":"Enter score"}</button>}</li>)}</ul>}
         </>}
       </>}
     </section>}
