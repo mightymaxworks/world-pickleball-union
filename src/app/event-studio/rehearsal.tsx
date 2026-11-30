@@ -627,10 +627,13 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
         {groups.length>1&&<button type="button" className="es-secondary" onClick={()=>setAllPools(true)}>Compare pools</button>}</div>
       <p>{group.qualify} advance · {group.games.length} matches{locked?" · Locked":""}</p>
       <LeagueTable rows={rows} scoring={group.scoring} title={group.name+" standings"} complete={complete} advances={advances} ineligible={group.ineligible}
-        action={row=><button type="button" className="es-secondary" disabled={locked||kept} onClick={()=>onEntrant(row.entry,current)} aria-label={"Move "+row.entry.name}>Move</button>}
+        action={row=><div className="rh-pair-move">
+          {!locked&&!kept&&<span className="rh-drag-label" aria-hidden="true" draggable onDragStart={e=>startDrag(e,"entrant",row.entry.id)}>⋮⋮ Drag</span>}
+          <button type="button" className="es-secondary" disabled={locked||kept} onClick={()=>onEntrant(row.entry,current)} aria-label={"Move "+row.entry.name}>Move</button>
+        </div>}
         drag={row=>({draggable:!locked&&!kept,className:"rh-pool-entry",onDragStart:e=>startDrag(e,"entrant",row.entry.id)})}/>
       {!locked&&groups.length>1&&<div className="rh-pool-targets" aria-label="Drop an entry into a different pool">
-        <p>Use <strong>Move</strong> in the table, or drag a name to another pool below.</p>
+        <p>Use <strong>Move</strong> in the table, or use the drag handle to drop the entry onto another pool below.</p>
         <div className="rh-actions">{groups.slice(Math.floor(current/8)*8,Math.floor(current/8)*8+8).map((g,j)=>{
           const i=Math.floor(current/8)*8+j;
           return <button type="button" key={g.id} className="es-secondary" disabled={keptGroups.has(g.id)}
