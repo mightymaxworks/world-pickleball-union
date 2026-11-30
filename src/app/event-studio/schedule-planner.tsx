@@ -2,10 +2,11 @@
 
 import EventTiming from "./event-timing";
 import TimeSelect from "./time-select";
+import { allowDrag, readDrag, startDrag } from "@/lib/scheduling/move-input";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
 import { divisionKinds, drawFormats, type Division } from "@/lib/events/competition";
 import { displayDate, type EventDraft } from "@/lib/events/model";
-import { bookingIssue, defaultPlan, defaultRule, drawForPlan, generatePlan, MAX_COURTS, MAX_DAYS, MAX_MATCHES, MAX_SCENARIOS, parseScheduleBook, placementIssue, supported, timeMinutes, timeText, type Booking, type DrawMatch, type Placement, type Plan, type Rule, type ScheduleBook } from "@/lib/scheduling/planner";
+import { bookingIssue, defaultPlan, defaultRule, drawForPlan, generatePlan, MAX_COURTS, MAX_DAYS, MAX_MATCHES, MAX_SCENARIOS, parseScheduleBook, placementIssue, placementOptions, supported, timeMinutes, timeText, type Booking, type DrawMatch, type Placement, type Plan, type Rule, type ScheduleBook } from "@/lib/scheduling/planner";
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 
 type View="estimate"|"courts"|"divisions"|"board";
@@ -18,7 +19,7 @@ function nextDay(day:string) {
 }
 type BoardItem={kind:"match";at:Placement;match:DrawMatch|undefined}|{kind:"booking";at:Booking};
 
-export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onDirty:(dirty:boolean)=>void}) {
+export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:()=>void;onDirty:(dirty:boolean)=>void}) {
   const [workspace,setWorkspace]=useState<ScheduleWorkspace>();
   const [book,setBook]=useState<ScheduleBook>();
   const [planId,setPlanId]=useState("baseline");
@@ -32,6 +33,9 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
   const [saveError,setSaveError]=useState("");
   const [selectedDay,setSelectedDay]=useState("");
   const [move,setMove]=useState<DrawMatch|null>(null);
+  const [moveTarget,setMoveTarget]=useState<Placement>();
+  const [lastMove,setLastMove]=useState<{plan:string;after:Placement;before?:Placement}>();
+  const boardFeedback=useRef<HTMLParagraphElement>(null);
   const [renaming,setRenaming]=useState(false);
   const [comparing,setComparing]=useState(false);
   const [removing,setRemoving]=useState(false);
@@ -61,6 +65,9 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
   const validPlaced=plan?.placements.filter(p=>byId.has(p.match)&&!conflicts.has(p.match)).length??0;
   const notPlaced=(draw?.matches.length??0)-(plan?.placements.filter(p=>byId.has(p.match)).length??0);
   const overLimit=!!draw&&draw.matches.length+(plan?.placements.filter(p=>p.pinned&&!byId.has(p.match)).length??0)>MAX_MATCHES;
+  useEffect(()=>{if(error||message.startsWith("Match moved")||message==="Last move undone."){
+    boardFeedback.current?.focus({preventScroll:true});boardFeedback.current?.scrollIntoView({block:"nearest"});
+  }},[error,message]);
   function update(change:(current:Plan)=>Plan) {
     setBook(b=>b&&({...b,plans:b.plans.map(p=>p.id===plan?.id?change(p):p)}));
     setError("");setMessage("");
@@ -99,11 +106,45 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
     const candidate={...plan,placements:[...plan.placements.filter(p=>p.match!==at.match),at]};
     return candidate.placements.length>MAX_MATCHES?"This scenario is at the planner’s match limit.":placementIssue(candidate,byId.get(at.match),at,draw.matches);
   }
+  function openMatch(match:DrawMatch,target?:Placement) {
+    setError("");setMoveTarget(target);setMove(match);
+  }
   function submitMove(at:Placement) {
+    if(!plan)return "Open a schedule plan first.";
+    const before=plan.placements.find(p=>p.match===at.match);
+    if(before&&before.date===at.date&&before.court===at.court&&before.start===at.start&&before.pinned===at.pinned)
+      return "That is already the match’s time. Choose a different time or court.";
     const issue=place(at);
     if(issue)return issue;
     update(p=>({...p,placements:[...p.placements.filter(x=>x.match!==at.match),at]}));
-    setMove(null);setSelectedDay(at.date);setMessage(at.pinned?"Match moved and pinned.":"Match moved.");
+    setLastMove({plan:plan.id,after:at,before});
+    setMove(null);setMoveTarget(undefined);setSelectedDay(at.date);
+    setMessage("Match moved to "+(plan.courts.find(c=>c.id===at.court)?.name??"court")+" at "+timeText(at.start)+".");
+  }
+  function undoMove() {
+    if(!plan||!lastMove||lastMove.plan!==plan.id)return;
+    const {before,after}=lastMove;
+    const current=plan.placements.find(p=>p.match===after.match);
+    if(!current||current.date!==after.date||current.court!==after.court||current.start!==after.start||current.pinned!==after.pinned){
+      setError("This match has changed since the move. Choose its time directly.");setLastMove(undefined);return;
+    }
+    if(before){
+      const issue=place(before);if(issue){setError("Couldn’t undo: "+issue);return;}
+    }
+    update(p=>({...p,placements:[...p.placements.filter(x=>x.match!==after.match),...(before?[before]:[])]}));
+    setLastMove(undefined);setMessage("Last move undone.");if(before)setSelectedDay(before.date);
+  }
+  function dropAt(id:string,court:string,start:number,end?:number) {
+    const match=byId.get(id);if(!plan||!day||!draw||!match)return;
+    const current=plan.placements.find(p=>p.match===id);
+    if(current&&current.date===day&&current.court===court&&(end===undefined||current.start>=start&&current.start<end)){
+      setError("");setMessage("That match is already in this "+(end===undefined?"court.":"time block."));return;
+    }
+    const [checked]=placementOptions(plan,match,draw.matches,{date:day,court,start,end},1);
+    if(checked){const issue=submitMove(checked);if(issue)setError(issue);return;}
+    openMatch(match,{match:id,date:day,court,start,pinned:true});
+    setError("No checked time fits here. Choose one of the alternatives or enter another time.");
+
   }
   function duplicate() {
     if(!book||!plan||book.plans.length>=MAX_SCENARIOS)return;
@@ -121,7 +162,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
       <div className="es-schedule-panel"><p>This estimate starts with two courts, 09:00–17:00. Create the private draft to change venue hours or keep the plan.</p>
         <button type="button" className="es-secondary" onClick={saveEvent}>Create private draft</button></div></>:
     !plan||!draw||!book?loadError?<div className="es-schedule-panel"><p role="alert">{loadError}</p><button type="button" className="es-secondary" onClick={()=>{setLoadError("");setLoadAttempt(n=>n+1);}}>Try again</button></div>:<p role="status">Loading private schedule…</p>:<>
-      <div className="es-schedule-scenario">
+      <details className="es-schedule-scenario"><summary>Schedule plans · {plan.name}</summary>
         <label>Scenario<select value={plan.id} onChange={e=>{setPlanId(e.target.value);setMove(null);setRenaming(false);setRemoving(false);setError("");setMessage("");}}>{book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <div className="es-schedule-actions">
           <button type="button" className="es-secondary" onClick={duplicate} disabled={book.plans.length>=MAX_SCENARIOS}>Duplicate</button>
@@ -133,7 +174,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         {renaming&&<form className="es-schedule-actions" onSubmit={e=>{e.preventDefault();const value=String(new FormData(e.currentTarget).get("name")??"").trim();if(!value)return;update(p=>({...p,name:value}));setRenaming(false);}}>
           <label>Scenario name<input required name="name" maxLength={60} defaultValue={plan.name} key={plan.id}/></label><button type="submit" className="es-secondary">Apply name</button>
         </form>}
-      </div>
+      </details>
       {comparing&&book.plans.length>1&&<ScenarioCompare plans={book.plans} divisions={draft.divisions}/>}
       <nav className="es-schedule-steps" aria-label="Schedule setup">{views.map(([key,title],index)=><button type="button" key={key} className="es-section-tab" aria-pressed={view===key} onClick={()=>{setView(key);setMove(null);}}><span>{index+1}</span> {title}</button>)}</nav>
       {view!=="estimate"&&<div className="es-schedule-bar">
@@ -141,8 +182,9 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         <button type="button" className="es-primary" onClick={generate} disabled={overLimit||!draw.matches.length||!plan.windows.length}>{plan.placements.length?"Regenerate unpinned":"Generate schedule"}</button>
       </div>}
       {saveError&&<p className="es-error" role="alert">{saveError}</p>}
-      {error&&<p className="es-error" role="alert">{error}</p>}
-      {message&&<p className="es-message" role="status">{message}</p>}
+      {error&&<p className="es-error" role="alert" tabIndex={-1} ref={boardFeedback}>{error}</p>}
+      {message&&<div className="es-schedule-move-result"><p className="es-message" role="status" tabIndex={-1} ref={error?undefined:boardFeedback}>{message}</p>
+        {lastMove?.plan===plan.id&&<button type="button" className="es-secondary" onClick={undoMove}>Undo last move</button>}</div>}
       {overLimit&&<p className="es-blank">This version can place up to {MAX_MATCHES} simulated matches per scenario. Reduce the simulated field sizes to generate a test plan for this event.</p>}
       {view!=="estimate"&&!draft.divisions.length&&<p className="es-blank">Add a round-robin division in <button type="button" className="es-back" onClick={goCompetition}>Competition</button> to generate matches. You can still plan court hours and reservations here.</p>}
       {view==="estimate"&&<EventTiming key={JSON.stringify([plan,draft.date,draft.divisions,draft.timezone])} draft={draft} plan={plan} eventId={eventId} published={published}
@@ -150,10 +192,13 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
       {view==="courts"&&<CourtSetup key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
       {view==="divisions"&&<DivisionSetup key={plan.id} plan={plan} divisions={draft.divisions} update={update}/>}
       {view==="board"&&<section className="es-schedule-panel">
-        <div className="es-schedule-title"><div><h2>Court board</h2><p>All times in {draft.timezone}. Pins and reservations stay put when you regenerate.</p></div><DayPicker plan={plan} day={day} setDay={setSelectedDay}/></div>
+        <div className="es-schedule-title"><div><h2>Move matches</h2><p>Choose Move to see checked times. Or drag a match to another court. All times in {draft.timezone}.</p></div><DayPicker plan={plan} day={day} setDay={setSelectedDay}/></div>
         {!plan.days.length&&<p>Add a day under Days &amp; courts to see the board.</p>}
-        {draw.skipped.length>0&&<p className="es-blank">{draw.skipped.length} {draw.skipped.length===1?"division isn’t":"divisions aren’t"} simulated yet. Use court reservations for their time blocks.</p>}
-        {move&&<MoveMatch key={move.id} match={move} plan={plan} day={day} submit={submitMove} close={()=>setMove(null)}/>}
+        {draw.skipped.length>0&&<div className="es-blank"><strong>Editing pool, knockout or team matches?</strong>
+          <p>This draft board displays round-robin fixtures. Rehearsal has the full draw and lets you move its matches without changing anything live.</p>
+          <button type="button" className="es-secondary" onClick={onRehearse}>Open the rehearsal court schedule</button>
+        </div>}
+        {move&&<MoveMatch key={move.id+":"+moveTarget?.court+":"+moveTarget?.start} match={move} matches={draw.matches} plan={plan} day={day} target={moveTarget} submit={submitMove} close={()=>{setMove(null);setMoveTarget(undefined);setError("");}}/>}
         <div className="es-schedule-board">{day&&plan.courts.map(c=>{
           const w=plan.windows.find(x=>x.date===day&&x.court===c.id);
           const rows:BoardItem[]=[
@@ -162,16 +207,23 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
           ];
           rows.sort((a,b)=>a.at.start-b.at.start);
           return <article key={c.id} className="es-schedule-lane"><h3>{c.name}</h3><p>{w?`${timeText(w.start)} – ${timeText(w.end)}`:"Closed"}</p>
+            {w&&<div className="es-schedule-drop" data-court={c.name} onDragOver={e=>{if(allowDrag(e,"placement"))e.currentTarget.dataset.dropReady="true";}}
+              onDragLeave={e=>{delete e.currentTarget.dataset.dropReady;}} onDrop={e=>{delete e.currentTarget.dataset.dropReady;const id=readDrag(e,"placement");if(id)dropAt(id,c.id,plan.placements.find(p=>p.match===id)?.start??w.start);}}>Drop a match here to find a time on {c.name}</div>}
             {rows.length===0&&<p>{w?"No slots placed":"No court availability"}</p>}
             <ul>{rows.map(row=>{
               const key=row.kind==="match"?row.at.match:row.at.id, issue=conflicts.get(key);
-              return <li key={key} className={issue?"es-schedule-conflict":undefined}>
+              return <li key={key} className={issue?"es-schedule-conflict":undefined}
+                onDragOver={w?e=>{if(allowDrag(e,"placement"))e.currentTarget.dataset.dropReady="true";}:undefined}
+                onDragLeave={e=>{delete e.currentTarget.dataset.dropReady;}} onDrop={w?e=>{
+                  delete e.currentTarget.dataset.dropReady;const id=readDrag(e,"placement");if(id)dropAt(id,c.id,row.at.start,Math.min(w.end,row.at.start+30));
+                }:undefined}>
                 <div className="es-schedule-slot"><time>{timeText(row.at.start)}</time><div><strong>{row.kind==="booking"?row.at.name:row.match?.name??"Outdated fixture"}</strong>
                 <small>{row.kind==="booking"?`Court reservation · ${row.at.minutes} min`:row.match?fixtureLabel(row.match,draft.divisions):"Draw settings changed"}</small></div>
                 {(row.kind==="booking"||row.at.pinned)&&<span className="es-pill">{row.kind==="booking"?"Reserved":"Pinned"}</span>}</div>
                 {issue&&<small className="es-schedule-warning">{issue}</small>}
                 {row.kind==="match"?<div className="es-schedule-actions">
-                  {row.match&&<button type="button" className="es-back" onClick={()=>setMove(row.match!)}>Move</button>}
+                  {row.match&&<><span aria-hidden="true" className="rh-drag-label" draggable onDragStart={e=>startDrag(e,"placement",row.match!.id)}>⋮⋮ Drag</span>
+                    <button type="button" className="es-secondary" onClick={()=>openMatch(row.match!)} aria-label={"Move "+row.match.name}>Move</button></>}
                   <button type="button" className="es-back" onClick={()=>update(p=>({...p,placements:p.placements.map(x=>x.match===key?{...x,pinned:!x.pinned}:x)}))} disabled={!row.match&&!row.at.pinned}>{row.at.pinned?"Unpin":"Pin"}</button>
                   <button type="button" className="es-back" onClick={()=>update(p=>({...p,placements:p.placements.filter(x=>x.match!==key)}))}>{row.match?"Unassign":"Remove"}</button>
                 </div>:<button type="button" className="es-back" onClick={()=>update(p=>({...p,bookings:p.bookings.filter(x=>x.id!==key)}))}>Remove reservation</button>}
@@ -180,7 +232,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
           </article>;
         })}</div>
         {notPlaced>0&&!overLimit&&<details className="es-schedule-unplaced"><summary>{notPlaced} unassigned {notPlaced===1?"match":"matches"}</summary>
-          <ul>{draw.matches.filter(m=>!plan.placements.some(p=>p.match===m.id)).map(m=><li key={m.id}><span><strong>{m.name}</strong> · {fixtureLabel(m,draft.divisions)}</span><button type="button" className="es-back" onClick={()=>setMove(m)}>Place match</button></li>)}</ul>
+          <ul>{draw.matches.filter(m=>!plan.placements.some(p=>p.match===m.id)).map(m=><li key={m.id}><span><strong>{m.name}</strong> · {fixtureLabel(m,draft.divisions)}</span><button type="button" className="es-back" onClick={()=>openMatch(m)}>Place match</button></li>)}</ul>
         </details>}
         <p className="es-blank">Numbered entries are placeholders. The planner checks rest and conflicts within each division. It can’t check players entering multiple divisions until actual entries are known.</p>
       </section>}
@@ -310,7 +362,7 @@ function DivisionSetup({plan,divisions,update}:{plan:Plan;divisions:readonly Div
     }
     update(p=>updateRules(p,targets.map(d=>({...effectiveRule(p,d),...window,...(includeSize?{size,minutes,rest}:{})}))));
     setError("");
-    setMessage(targets.some(d=>d.format==="pools")?"Windows applied. Save the schedule, then use Rehearse this tournament to test groups and knockouts.":
+    setMessage(targets.some(d=>d.format==="pools")?"Windows applied to the private plan. Use Rehearsal to test groups and knockouts.":
       targets.length===1?"Window applied. Regenerate to test it.":`Window applied to ${targets.length} divisions. Regenerate to test it.`);
   }
 
@@ -361,9 +413,10 @@ function WindowFields({plan,rule}:{plan:Plan;rule?:Rule}) {
   </>;
 }
 
-function MoveMatch({match,plan,day,submit,close}:{match:DrawMatch;plan:Plan;day:string;submit:(p:Placement)=>string|undefined;close:()=>void}) {
+function MoveMatch({match,matches,plan,day,target,submit,close}:{match:DrawMatch;matches:DrawMatch[];plan:Plan;day:string;target?:Placement;submit:(p:Placement)=>string|undefined;close:()=>void}) {
   const current=plan.placements.find(p=>p.match===match.id);
-  const [date,setDate]=useState(current?.date??day);
+  const [date,setDate]=useState(target?.date??current?.date??day);
+  const checked=useMemo(()=>placementOptions(plan,match,matches,{date,start:target?.start??current?.start??540}),[plan,match,matches,date,target,current]);
   const [error,setError]=useState("");
   return <form className="es-schedule-move" ref={focusMove} onSubmit={e=>{
     e.preventDefault();const data=new FormData(e.currentTarget);
@@ -373,10 +426,11 @@ function MoveMatch({match,plan,day,submit,close}:{match:DrawMatch;plan:Plan;day:
     if(issue)setError(issue);
   }}>
     <p><strong>{current?"Move match":"Place match"} · {match.name}</strong><br/>Round {match.round} · Entries {match.a} and {match.b}</p>
+    {checked.length>0&&<div className="es-schedule-actions rh-checked-times"><strong>Checked times</strong>{checked.map(at=><button key={at.court+":"+at.start} type="button" className="es-secondary" onClick={()=>setError(submit(at)??"")}>{timeText(at.start)} · {plan.courts.find(c=>c.id===at.court)?.name}</button>)}</div>}
     <div className="es-schedule-actions">
       <label>Day<select value={date} onChange={e=>{setDate(e.target.value);setError("");}} required><option value="" disabled>Choose a day</option>{plan.days.map(d=><option key={d} value={d}>{displayDate(d)}</option>)}</select></label>
-      <label>Court<select key={date} name="court" defaultValue={current?.court} required>{plan.windows.filter(w=>w.date===date).map(w=><option key={w.court} value={w.court}>{plan.courts.find(c=>c.id===w.court)?.name}</option>)}</select></label>
-      <label>Start<TimeSelect name="start" required defaultValue={current?timeText(current.start):""}/></label>
+      <label>Court<select key={date} name="court" defaultValue={target?.court??current?.court} required>{plan.windows.filter(w=>w.date===date).map(w=><option key={w.court} value={w.court}>{plan.courts.find(c=>c.id===w.court)?.name}</option>)}</select></label>
+      <label>Start<TimeSelect name="start" required defaultValue={target?timeText(target.start):current?timeText(current.start):""}/></label>
       <label className="es-schedule-check"><input type="checkbox" name="pin" defaultChecked/> Pin this match</label>
     </div>
     <div className="es-schedule-actions"><button type="submit" className="es-primary" disabled={!plan.windows.some(w=>w.date===date)}>Apply move</button><button type="button" className="es-back" onClick={close}>Cancel</button></div>

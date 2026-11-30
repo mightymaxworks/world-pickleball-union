@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, type Activity, type ActivityKind, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
+import { divisionKinds, newDivision, type DivisionKind } from "@/lib/events/competition";
 import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
 import Entries from "./entries";
@@ -35,7 +36,8 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
   const [current,setCurrent]=useState<EventRecord|null>(null);
   const [draft,setDraft]=useState<EventDraft>(emptyDraft);
   const [view,setView]=useState<"list"|"edit"|"preview">("list");
-  const [section,setSection]=useState<"overview"|"programme"|"competition"|"registration"|"schedule"|"run">("overview");
+  const [starterKind,setStarterKind]=useState<DivisionKind>("doubles");
+  const [section,setSection]=useState<"basics"|"overview"|"programme"|"competition"|"registration"|"schedule"|"run">("overview");
   const [scheduleDirty,setScheduleDirty]=useState(false);
   const [rehearsal,setRehearsal]=useState(false);
   const [audience,setAudience]=useState<"player"|"spectator">("player");
@@ -98,7 +100,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function start(kinds:ActivityKind[],competition=false) {
     setScheduleDirty(false);setCurrent(null);setDraft({...emptyDraft(),timezone:initialZone(),activities:kinds.map(activity)});
-    setSection(competition?"competition":"programme");
+    setStarterKind("doubles");setSection(competition?"basics":"programme");
     setView("edit");setMessage("");setError("");setDraftSaveError("");setOpenActivity(null);setConfirmation(null);setReview(false);
   }
   function open(event:EventRecord) {
@@ -116,15 +118,16 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
     if (draft.activities.length>=MAX_ACTIVITIES) return;
     const a=activity(kind);change("activities",[...draft.activities,a]);setOpenActivity(a.id);
   }
-  async function save(action:"create"|"save"|"publish"|"unpublish",background=false) {
+  async function save(action:"create"|"save"|"publish"|"unpublish",background=false,starting?:EventDraft) {
     if (mutation.current) return;
     const isDraft=action==="save"||action==="create";
-    if(isDraft&&!cleanDraft){setDraftSaveError("Check the draft fields before saving.");return;}
+    const parsed=starting?parseDraft(starting):cleanDraft;
+    if(isDraft&&!parsed){setDraftSaveError("Check the draft fields before saving.");return;}
     mutation.current=true;
     if(background)setSavingDraft(true);else{setBusy(true);setMessage("");setError("");setConfirmation(null);}
     if(isDraft)setDraftSaveError("");
     try {
-      const request=action==="create" ? {action,organisation,draft:cleanDraft} : {action,id:current?.id,revision:current?.revision,...(action==="save"?{draft:cleanDraft}:{})};
+      const request=action==="create" ? {action,organisation,draft:parsed} : {action,id:current?.id,revision:current?.revision,...(action==="save"?{draft:cleanDraft}:{})};
       const response=await fetch("/api/event-studio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
       const json=await response.json();
       if (!response.ok) throw new Error(json.error || "The change was not saved.");
@@ -132,7 +135,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
       setEvents(xs=>[event,...xs.filter(x=>x.id!==event.id)]);
       // Unpublishing uses the saved event but must not discard unsaved editor changes.
       setCurrent(event);
-      if(action==="create")setDraft(event.draft);
+      if(action==="create"){setDraft(event.draft);if(starting)setSection("overview");}
       if(background)return;
       setMessage(action==="publish"?"Published. The public page is ready to share.":action==="unpublish"?"Public page taken offline. The draft is still here.":"Draft saved.");
     } catch(err) {
@@ -153,6 +156,10 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
   function closeReview() {
     setReview(false);setConfirmation(null);
     toolbar.current?.querySelector<HTMLButtonElement>(".es-review-trigger")?.focus({preventScroll:true});
+  }
+  function openRehearsal(){
+    if(scheduleDirty&&!window.confirm("The schedule still has unsaved changes. Open rehearsal with the last saved version?"))return;
+    setScheduleDirty(false);setRehearsal(true);
   }
   function back() {
     if (view==="preview") {setView("edit");setReview(false);setConfirmation(null);return;}
@@ -201,6 +208,27 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
     </div>;
   }
 
+  if(view==="edit"&&section==="basics")return <section className="es-comp-shell es-quick-start">
+    <button type="button" className="es-back" disabled={busy} onClick={back}>Back to your events</button>
+    <p className="es-kicker">Private draft · {organiser.name}</p><h1>Start a tournament</h1>
+    <p>Add the essentials first. You can change the format, add divisions and plan the schedule after saving.</p>
+    <form className="es-fields" onSubmit={e=>{
+      e.preventDefault();if(!draft.title.trim()||!draft.venue.trim()||!draft.date)return;
+      const first=newDivision(starterKind,crypto.randomUUID(),[]);
+      void save("create",false,{...draft,divisions:[{...first,format:"round-robin"}]});
+    }}>
+      <fieldset disabled={busy} className="es-fields">
+        <label>Tournament name<input required maxLength={100} value={draft.title} onChange={e=>change("title",e.target.value)} placeholder="e.g. Saturday Club Open"/></label>
+        <label>Date<input type="date" required value={draft.date} onChange={e=>change("date",e.target.value)}/></label>
+        <label>Venue<input required maxLength={160} value={draft.venue} onChange={e=>change("venue",e.target.value)} placeholder="Court or venue name"/></label>
+        <label>First division<select value={starterKind} onChange={e=>{const k=e.target.value;if(Object.hasOwn(divisionKinds,k))setStarterKind(k as DivisionKind);}}>
+          {Object.entries(divisionKinds).map(([key,value])=><option key={key} value={key}>{key==="doubles"?"Open doubles":key==="singles"?"Open singles":value.label}</option>)}</select></label>
+      </fieldset>
+      <p className="es-comp-help">Starts with a round robin. No registration opens and nothing is published.</p>
+      {draftSaveError&&<p className="es-error" role="alert">{draftSaveError}</p>}
+      <button type="submit" className="es-primary" disabled={busy}>{busy?"Creating draft…":"Create private draft"}</button>
+    </form></section>;
+
   const ordered=[...draft.activities].sort((a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99"));
   return <div className="es-studio">
     <div className="es-toolbar" ref={toolbar}><button className="es-back" disabled={busy||savingDraft} onClick={back}>{view==="preview"?"Back to studio":"All events"}</button><span className="es-pill">{status}</span>
@@ -244,15 +272,15 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="competition"} onClick={()=>setSection("competition")}>Divisions</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="registration"} onClick={()=>setSection("registration")}>Registration &amp; payments</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="schedule"} onClick={()=>setSection("schedule")}>Schedule{scheduleDirty?" •":""}</button>
-        <button className="es-section-tab" disabled={busy||savingDraft} onClick={()=>{if(!scheduleDirty||window.confirm("The schedule still has unsaved changes. Open rehearsal with the last saved version?")){setScheduleDirty(false);setRehearsal(true);}}}>Rehearse this tournament</button>
+        <button className="es-section-tab" disabled={busy||savingDraft} onClick={openRehearsal}>Rehearsal</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="run"} onClick={()=>setSection("run")}>Live desk</button>
       </nav>
       {section==="overview" ? <section className="es-comp-shell es-event-overview">
         <header className="es-reg-head"><p className="es-kicker">{organiser.name}</p><h1>{draft.title||"Untitled event"}</h1>
           <p>{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""} · {isPublic?"Public event":"Private draft"}</p></header>
-        <WorkspaceNext title={issues.length?"Get your event ready":isPublic?"Manage your event":"Review before going public"}
-          detail={issues.length?"Start with event details and divisions. Save registration and timing privately.":isPublic?"See registrations or go straight to the live desk on event day.":"You can preview the public page. Publishing and opening registration are separate actions."}
-          action={<button className="es-primary" onClick={()=>issues.length?setSection("competition"):isPublic?setSection("registration"):openReview()}>{issues.length?"Review event setup":isPublic?"Manage registration":"Review and publish"}</button>}/>
+        <WorkspaceNext title={issues.length?"Get your event ready":isPublic?"Manage your event":"Plan your court time"}
+          detail={issues.length?"Start with event details and divisions. Save registration and timing privately.":isPublic?"See registrations or go straight to the live desk on event day.":"See how many courts and days you need before opening registration. Nothing is public yet."}
+          action={<button className="es-primary" onClick={()=>setSection(issues.length?"competition":isPublic?"registration":"schedule")}>{issues.length?"Review event setup":isPublic?"Manage registration":"Estimate timing"}</button>}/>
         <div className="es-overview-steps">
           {([["competition","Event details and divisions",draft.divisions.length+" divisions"],["programme","Programme",draft.activities.length+" activities"],["registration","Registration and payments","Set fees and see entries"],["schedule","Schedule","Estimate timing or organise courts"],["run","Live desk","Check in and score supported divisions"]] as const).map(([key,label,detail])=>
             <button className="es-existing" key={key} type="button" onClick={()=>setSection(key)}><span><strong>{label}</strong><small>{detail}</small></span><span className="es-pill">Open</span></button>)}
@@ -292,7 +320,7 @@ export default function Studio({organisations,initialEvents}:{organisations:Orga
     </>}
     <fieldset className="es-comp-shell" hidden={view!=="edit"||section!=="schedule"} disabled={busy}>
       <SchedulePlanner key={current?.id??"new"} active={view==="edit"&&section==="schedule"} eventId={current?.id} published={isPublic} draft={draft} onDirty={setScheduleDirty}
-        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")}/>
+        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")} onRehearse={openRehearsal}/>
     </fieldset>
   </div>;
 }

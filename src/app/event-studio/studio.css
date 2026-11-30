@@ -496,3 +496,31 @@
 .es-public-divisions{scroll-margin-top:1.25rem}
 .es-entry-notice .es-primary{margin-top:.35rem}
 .es-run-timing .es-primary{justify-self:start}
+
+.es-quick-start{max-width:43rem;margin-inline:auto;padding:clamp(1rem,5vw,2.4rem)}
+.es-quick-start>.es-back{margin-bottom:1rem}
+.es-quick-start>h1{font-size:clamp(2rem,5vw,3.45rem);line-height:1.08}
+.es-quick-start>form{margin-top:1.15rem}
+.es-quick-start .es-fields>fieldset{padding:0;border:0;min-width:0}
+.es-quick-start .es-primary{justify-self:start}
+.rh-overview-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.55rem}
+.rh-overview-actions .es-secondary{display:grid;min-width:0;justify-content:start;text-align:left;gap:.2rem}
+.rh-overview-actions .es-secondary[aria-pressed=true]{border-color:#5b8e68;background:#e3efda}
+.rh-overview-actions small,.rh-schedule-mode p{font-weight:500;font-size:.87rem;color:#3b5548;margin:0}
+.rh-schedule-mode{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.65rem;margin-block:.75rem}
+.rh-checked-times{flex-basis:100%;padding:.6rem;background:#e9f3e5;border-radius:.45rem}
+.rh-checked-times strong{flex-basis:100%}
+.rh-drag-label{display:inline-flex;align-items:center;min-height:2.75rem;cursor:grab;font-weight:750;color:#2b5741;user-select:none}
+.rh-pool-entry[draggable=true],.rh-entries [draggable=true],.rh-match[draggable=true]{cursor:grab}
+[data-drop-ready=true]{outline:2px dashed #397051;outline-offset:-3px;background:#e4efda!important}
+.rh-drop-slot>small{display:block;color:#576b60;margin-top:.4rem}
+.rh-schedule-diagnostics{margin-top:1rem}
+.rh-pool-grid button[aria-pressed=true]{outline:2px solid #285d44;outline-offset:2px}
+.rh-pool-grid button{display:grid;gap:.2rem;text-align:start}
+@media(hover:none){.rh-drag-label{display:none}}
+.es-schedule-drop{border:1px dashed #88a694;border-radius:.5rem;padding:.65rem;color:#355645;background:#f5faf5;font-size:.9rem;margin-block:.5rem}
+.es-schedule-move-result{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem}
+.es-schedule-move-result .es-message{margin:0}
+@media(hover:none){.es-schedule-drop{display:none}}
+.rh-tools-heading{font-size:1rem!important;color:#355645;font-weight:750}
+.rh-pair-move{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem}

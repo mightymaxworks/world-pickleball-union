@@ -19,3 +19,10 @@ The screen-set design is the direction for the existing WPU workspaces. The appl
 - Live court scheduling is per division and single-day. Use planning and rehearsal for multi-day, shared-court and cross-division checks. A rehearsal recommendation never publishes a live schedule.
 - The current entry service still uses an invitation link for doubles, and free or existing hosted checkout in supported currencies. Captain onboarding, ranked entry gates, additional payment rails including QR-proof reconciliation, and a public per-player live court itinerary are follow-ups.
 - Routine private draft updates autosave. Creating the first draft, updating registration, locking live draws, score corrections, and publishing remain deliberate actions with the existing permissions and revision checks.
+
+## Finding and moving things
+
+- A new tournament starts with one private form for name, date, venue and the first division. The starter uses round robin. Publishing and registration are separate actions on the saved event.
+- Rehearsal opens with direct choices for the court schedule, groups and draws. Open the schedule to use a match's **Move** button or choose **Open court board** to drag. Moving on the board searches within the court and time block shown, not another court or day.
+- In a draft schedule, **Court board** accepts a drag onto another court or one of its displayed times. Dropping onto a court's main target finds a checked time on that court. Dropping onto an existing time searches the 30-minute block shown by that row. A rejected move leaves the original placement intact and offers the ordinary move editor.
+- Both move editors offer checked times alongside an exact day, court and time. Rehearsal moves stay private and draft moves have an Undo action and autosave. Pair swaps and manual bracket moves keep their existing review and lock rules.

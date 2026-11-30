@@ -1,3 +1,4 @@
+import { bandStarts } from "./move-input.ts";
 import { isCalendarDate, type Division } from "../events/competition.ts";
 import { circleDraw, MAX_PAIRS, MIN_PAIRS } from "../tournaments/round-robin.ts";
 
@@ -128,6 +129,23 @@ export function placementIssue(plan:Plan,match:DrawMatch|undefined,placement:Pla
       return "Breaks the pair’s round order or minimum rest.";
   }
   return null;
+}
+
+export function placementOptions(plan:Plan,match:DrawMatch,matches:DrawMatch[],target:{date:string;court?:string;start:number;end?:number},limit=3):Placement[]{
+  const current=plan.placements.find(p=>p.match===match.id);
+  const windows=plan.windows.filter(w=>w.date===target.date&&(!target.court||w.court===target.court));
+  const choices=windows.flatMap(w=>{
+    const start=Math.max(w.start,match.rule.start,target.end===undefined?0:target.start);
+    const end=Math.min(w.end,match.rule.end,target.end??1440);
+    return bandStarts(start,end).map(start=>({match:match.id,date:target.date,court:w.court,start,pinned:true}));
+  }).sort((a,b)=>Math.abs(target.start-a.start)-Math.abs(target.start-b.start));
+  const found:Placement[]=[];
+  for(const at of choices){
+    if(current&&at.date===current.date&&at.court===current.court&&at.start===current.start)continue;
+    if(!placementIssue(plan,match,at,matches))found.push(at);
+    if(found.length>=limit)break;
+  }
+  return found;
 }
 
 type Busy={start:number;end:number};

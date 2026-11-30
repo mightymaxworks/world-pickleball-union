@@ -1,3 +1,4 @@
+import { bandStarts } from "../scheduling/move-input.ts";
 import { dependencies, gameLines, playersOnLine, possibleEntries, resolve, slotId, type Draw, type Result } from "./draw.ts";
 import { courtHours, type Fixture, type Settings } from "./fixture.ts";
 
@@ -253,11 +254,23 @@ export function moveSlots(fixture:Fixture,draw:Draw,schedule:Schedule,settings:S
   for(const s of result.changed)slots.set(s.id,s);
   return {...result,schedule:{slots,unplaced:schedule.unplaced.filter(x=>!moved.has(x.id))}};
 }
+export function courtDropTarget(fixture:Fixture,draw:Draw,schedule:Schedule,settings:Settings,projected:Map<string,Result>,
+  id:string,target:{day:number;court:number;start:number},end:number):Target|null {
+  const original=schedule.slots.get(id),check=moveChecker(fixture,draw,schedule,settings,projected,[id]);
+  if(!check||!original)return null;
+  for(const start of bandStarts(target.start,end,step)){
+    if(original.day===target.day&&original.court===target.court&&original.start===start)continue;
+    const at={...target,start};
+    if("changed" in check(at))return at;
+  }
+  return null;
+}
+
 export function suggestTimes(fixture:Fixture,draw:Draw,schedule:Schedule,settings:Settings,projected:Map<string,Result>,
-  ids:string[],near:Target):Target[] {
+  ids:string[],near:Target,maxChecks=Infinity):Target[] {
   const check=moveChecker(fixture,draw,schedule,settings,projected,ids);
   if(!check)return [];
-  const found:Target[]=[];
+  const found:Target[]=[];let checked=0;
   const original=ids.map(id=>schedule.slots.get(id)!).sort((a,b)=>begins(a)-begins(b))[0];
   const courts=ids.length===1?[...(near.court?[near.court]:[]),...Array.from({length:settings.courtCount},(_,i)=>i+1).filter(c=>c!==near.court)]:[near.court];
   const days=fixture.days.map((_,i)=>i).sort((a,b)=>Math.abs(a-near.day)-Math.abs(b-near.day));
@@ -266,6 +279,7 @@ export function suggestTimes(fixture:Fixture,draw:Draw,schedule:Schedule,setting
       .sort((a,b)=>Math.abs(a-near.start)-Math.abs(b-near.start));
     for(const start of times)for(const court of courts) {
       if(day===near.day&&start===near.start&&court===near.court||day===original.day&&start===original.start&&(court===undefined||court===original.court))continue;
+      if(checked++>=maxChecks)return found;
       const target={day,court,start};
       if("changed" in check(target)){
         found.push(target);

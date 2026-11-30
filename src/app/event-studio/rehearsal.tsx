@@ -6,7 +6,7 @@ import TimeSelect from "./time-select";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { formatLabels, gameLines, isActive, playersOnLine, resolve, slotId, standings, eligibleStandings, type Division, type Draw, type Entry, type Game, type Group, type Result, type Source } from "@/lib/rehearsal/draw";
 import { courtHours, playerLabel, sample, type Fixture, type Settings } from "@/lib/rehearsal/fixture";
-import { absolute, clock, dayLabel, makeRoom, minute, moveSlots, scanConflicts, suggestTimes, type Schedule, type Slot } from "@/lib/rehearsal/schedule";
+import { absolute, clock, courtDropTarget, dayLabel, makeRoom, minute, moveSlots, scanConflicts, suggestTimes, type Schedule, type Slot } from "@/lib/rehearsal/schedule";
 import { changeRequiredDay, changeTeamLineup, checkedFix, createRehearsal, exchangeSeeds, forceUpset, keepGroup, moveEntrant, nextRound, projection, replay, replaceSettings, resultsFor, runAll, withdraw, certifyPoolDraw, updatePoolDraw, startPoolBuilder, rehearsePoolWithdrawal, type IssueTarget, type PlanChange, type Rehearsal } from "@/lib/rehearsal/session";
 import { readCommand } from "@/lib/rehearsal/commands";
 import { readNewtonAction, type NewtonContext } from "@/lib/rehearsal/assistant";
@@ -16,26 +16,22 @@ import PlayerCapacityPanel from "./player-capacity";
 import RehearsalSetup from "./rehearsal-setup";
 import RehearsalProgress from "./rehearsal-progress";
 import { mergeRehearsalSettings, type DraftSource, type KeepSettings } from "@/lib/rehearsal/draft";
+import { allowDrag, readDrag, startDrag } from "@/lib/scheduling/move-input";
 import { guideIssueKey, nextGuideIssue } from "@/lib/rehearsal/guide";
 
 type Tab="groups"|"draws"|"schedule";
 type GuideStep=2|3|4;
 type Preview={title:string;details:string;next:Rehearsal;tab?:Tab;day?:number;copy?:boolean};
-type Edit={kind:"entrant";entry:Entry;group:number}|{kind:"slot";ids:string[];name:string;target?:Picked}|{kind:"seeds";entry?:Entry}|{kind:"lineup"};
+type Edit={kind:"entrant";entry:Entry;group:number;target?:number}|{kind:"slot";ids:string[];name:string;target?:Picked}|{kind:"seeds";entry?:Entry}|{kind:"lineup"};
 type Picked={day:number;court?:number;start:number};
-const dragType="application/x-wpu-rehearsal";
 const plural=(n:number,word:string)=>`${n.toLocaleString("en-GB")} ${word}${n===1?"":"s"}`;
 const showN=24;
-function writeDrag(e:DragEvent,value:Record<string,unknown>) {
-  e.dataTransfer.effectAllowed="move";
-  e.dataTransfer.setData(dragType,JSON.stringify(value));
+function markDrop(e:DragEvent<HTMLElement>,kind:"entrant"|"seed"|"slot"){
+  if(allowDrag(e,kind))e.currentTarget.dataset.dropReady="true";
 }
-function dragData(e:DragEvent){
-  e.preventDefault();
-  try{return JSON.parse(e.dataTransfer.getData(dragType)) as {type?:string;id?:string;ids?:string[]};}
-  catch{return {};}
+function clearDrop(e:DragEvent<HTMLElement>){
+  if(!e.relatedTarget||!(e.relatedTarget instanceof Node)||!e.currentTarget.contains(e.relatedTarget))delete e.currentTarget.dataset.dropReady;
 }
-function allowDrop(e:DragEvent){if(e.dataTransfer.types.includes(dragType)){e.preventDefault();e.dataTransfer.dropEffect="move";}}
 function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
 
 export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose}:{draft?:EventDraft;event?:EventRecord;
@@ -68,8 +64,10 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const intent=useRef<AbortController|null>(null);
   const guideHeading=useRef<HTMLHeadingElement|null>(null);
   const toolsHeading=useRef<HTMLHeadingElement|null>(null);
+  const actionFeedback=useRef<HTMLDivElement|null>(null);
   useEffect(()=>()=>intent.current?.abort(),[lab,division,day,tab]);
   useEffect(()=>{if(source)focusEdit(guideHeading.current);},[source,step]);
+  useEffect(()=>{if(error&&actionFeedback.current&&!guidedFeedback)focusEdit(actionFeedback.current);},[error,guidedFeedback]);
   const played=useMemo(()=>lab?resultsFor(lab):new Map<string,Result>(),[lab]);
   const current=lab?.draw.divisions.find(d=>d.id===division)??lab?.draw.divisions[0];
   const groups=lab?.draw.groups.filter(g=>g.division===current?.id)??[];
@@ -138,7 +136,11 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     if(!target){setError("Choose a group.");return;}
     const from=groups.find(g=>g.entries.some(e=>e.id===entry.id));
     if(from&&lab.keptGroups.has(from.id)||lab.keptGroups.has(target.id)){setError("That group is being kept as it is. Unlock the group before moving entries.");return;}
+    if(from===target){setError("Choose a different group. The entry is already in "+target.name+".");return;}
     const other=target.entries.find(e=>e.id===swap);
+    if(!other&&from&&(from.entries.length<=2||target.entries.length>=16)){
+      setEdit({kind:"entrant",entry,group:groups.indexOf(from),target:to});setError("This move needs a swap to keep both groups within their size limits.");return;
+    }
     askDrawEdit(moveEntrant(lab,{division:current.id,entry:entry.id,group:to,swap}),other?"Swap group places":"Move to "+target.name,
       other?`${entry.name} and ${other.name} will trade places.`:`${target.name} will have ${target.entries.length+1} entries. ${from?.name} will have ${(from?.entries.length??1)-1}.`,current,"groups");
   }
@@ -155,10 +157,32 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     if(!first||!second)return;
     askDrawEdit(exchangeSeeds(lab,{division:current.id,a,b}),"Swap seed positions",`${first.name} and ${second.name} will exchange seeds ${first.seed} and ${second.seed}.`,current,"draws");
   }
+  function dropMatch(id:string,target:{day:number;court:number;start:number},end:number){
+    if(!lab||!fixture)return;
+    const s=lab.schedule.slots.get(id);
+    if(!s||played.has(s.game))return;
+    if(s.day===target.day&&s.court===target.court&&s.start>=target.start&&s.start<end){
+      setError("");setNotice("That match is already in this court and time block.");return;
+    }
+    const checked=courtDropTarget(fixture,lab.draw,lab.schedule,lab.settings,projection(lab),id,target,end);
+    if(checked){move([id],checked);return;}
+    const game=lab.draw.byId.get(s.game);
+    setEdit({kind:"slot",ids:[id],name:"Match "+(game?.number??""),target});
+    setError("There isn’t room for this match in that court block. The current time hasn’t changed.");
+    setAlternatives(suggestTimes(fixture,lab.draw,lab.schedule,lab.settings,projection(lab),[id],target));
+  }
+  function openMove(ids:string[],name:string,target?:Picked){
+    if(!lab||!fixture)return;
+    const first=ids.map(id=>lab.schedule.slots.get(id)).filter((s):s is Slot=>!!s).sort((a,b)=>absolute(a)-absolute(b))[0];
+    setEdit({kind:"slot",ids,name,target});setError("");setRoom(null);
+    setAlternatives(first?suggestTimes(fixture,lab.draw,lab.schedule,lab.settings,projection(lab),ids,{day:first.day,court:ids.length===1?first.court:undefined,start:first.start},240):[]);
+  }
   function move(ids:string[],target:Picked){
     if(!lab||!fixture||!ids.length)return;
     if(ids.some(id=>played.has(lab.schedule.slots.get(id)?.game??""))){setError("These matches include a played result. Undo or replay the results before moving them.");return;}
     setAlternatives([]);setRoom(null);
+    const firstSlot=ids.length===1?lab.schedule.slots.get(ids[0]):undefined;
+    if(firstSlot&&firstSlot.day===target.day&&firstSlot.court===target.court&&firstSlot.start===target.start){setError("That is the current time. Choose a new time or court.");return;}
     const projected=projection(lab);
     const result=moveSlots(fixture,lab.draw,lab.schedule,lab.settings,projected,ids,target);
     if("error" in result){
@@ -180,12 +204,19 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     }
     const idsMoved=new Set(ids), shifted=scanConflicts(lab.draw,result.schedule,played,lab.settings.rest).filter(c=>idsMoved.has(c.a.id)||idsMoved.has(c.b.id));
     const real=shifted.find(c=>c.kind==="confirmed");
-    if(real){setError(playerLabel(fixture,real.player)+" has another match or needs more rest then. Try a different time.");return;}
+    if(real){
+      if(!edit||edit.kind!=="slot")setEdit({kind:"slot",ids,name:"match",target});
+      setError(playerLabel(fixture,real.player)+" has another match or needs more rest then. Choose another time.");
+      setAlternatives(suggestTimes(fixture,lab.draw,lab.schedule,lab.settings,projected,ids,target));return;
+    }
     const risk=shifted.length;
     const first=result.changed[0];
     const where=dayLabel(fixture.days[first.day])+" at "+clock(first.start)+(ids.length===1?" on "+fixture.courts.find(c=>c.id===first.court)?.name:"");
     const next={...lab,schedule:result.schedule};
-    if(ids.length===1&&!risk){commit(next,"Moved to "+where+". Other matches stayed put.");setDay(first.day);return;}
+    if(ids.length===1&&!risk){
+      commit(next,"Moved to "+where+". Other matches stayed put.");setDay(first.day);
+      window.requestAnimationFrame(()=>focusEdit(actionFeedback.current));return;
+    }
     setError("");
     setReview({title:"Move "+plural(ids.length,"match"),details:`Start on ${where}. Other matches and reservations stay put. ${risk?plural(risk,"possible player clash")+" if certain players advance.":""}`,next,tab:"schedule",day:first.day});
   }
@@ -298,8 +329,20 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const activeSlots=[...lab.schedule.slots.values()].filter(s=>isActive(lab.draw.byId.get(s.game)!,played));
   const slotCount=lab.draw.games.reduce((n,g)=>n+gameLines(g),0);
   const changeTab=(value:Tab)=>{setTab(value);setEdit(null);setError("");setReview(null);};
+  const taskBar=<div className="rh-overview-actions" aria-label="Choose what to work on">
+    {([["schedule","Court schedule","Find or move a match"],["groups","Groups","See standings or move a pair"],["draws","Draws","Review who advances"]] as const).map(([key,title,detail])=>
+      <button key={key} type="button" className="es-secondary" aria-pressed={tab===key&&(!source||showTools)} onClick={()=>{
+        if(key==="groups"&&!groups.length&&lab.draw.groups.length)setDivision(lab.draw.groups[0].division);
+        changeTab(key);if(source)openTools();else window.requestAnimationFrame(()=>focusEdit(toolsHeading.current));
+      }}>
+        <strong>{title}</strong><small>{detail}</small>
+      </button>)}
+  </div>;
   const guidePreview=step===3&&review?.title==="Preview fix"&&!!source;
-  const feedback=(notice||error)&&<div className="rh-feedback" aria-live="polite">{error?<p className="es-error" role="alert">{error}</p>:<p>{notice}</p>}</div>;
+  const feedback=(notice||error)&&<div className="rh-feedback" tabIndex={-1} ref={showTools||!source?actionFeedback:undefined} aria-live="polite">
+    {error?<p className="es-error" role="alert">{error}</p>:<p>{notice}</p>}
+    {!error&&notice.startsWith("Moved to ")&&undo.length>0&&<button type="button" className="es-secondary" onClick={undoLast}>Undo move</button>}
+  </div>;
   const preview=review&&<div className="rh-panel rh-review" tabIndex={-1} ref={focusEdit}><h2>{review.title}?</h2><p>{review.details}</p>
       <div className="rh-actions">
         <button className="es-primary" type="button" onClick={()=>{commit(review.next,review.title==="Preview fix"?"Fix applied in rehearsal. Nothing went live.":review.title+" applied.");if(review.tab)setTab(review.tab);if(review.day!==undefined)setDay(review.day);if(source&&step===3&&review.title==="Preview fix")focusEdit(guideHeading.current);}}>{review.title==="Preview fix"?"Apply in rehearsal":"Apply change"}</button>
@@ -310,14 +353,15 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         <button className="es-back" type="button" onClick={()=>setReview(null)}>Cancel</button>
       </div></div>;
   const poolTable=<GroupsPanel compact={current.format==="pools"} key={current.id} groups={groups} played={played} locked={!!current.poolPlan?.certified} keptGroups={lab.keptGroups} onKeepGroup={g=>commit(keepGroup(lab,g.id),lab.keptGroups.has(g.id)?g.name+" can be edited again.":g.name+" will keep its members.")} onEntrant={(entry,group)=>{setEdit({kind:"entrant",entry,group});setError("");}}
-      onDrop={(e,group,swap)=>{const data=dragData(e);const entry=data.id&&lab.draw.entries.get(data.id);if(data.type==="entrant"&&entry)changeGroup(entry,group,swap);}}
-      onTimes={g=>{setTab("schedule");setEdit({kind:"slot",ids:g.games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),name:g.name});}}/>;
+      onDrop={(e,group,swap)=>{const id=readDrag(e,"entrant");const entry=id&&lab.draw.entries.get(id);if(entry){setError("");changeGroup(entry,group,swap);}}}
+      onTimes={g=>{setTab("schedule");openMove(g.games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),g.name);}}/>;
   return <section className="es-rehearsal">
     <div className="rh-toolbar"><button className="es-back" type="button" disabled={savingSettings} onClick={exit}>Back to Event Studio</button>
       <button className="es-secondary" type="button" disabled={!undo.length||savingSettings} onClick={undoLast}>Undo</button></div>
     <div><p className="es-kicker">{source?"Private rehearsal · "+(fixture.entryMode==="confirmed"?"Confirmed players":"Expected entries"):"Private practice · Fictional entries"}</p><h1>{fixture.name}</h1>
       <p>{plural(fixture.participants,"player")} · {plural(lab.draw.entries.size,"entry").replace("entrys","entries")} · {plural(lab.draw.divisions.length,"division")}</p></div>
-    {source&&<>
+    {taskBar}
+    {source&&!showTools&&<>
       <RehearsalProgress step={step}/>
       <section className="rh-panel rh-draft-overview" aria-labelledby="rh-guide-heading">
         <div className="rh-guide-intro">
@@ -343,7 +387,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
               const drawDivision=blockedDraws[0]??lab.draw.divisions.find(d=>d.format==="pools"&&d.groups.length);
               if(drawDivision)setDivision(drawDivision.id);
               changeTab("draws");openTools();
-            }}>Open pool draw builder</button>}
+            }}>Review knockout setup</button>}
             {remaining>0&&<button type="button" className="es-back" onClick={()=>goToStep(4)}>Go to draft settings</button>}
           </div>
         </>}
@@ -404,7 +448,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     {!source&&feedback}
     {!guidePreview&&preview}
     {source&&<div className="rh-actions">
-      <button className="es-secondary" type="button" aria-expanded={showTools} aria-controls="rh-optional-tools" onClick={()=>{if(showTools){setShowTools(false);setEdit(null);setReview(null);}else openTools();}}>{showTools?"Hide schedule tools":"Open schedule tools"}</button>
+      <button className="es-secondary" type="button" aria-expanded={showTools} aria-controls="rh-optional-tools" onClick={()=>{if(showTools){setShowTools(false);setEdit(null);setReview(null);}else openTools();}}>{showTools?"Back to rehearsal summary":"Open rehearsal tools"}</button>
       <button className="es-back" type="button" disabled={savingSettings} onClick={()=>{
         if(!undo.length||window.confirm("Run again? Unsaved changes to this rehearsal will be lost.")){
           setLab(null);setSource(undefined);setNotice("");setError("");setReview(null);setEdit(null);
@@ -412,12 +456,16 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       }}>Change inputs and rerun</button>
     </div>}
     <div className="rh-optional-tools" id={source?"rh-optional-tools":undefined} hidden={!!source&&!showTools}>
-    {source&&showTools&&<h2 tabIndex={-1} ref={toolsHeading}>{settingsOpen?"Schedule tools · Try a change":"Schedule tools"}</h2>}
-    {source&&showTools&&(step===2||step===3&&!guidedFeedback)&&feedback}
+    {(!source||showTools)&&<h2 className="rh-tools-heading" tabIndex={-1} ref={toolsHeading}>{settingsOpen?"Rehearsal tools and settings":tab==="schedule"?"Court schedule":tab==="groups"?"Groups":"Draws"}</h2>}
+    {source&&showTools&&feedback}
     {(!source||showTools)&&<>
-    <div className="rh-tabs" role="group" aria-label="Rehearsal view">{(["schedule","groups","draws"] as const).map(t=><button key={t} className="es-section-tab" type="button" aria-pressed={t===tab} onClick={()=>changeTab(t)}>{t[0].toUpperCase()+t.slice(1)}</button>)}</div>
     <div className="rh-toolbar rh-tools">
-      <label>Division<select value={current.id} onChange={e=>{setDivision(e.target.value);setError("");setEdit(null);setReview(null);}}>{lab.draw.divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+      <label>Division<select value={current.id} onChange={e=>{
+        const value=e.target.value;setDivision(value);setError("");setEdit(null);setReview(null);
+        if(!activeSlots.some(s=>s.day===day&&lab.draw.byId.get(s.game)?.division===value)){
+          const first=activeSlots.find(s=>lab.draw.byId.get(s.game)?.division===value);if(first)setDay(first.day);
+        }
+      }}>{lab.draw.divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
       <div className="rh-actions"><button className="es-primary" type="button" onClick={()=>{
         const n=nextRound(lab,current.id);
         if(!n.count){setNotice("No more matches to play in this division.");return;}
@@ -442,7 +490,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     {settingsOpen&&<SettingsPanel key={current.id+":"+day} lab={lab} division={current} day={day} propose={proposeSchedule} onUpset={()=>{const next=forceUpset(lab,current.id);if(next)proposeSchedule(next,"Try an upset in the next round");else setError("No new match is ready for an upset in this division.");}}
       onWithdraw={entry=>{const next=withdraw(lab,entry);if(next)proposeSchedule(next,"Rehearse a withdrawal");else setError("Replay from the start before adding a withdrawal.");}}/>}
     {edit&&<div className="rh-panel rh-review" tabIndex={-1} ref={focusEdit}>
-      {edit.kind==="entrant"&&<GroupEditor key={edit.entry.id} entry={edit.entry} origin={edit.group} groups={groups} onMove={changeGroup}/>}
+      {edit.kind==="entrant"&&<GroupEditor key={edit.entry.id} entry={edit.entry} origin={edit.group} groups={groups} initialTarget={edit.target} kept={lab.keptGroups} onMove={changeGroup}/>}
       {edit.kind==="lineup"&&<LineupEditor fixture={fixture} division={current} onSwap={(team,a,b)=>askDrawEdit(changeTeamLineup(lab,current.id,team.id,a,b),
         "Change "+team.name+"’s lineup",playerLabel(fixture,team.players[a])+" and "+playerLabel(fixture,team.players[b])+" will swap places.",current,"draws")}/>}
       {edit.kind==="seeds"&&<SeedEditor key={edit.entry?.id??"seed"} division={current} entry={edit.entry} onSwap={seedSwap}/>}
@@ -463,13 +511,13 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       }}
       onWithdraw={entry=>previewPool(rehearsePoolWithdrawal(lab,current.id,entry),"Rehearse a withdrawal",
         current.poolPlan?.certified?"The bracket stays put. The relevant knockout match becomes a walkover.":"Only this rehearsal is changed. The pool standings and eligible qualifiers are checked again.")}/>}
-    {tab==="draws"&&<details open={current.format!=="pools"||undefined} className="rh-draw-details"><summary>Match list and bracket</summary><DrawPanel key={current.id} lab={lab} division={current} played={played} onSeed={entry=>setEdit({kind:"seeds",entry})} onLineup={()=>setEdit({kind:"lineup"})} onSeedDrop={(e,target)=>{const d=dragData(e);if(d.type==="seed"&&d.id)seedSwap(d.id,target.id);}}
-      onTimes={(games,label)=>{setTab("schedule");setEdit({kind:"slot",ids:games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),name:label});}}/></details>}
+    {tab==="draws"&&<details open={current.format!=="pools"||undefined} className="rh-draw-details"><summary>Match list and bracket</summary><DrawPanel key={current.id} lab={lab} division={current} played={played} onSeed={entry=>setEdit({kind:"seeds",entry})} onLineup={()=>setEdit({kind:"lineup"})} onSeedDrop={(e,target)=>{const id=readDrag(e,"seed");if(id&&id!==target.id)seedSwap(id,target.id);}}
+      onTimes={(games,label)=>{setTab("schedule");openMove(games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),label);}}/></details>}
     {tab==="schedule"&&<SchedulePanel lab={lab} day={day} division={current} played={played} slots={activeSlots} setDay={setDay} slotCount={slotCount}
-      hard={hard} possible={maybe} missing={missing} locksWithIssues={locksWithIssues} onMove={(ids,name,target)=>{setEdit({kind:"slot",ids,name,target});setError("");setAlternatives([]);setRoom(null);}} onKeep={keep} onDelay={s=>{
+      hard={hard} possible={maybe} missing={missing} locksWithIssues={locksWithIssues} onMove={openMove} onKeep={keep} onDelay={s=>{
         const settings={...lab.settings,extraMinutes:{...lab.settings.extraMinutes,[s.id]:(lab.settings.extraMinutes?.[s.id]??0)+15}};
         proposeSchedule(replaceSettings(lab,settings),"Rehearse this match finishing 15 minutes late");
-      }} onDrop={move}/>}
+      }} onDrop={dropMatch}/>}
     </>}
     </div>
   </section>;
@@ -511,16 +559,17 @@ function IssueList({lab,issues,hard,possible,preview}:{lab:Rehearsal;issues:Sche
     {Math.max(hard.length,issues.length,possible.length)>more&&<button type="button" className="es-secondary" onClick={()=>setMore(n=>n+6)}>Show more issues</button>}
   </div>;
 }
-function GroupEditor({entry,origin,groups,onMove}:{entry:Entry;origin:number;groups:Group[];onMove:(entry:Entry,to:number,swap?:string)=>void}) {
-  const [to,setTo]=useState(-1);
+function GroupEditor({entry,origin,groups,initialTarget,kept,onMove}:{entry:Entry;origin:number;groups:Group[];initialTarget?:number;kept:Set<string>;onMove:(entry:Entry,to:number,swap?:string)=>void}) {
+  const [to,setTo]=useState(initialTarget??-1);
   const target=groups[to];
+  const needsSwap=(groups[origin]?.entries.length??0)<=2||(target?.entries.length??0)>=16;
   return <form className="rh-inputs" onSubmit={e=>{
     e.preventDefault();if(!target)return;
     const swap=String(new FormData(e.currentTarget).get("swap")??"");
     onMove(entry,to,swap||undefined);
   }}><div><h2>Move {entry.name}</h2><p>Change groups, or swap places with an entry to keep both groups the same size.</p></div>
-    <label>Move to<select value={to} onChange={e=>setTo(Number(e.target.value))} required><option value={-1} disabled>Choose a group</option>{groups.map((g,i)=>i!==origin&&<option value={i} key={g.id}>{g.name} · {g.entries.length} entries</option>)}</select></label>
-    {target&&<label>Swap with someone <span className="rh-light">(optional)</span><select key={to} name="swap"><option value="">Move without swapping</option>{target.entries.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>}
+    <label>Move to<select value={to} onChange={e=>setTo(Number(e.target.value))} required><option value={-1} disabled>Choose a group</option>{groups.map((g,i)=>i!==origin&&!kept.has(g.id)&&<option value={i} key={g.id}>{g.name} · {g.entries.length} entries</option>)}</select></label>
+    {target&&<label>{needsSwap?"Choose who to swap with":"Swap with someone (optional)"}<select key={to} name="swap" required={needsSwap}><option value="">{needsSwap?"Choose an entry":"Move without swapping"}</option>{target.entries.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>}
     <button className="es-primary" type="submit" disabled={!target}>Review group change</button>
   </form>;
 }
@@ -555,11 +604,12 @@ function SlotEditor({fixture,settings,schedule,ids,target,name,onMove,alternativ
     const court=Number(data.get("court")),start=minute(String(data.get("time")));
     if(Number.isFinite(start))onMove(ids,{day:Number(data.get("day")),court:court||undefined,start});
   }}><div><h2>Move {name}</h2><p>{group?"Choose a new start for the whole selection. The gaps between its matches stay the same.":"Pick a new court and time. Other matches stay where they are."}</p></div>
+    {alternatives.length>0&&<div className="rh-actions rh-checked-times"><strong>Checked times</strong>{alternatives.map(a=><button key={[a.day,a.court,a.start].join(":")} className="es-secondary" type="button" onClick={()=>onMove(ids,a)}>{dayLabel(fixture.days[a.day])} · {clock(a.start)}{a.court?" · "+fixture.courts[a.court-1]?.name:""}</button>)}</div>}
     <label>Day<select name="day" defaultValue={target?.day??first?.day??0}>{fixture.days.map((d,i)=><option value={i} key={d}>{dayLabel(d)}</option>)}</select></label>
     <label>Court<select name="court" defaultValue={group?0:target?.court??first?.court??1}>{group&&<option value={0}>Keep current courts</option>}{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name} · {c.venue}</option>)}</select></label>
     <label>Start time<TimeSelect name="time" defaultValue={clock(target?.start??first?.start??settings.opening)} required/></label>
     <button className="es-primary" type="submit">Check and move</button>
-    {alternatives.length>0&&<div className="rh-actions"><p>Times checked for this simulated run</p>{alternatives.map(a=><button key={[a.day,a.court,a.start].join(":")} className="es-secondary" type="button" onClick={()=>onMove(ids,a)}>{dayLabel(fixture.days[a.day])} · {clock(a.start)}{a.court?" · "+fixture.courts[a.court-1]?.name:""}</button>)}</div>}
+
   </form>;
 }
 
@@ -577,16 +627,18 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
         {groups.length>1&&<button type="button" className="es-secondary" onClick={()=>setAllPools(true)}>Compare pools</button>}</div>
       <p>{group.qualify} advance · {group.games.length} matches{locked?" · Locked":""}</p>
       <LeagueTable rows={rows} scoring={group.scoring} title={group.name+" standings"} complete={complete} advances={advances} ineligible={group.ineligible}
-        action={row=><button type="button" className="es-secondary" disabled={locked||kept} onClick={()=>onEntrant(row.entry,current)} aria-label={"Move "+row.entry.name}>Move</button>}
-        drag={row=>({draggable:!locked&&!kept,className:"rh-pool-entry",onDragStart:e=>writeDrag(e,{type:"entrant",id:row.entry.id}),
-          onDragOver:locked||kept?undefined:allowDrop,onDrop:locked||kept?undefined:e=>onDrop(e,current,row.entry.id)})}/>
+        action={row=><div className="rh-pair-move">
+          {!locked&&!kept&&<span className="rh-drag-label" aria-hidden="true" draggable onDragStart={e=>startDrag(e,"entrant",row.entry.id)}>⋮⋮ Drag</span>}
+          <button type="button" className="es-secondary" disabled={locked||kept} onClick={()=>onEntrant(row.entry,current)} aria-label={"Move "+row.entry.name}>Move</button>
+        </div>}
+        drag={row=>({draggable:!locked&&!kept,className:"rh-pool-entry",onDragStart:e=>startDrag(e,"entrant",row.entry.id)})}/>
       {!locked&&groups.length>1&&<div className="rh-pool-targets" aria-label="Drop an entry into a different pool">
-        <p>Use Move, or drag a name onto a different pool.</p>
+        <p>Use <strong>Move</strong> in the table, or use the drag handle to drop the entry onto another pool below.</p>
         <div className="rh-actions">{groups.slice(Math.floor(current/8)*8,Math.floor(current/8)*8+8).map((g,j)=>{
           const i=Math.floor(current/8)*8+j;
           return <button type="button" key={g.id} className="es-secondary" disabled={keptGroups.has(g.id)}
-            onClick={()=>setPool(i)} aria-pressed={i===current} onDragOver={keptGroups.has(g.id)?undefined:allowDrop}
-            onDrop={keptGroups.has(g.id)?undefined:e=>onDrop(e,i)}>{g.name}</button>;
+            onClick={()=>setPool(i)} aria-pressed={i===current} onDragOver={keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop}
+            onDrop={keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,i);}}>{g.name}</button>;
         })}</div>
       </div>}
       <details><summary>Pool matches and controls</summary><ul className="rh-matches">{group.games.map(m=><li key={m.id}>
@@ -602,10 +654,10 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
       <p>{locked?"Pool assignments are locked in this rehearsal. Undo the draw to edit again.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
       <div className="rh-group-grid">{groups.slice(page*n,(page+1)*n).map((g,i)=>{
         const rows=standings(g,played),complete=g.games.every(m=>played.has(m.id)), advances=new Set(eligibleStandings(g,played).slice(0,g.qualify).map(r=>r.entry.id));
-        return <article className="rh-card" key={g.id} onDragOver={locked?undefined:allowDrop} onDrop={locked?undefined:e=>onDrop(e,page*n+i)}>
+        return <article className="rh-card" key={g.id} onDragOver={locked||keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,page*n+i);}}>
           <h3>{g.name}</h3><p>{plural(g.entries.length,"entry").replace("entrys","entries")} · {g.qualify?g.qualify+" advance":"Group standings only"}</p>
-          <ol className="rh-entries">{rows.map(row=><li key={row.entry.id} draggable={!locked&&!keptGroups.has(g.id)} onDragStart={e=>writeDrag(e,{type:"entrant",id:row.entry.id})}
-            onDragOver={locked?undefined:allowDrop} onDrop={locked?undefined:e=>{e.stopPropagation();onDrop(e,page*n+i,row.entry.id);}}>
+          <ol className="rh-entries">{rows.map(row=><li key={row.entry.id} draggable={!locked&&!keptGroups.has(g.id)} onDragStart={e=>startDrag(e,"entrant",row.entry.id)}
+            onDragOver={locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");}} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,page*n+i,row.entry.id);}}>
             <div><strong>{row.entry.name}</strong><span>{row.played?row.wins+" wins · "+row.played+" played":"Seed "+row.entry.seed}{row.entry.id===g.ineligible?" · Withdrawn":complete&&advances.has(row.entry.id)?" · Advances":""}</span></div>
             <button type="button" className="es-secondary" disabled={locked||keptGroups.has(g.id)} onClick={()=>onEntrant(row.entry,page*n+i)} aria-label={"Move "+row.entry.name}>Move</button>
           </li>)}</ol>
@@ -650,7 +702,7 @@ function DrawPanel({lab,division,played,onSeed,onSeedDrop,onTimes,onLineup}:{lab
   return <section className="rh-panel"><div className="rh-toolbar"><div><h2>Draws</h2><p>{formatLabels[division.format]}{division.unit==="teams"?" · Team ties":""}</p></div>
       <div className="rh-actions">{!division.groups.length&&<button className="es-secondary" type="button" onClick={()=>onSeed()}>Swap seed positions</button>}{division.unit==="teams"&&!division.poolPlan?.certified&&<button className="es-secondary" type="button" onClick={onLineup}>Change team lineup</button>}</div></div>
     {!division.groups.length&&<details><summary>See and move seeds</summary><ul className="rh-entries">{entries.slice(seedPage*showN,(seedPage+1)*showN).map(e=><li key={e.id} draggable
-      onDragStart={ev=>writeDrag(ev,{type:"seed",id:e.id})} onDragOver={allowDrop} onDrop={ev=>onSeedDrop(ev,e)}>
+      onDragStart={ev=>startDrag(ev,"seed",e.id)} onDragOver={ev=>markDrop(ev,"seed")} onDragLeave={clearDrop} onDrop={ev=>{delete ev.currentTarget.dataset.dropReady;onSeedDrop(ev,e);}}>
       <span><strong>{e.seed} · {e.name}</strong></span><button className="es-secondary" type="button" onClick={()=>onSeed(e)}>Swap</button></li>)}</ul>
       {entries.length>showN&&<Pagination page={seedPage} total={entries.length} per={showN} setPage={setSeedPage}/>}</details>}
     <div className="rh-inputs"><label>Part of the draw<select value={stage} onChange={e=>{setStage(e.target.value);setRound(0);setPage(0);}}><option value="all">Full draw</option>{stages.map(s=><option key={s}>{s}</option>)}</select></label>
@@ -680,7 +732,7 @@ type Attention=ReturnType<typeof scanConflicts>;
 function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,possible,missing,locksWithIssues,onMove,onKeep,onDelay,onDrop}:{
  lab:Rehearsal;day:number;division:Division;played:Map<string,Result>;slots:Slot[];setDay:(day:number)=>void;slotCount:number;
  hard:Attention;possible:Attention;missing:number;locksWithIssues:number;onMove:(ids:string[],name:string,target?:Picked)=>void;
- onKeep:(id:string)=>void;onDelay:(slot:Slot)=>void;onDrop:(ids:string[],target:Picked)=>void;
+ onKeep:(id:string)=>void;onDelay:(slot:Slot)=>void;onDrop:(id:string,target:{day:number;court:number;start:number},end:number)=>void;
 }){
   const {fixture,draw,settings}=lab;
   const [search,setSearch]=useState("");
@@ -704,11 +756,12 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
   function gameCard(s:Slot,compact=false):ReactNode{
     const g=draw.byId.get(s.game)!, other=draw.divisions.find(d=>d.id===g.division);
     const label=g.team?"Team tie "+g.number+" · Line "+(s.line+1):"Match "+g.number;
-    return <li className="rh-match" key={s.id} draggable={!isPlayed(s)} onDragStart={e=>writeDrag(e,{type:"slot",ids:[s.id]})}>
+    return <li className="rh-match" key={s.id} draggable={!isPlayed(s)} onDragStart={e=>startDrag(e,"slot",s.id)}>
       <div><small>{clock(s.start)} · {fixture.courts[s.court-1]?.name??"Closed court"} · {other?.name}</small>
         <strong>{gameText(draw,g,played)}</strong><small>{label}{s.pinned?" · Time kept":""}{isPlayed(s)?" · Played":""}{g.onlyIfBWon?" · If needed":""}</small></div>
       {!isPlayed(s)&&<div className="rh-actions">
-        <button className="es-secondary" type="button" onClick={()=>onMove([s.id],label)} aria-label={"Move "+label}>Move</button>
+        {compact&&<span className="rh-drag-label" aria-hidden="true" draggable onDragStart={e=>startDrag(e,"slot",s.id)}>⋮⋮ Drag</span>}
+        <button className={compact?"es-secondary":"es-primary"} type="button" onClick={()=>onMove([s.id],label)} aria-label={"Move "+label}>Move</button>
         {!compact&&<button className="es-secondary" type="button" aria-expanded={inspect===s.id} onClick={()=>setInspect(inspect===s.id?"":s.id)}>More</button>}
         {inspect===s.id&&<><button className="es-secondary" type="button" onClick={()=>onKeep(s.id)}>{s.pinned?"Allow time to move":"Keep this time"}</button>
           <button className="es-secondary" type="button" onClick={()=>onDelay(s)}>Test a 15-minute delay</button></>}
@@ -718,6 +771,23 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
   return <section className="rh-panel">
     <div className="rh-toolbar"><div><h2>Schedule</h2><p>{lab.schedule.slots.size.toLocaleString("en-GB")} of {slotCount.toLocaleString("en-GB")} court slots placed in this simulated run.</p></div>
       <label>Day<select value={day} onChange={e=>{setDay(Number(e.target.value));setPage(0);}}>{fixture.days.map((d,i)=><option key={d} value={i}>{dayLabel(d)}</option>)}</select></label></div>
+    <div className="rh-actions"><button className="es-secondary" type="button" aria-expanded={capacity} onClick={()=>setCapacity(x=>!x)}>{capacity?"Hide player capacity":"Check player capacity"}</button></div>
+    {capacity&&<PlayerCapacityPanel lab={lab} played={played}/>}
+    <p className="rh-note">Times are based on one repeatable run. Later rounds can change when different players advance.</p>
+    <div className="rh-schedule-mode">
+      <div><strong>{grid?"Court board":"Match list"}</strong><p>{grid?"Drag a match into a court time block, or use Move.":"Use Move beside a match to see checked times."}</p></div>
+      <button className="es-secondary" type="button" aria-pressed={grid} onClick={()=>setGrid(v=>!v)}>{grid?"Show match list":"Open court board"}</button>
+    </div>
+    <div className="rh-inputs">
+      <label>Find a player, division or court<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder="Search this day"/></label>
+      <label>Show<select value={selectedOnly?"division":"all"} onChange={e=>{setSelectedOnly(e.target.value==="division");setPage(0);}}><option value="division">Selected division</option><option value="all">All divisions</option></select></label>
+      <label>Court<select value={actualCourt} onChange={e=>{setCourt(Number(e.target.value));setPage(0);}}><option value={0}>All courts</option>{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name} · {c.venue}</option>)}</select></label>
+    </div>
+    {!!blocks.length&&<ul className="rh-reservations">{blocks.map((b,i)=><li key={b.name+":"+i}><strong>{b.name}</strong> · {fixture.courts[b.court-1]?.name} · {clock(b.start)}–{clock(b.end)}</li>)}</ul>}
+    {grid?<CourtBoard lab={lab} day={day} selectedCourt={actualCourt} slots={filtered} card={s=>gameCard(s,true)} onDrop={onDrop}/>:
+    <>{filtered.length>0?<ul className="rh-matches">{filtered.slice(allVisible*showN,(allVisible+1)*showN).map(s=>gameCard(s))}</ul>:<p>No matches on this day and selection. Try another day or show all divisions.</p>}
+      {filtered.length>showN&&<Pagination page={allVisible} total={filtered.length} per={showN} setPage={setPage}/>}</>}
+    <details className="rh-schedule-diagnostics"><summary>{missing+hard.length+locksWithIssues+possible.length?"Schedule issues and checks":"Schedule checks"}</summary>
     <div className={hard.length||missing||locksWithIssues?"rh-attention rh-urgent":"rh-attention"}><h3>Needs attention</h3>
       {missing||hard.length||locksWithIssues||possible.length?<ul>
         {missing>0&&<li><strong>{plural(missing,"slot")} without a time.</strong> Try more courts or longer court hours. Some later rounds are waiting on earlier matches.</li>}
@@ -729,36 +799,31 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
         <ul>{lab.schedule.unplaced.slice(0,5).map(u=><li key={u.id}>{draw.divisions.find(d=>d.id===draw.byId.get(u.game)?.division)?.name} · Match {draw.byId.get(u.game)?.number}. {u.reason}</li>)}
           {[...hard.slice(0,4),...possible.slice(0,4)].map(c=><li key={c.a.id+":"+c.b.id}><strong>{c.kind==="possible"?"Could clash":"Clash"}</strong> · {playerLabel(fixture,c.player)} {c.rest?"could need more rest":"appears in two overlapping slots"} between {draw.divisions.find(d=>d.id===draw.byId.get(c.a.game)?.division)?.name} at {clock(c.a.start)} and {draw.divisions.find(d=>d.id===draw.byId.get(c.b.game)?.division)?.name} at {clock(c.b.start)}.</li>)}</ul></details>}
     </div>
-    <div className="rh-actions"><button className="es-secondary" type="button" aria-expanded={capacity} onClick={()=>setCapacity(x=>!x)}>{capacity?"Hide player capacity":"Check player capacity"}</button></div>
-    {capacity&&<PlayerCapacityPanel lab={lab} played={played}/>}
-    <p className="rh-note">Times are based on one repeatable run. Later rounds can change when different players advance.</p>
-    <div className="rh-inputs">
-      <label>Find a player, division or court<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder="Search this day"/></label>
-      <label>Show<select value={selectedOnly?"division":"all"} onChange={e=>{setSelectedOnly(e.target.value==="division");setPage(0);}}><option value="division">Selected division</option><option value="all">All divisions</option></select></label>
-      <label>Court<select value={actualCourt} onChange={e=>{setCourt(Number(e.target.value));setPage(0);}}><option value={0}>All courts</option>{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name} · {c.venue}</option>)}</select></label>
-      <button className="es-secondary" type="button" aria-pressed={grid} onClick={()=>setGrid(v=>!v)}>{grid?"Show day list":"Show court board"}</button>
-    </div>
-    {!!blocks.length&&<ul className="rh-reservations">{blocks.map((b,i)=><li key={b.name+":"+i}><strong>{b.name}</strong> · {fixture.courts[b.court-1]?.name} · {clock(b.start)}–{clock(b.end)}</li>)}</ul>}
-    {grid?<CourtBoard lab={lab} day={day} selectedCourt={actualCourt} slots={filtered} card={s=>gameCard(s,true)} onDrop={onDrop}/>:
-    <>{filtered.length>0?<ul className="rh-matches">{filtered.slice(allVisible*showN,(allVisible+1)*showN).map(s=>gameCard(s))}</ul>:<p>No matches on this day and selection. Try another day or show all divisions.</p>}
-      {filtered.length>showN&&<Pagination page={allVisible} total={filtered.length} per={showN} setPage={setPage}/>}</>}
+    </details>
   </section>;
 }
 
-function CourtBoard({lab,day,selectedCourt,slots,card,onDrop}:{lab:Rehearsal;day:number;selectedCourt:number;slots:Slot[];card:(s:Slot)=>ReactNode;onDrop:(ids:string[],target:Picked)=>void}){
+function CourtBoard({lab,day,selectedCourt,slots,card,onDrop}:{lab:Rehearsal;day:number;selectedCourt:number;slots:Slot[];card:(s:Slot)=>ReactNode;onDrop:(id:string,target:{day:number;court:number;start:number},end:number)=>void}){
   const [offset,setOffset]=useState(0);
   const available=lab.fixture.courts.slice(0,lab.settings.courtCount),per=3;
   const page=Math.min(offset,Math.ceil(available.length/per)-1);
   const courts=selectedCourt?available.filter(c=>c.id===selectedCourt):available.slice(page*per,(page+1)*per);
-  const start=lab.settings.opening,end=lab.settings.closing;
-  const times=Array.from({length:Math.ceil((end-start)/30)},(_,i)=>start+i*30);
-  return <div><p className="rh-note">Drag a match to a court and time. For an exact five-minute start or if you don’t drag, use the match’s Move button.</p>
+  return <div><p className="rh-note">We’ll look for a valid start inside the time block you drop into. If none fits, choose another time. We won’t move a different match to make room.</p>
     {!selectedCourt&&available.length>per&&<Pagination page={page} total={available.length} per={per} setPage={setOffset}/>}
-    <div className="rh-court-board">{courts.map(c=><article className="rh-court" key={c.id}><h3>{c.name}</h3><small>{c.venue}</small>
-      {times.map(t=><div className="rh-drop-slot" key={t} onDragOver={allowDrop} onDrop={e=>{
-        const d=dragData(e);if(d.type==="slot"&&Array.isArray(d.ids)&&d.ids.every(id=>typeof id==="string"))onDrop(d.ids,{day,court:c.id,start:t});
-      }}><strong>{clock(t)}</strong><ul className="rh-matches">{slots.filter(s=>s.court===c.id&&s.start>=t&&s.start<t+30).map(card)}</ul></div>)}
-    </article>)}</div>
+    <div className="rh-court-board">{courts.map(c=>{
+      const hours=courtHours(lab.settings,day,c.id);
+      const times=hours?Array.from({length:Math.ceil((hours.end-hours.start)/30)},(_,i)=>hours.start+i*30):[];
+      return <article className="rh-court" key={c.id}><h3>{c.name}</h3><small>{hours?clock(hours.start)+"–"+clock(hours.end):"Closed on this day"}</small>
+        {times.map(t=>{
+          const end=Math.min(t+30,hours!.end),matches=slots.filter(s=>s.court===c.id&&s.start>=t&&s.start<end);
+          const reservations=lab.settings.blocks.filter(b=>b.day===day&&b.court===c.id&&b.start<end&&b.end>t);
+          return <div className="rh-drop-slot" key={t} data-court={c.name} data-time={clock(t)} onDragOver={e=>markDrop(e,"slot")} onDragLeave={clearDrop} onDrop={e=>{
+            delete e.currentTarget.dataset.dropReady;
+            const id=readDrag(e,"slot");if(id)onDrop(id,{day,court:c.id,start:t},end);
+          }}><strong>{clock(t)}–{clock(end)}</strong>{reservations.map((b,i)=><small key={i}>Reserved {clock(b.start)}–{clock(b.end)} · {b.name}</small>)}{matches.length?<ul className="rh-matches">{matches.map(card)}</ul>:!reservations.length?<small>Drop into this time block</small>:null}</div>;
+        })}
+      </article>;
+    })}</div>
   </div>;
 }
 function SettingsPanel({lab,division,day,propose,onUpset,onWithdraw}:{lab:Rehearsal;division:Division;day:number;propose:(next:Rehearsal,title:string)=>void;onUpset:()=>void;onWithdraw:(id:string)=>void}){

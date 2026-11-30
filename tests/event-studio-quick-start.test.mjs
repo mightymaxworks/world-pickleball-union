@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import vm from "node:vm";
+import ts from "typescript";
+import * as model from "../src/lib/events/model.ts";
+import * as sanction from "../src/lib/events/sanction.ts";
+import * as competition from "../src/lib/events/competition.ts";
+
+const require=createRequire(import.meta.url);
+const source=readFileSync(new URL("../src/app/event-studio/studio.tsx",import.meta.url),"utf8");
+const {outputText}=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}});
+function flatten(node){
+ if(Array.isArray(node))return node.flatMap(flatten);
+ if(!node||typeof node!=="object")return [];
+ return [node,...flatten(node.props?.children)];
+}
+function element(tree,find){
+ const value=flatten(tree).find(find);assert.ok(value,"expected control is present");return value;
+}
+test("beginner flow requests only a private draft, then shows the event overview",async()=>{
+ const hooks=[];let cursor=0;
+ const mockReact={
+  useState(input){const i=cursor++;if(!(i in hooks))hooks[i]=typeof input==="function"?input():input;return [hooks[i],value=>{hooks[i]=typeof value==="function"?value(hooks[i]):value;}];},
+  useRef(input){const i=cursor++;if(!(i in hooks))hooks[i]={current:input};return hooks[i];},
+  useMemo(make){return make();},useEffect(){},useEffectEvent(fn){return fn;},
+ };
+ const posts=[];
+ const exports={};
+ const org={id:"wpu",name:"World Pickleball Union"};
+ vm.runInNewContext(outputText,{
+  exports,Intl,crypto,fetch:async(url,options)=>{
+    const body=JSON.parse(options.body);posts.push({url,body});
+    return {ok:true,json:async()=>({event:{id:"event",slug:"club-test",organisation:org,revision:1,publishedRevision:null,draft:body.draft}})};
+  },
+  require(id){
+   if(id==="react")return mockReact;
+   if(id==="@/lib/events/model")return model;
+   if(id==="@/lib/events/sanction")return sanction;
+   if(id==="@/lib/events/competition")return competition;
+   if(id==="next/dynamic")return {default:()=>()=>null};
+   if(id==="next/link"||id.startsWith("."))return {default:()=>null,WorkspaceStatus:()=>null,WorkspaceNext:()=>null};
+   return require(id);
+  },
+ },{filename:"studio.tsx"});
+ const render=()=>{cursor=0;return exports.default({organisations:[org],initialEvents:[]});};
+ const click=(tree,label)=>element(tree,n=>n.type==="button"&&n.props.children===label).props.onClick();
+ click(render(),"Create a tournament");
+ let tree=render();
+ assert.ok(flatten(tree).some(x=>x.type==="h1"&&x.props.children==="Start a tournament"));
+ assert.ok(!flatten(tree).some(x=>x.type==="button"&&x.props.children==="Review & publish"));
+ const input=(match,value)=>element(tree,n=>n.type==="input"&&match(n.props)).props.onChange({target:{value}});
+ input(x=>x.placeholder==="e.g. Saturday Club Open","Club Test");
+ input(x=>x.type==="date","2026-12-12");
+ input(x=>x.placeholder==="Court or venue name","Court Hall");
+ tree=render();
+ element(tree,n=>n.type==="form").props.onSubmit({preventDefault(){}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(posts.length,1);
+ assert.equal(posts[0].url,"/api/event-studio");
+ assert.equal(posts[0].body.action,"create");
+ assert.equal(posts[0].body.draft.title,"Club Test");
+ assert.equal(posts[0].body.draft.divisions[0].kind,"doubles");
+ assert.equal(posts[0].body.draft.divisions[0].format,"round-robin");
+ assert.ok(flatten(render()).some(x=>x.type==="h1"&&x.props.children==="Club Test"));
+});
