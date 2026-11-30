@@ -14,6 +14,7 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
       <div className="es-poster-copy"><p className="es-kicker">Hosted by {organiser}</p>
         <h1>{programme.title || "Untitled event"}</h1>{programme.description && <p>{programme.description}</p>}
         <div className="es-event-facts"><span>{displayDate(programme.date)}</span><span>{programme.venue || "Venue to be added"}</span></div>
+        {!preview&&registrations.some(r=>r.accepting)&&<div className="es-event-entry-action"><Link className="es-primary" href="#event-divisions">Choose a division</Link></div>}
       </div>
       <div className="es-poster-art" aria-hidden="true">
         <svg viewBox="0 0 600 310" preserveAspectRatio="xMidYMid slice">
@@ -32,7 +33,7 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
         </svg>
       </div>
     </div>
-    {!!scheduled.divisions.length && <div className="es-lineup-preview es-public-divisions">
+    {!!scheduled.divisions.length && <div id="event-divisions" className="es-lineup-preview es-public-divisions">
       <div className="es-preview-heading"><div><p className="es-kicker">Competition</p><h2>Divisions</h2></div>{!preview&&<span>{registrations.some(r=>r.accepting)?"Registration open":"Registration not open"}</span>}</div>
       <div className="es-public-cards">{scheduled.divisions.map(division=>{const registration=registrations.find(r=>r.divisionId===division.id);return <section key={division.id} className="es-kind-tournament">
         <p className="es-kicker">{divisionKinds[division.kind].label}</p>

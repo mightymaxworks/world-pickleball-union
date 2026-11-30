@@ -1,5 +1,8 @@
 "use client";
 
+import LeagueTable from "./league-table";
+
+import TimeSelect from "./time-select";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { formatLabels, gameLines, isActive, playersOnLine, resolve, slotId, standings, eligibleStandings, type Division, type Draw, type Entry, type Game, type Group, type Result, type Source } from "@/lib/rehearsal/draw";
 import { courtHours, playerLabel, sample, type Fixture, type Settings } from "@/lib/rehearsal/fixture";
@@ -142,7 +145,9 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   function previewPool(result:PlanChange,title:string,extra:string){
     if(!current)return;
     if("error" in result){setError(result.error);return;}
-    askDrawEdit(result.state,title,extra,current,"draws");
+    const changesScores=[...played.keys()].some(id=>!result.state.played.has(id));
+    if(changesScores)askDrawEdit(result.state,title,extra,current,"draws");
+    else commit(result.state,title==="Apply pool draw settings"?"Updated in rehearsal. Use Undo to go back.":title+". Nothing went live.");
   }
   function seedSwap(a:string,b:string){
     if(!lab||!current)return;
@@ -304,6 +309,9 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         }}>Try this in a copy</button>}
         <button className="es-back" type="button" onClick={()=>setReview(null)}>Cancel</button>
       </div></div>;
+  const poolTable=<GroupsPanel compact={current.format==="pools"} key={current.id} groups={groups} played={played} locked={!!current.poolPlan?.certified} keptGroups={lab.keptGroups} onKeepGroup={g=>commit(keepGroup(lab,g.id),lab.keptGroups.has(g.id)?g.name+" can be edited again.":g.name+" will keep its members.")} onEntrant={(entry,group)=>{setEdit({kind:"entrant",entry,group});setError("");}}
+      onDrop={(e,group,swap)=>{const data=dragData(e);const entry=data.id&&lab.draw.entries.get(data.id);if(data.type==="entrant"&&entry)changeGroup(entry,group,swap);}}
+      onTimes={g=>{setTab("schedule");setEdit({kind:"slot",ids:g.games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),name:g.name});}}/>;
   return <section className="es-rehearsal">
     <div className="rh-toolbar"><button className="es-back" type="button" disabled={savingSettings} onClick={exit}>Back to Event Studio</button>
       <button className="es-secondary" type="button" disabled={!undo.length||savingSettings} onClick={undoLast}>Undo</button></div>
@@ -442,12 +450,10 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       {edit.kind==="slot"&&room&&<button className="es-secondary" type="button" onClick={()=>{setEdit(null);setReview(room);setError("");}}>Preview making room</button>}
       <button className="es-back" type="button" onClick={()=>{setEdit(null);setError("");setRoom(null);setAlternatives([]);}}>Close editor</button>
     </div>}
-    {tab==="groups"&&<GroupsPanel key={current.id} groups={groups} played={played} locked={!!current.poolPlan?.certified} keptGroups={lab.keptGroups} onKeepGroup={g=>commit(keepGroup(lab,g.id),lab.keptGroups.has(g.id)?g.name+" can be edited again.":g.name+" will keep its members.")} onEntrant={(entry,group)=>{setEdit({kind:"entrant",entry,group});setError("");}}
-      onDrop={(e,group,swap)=>{const data=dragData(e);const entry=data.id&&lab.draw.entries.get(data.id);if(data.type==="entrant"&&entry)changeGroup(entry,group,swap);}}
-      onTimes={g=>{setTab("schedule");setEdit({kind:"slot",ids:g.games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),name:g.name});}}/>}
+    {tab==="groups"&&poolTable}
     {tab==="draws"&&current.format==="pools"&&<PoolDrawBuilder key={current.id} lab={lab} division={current} groups={groups} played={played}
       onStart={()=>previewPool(startPoolBuilder(lab,current.id),"Open pool draw builder","This starts a private knockout preview.")}
-      onGroups={()=>changeTab("groups")}
+      poolTable={poolTable}
       onUpdate={(settings,count,seats,reseed)=>previewPool(updatePoolDraw(lab,current.id,settings,count,seats,reseed),
         "Apply pool draw settings","Changing draw rules starts a fresh rehearsal of this division. The knockout is recalculated.")}
       onLock={()=>{
@@ -457,8 +463,8 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       }}
       onWithdraw={entry=>previewPool(rehearsePoolWithdrawal(lab,current.id,entry),"Rehearse a withdrawal",
         current.poolPlan?.certified?"The bracket stays put. The relevant knockout match becomes a walkover.":"Only this rehearsal is changed. The pool standings and eligible qualifiers are checked again.")}/>}
-    {tab==="draws"&&<DrawPanel key={current.id} lab={lab} division={current} played={played} onSeed={entry=>setEdit({kind:"seeds",entry})} onLineup={()=>setEdit({kind:"lineup"})} onSeedDrop={(e,target)=>{const d=dragData(e);if(d.type==="seed"&&d.id)seedSwap(d.id,target.id);}}
-      onTimes={(games,label)=>{setTab("schedule");setEdit({kind:"slot",ids:games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),name:label});}}/>}
+    {tab==="draws"&&<details open={current.format!=="pools"||undefined} className="rh-draw-details"><summary>Match list and bracket</summary><DrawPanel key={current.id} lab={lab} division={current} played={played} onSeed={entry=>setEdit({kind:"seeds",entry})} onLineup={()=>setEdit({kind:"lineup"})} onSeedDrop={(e,target)=>{const d=dragData(e);if(d.type==="seed"&&d.id)seedSwap(d.id,target.id);}}
+      onTimes={(games,label)=>{setTab("schedule");setEdit({kind:"slot",ids:games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),name:label});}}/></details>}
     {tab==="schedule"&&<SchedulePanel lab={lab} day={day} division={current} played={played} slots={activeSlots} setDay={setDay} slotCount={slotCount}
       hard={hard} possible={maybe} missing={missing} locksWithIssues={locksWithIssues} onMove={(ids,name,target)=>{setEdit({kind:"slot",ids,name,target});setError("");setAlternatives([]);setRoom(null);}} onKeep={keep} onDelay={s=>{
         const settings={...lab.settings,extraMinutes:{...lab.settings.extraMinutes,[s.id]:(lab.settings.extraMinutes?.[s.id]??0)+15}};
@@ -551,16 +557,47 @@ function SlotEditor({fixture,settings,schedule,ids,target,name,onMove,alternativ
   }}><div><h2>Move {name}</h2><p>{group?"Choose a new start for the whole selection. The gaps between its matches stay the same.":"Pick a new court and time. Other matches stay where they are."}</p></div>
     <label>Day<select name="day" defaultValue={target?.day??first?.day??0}>{fixture.days.map((d,i)=><option value={i} key={d}>{dayLabel(d)}</option>)}</select></label>
     <label>Court<select name="court" defaultValue={group?0:target?.court??first?.court??1}>{group&&<option value={0}>Keep current courts</option>}{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name} · {c.venue}</option>)}</select></label>
-    <label>Start time<input type="time" name="time" step={300} defaultValue={clock(target?.start??first?.start??settings.opening)} required/></label>
+    <label>Start time<TimeSelect name="time" defaultValue={clock(target?.start??first?.start??settings.opening)} required/></label>
     <button className="es-primary" type="submit">Check and move</button>
     {alternatives.length>0&&<div className="rh-actions"><p>Times checked for this simulated run</p>{alternatives.map(a=><button key={[a.day,a.court,a.start].join(":")} className="es-secondary" type="button" onClick={()=>onMove(ids,a)}>{dayLabel(fixture.days[a.day])} · {clock(a.start)}{a.court?" · "+fixture.courts[a.court-1]?.name:""}</button>)}</div>}
   </form>;
 }
 
-function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGroup,locked}:{groups:Group[];played:Map<string,Result>;keptGroups:Set<string>;locked:boolean;onKeepGroup:(g:Group)=>void;onEntrant:(entry:Entry,i:number)=>void;onDrop:(e:DragEvent,i:number,swap?:string)=>void;onTimes:(g:Group)=>void}) {
+function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGroup,locked,compact=false}:{compact?:boolean;groups:Group[];played:Map<string,Result>;keptGroups:Set<string>;locked:boolean;onKeepGroup:(g:Group)=>void;onEntrant:(entry:Entry,i:number)=>void;onDrop:(e:DragEvent,i:number,swap?:string)=>void;onTimes:(g:Group)=>void}) {
   const [page,setPage]=useState(0);
+  const [pool,setPool]=useState(0);
+  const [allPools,setAllPools]=useState(false);
+  const current=Math.min(pool,Math.max(0,groups.length-1)), group=groups[current];
+  if(compact&&group&&!allPools){
+    const rows=standings(group,played), complete=group.games.every(g=>played.has(g.id)), kept=keptGroups.has(group.id);
+    const advances=new Set(eligibleStandings(group,played).slice(0,group.qualify).map(r=>r.entry.id));
+    return <section className="rh-panel rh-pool-table">
+      <div className="rh-toolbar"><h3>Pool standings</h3><label>Pool<select value={current} onChange={e=>setPool(Number(e.target.value))}>
+        {groups.map((g,i)=><option key={g.id} value={i}>{g.name} · {g.entries.length} entries</option>)}</select></label>
+        {groups.length>1&&<button type="button" className="es-secondary" onClick={()=>setAllPools(true)}>Compare pools</button>}</div>
+      <p>{group.qualify} advance · {group.games.length} matches{locked?" · Locked":""}</p>
+      <LeagueTable rows={rows} scoring={group.scoring} title={group.name+" standings"} complete={complete} advances={advances} ineligible={group.ineligible}
+        action={row=><button type="button" className="es-secondary" disabled={locked||kept} onClick={()=>onEntrant(row.entry,current)} aria-label={"Move "+row.entry.name}>Move</button>}
+        drag={row=>({draggable:!locked&&!kept,className:"rh-pool-entry",onDragStart:e=>writeDrag(e,{type:"entrant",id:row.entry.id}),
+          onDragOver:locked||kept?undefined:allowDrop,onDrop:locked||kept?undefined:e=>onDrop(e,current,row.entry.id)})}/>
+      {!locked&&groups.length>1&&<div className="rh-pool-targets" aria-label="Drop an entry into a different pool">
+        <p>Use Move, or drag a name onto a different pool.</p>
+        <div className="rh-actions">{groups.slice(Math.floor(current/8)*8,Math.floor(current/8)*8+8).map((g,j)=>{
+          const i=Math.floor(current/8)*8+j;
+          return <button type="button" key={g.id} className="es-secondary" disabled={keptGroups.has(g.id)}
+            onClick={()=>setPool(i)} aria-pressed={i===current} onDragOver={keptGroups.has(g.id)?undefined:allowDrop}
+            onDrop={keptGroups.has(g.id)?undefined:e=>onDrop(e,i)}>{g.name}</button>;
+        })}</div>
+      </div>}
+      <details><summary>Pool matches and controls</summary><ul className="rh-matches">{group.games.map(m=><li key={m.id}>
+        <strong>Match {m.number} · Round {m.round}</strong><small>{played.get(m.id)?played.get(m.id)!.winner.name+" won":"Not played"}</small></li>)}</ul>
+        <div className="rh-actions"><button type="button" className="es-secondary" onClick={()=>onTimes(group)}>Move pool match times</button>
+          {!locked&&<button type="button" className="es-secondary" onClick={()=>onKeepGroup(group)}>{kept?"Allow pool edits":"Keep this pool"}</button>}
+        </div></details>
+    </section>;
+  }
   const n=8;
-  return <section className="rh-panel"><h2>Groups</h2>
+  return <section className="rh-panel"><div className="rh-toolbar"><h2>Groups</h2>{compact&&<button type="button" className="es-secondary" onClick={()=>setAllPools(false)}>Show one pool</button>}</div>
     {!groups.length?<p>This division goes straight into a knockout draw. Choose Draws to see it.</p>:<>
       <p>{locked?"Pool assignments are locked in this rehearsal. Undo the draw to edit again.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
       <div className="rh-group-grid">{groups.slice(page*n,(page+1)*n).map((g,i)=>{
@@ -744,12 +781,12 @@ function SettingsPanel({lab,division,day,propose,onUpset,onWithdraw}:{lab:Rehear
       }}><h3>Keep a division together</h3><label>{division.name} must play<select name="day" defaultValue={division.requiredDay??-1}><option value={-1}>Any day</option>{fixture.days.map((d,i)=><option value={i} key={d}>{dayLabel(d)}</option>)}</select></label>
         <button className="es-secondary" type="submit">Check schedule</button></form>
       <form className="rh-inputs" onSubmit={e=>{
-        e.preventDefault();const data=new FormData(e.currentTarget),opening=minute(String(data.get("opening"))),closing=minute(String(data.get("closing"))),courtCount=Number(data.get("courts"));
+        e.preventDefault();const data=new FormData(e.currentTarget),opening=minute(String(data.get("opening"))),closing=data.get("closing")==="24:00"?1440:minute(String(data.get("closing"))),courtCount=Number(data.get("courts"));
         if(!Number.isInteger(opening)||!Number.isInteger(closing)||closing-opening<settings.minutes||opening%5||closing%5||courtCount<1||courtCount>fixture.courts.length){setMessage("Choose valid hours on five-minute marks and at least one court.");return;}
         const windows=settings.windows?.map(w=>({...w,start:opening,end:closing}));
         setMessage("");propose(replaceSettings(lab,{...settings,opening,closing,courtCount,windows}),"Use the same hours for open courts");
       }}><h3>Change court hours</h3>{settings.windows&&<p>Apply these hours to all currently open courts. Closed courts stay closed.</p>}<label>Courts in use<input name="courts" type="number" min={1} max={fixture.courts.length} defaultValue={settings.courtCount} required/></label>
-        <label>Open<input name="opening" type="time" step={300} defaultValue={clock(settings.opening)} required/></label><label>Close<input name="closing" type="time" step={300} defaultValue={clock(settings.closing)} required/></label>
+        <label>Open<TimeSelect name="opening" defaultValue={clock(settings.opening)} required/></label><label>Close<TimeSelect name="closing" midnight defaultValue={clock(settings.closing)} required/></label>
         <button className="es-secondary" type="submit">Check schedule</button></form>
       <form className="rh-inputs" onSubmit={e=>{
         e.preventDefault();const data=new FormData(e.currentTarget),court=Number(data.get("court"));
@@ -758,13 +795,13 @@ function SettingsPanel({lab,division,day,propose,onUpset,onWithdraw}:{lab:Rehear
       }}><h3>Test a court closure</h3><label>Court on {dayLabel(fixture.days[day])}<select name="court">{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <button className="es-secondary" type="submit">Check schedule</button></form>
       <form className="rh-inputs" onSubmit={e=>{
-        e.preventDefault();const data=new FormData(e.currentTarget),court=Number(data.get("court")),start=minute(String(data.get("start"))),end=minute(String(data.get("end"))),name=String(data.get("name")).trim();
+        e.preventDefault();const data=new FormData(e.currentTarget),court=Number(data.get("court")),start=minute(String(data.get("start"))),end=data.get("end")==="24:00"?1440:minute(String(data.get("end"))),name=String(data.get("name")).trim();
         const hours=courtHours(settings,day,court);
         if(!name||!Number.isInteger(start)||!Number.isInteger(end)||start%5||end%5||start>=end||!hours||start<hours.start||end>hours.end){setMessage("Give the reservation a name and choose times during court hours.");return;}
         if(settings.blocks.some(b=>b.day===day&&b.court===court&&b.start<end&&start<b.end)){setMessage("That reservation overlaps another blocked time.");return;}
         setMessage("");propose(replaceSettings(lab,{...settings,blocks:[...settings.blocks,{day,court,start,end,name}]}),"Reserve time for "+name);
       }}><h3>Reserve a court</h3><label>What for?<input name="name" maxLength={60} placeholder="Open final" required/></label><label>Court<select name="court">{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label>From<input name="start" type="time" step={300} required/></label><label>Until<input name="end" type="time" step={300} required/></label><button className="es-secondary" type="submit">Check schedule</button></form>
+        <label>From<TimeSelect name="start" required/></label><label>Until<TimeSelect name="end" midnight required/></label><button className="es-secondary" type="submit">Check schedule</button></form>
       <form className="rh-inputs" onSubmit={e=>{e.preventDefault();onWithdraw(String(new FormData(e.currentTarget).get("entry")));}}>
         <h3>Test a withdrawal</h3><label>Entry<select name="entry" required defaultValue=""><option value="">Choose an entry</option>{division.entries.map(e=><option value={e.id} key={e.id}>{e.name}</option>)}</select></label>
         <button className="es-secondary" type="submit">Try withdrawal</button><p>Set this before playing. Their remaining matches become walkovers. Court time remains reserved.</p></form>

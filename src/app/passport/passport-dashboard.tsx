@@ -1,5 +1,6 @@
 "use client";
 
+import { WorkspaceNext } from "../workspace-ui/workspace";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -211,6 +212,8 @@ export default function PassportDashboard() {
         {state.kind === "error" && <section className="pp-panel pp-entry"><p role="alert">Your Passport is temporarily unavailable.</p><button className="pp-button pp-primary" onClick={() => { setState({ kind: "loading" }); setRetry(count => count + 1); }}>Try again</button></section>}
         {state.kind === "unavailable" && <section className="pp-panel pp-entry"><h2>No Passport found</h2><p>You’re signed in, but we couldn’t find a Passport for this account.</p><a className="pp-link" href="mailto:support@worldpickleball.world">Contact WPU support</a></section>}
         {passport && <>
+          <WorkspaceNext title="Your tournament entries" detail="Check your partner, payment and confirmation in one place."
+            action={<Link className="pp-button pp-primary" href="/passport/entries">View my entries</Link>} />
           <nav className="pp-nav" aria-label="Passport sections">
             <a href="#credential">Credential</a><a href="#profile">My profile</a><a href="#sporting-record">Sporting record</a>
           </nav>

@@ -440,3 +440,59 @@
 .rh-pool-grid li>button[aria-pressed=true]{outline:2px solid #436f3b;background:#e2efd8}
 .rh-pool-builder pre{max-width:100%;overflow:auto;padding:.55rem;background:#fff;border-radius:.5rem}
 @media(max-width:540px){.rh-pool-grid{grid-template-columns:1fr}.rh-pool-form label{flex-basis:100%}}
+
+.es-draft-status{font-size:.9rem;color:var(--es-soft);font-weight:650}
+.rh-pool-table-scroll{overflow:auto}
+.rh-pool-table table{width:100%;border-collapse:collapse;text-align:left}
+.rh-pool-table :is(th,td){padding:.45rem;border-bottom:1px solid var(--es-border);vertical-align:middle}
+.rh-pool-table thead th{background:#eef3e6}
+.rh-pool-table th small{display:block;color:var(--es-soft)}
+.rh-pool-entry[draggable=true]{cursor:grab}
+.rh-pool-tabs,.rh-pool-targets .rh-actions{flex-wrap:wrap}
+.rh-pool-tabs button[aria-pressed=true],.rh-pool-targets button[aria-pressed=true]{background:#dfeccd;color:#254526}
+.rh-pool-targets>p{padding-bottom:.4rem}
+.rh-pool-totals{padding:.6rem;background:white;border-radius:.5rem}
+.rh-draw-details{border:1px solid var(--es-border);border-radius:.55rem;padding:.5rem;background:#fff}
+.es-forecast-form,.es-forecast-result{display:grid;gap:.65rem;min-width:0}
+.es-forecast-result{border:1px solid var(--es-border);border-radius:.65rem;background:#f1f6eb;padding:.85rem}
+.es-forecast-result table{width:100%;border-collapse:collapse;text-align:left}
+.es-forecast-result :is(th,td){padding:.4rem;border-bottom:1px solid var(--es-border);vertical-align:top}
+.es-time-pair{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:.35rem;align-items:center;min-width:0}
+.es-time-pair select{width:100%;min-width:0}
+
+/* Shared workspace hierarchy: the current task and its next action come first. */
+.es-workspace-home .es-start-top{align-items:start}
+.es-workspace-home h1{line-height:1.04}
+.es-workspace-home .es-start-top .es-actions{margin-top:1rem;justify-content:start}
+.es-home-filters{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:1rem;margin-bottom:1rem}
+.es-home-filters .es-studio-sections{margin:0;padding:0;border:0}
+.es-home-filters label{display:grid;gap:.4rem;min-width:min(100%,14rem);font-weight:700}
+.es-home-filters input{min-height:2.75rem;border:1px solid #b0c2b7;border-radius:.55rem;background:white;padding:.5rem .75rem}
+.es-practice{margin:1rem 0;padding:.9rem;border-top:1px solid #cbd8ce}
+.es-practice summary{cursor:pointer;font-weight:700;width:fit-content}
+.es-event-overview{padding:clamp(1rem,4vw,2.5rem)}
+.es-event-overview .es-reg-head{margin-bottom:1rem}
+.es-overview-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.65rem}
+.es-overview-steps .es-existing{margin:0}
+.es .es-primary,.es .es-secondary,.es .es-section-tab{min-height:2.75rem}
+.es .es-section-tab:focus-visible,.es .es-existing:focus-visible,.es .es-primary:focus-visible,.es .es-secondary:focus-visible{outline:2px solid #213e71;outline-offset:3px}
+.es-league-settings{border:1px solid #d2ddd4;padding:1rem;border-radius:.65rem;margin:0;min-width:0}
+.es-league-settings legend{font-weight:800;padding:0 .4rem}
+.es-league-table{width:100%;border:1px solid #ccd9d0;border-radius:.7rem;overflow:hidden;margin-block:.75rem}
+.es-league-table table{width:100%;border-collapse:collapse;table-layout:auto}
+.es-league-table th,.es-league-table td{padding:.45rem .65rem;border-bottom:1px solid #d3ded5;text-align:left;vertical-align:middle;min-width:0;overflow-wrap:anywhere}
+.es-league-table thead{background:#eef4ee}
+.es-league-table thead th{font-size:.875rem}
+.es-league-table tr:last-child td,.es-league-table tr:last-child th{border-bottom:0}
+.es-league-advances{background:#f0f6e2}
+.es-league-table .es-league-narrow{display:none}
+.es-league-name{appearance:none;text-align:left;min-height:2.75rem;padding:.3rem 0;color:#193e34;font-weight:750;cursor:pointer;text-decoration:underline;text-underline-offset:.15em;overflow-wrap:anywhere}
+.es-league-tag{display:block;font-size:.8rem;color:#253e36;font-weight:750}
+.es-league-detail{background:#f5f8f6;font-size:.9rem}
+.es-league-rule{font-size:.9rem}
+@media(max-width:48rem){.es-league-table .es-league-extra{display:none}}
+@media(max-width:36rem){.es-league-table .es-league-wide{display:none}.es-league-table .es-league-narrow{display:table-cell}.es-league-table th,.es-league-table td{padding:.35rem .35rem}.es-league-table .es-secondary{padding:.3rem .4rem;font-size:.8rem}}
+.es-event-entry-action{margin-top:1.15rem}
+.es-public-divisions{scroll-margin-top:1.25rem}
+.es-entry-notice .es-primary{margin-top:.35rem}
+.es-run-timing .es-primary{justify-self:start}

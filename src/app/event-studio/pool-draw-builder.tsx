@@ -1,32 +1,33 @@
 "use client";
 
-import { useState, type DragEvent, type FormEvent } from "react";
+import { useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { bracketSize, drawModes, earliestPoolRematch, firstOpponents, opponentOptions, protectedSeats, qualifierKey, seedOrder, slotLabel, swapBracket, validateBracket, type DrawMode, type PoolMethod, type Seat } from "@/lib/rehearsal/pool-draw";
 import { poolReceipt, pointsOf, previewQualifiers, type PoolSettings } from "@/lib/rehearsal/pool-plan";
 import { type Division, type Group, type Result } from "@/lib/rehearsal/draw";
 import { poolQualifiers, type Rehearsal } from "@/lib/rehearsal/session";
 
 type Props={lab:Rehearsal;division:Division;played:Map<string,Result>;groups:Group[];
-  onStart:()=>void;onGroups:()=>void;onUpdate:(settings:PoolSettings,count:number,seats?:Seat[],reseed?:boolean)=>void;
+  poolTable:ReactNode;onStart:()=>void;onUpdate:(settings:PoolSettings,count:number,seats?:Seat[],reseed?:boolean)=>void;
   onLock:()=>void;onWithdraw:(entry:string)=>void};
 const seatType="application/x-wpu-pool-slot";
+type BuilderView="pools"|"draw"|"options";
 const fmt=(n:number)=>n.toLocaleString("en-GB");
 
 export default function PoolDrawBuilder(props:Props){
   const {division,groups,onStart}=props;
+  const [view,setView]=useState<BuilderView>("pools");
   const plan=division.poolPlan;
   if(!groups.length)return null;
   if(!plan)return <section className="rh-panel rh-pool-builder"><h3>Pool-to-knockout builder</h3>
     <p>Try seeded, random and manual draws without changing the tournament.</p>
     <button type="button" className="es-secondary rh-guide-inline" onClick={onStart}>Open pool draw builder</button></section>;
-  return <Builder {...props} key={JSON.stringify([plan.settings,plan.manual,plan.certified?.seed,plan.lateWithdrawal])}/>;
+  return <Builder {...props} view={view} onView={setView} key={JSON.stringify([plan.settings,plan.manual,plan.certified?.seed,plan.lateWithdrawal])}/>;
 }
-function Builder({lab,division,played,groups,onGroups,onUpdate,onLock,onWithdraw}:Props){
+function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdraw,view,onView}:Props&{view:BuilderView;onView:(view:BuilderView)=>void}){
   const plan=division.poolPlan!, {settings,certified}=plan, locked=!!certified;
   const [method,setMethod]=useState(settings.method);
   const [count,setCount]=useState(groups.length);
   const [advance,setAdvance]=useState(settings.advance);
-  const [mode,setMode]=useState(settings.mode);
   const [target,setTarget]=useState("0:1");
   const [check,setCheck]=useState<{options:string[];exact:boolean}>();
   const [checking,setChecking]=useState(false);
@@ -41,7 +42,7 @@ function Builder({lab,division,played,groups,onGroups,onUpdate,onLock,onWithdraw
   const uneven=new Set(groups.map(g=>g.entries.length)).size>1;
   const withdrawable=division.entries.filter(e=>!locked||certified.entries.includes(e.id));
   const receipt=poolReceipt(division);
-  const changed=count!==groups.length||advance!==settings.advance||method!==settings.method||mode!==settings.mode;
+  const changed=count!==groups.length||advance!==settings.advance||method!==settings.method;
   const manual=settings.mode==="manual";
   const latestSeats=manual?plan.manual:plan.layout?.seats;
   const present=latestSeats?.filter(Boolean).length===available.length&&latestSeats?.length===size;
@@ -52,8 +53,7 @@ function Builder({lab,division,played,groups,onGroups,onUpdate,onLock,onWithdraw
   function configure(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     const reseed=count!==groups.length||method!==settings.method&&method!=="manual";
-    onUpdate({...settings,method,advance,mode},count,
-      mode==="manual"&&settings.mode==="manual"&&!reseed&&advance===settings.advance?plan.manual:undefined,reseed);
+    onUpdate({...settings,method,advance},count,!reseed&&advance===settings.advance?plan.manual:undefined,reseed);
   }
   function savePoints(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
@@ -88,41 +88,45 @@ function Builder({lab,division,played,groups,onGroups,onUpdate,onLock,onWithdraw
   }
   return <section className="rh-panel rh-pool-builder" aria-label="Pool-to-knockout draw builder">
     <div><p className="es-kicker">Private rehearsal · {locked?"Draw locked":"Planning preview"}</p><h3>Pool-to-knockout builder</h3>
-      <p>{locked?"Pool standings and knockout slots are locked in this rehearsal. Use Undo to revisit the draw.":"Plan who advances, then lock the rehearsal draw after pool play. Preview opponents are not final."}</p></div>
-    <div className="rh-guide-counts" aria-label="Bracket totals">
-      <p><strong>{fmt(qualifiers.length)}</strong> qualifiers</p><p><strong>{fmt(size)}</strong> bracket slots</p>
-      <p><strong>{fmt(byes)}</strong> byes</p><p><strong>{fmt(Math.max(0,qualifiers.length-size/2))}</strong> opening matches</p>
-    </div>
-    <ol className="rh-pool-steps" aria-label="Draw steps">
-      <li>1. Build pools</li><li>2. Choose who advances</li><li>3. Choose a draw</li><li>4. Check and lock</li>
-    </ol>
-    {!locked&&<form className="rh-inputs rh-pool-form" onSubmit={configure}>
+      <p>{locked?"Pool standings and knockout slots are locked in this rehearsal. Use Undo to revisit the draw.":"Check your pools first, then set up the knockout."}</p></div>
+    <nav className="rh-tabs rh-pool-tabs" aria-label="Pool draw builder views">
+      {([["pools","Pool table"],["draw","Knockout"],["options","More options"]] as const).map(([key,label])=><button type="button"
+        key={key} className="es-section-tab" aria-pressed={view===key} onClick={()=>onView(key)}>{label}</button>)}
+    </nav>
+    {view==="pools"&&<>
+      {poolTable}
+    {!locked&&<details><summary>Change pool setup</summary><form className="rh-inputs rh-pool-form" onSubmit={configure}>
       <label>Number of pools<input type="number" min={1} max={max} value={count} disabled={method==="manual"} onChange={e=>setCount(e.target.valueAsNumber||0)} required/></label>
       <label>Pool placement<select value={method} onChange={e=>{const next=e.target.value as PoolMethod;setMethod(next);if(next==="manual")setCount(groups.length);}}>
         <option value="snake">Snake seeding</option><option value="pots">Draw within seed pots</option><option value="manual">Place entries manually</option></select></label>
       <label>Advance per pool<select value={advance} onChange={e=>setAdvance(Number(e.target.value) as 1|2)}><option value={2}>Top two</option><option value={1}>Winner only</option></select></label>
-      <label>Knockout mode<select value={mode} onChange={e=>setMode(e.target.value as DrawMode)}>
-        {Object.entries(drawModes).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
       <button type="submit" className="es-primary" disabled={!changed}>Preview changes</button>
       {settings.method!=="manual"&&!settings.withdrew&&<button type="button" className="es-secondary" disabled={changed}
         onClick={()=>onUpdate(settings,groups.length,undefined,true)}>Rebuild pools from points</button>}
-    </form>}
-    <p><strong>{drawModes[settings.mode]}.</strong> {locked?"":"Changing draw rules after pool play starts resets this division’s simulated results. "}Pool winners have priority for byes, but a bye is not guaranteed. A bye does not count as a match.</p>
+    </form></details>}
     <details><summary>Check pool sizes and match counts</summary>
       {uneven&&<p>Pool sizes differ. The number of opponents and the share of each pool advancing may not be the same.</p>}
       <ul>{groups.map(g=><li key={g.id}>{g.name} · {g.entries.length} entries · {g.games.length} matches · {g.qualify} advance
         {g.entries.length%2!==0?" · One entry rests each round":""}{g.ineligible?" · Withdrawal recorded":""}</li>)}</ul>
       <p>Standings use wins, head-to-head for two tied entries, then a mini-table for larger ties. The mini-table uses wins, point difference capped at 10 per match, then a recorded lot.</p>
     </details>
-    {!locked&&<div className="rh-actions"><button className="es-secondary" type="button" onClick={onGroups}>Move or swap pool entries</button></div>}
-    {settings.mode==="seeded"&&!locked&&<details><summary>Set frozen points for protected seeds</summary>
-      <p>{lab.fixture.entryMode==="confirmed"?"This rehearsal does not fetch an official WPU ranking snapshot. Enter frozen discipline points, or 0 for an unranked entry.":"Expected and sample points are fictional. Enter a different points list if you want to test one."} Pool winners earn protected positions. Points order those winners.</p>
-      <details><summary>See entry numbers</summary><ol>{division.entries.map(e=><li key={e.id}>{e.name}{pointsOf(e,settings)!==undefined?" · "+pointsOf(e,settings)+" points":""}</li>)}</ol></details>
-      <form className="rh-pool-points" onSubmit={savePoints}><label>Ranking snapshot date (optional)<input type="date" name="points-cutoff" defaultValue={settings.pointsCutoff??""}/></label><label>One entry number and points per line<textarea name="ranking-points" rows={5} placeholder={"1,420\n2,275\n3,0"}
-        defaultValue={division.entries.flatMap((e,i)=>settings.points?.[e.id]!==undefined?[(i+1)+","+settings.points[e.id]]:[]).join("\n")}/></label>
-        {pointsError&&<p className="es-error" role="alert">{pointsError}</p>}
-        <button type="submit" className="es-secondary rh-guide-inline">Use these points in rehearsal</button></form>
-    </details>}
+      <button type="button" className="es-primary rh-guide-inline" onClick={()=>onView("draw")}>View knockout</button>
+    </>}
+    {view==="draw"&&<>
+      <p className="rh-pool-totals"><strong>{fmt(qualifiers.length)} qualifiers</strong> · {fmt(size)} slots · {fmt(byes)} byes · {fmt(Math.max(0,qualifiers.length-size/2))} opening matches</p>
+      {!locked&&<div className="rh-inputs"><label>Knockout mode<select value={settings.mode} onChange={e=>onUpdate({...settings,mode:e.target.value as DrawMode},groups.length)}>
+        {Object.entries(drawModes).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
+        {settings.mode==="seeded"&&lab.fixture.entryMode==="confirmed"&&<button type="button" className="es-secondary" onClick={()=>onView("options")}>Enter ranking points</button>}
+      </div>}
+      <p>Pool winners have priority for byes, but a bye is not guaranteed.</p>
+    <div className="rh-pool-lock">
+      {!locked?<><h4>Lock rehearsal draw</h4>
+        <p>{rankings?"Pool results are complete. Check the standings before locking.": "Use Play next round or Run available matches to finish the pools. The knockout won’t play until you lock its draw."}</p>
+        {missingPoints>0&&settings.mode==="seeded"&&<p className="rh-attention">Frozen points are missing for {missingPoints} pool {missingPoints===1?"winner":"winners"}. Enter points or choose Full Random.</p>}
+        <button type="button" className="es-primary rh-guide-inline" disabled={!rankings||!plan.layout||settings.mode==="seeded"&&missingPoints>0||changed} onClick={onLock}>Lock this rehearsal draw</button>
+      </>:<><p role="status">Draw locked in rehearsal. You can now play the knockout.</p>
+        <details><summary>See reproducible draw record</summary><pre>{JSON.stringify(receipt,null,2)}</pre></details></>}
+    </div>
     {plan.layout?.byeLot===false&&<p className="rh-attention">No independent bye lottery could be verified within the rehearsal search limit. This preview uses a checked allocation subject to the draw constraints.</p>}
     {plan.layout&&earliestPoolRematch(plan.layout.seats)&&<p className={plan.layout.split?"rh-note":"rh-attention"}>
       Earliest possible same-pool rematch · {earliestPoolRematch(plan.layout.seats)}. The first played match, including after a bye, is checked separately.</p>}
@@ -137,6 +141,17 @@ function Builder({lab,division,played,groups,onGroups,onUpdate,onLock,onWithdraw
       if(!size)return;
       onUpdate(settings,groups.length,[...available,...Array<null>(byes).fill(null)]);
     }}>Reset manual slots</button>}
+      <button type="button" className="es-secondary rh-guide-inline" onClick={()=>onView("options")}>Check possible opponents</button>
+    </>}
+    {view==="options"&&<>
+    {settings.mode==="seeded"&&!locked&&<details open={lab.fixture.entryMode==="confirmed"||undefined}><summary>Set frozen points for protected seeds</summary>
+      <p>{lab.fixture.entryMode==="confirmed"?"This rehearsal does not fetch an official WPU ranking snapshot. Enter frozen discipline points, or 0 for an unranked entry.":"Expected and sample points are fictional. Enter a different points list if you want to test one."} Pool winners earn protected positions. Points order those winners.</p>
+      <details><summary>See entry numbers</summary><ol>{division.entries.map(e=><li key={e.id}>{e.name}{pointsOf(e,settings)!==undefined?" · "+pointsOf(e,settings)+" points":""}</li>)}</ol></details>
+      <form className="rh-pool-points" onSubmit={savePoints}><label>Ranking snapshot date (optional)<input type="date" name="points-cutoff" defaultValue={settings.pointsCutoff??""}/></label><label>One entry number and points per line<textarea name="ranking-points" rows={5} placeholder={"1,420\n2,275\n3,0"}
+        defaultValue={division.entries.flatMap((e,i)=>settings.points?.[e.id]!==undefined?[(i+1)+","+settings.points[e.id]]:[]).join("\n")}/></label>
+        {pointsError&&<p className="es-error" role="alert">{pointsError}</p>}
+        <button type="submit" className="es-secondary rh-guide-inline">Use these points in rehearsal</button></form>
+    </details>}
     {key&&plan.layout&&<details><summary>Check opponent choices</summary>
       <p>{locked?"This check uses the certified seed positions. The published rehearsal layout stays locked.":"This check uses the preview seed positions. Final opponent choices can change with the standings."}</p>
       <div className="rh-actions"><label>Finishing position<select value={key} onChange={e=>{setTarget(e.target.value);setCheck(undefined);}} disabled={checking}>
@@ -145,19 +160,12 @@ function Builder({lab,division,played,groups,onGroups,onUpdate,onLock,onWithdraw
       {check&&<p role="status"><strong>{check.exact?check.options.length:"At least "+check.options.length} possible {check.options.length===1?"opponent":"opponents"} for {slotLabel(key)}</strong>
         {check.options.length?" · "+check.options.map(slotLabel).join(", "):""}. {!check.exact?"Search limit reached. This is not a complete count.":check.options.length===1?"This slot has a fixed opponent under the checked rules.":""}</p>}
     </details>}
-    <div className="rh-pool-lock">
-      {!locked?<><h4>Lock rehearsal draw</h4>
-        <p>{rankings?"Pool results are complete. Check the standings before locking.": "Use Play next round or Run available matches to finish the pools. The knockout won’t play until you lock its draw."}</p>
-        {missingPoints>0&&settings.mode==="seeded"&&<p className="rh-attention">Frozen points are missing for {missingPoints} pool {missingPoints===1?"winner":"winners"}. Enter points or choose Full Random.</p>}
-        <button type="button" className="es-primary rh-guide-inline" disabled={!rankings||!plan.layout||settings.mode==="seeded"&&missingPoints>0||changed} onClick={onLock}>Lock this rehearsal draw</button>
-      </>:<><p role="status">Draw locked in rehearsal. You can now play the knockout.</p>
-        <details><summary>See reproducible draw record</summary><pre>{JSON.stringify(receipt,null,2)}</pre></details></>}
-    </div>
     {!settings.withdrew&&!plan.lateWithdrawal&&<details><summary>Test a withdrawal</summary>
       <p>{locked?"A qualifier withdraws before the first knockout match. The bracket stays put and their opponent receives a walkover.":"During pool play their matches are excluded. After the pools finish, the next eligible finisher from the same pool takes the available place."}</p>
       <div className="rh-actions"><label>Entry that withdraws<select value={withdraw} onChange={e=>setWithdraw(e.target.value)}><option value="">Choose an entry</option>
         {withdrawable.map(e=><option value={e.id} key={e.id}>{e.name}</option>)}</select></label>
         <button type="button" className="es-secondary" disabled={!withdraw} onClick={()=>onWithdraw(withdraw)}>Preview withdrawal</button></div></details>}
+    </>}
   </section>;
 }
 function BracketSeats({seats,editable,available,qualifiers,onApply,names,shownSeeds}:{seats:Seat[];editable:boolean;available:string[];qualifiers:ReturnType<typeof previewQualifiers>;onApply:(value:Seat[])=>void;names:Map<string,string|undefined>;shownSeeds:Map<string,number>}){

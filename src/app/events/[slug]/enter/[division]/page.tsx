@@ -29,10 +29,11 @@ export default async function EntryPage({params,searchParams}:{
     <p className="es-kicker">Tournament entry</p><h1>{plan.name}</h1>
     <p><strong>{formatFee(plan.fee)}</strong> · {feeUnit(plan.kind)} · {plan.accepting?"Entries close "+closing+" · "+plan.timeZone:"Registration closed"}</p>
     {plan.minimumAge&&<p>{isSinglesKind(plan.kind)?"Players":"Both partners"} must be {plan.minimumAge} or older on {displayDate(plan.eventDate)}.</p>}
-    {plan.terms && <div className="es-entry-notice"><strong>Cancellation terms</strong><p>{plan.terms}</p></div>}
+
     {!account?<><p>Sign in or create your WPU Passport to {q.invite?"accept a doubles invitation":"enter or check an entry"}.</p>
       <Link href={"/join?"+query} className="es-primary">Continue with WPU Passport</Link></>:
       <EntryForm event={slug} division={division} invite={q.invite} plan={plan} returned={q.checkout==="returned"}/>}
+    {plan.terms&&<details className="es-entry-notice"><summary>Cancellation and refund terms</summary><p>{plan.terms}</p></details>}
     <p>Questions or changes to a paid entry? <a href={"mailto:"+plan.contact}>Contact the organiser</a>.</p>
   </section></div></main>;
 }

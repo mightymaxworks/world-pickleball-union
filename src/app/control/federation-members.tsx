@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { WorkspaceStatus } from "../workspace-ui/workspace";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { memberCategories, type MemberFilters, type MemberRecord, type MemberSummary } from "@/lib/federations/member-fields";
 
@@ -109,27 +110,29 @@ export default function FederationMembers({ scopes }: { scopes: Scope[] }) {
 
   return <section className="wc-box" aria-labelledby="wc-fm">
     <p className="wc-label">Federation administration</p>
-    <h2 id="wc-fm" tabIndex={-1} ref={heading}>Federation Members</h2>
-    <p>Manage your local roster of WPU-approved affiliations.</p>
+    <h2 id="wc-fm" tabIndex={-1} ref={heading}>Federation members</h2>
+    <p>Find a player, open their record, or export the filtered roster.</p>
     {playerId && <MemberDetails key={slug + playerId} slug={slug} playerId={playerId} close={closeRecord}
       changed={() => { setCursors([""]); requery(); }} />}
     <div hidden={Boolean(playerId)}>
-      <div className="wc-form"><label>Federation<select value={slug} disabled={csvBusy} onChange={event => {
+      {scopes.length>1?<div className="wc-form"><label>Federation<select value={slug} disabled={csvBusy} onChange={event => {
         setSlug(event.target.value);
         setFilters(empty);
         setCursors([""]);
         requery();
-      }}>{scopes.map(scope => <option key={scope.slug} value={scope.slug}>{scope.name}</option>)}</select></label></div>
+      }}>{scopes.map(scope => <option key={scope.slug} value={scope.slug}>{scope.name}</option>)}</select></label></div>:<p><strong>{scopes[0]?.name}</strong></p>}
       <form key={slug} className="wc-form" onSubmit={apply}>
         <div className="wc-member-grid">
-          <label>Search members<input name="q" maxLength={100} placeholder="Name, WPU Player ID or local member number" /></label>
-          <label>Primary club<input name="club" maxLength={100} placeholder="Any club" /></label>
-          <label>Category<select name="category"><Categories label="All categories" /></select></label>
-          <label>Roster status<select name="status"><option value="">All statuses</option><option value="listed">Listed</option>
+          <label>Find a member<input type="search" name="q" maxLength={100} placeholder="Name, WPU Player ID or member number" /></label>
+          <label>Status<select name="status"><option value="">All statuses</option><option value="listed">Listed</option>
             <option value="on_hold">On hold</option></select></label>
         </div>
+        <details><summary>More filters</summary><div className="wc-member-grid">
+          <label>Primary club<input name="club" maxLength={100} placeholder="Any club" /></label>
+          <label>Category<select name="category"><Categories label="All categories" /></select></label>
+        </div></details>
         <div className="wc-actions">
-          <button type="submit">Apply filters</button>
+          <button type="submit">Search members</button>
           <button type="reset" className="wc-secondary" onClick={() => {
             setFilters(empty);
             setCursors([""]);
@@ -148,7 +151,7 @@ export default function FederationMembers({ scopes }: { scopes: Scope[] }) {
             <div><h3>{member.displayName}</h3><p>{member.playerId}</p>
               <p>{[member.membershipNumber && "Member no. " + member.membershipNumber, member.club,
                 member.category && memberCategories[member.category]].filter(Boolean).join(" · ") || "No local details recorded"}</p>
-              <span className="wc-state">{rosterLabel(member.rosterStatus)}</span>
+              <WorkspaceStatus tone={member.rosterStatus==="on_hold"?"attention":"ready"}>{rosterLabel(member.rosterStatus)}</WorkspaceStatus>
             </div>
             <button type="button" aria-label={"Open record for " + member.displayName} onClick={event => {
               openedFrom.current = event.currentTarget;
@@ -259,13 +262,14 @@ function MemberDetails({ slug, playerId, close, changed }: {
         </div>
         <button type="submit" disabled={busy}>Save local details</button>
       </form>
-      <form className="wc-form wc-case" onSubmit={event => void submit(event, "set_roster_status")}>
-        <h3>{record.rosterStatus === "listed" ? "Put member on hold" : "Restore member to roster"}</h3>
+      <details className="wc-case">
+        <summary>{record.rosterStatus==="listed"?"Review membership hold":"Review restoring member"}</summary>
+        <form className="wc-form" onSubmit={event => void submit(event, "set_roster_status")}>
         <p>This changes the local roster only. The player’s WPU affiliation, ID and competition eligibility stay the same.</p>
         <label>Reason<input name="reason" maxLength={240} required placeholder="Avoid private or sensitive information" /></label>
         <button type="submit" disabled={busy}>{record.rosterStatus === "listed" ? "Put on hold" : "Restore to roster"}</button>
-      </form>
-      <details className="wc-case" open>
+      </form></details>
+      <details className="wc-case">
         <summary>Roster history</summary>
         {record.history.length ? <><p>Up to 30 recent changes</p><ol>{record.history.map((event, index) => {
           const at = new Date(event.changedAt.replace(" ", "T") + "Z");
