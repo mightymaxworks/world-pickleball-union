@@ -9,11 +9,14 @@ function finish({placement}: {placement:Placement}){
   if(placement.stage==="final")return placement.place===1?"Champion":"Runner-up";
   return (placement.stage==="knockout"?"Tied ":"")+ordinal(placement.place)+" place";
 }
+export function CompetitionResultSummary({event,division,date,partner,placement,incomplete}:{event:string;division:string;date?:string;partner?:string;placement?:Placement;incomplete?:string}){
+  return <><strong>{event}</strong>
+    <p>{division}{date&&<> · <time dateTime={date}>{new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(date))}</time></>}</p>
+    <p><b>{placement?finish({placement}):incomplete}</b>{partner&&<> · With {partner}</>}</p></>;
+}
 function Cards({records}:{records:SportingResult[]}){
   return <ul className="pp-competition-results">{records.map(item=><li key={item.eventSlug+"/"+item.divisionId}>
-    <strong>{item.event}</strong>
-    <p>{item.division} · <time dateTime={item.date}>{new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeZone:"UTC"}).format(new Date(item.date))}</time></p>
-    <p><b>{finish(item)}</b> · With {item.partner}</p>
+    <CompetitionResultSummary {...item}/>
     {item.award&&<details><summary>{item.award.points} provisional points · {item.award.counted?"Counts towards best 10":"Outside best 10"}</summary>
       <p>{item.award.tier} · {item.award.placePoints} placement points × {item.award.fieldPercent}% for field size. Verified result revision {item.revision}.</p>
     </details>}

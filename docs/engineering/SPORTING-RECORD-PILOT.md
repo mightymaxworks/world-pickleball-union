@@ -4,6 +4,10 @@ An organiser publishes verified results in Event Studio as before. Both members 
 
 Unpublished scoring and unrepublished corrections never appear in Passport. The current record is resolved through the locked roster’s entry IDs and the two stable person IDs. There are no public identity or award fields added to the verified event result. Previously published results can appear as history but do not get new points retrospectively.
 
+## Rehearsal preview
+
+In **Rehearse → Results → Preview player record**, pick a player in the current singles or doubles division. The preview uses the active rehearsal, including a confirmed-roster snapshot when selected, and shows the same event, partner, and placement summary as Passport. A finish stays pending until the division is complete. There are no verified links, point awards, or writes to Passport or Live.
+
 ## Private prototype calculation
 
 `doubles-preview-v1` is **not an official numerical policy**. It produces private estimates only for newly verified sanctioned men’s, women’s or mixed doubles pool-to-knockout divisions with no age restriction, at least four pairs, and recorded non-walkover outcomes throughout. Uncategorised open doubles, round robin, age divisions and walkovers still show their verified histories but no estimates. Pending or revoked sanction handling and official rankings are outside this prototype.
