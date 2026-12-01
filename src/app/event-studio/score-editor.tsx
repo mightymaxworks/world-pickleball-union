@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { gamesWon, outcomeGames, outcomeText, outcomeWinner, parseOutcome, validGame, type MatchFormat, type Outcome, type GameScore } from "@/lib/tournaments/round-robin";
+import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
 
 export default function ScoreEditor({names,previous,format=1,busy,onCancel,onSave}:{names:[string,string];previous?:Outcome;format?:MatchFormat;busy:boolean;onCancel:()=>void;onSave:(outcome:Outcome,reason:string)=>void}) {
@@ -36,7 +37,7 @@ export default function ScoreEditor({names,previous,format=1,busy,onCancel,onSav
       </>:<label>Winner<select required value={winner} onChange={e=>setWinner(e.target.value as "a"|"b"|"")}><option value="">Choose the winner</option><option value="a">{names[0]}</option><option value="b">{names[1]}</option></select></label>}
       {previous&&<label>Correction reason<input required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
     </fieldset>
-    {outcome&&<p role="status"><strong>{names[outcomeWinner(outcome)==="a"?0:1]} win · {outcomeText(outcome)}.</strong> Saving updates the standings or knockout.</p>}
+    {outcome&&<MatchWinner name={names[outcomeWinner(outcome)==="a"?0:1]} detail={outcomeText(outcome)} preview/>}
     {error&&<p className="es-error" role="alert">{error}</p>}
     <div className="es-reg-actions"><button className="es-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button>
       <button className="es-primary" type="submit" disabled={busy}>{previous?"Save correction":"Save score"}</button></div>

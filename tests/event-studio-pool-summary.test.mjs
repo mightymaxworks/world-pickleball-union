@@ -53,3 +53,22 @@ test("a swap receipt shows both directions and keeps practice undo separate from
   assert.match(view(false),/2 court slots to assign again./);
   assert.doesNotMatch(view(false),/Undo|rehearsal/);
 });
+
+test("player labels use a visible slash between partners and no slash for singles or bracket placeholders",()=>{
+  const label=(props)=>renderToStaticMarkup(createElement(labelModule.default,props));
+  assert.match(label({name:"Yara / Ali"}),/>Yara<.*es-player-separator"> \/ <.*>Ali</);
+  assert.doesNotMatch(label({name:"Yara Ali"}),/es-player-separator/);
+  assert.equal(label({name:"Winner of Match 7"}),"Winner of Match 7");
+  assert.match(label({name:"Doubles",players:[{name:"Yara",photo:"/player-photos/yara.webp"},{name:"Ali"}]}),/\/player-photos\/yara\.webp.*es-player-separator/);
+});
+
+test("the result names the winning pair and distinguishes an unsaved score preview",()=>{
+  const source=readFileSync(new URL("../src/app/event-studio/match-winner.tsx",import.meta.url),"utf8");
+  const winnerModule={};
+  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,
+    {exports:winnerModule,require:id=>id==="./player-label"?labelModule:require(id)});
+  const view=(preview)=>renderToStaticMarkup(createElement(winnerModule.default,{name:"Yara / Ali",detail:"Walkover",preview}));
+  assert.match(view(true),/role="status".*>Winner preview<.*Yara.*Ali.*Walkover/);
+  assert.match(view(false),/>Winner<.*Yara.*Ali.*Walkover/);
+  assert.doesNotMatch(view(false),/preview|role="status"/);
+});

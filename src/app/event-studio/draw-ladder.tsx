@@ -91,7 +91,7 @@ export default function DrawLadder({matches,label="Knockout ladder",slots,note}:
           <ol>{m.sides.map((side,i)=><li key={i} id={anchors.get(m.id)+"-side-"+i} data-won={side.won||undefined}>
             <div><strong><PlayerLabel name={side.name}/></strong>{side.source&&(side.from&&anchors.has(side.from)?
               <button type="button" className="es-ladder-source" onClick={()=>jump(anchors.get(side.from!)!,rounds.indexOf(matches.find(m=>m.id===side.from)!.round))}>{side.source}</button>:<small>{side.source}</small>)}</div>
-            {side.score!==undefined&&<span className="es-ladder-score">{side.score}</span>}{side.won&&<small className="es-ladder-won">Winner</small>}
+            {side.score!==undefined&&<span className="es-ladder-score">{side.score}</span>}{side.won&&<span className="es-winner-badge">Winner</span>}
           </li>)}</ol>
           {(m.meta||m.action||feeds.has(m.id))&&<footer>{m.meta&&<small>{m.meta}</small>}{m.action}
             {feeds.get(m.id)?.map(next=><button key={next.id} type="button" className="es-ladder-source es-ladder-forward"

@@ -1,6 +1,7 @@
-import { outcomeText } from "@/lib/tournaments/round-robin";
+import { outcomeText, outcomeWinner } from "@/lib/tournaments/round-robin";
 import DrawLadder from "../../../../event-studio/draw-ladder";
 import { buildMatchLadder } from "../../../../event-studio/match-ladder";
+import MatchWinner from "../../../../event-studio/match-winner";
 import PlayerLabel from "../../../../event-studio/player-label";
 import "../../../../event-studio/connected.css";
 import Link from "next/link";
@@ -25,7 +26,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
     <div className="es-shell es-run-results">
       <header className="es-reg-head"><p className="es-kicker">Organiser-verified results</p><h1>{published.name}</h1>
         <p>{published.title} · {displayDate(published.eventDate)} · {pools?"Pools, then knockout":"Round robin"}</p></header>
-      {final&&<section className="es-run-card"><h2>Final placings</h2><p><strong>Winner</strong> · <PlayerLabel name={pairs[final.winner]}/></p>
+      {final&&<section className="es-run-card"><h2>Final placings</h2><MatchWinner name={pairs[final.winner]}/>
         <p><strong>Runner-up</strong> · <PlayerLabel name={pairs[final.runnerUp]}/></p></section>}
       {bracket&&<DrawLadder slots={bracket.seats.length} matches={buildMatchLadder(pairs,bracket,matches.filter(m=>m.stage==="knockout"),true)}/>}
       {pools?<details className="es-run-card"><summary>View pool standings</summary>
@@ -34,7 +35,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
       <section className="es-run-card"><h2>Match outcomes</h2><ul className="es-run-matches">{matches.map(m=><li key={m.id}>
         <p className="es-kicker">{m.stage==="knockout"?"Knockout · ":m.pool===undefined?"":(pools?.[m.pool]?.name??"Pool")+" · "}Round {m.round}{m.court?" · "+m.court:""}</p>
         <strong><PlayerLabel name={pairs[m.a]}/> <span className="es-run-versus">vs</span> <PlayerLabel name={pairs[m.b]}/></strong>
-        {m.outcome&&(m.outcome.kind==="walkover"?<p>Walkover to <PlayerLabel name={pairs[m[m.outcome.winner]]}/></p>:<p>{outcomeText(m.outcome)}</p>)}
+        {m.outcome&&<MatchWinner name={pairs[m[outcomeWinner(m.outcome)]]} detail={outcomeText(m.outcome)}/>}
       </li>)}</ul></section>
       <p className="es-comp-help">Official WPU ranking points are not calculated by this pilot.</p>
     </div>

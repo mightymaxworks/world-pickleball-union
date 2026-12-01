@@ -7,11 +7,12 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import CourtTimeline from "./court-timeline";
 import ScoreEditor from "./score-editor";
-import { outcomeText, standings, type Match, type MatchFormats } from "@/lib/tournaments/round-robin";
+import { outcomeText, outcomeWinner, standings, type Match, type MatchFormats } from "@/lib/tournaments/round-robin";
 import type { runWorkspace } from "@/lib/tournaments/service";
 import type { EventRecord } from "@/lib/events/model";
 import DrawLadder from "./draw-ladder";
 import { buildMatchLadder } from "./match-ladder";
+import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
 import RunStandings from "./run-standings";
 import LeagueTable from "./league-table";
@@ -27,6 +28,9 @@ type Run=NonNullable<Awaited<ReturnType<typeof runWorkspace>>>;
 type Choice={id:string;name:string;started:boolean;published:boolean};
 const endpoint="/api/event-studio/run";
 const describe=(m:Match)=>!m.outcome?"Not scored":m.outcome.kind!=="walkover"?outcomeText(m.outcome):"Walkover to "+(m.outcome.winner==="a"?"pair A":"pair B");
+function RecordedWinner({match,pairs}:{match:Match;pairs:string[]}){
+  return match.outcome?<MatchWinner name={pairs[match[outcomeWinner(match.outcome)]]} detail={outcomeText(match.outcome)}/>:<small>Not scored</small>;
+}
 type CheckCourt=(edit:CourtEdit)=>Promise<{changes:CourtChange[]}|{error:string}>;
 type Send=(action:Record<string,unknown>,onSaved?:()=>void)=>void;
 
@@ -149,7 +153,7 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
         {!visible.length&&<p>No matches to show in this view.</p>}
         <ul className="es-run-matches">{visible.map(m=><li key={m.id}><div className="es-run-section-head"><div>
           <p className="es-kicker">{m.pool!==undefined?poolName(m.pool):m.stage==="knockout"?"Knockout":"Round robin"} · Round {m.round}{m.time?" · "+m.time+" · "+m.court:""}</p>
-          <strong><PlayerLabel name={pairs[m.a]}/> vs <PlayerLabel name={pairs[m.b]}/></strong><p>{describe(m)}</p></div>
+          <strong><PlayerLabel name={pairs[m.a]}/> vs <PlayerLabel name={pairs[m.b]}/></strong><RecordedWinner match={m} pairs={pairs}/></div>
           {m.court&&(!m.outcome||m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":"Enter score"}</button>}
         </div></li>)}</ul>
       </section>}
@@ -193,7 +197,8 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
         {fixtures.map(m=><li key={m.id} className="es-court-fixture">
           <strong>{m.time} · {m.pool!==undefined?poolName(m.pool):m.stage==="knockout"?"Knockout":"Round robin"}</strong>
           {connected&&!m.outcome&&<span className="es-court-fixture-state">{m.startedAt?"In play":m===next?"Up next":m.a<0||m.b<0?"Waiting for earlier results":""}</span>}
-          <p><PlayerLabel name={pairs[m.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[m.b]??"Earlier match winner"}/> · {describe(m)}</p>
+          <p><PlayerLabel name={pairs[m.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[m.b]??"Earlier match winner"}/></p>
+          {m.outcome&&<RecordedWinner match={m} pairs={pairs}/>}
           <div className="es-court-fixture-actions">
             {connected&&!m.outcome&&!m.startedAt&&(m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>{setScorePool(undefined);setMatchFeedback("");setCourtEdit(m.id);}}>Move</button>}
             {connected&&m===next&&m.time&&!fixtures.some(f=>f.startedAt&&!f.outcome)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>send({action:"start-match",match:m.id},()=>{setScorePool(undefined);setMatchFeedback("Match marked in play.");})}>Start match</button>}
@@ -231,7 +236,7 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
           advances={new Set(focusedPool.rows.slice(0,focusedPool.advances).map(r=>r.entry.id))}
           action={!complete&&!matches.some(m=>m.startedAt)&&tables.length>1?row=><button type="button" className="es-secondary" onClick={()=>setMove({pair:row.entry.pair,from:Number(poolFocus)})}>Move</button>:undefined}/>
         <details><summary>Pool matches</summary><ul className="es-run-matches">{poolMatches.filter(m=>m.pool===Number(poolFocus)).map(m=><li key={m.id}>
-          <strong><PlayerLabel name={pairs[m.a]}/> vs <PlayerLabel name={pairs[m.b]}/></strong><span>{describe(m)}</span>
+          <strong><PlayerLabel name={pairs[m.a]}/> vs <PlayerLabel name={pairs[m.b]}/></strong><RecordedWinner match={m} pairs={pairs}/>
         </li>)}</ul></details>
         {onReviewCourtImpact&&<button className="es-secondary" type="button" onClick={onReviewCourtImpact}>Review court impact</button>}
       </WorkspacePanel>}
@@ -298,13 +303,13 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
       <h2>{correctionMode?"Review corrected results":"Review final results"}</h2>
       {connected&&correctionMode&&<div className="es-connected-columns">
         <section className="es-connected-surface"><h3>Live record</h3><p>Corrections saved, not public yet.</p>
-          {result?.outcome&&<strong>{describe(result)}</strong>}</section>
+          {result?.outcome&&<RecordedWinner match={result} pairs={pairs}/>}</section>
         <section className="es-connected-surface"><h3>What players see</h3><p>The last published version remains visible.</p>
           {run.publicFinal?.outcome&&<strong>{describe(run.publicFinal)}</strong>}</section>
       </div>}
       {run.publishedRevision!==null&&<Link href={"/events/"+run.slug+"/results/"+run.divisionId}>View public results</Link>}
       {correctionMode&&<p>The last verified version stays public until you publish these corrections.</p>}
-      {result?.outcome&&<p>Final · {pairs[result.a]} vs {pairs[result.b]} · {describe(result)}</p>}
+      {result?.outcome&&!correctionMode&&<div><p>Final</p><RecordedWinner match={result} pairs={pairs}/></div>}
       {!canPublish?<p>{complete<matches.length||pools&&!pools.knockout?"Finish the competition and record all scores before publishing.":"This version is already public."}</p>:<>
         <p>Publishing shares display names, scores and standings. It does not award WPU ranking points.</p>
         <label className="es-run-toggle"><input type="checkbox" checked={verified} disabled={busy} onChange={e=>setVerified(e.target.checked)}/>I’ve checked the match outcomes and standings.</label>
