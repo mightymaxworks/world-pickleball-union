@@ -1,0 +1,20 @@
+# Manshi team fixture rehearsal
+
+In a saved event in the connected Event Studio, select **Rehearse → Try team event rehearsal**. The fixture and scores are kept in the open workspace only. Switch tabs without reloading. The teams and players are fictional, and actions don’t write to Live, Passport, rankings, or the event draft. Each device runs its own copy. No captain account or invitation is required for this rehearsal.
+
+## Quick group test
+
+1. **Players** — One person builds the Manshi lineup and another builds Hive. Use **Fill sample lineup** if needed. To test the rule, try selecting 29-year-old Jay Li in Men’s 35+ Doubles and confirm it is rejected.
+2. **Draw** — Choose **Lock and reveal lineups**. Check that five slots and both teams are shown. The fourth slot is **Any-Pair Doubles · 19+**, with no gender-composition restriction.
+3. **Courts** — Choose **Assign courts**. Start Men’s 35+ Doubles and enter **11–7** for Manshi. Use **Simulate remaining scheduled matches** to finish the fixture.
+4. **Results** — Check **Manshi 3–2 Hive**, then choose **Verify rehearsal result**. For a second run-through, change that 11–7 to 7–11, give a reason and check that Hive wins and verification is required again.
+
+The group can hand off one phone, or each person can run both roles separately. Ask testers to flag where they got stuck before helping them.
+
+## Scope
+
+This slice runs one fixture with 3–30 configurable match slots, two fictional rosters, age and composition checks, appearance limits, lineup submission and lock, substitution with a reason, an allocation using the existing rehearsal court scheduler, manual or simulated scores and local result verification. It plays every match. It does not yet create shared Passport-backed team entries, schedule with other divisions, generate a multi-team draw, award draw points, resolve shoot-offs, or publish team results.
+
+## Reproduce locally
+
+Use Node 24. Run `npm ci`, `npm run build` and `npm run solo:tournament`. Open [the local test launcher](http://localhost:3100/_solo), switch to the organiser, and open Solo Test Cup in Event Studio. The local launcher uses a synthetic database and does not send emails. Automated coverage runs through `node --test tests/team-fixture.test.mjs` and, with the launcher running, `node tests/team-fixture-browser.mjs 390` or `1440`.

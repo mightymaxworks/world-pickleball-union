@@ -393,3 +393,29 @@
 .es-draw-stage-nav button[aria-pressed=true]{background:#e3f0e8;border-color:#6b9b80;color:#203e2d}
 .es-rehearsal-players{list-style:none;margin:0;padding:0;display:grid;gap:.35rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
 .es-rehearsal-players>li{border:1px solid var(--es-line);border-radius:.45rem;padding:.55rem .65rem}
+
+/* Team fixtures reuse the existing Event Studio navigation and drawer. */
+.es-team-launch{display:flex;justify-content:flex-end;margin-block:0 .75rem}
+.es-team{display:grid;gap:.9rem;min-width:0}
+.es-team h1,.es-team h2,.es-team h3,.es-team p{margin:0}
+.es-team h1{font-size:clamp(1.45rem,3vw,2rem);line-height:1.1}
+.es-team h2{font-size:1.2rem}
+.es-team h3{font-size:1rem}
+.es-team-head{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
+.es-team-head>div,.es-team section,.es-team-list>li{display:grid;gap:.55rem;align-content:start;min-width:0}
+.es-team-result{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem .9rem;padding:.65rem .85rem;border-radius:.65rem;background:#e4f1ea}
+.es-team-result strong{font-size:1.12rem}
+.es-team-result span,.es-team details small{color:#3b5750}
+.es-team-grid,.es-team-rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;min-width:0}
+.es-team-grid>div{display:grid;justify-items:start;gap:.3rem;min-width:0}
+.es-team-rules{margin:.65rem 0;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))}
+.es-team-rules dt{font-size:.82rem;color:#3b5750}
+.es-team-rules dd{margin:0;font-weight:700}
+.es-team-list{display:grid;gap:.5rem;padding:0;margin:0;list-style:none}
+.es-team-list>li{padding:.65rem .85rem;border:1px solid #c7dad0;border-radius:.65rem}
+.es-team button:not(.es-connected-back),.es-team-launch button{justify-self:start}
+.es-team-roster{border:0;padding:.3rem 0;display:grid;gap:.35rem}
+.es-team-roster label{display:flex;align-items:center;gap:.4rem;min-width:0}
+.es-team-roster label input{width:1rem;height:1rem;flex:none}
+.es-team-notice{padding:.4rem .7rem}
+@media(max-width:640px){.es-team-grid{grid-template-columns:minmax(0,1fr)}.es-team-launch{justify-content:flex-start}.es-team-list>li{padding:.6rem}}

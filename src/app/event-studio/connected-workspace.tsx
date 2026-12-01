@@ -4,9 +4,9 @@ import { useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { workspaceModes, workspaceNavigation, displayedWorkspaceView, type Mode, type View, type WorkspaceMilestone } from "@/lib/events/workspace.ts";
 
-export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,milestones,children}:{
+export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,milestones,showNewton=true,children}:{
   title:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;rehearsalNeedsSetup?:boolean;progress:string;visibility:string;busy:boolean;
-  onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;milestones:readonly WorkspaceMilestone[];children:ReactNode;
+  onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;children:ReactNode;
 }){
   const options=useRef<HTMLDetailsElement>(null);
   const shownView=displayedWorkspaceView(view);
@@ -26,7 +26,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
         <summary>Event options</summary>
         <div>
           <button type="button" disabled={busy} onClick={()=>select(onSettings)}>Event settings</button>
-          <button type="button" disabled={busy} onClick={()=>select(onNewton)}>Ask Newton</button>
+          {showNewton&&<button type="button" disabled={busy} onClick={()=>select(onNewton)}>Ask Newton</button>}
           {canEditPage&&<>
             <button type="button" disabled={busy} onClick={()=>select(onPreview)}>Preview event page</button>
             <button type="button" disabled={busy} onClick={()=>select(onReview)}>Review &amp; publish</button>
