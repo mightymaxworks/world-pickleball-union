@@ -1,5 +1,5 @@
 import { outcomeGames, outcomeWinner, gamesWon, type MatchFormats, type Outcome } from "../tournaments/round-robin.ts";
-import { leagueStandings, type LeagueScoring, type LeagueRow } from "../tournaments/league.ts";
+import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueScoring, type LeagueRow } from "../tournaments/league.ts";
 import { drawFormats, type DrawFormat } from "../events/competition.ts";
 import { lotOrder, poolLabel, seedOrder } from "./pool-draw.ts";
 import type { PoolPlan } from "./pool-plan.ts";
@@ -73,7 +73,7 @@ export function makeDraw(divisions:Division[]):Draw {
         const entries=withdrew?.duringPools?entrants.filter(e=>e.id!==withdrew.id):entrants;
         const count=entrants.filter(e=>e.id!==withdrew?.id).length;
         const group:Group={id,name,division:d.id,entries,qualify:d.format==="pools"?(plan?Math.min(count,plan.settings.advance):2):0,games:[],
-          tieLot:plan?plan.settings.seed+":"+id:undefined,ineligible:withdrew?.id,scoring:d.leagueScoring,totalPointTieBreak:!!d.matchFormats};
+          tieLot:plan?plan.settings.seed+":"+id:undefined,ineligible:withdrew?.id,scoring:d.leagueScoring??(d.format==="pools"?DEFAULT_POOL_SCORING:undefined),totalPointTieBreak:!!d.matchFormats};
         poolFeeds.push(id);
         groups.push(group);
         let ring:Seat[]=entrants.map(source);

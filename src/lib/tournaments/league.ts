@@ -1,5 +1,8 @@
 // Score points, league points and WPU ranking points are independent.
 export type LeagueScoring={mode:"league";win:number;loss:number};
+export const DEFAULT_POOL_SCORING:Readonly<LeagueScoring>=Object.freeze({mode:"league",win:3,loss:0});
+export const poolPoints=(row:{wins:number;losses:number},scoring:LeagueScoring)=>row.wins*scoring.win+row.losses*scoring.loss;
+export const poolPointsRule=(scoring:LeagueScoring)=>"Pool points · Win "+scoring.win+" · Loss "+scoring.loss;
 export function parseLeagueScoring(value:unknown):LeagueScoring|null {
   if(!value||typeof value!=="object"||Array.isArray(value))return null;
   const {mode,win,loss}=value as Record<string,unknown>;
@@ -23,7 +26,7 @@ export function leagueStandings<T extends {id:string}>(entries:readonly T[],matc
   }
   for(const row of rows.values()){
     row.difference=row.pointsFor-row.pointsAgainst;
-    row.leaguePoints=opt.scoring?row.wins*opt.scoring.win+row.losses*opt.scoring.loss:row.wins;
+    row.leaguePoints=opt.scoring?poolPoints(row,opt.scoring):row.wins;
   }
   const ranked=[...rows.values()].sort((a,b)=>b.leaguePoints-a.leaguePoints);
   const lotOrder=new Map((opt.lot??[]).map((id,i)=>[id,i]));

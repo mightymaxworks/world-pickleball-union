@@ -311,3 +311,21 @@ test("Live stores the stage formats, rejects an incomplete series and locks the 
  assert.deepEqual((await get()).state.matches[0].outcome,outcome);
  assert.equal((await act("set-match-formats",run.revision,{formats:{pool:1,knockout:1}})).status,409);
 });
+
+test("default live pool points award nine for three match wins and drive the saved qualifier order",async()=>{
+ const {livePoolTables,liveKnockoutPreview,poolMatches}=await import("../src/lib/tournaments/live-pools.ts");
+ const {publicRun}=await import("../src/lib/tournaments/round-robin.ts");
+ const groups=[[0,1,2,3],[4,5,6,7]];
+ const pairs=Array.from({length:8},(_,i)=>({id:String(i),label:"Pair "+i}));
+ const state={pairs,checkedIn:[],matchFormats:{pool:3,knockout:1},pools:{groups,advance:2,seed:"pool-points"},matches:poolMatches(groups).map(match=>({
+  ...match,outcome:{kind:"series",games:match.a<match.b?[[11,9],[11,9]]:[[9,11],[9,11]]}
+ }))};
+ const tables=livePoolTables(state);
+ assert.deepEqual(tables[0].rows.map(r=>[r.entry.pair,r.wins,r.leaguePoints]),[[0,3,9],[1,2,6],[2,1,3],[3,0,0]]);
+ const draw=liveKnockoutPreview(state);
+ assert.deepEqual(Object.values(draw.entries).sort((a,b)=>a-b),[0,1,4,5]);
+ const pools=tables.map(t=>({...t,rows:t.rows.map(({entry,...r})=>({...r,pair:entry.pair}))}));
+ const snap=publicRun(state,pools);
+ assert.deepEqual(snap.scoring,{mode:"league",win:3,loss:0});
+ assert.equal(snap.pools[0].rows[0].leaguePoints,9);
+});

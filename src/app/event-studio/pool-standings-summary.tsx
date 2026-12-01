@@ -15,8 +15,8 @@ export default function PoolStandingsSummary<T extends Entry>({name,rows,players
     <thead><tr>
       <th scope="col"><abbr title="Place">#</abbr></th>
       <th scope="col">Players</th>
+      {leaguePoints&&<th scope="col" className="es-pool-points"><abbr title="Pool points">Pts</abbr></th>}
       <th scope="col"><abbr title="Wins and losses">W–L</abbr></th>
-      {leaguePoints&&<th scope="col"><abbr title="League points">Pts</abbr></th>}
       <th scope="col"><abbr title="Total point difference">+/−</abbr></th>
       {action&&<th scope="col"><span className="es-sr-only">Move or swap</span></th>}
     </tr></thead>
@@ -29,8 +29,8 @@ export default function PoolStandingsSummary<T extends Entry>({name,rows,players
         <th scope="row"><div className="es-pool-identity">
           <span><PlayerLabel name={row.entry.name} players={players&&faces.length<=2?faces.map(name=>({name})):undefined}/>{status&&<small className="es-pool-summary-status">{status}</small>}</span>
         </div></th>
+        {leaguePoints&&<td className="es-pool-points">{row.leaguePoints}</td>}
         <td>{started?row.wins+"–"+row.losses:"—"}</td>
-        {leaguePoints&&<td>{started?row.leaguePoints:"—"}</td>}
         <td>{started?(row.difference>0?"+":"")+row.difference:"—"}</td>
         {action&&<td>{action(row)}</td>}
       </tr>;

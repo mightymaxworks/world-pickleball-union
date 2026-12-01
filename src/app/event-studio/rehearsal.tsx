@@ -8,6 +8,7 @@ import CourtTimeline from "./court-timeline";
 import RehearsalMatchFormats from "./rehearsal-match-formats";
 import ScoreEditor from "./score-editor";
 import DrawLadder, { type LadderMatch, type LadderSide } from "./draw-ladder";
+import { poolPointsRule } from "@/lib/tournaments/league";
 import LeagueTable from "./league-table";
 import PoolPicker, { PoolJumps } from "./pool-picker";
 import PoolChangeReceipt, { type PoolChange } from "./pool-change";
@@ -870,6 +871,7 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
   return <section className={connected?"es-pool-board":"rh-panel"}><div className="rh-toolbar"><h2>{connected?(format==="round-robin"?"One round-robin group":"All pools"):"Groups"}</h2>{connected&&groups.length>0&&<PoolPicker pools={poolLabels} selected={poolFocus} onSelect={setPoolFocus}/>} {compact&&<button type="button" className="es-secondary" onClick={()=>setAllPools(false)}>Show one pool</button>}</div>
     {!groups.length?<p>{format==="pools"||format==="round-robin"?"There aren’t enough entries to form a group yet. Check the rehearsal entries.":"This division goes straight into a knockout draw. Choose Draws to see it."}</p>:<>
       <p>{format==="round-robin"&&connected?"This division plays in one group. There are no separate pools.":locked?"Pool assignments are locked because play has started or the draw is locked.":connected?"Compare standings across groups. Select Move to transfer or swap an entry.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
+      {groups[0]?.scoring&&<p className="es-pool-summary-note">{poolPointsRule(groups[0].scoring)}</p>}
       {connected&&<PoolJumps pools={poolLabels} prefix="es-practice-pool"/>}
       <div className="rh-group-grid">{(connected?groups:groups.slice(page*n,(page+1)*n)).map((g,i)=>{
         const rows=standings(g,played),complete=g.games.every(m=>played.has(m.id)), advances=new Set(eligibleStandings(g,played).slice(0,g.qualify).map(r=>r.entry.id));
@@ -882,7 +884,7 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
                 onDrop:locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();delete e.currentTarget.dataset.dropReady;onDrop(e,i,row.entry.id);}})}/>
           </>:<><h3>{g.name}</h3><p>{g.entries.length} entries{g.qualify?" · "+g.qualify+" advance":""}</p><ol className="rh-entries">{rows.map(row=><li key={row.entry.id} draggable={!locked&&!keptGroups.has(g.id)} onDragStart={e=>startDrag(e,"entrant",row.entry.id)}
             onDragOver={locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");}} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,page*n+i,row.entry.id);}}>
-            <div><strong>{row.entry.name}</strong><span>{row.played?row.wins+" wins · "+row.played+" played":"Seed "+row.entry.seed}{row.entry.id===g.ineligible?" · Withdrawn":complete&&advances.has(row.entry.id)?" · Advances":""}</span></div>
+            <div><strong>{row.entry.name}</strong><span>{row.played?(g.scoring?row.leaguePoints+" pts · ":"")+row.wins+" wins · "+row.played+" played":"Seed "+row.entry.seed}{row.entry.id===g.ineligible?" · Withdrawn":complete&&advances.has(row.entry.id)?" · Advances":""}</span></div>
             <button type="button" className="es-secondary" disabled={locked||keptGroups.has(g.id)} onClick={()=>onEntrant(row.entry,page*n+i)} aria-label={"Move "+row.entry.name}>Move</button>
           </li>)}</ol></>}
           {connected?<button type="button" className="es-secondary es-pool-open" onClick={()=>setPoolFocus(String(i))}>View {g.name}</button>:<details><summary>See group matches</summary><ul className="rh-matches">{g.games.map(m=><li key={m.id}><strong>Match {m.number} · Round {m.round}</strong><small>{played.get(m.id)?played.get(m.id)!.winner.name+" won":"Not played"}</small></li>)}</ul></details>}
@@ -891,7 +893,7 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
         </article>;
       })}</div>
       {!connected&&groups.length>n&&<Pagination page={page} total={groups.length} per={n} setPage={setPage}/>}
-      {!connected&&<p className="rh-note">{groups.some(g=>g.tieLot)?"Pool standings use wins, head-to-head for a two-way tie, then the mini-table and published lot fallback.":"Sample standings use wins, then point difference, then seed to break ties."}</p>}
+      {!connected&&<p className="rh-note">{groups[0]?.scoring?"Pool points rank the entries first. ":"Match wins rank the entries first. "}{groups[0]?.totalPointTieBreak?"Ties use total point difference across all games.":groups.some(g=>g.tieLot)?"Ties use head-to-head or the mini-table, then a recorded lot.":"Ties use point difference, then seed."}</p>}
       {connected&&detail&&group&&<WorkspacePanel title={group.name} onClose={()=>setPoolFocus("")}>{detail}{onReviewCourtImpact&&<button className="es-secondary" type="button" onClick={onReviewCourtImpact}>Review court impact</button>}</WorkspacePanel>}
     </>}
   </section>;
