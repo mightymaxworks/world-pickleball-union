@@ -9,6 +9,7 @@ import { regionLabel, residenceCountries } from "@/lib/passport/regions";
 
 import { federationDirectory } from "@/lib/public-paths";
 import AffiliationInvitations from "./affiliation-invitations";
+import CompetitionRecord from "./competition-record";
 
 const fields = ["name", "givenName", "familyName", "residenceCountry", "locality", "gender"] as const;
 type Draft = Record<(typeof fields)[number], string>;
@@ -275,7 +276,7 @@ export default function PassportDashboard() {
               <section className="pp-panel" id="sporting-record" aria-labelledby="pp-sport-title">
                 <div className="pp-section-title"><div><p className="pp-eyebrow">On court</p><h2 id="pp-sport-title">Sporting record</h2></div><span className="pp-tile-icon"><Icon name="trophy" /></span></div>
                 <div className="pp-record">
-                  <h3>Competition history</h3><p>View your registration status. Competition results are not available here yet.</p>
+                  <h3>Competition history</h3><CompetitionRecord record={passport.sportingRecord}/>
                   <Link className="pp-link" href="/passport/entries">My tournament entries</Link>
                 </div>
                 <div className="pp-record">

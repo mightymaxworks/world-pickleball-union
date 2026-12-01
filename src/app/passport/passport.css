@@ -156,3 +156,8 @@
 .pp-affiliation-request { display: grid; gap: .5rem; justify-items: start; }
 .pp-affiliation-request label { width: 100%; }
 .pp-affiliation-workspace h4 { margin: 0; font-size: .9rem; font-weight: 700; }
+
+.pp-competition-results { list-style:none; padding:0; margin:.6rem 0; display:grid; gap:.55rem; }
+.pp-competition-results li { border:1px solid #d8e4e0; border-radius:.65rem; padding:.7rem .8rem; overflow-wrap:anywhere; }
+.pp-competition-results li p { margin:.25rem 0; }
+.pp-competition-results summary { cursor:pointer; margin:.35rem 0; }

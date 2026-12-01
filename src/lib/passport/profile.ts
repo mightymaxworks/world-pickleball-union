@@ -1,3 +1,5 @@
+import type { SportingRecord } from "../tournaments/sporting-record.ts";
+
 export type PassportProfile = {
   name: string;
   givenName: string | null;
@@ -14,6 +16,7 @@ export type Passport = PassportProfile & {
   memberSince: string | null;
   emailVerified: boolean;
   affiliationRequestsEnabled?: true;
+  sportingRecord?: SportingRecord|null;
   affiliations: {
     organisationId: string;
     name: string;

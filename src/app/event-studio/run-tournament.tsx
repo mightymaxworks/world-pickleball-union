@@ -335,11 +335,21 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
       {correctionMode&&<p>The last verified version stays public until you publish these corrections.</p>}
       {result?.outcome&&!correctionMode&&<div><p>Final</p><RecordedWinner match={result} pairs={pairs}/></div>}
       {!canPublish?<p>{complete<matches.length||pools&&!pools.knockout?"Finish the competition and record all scores before publishing.":"This version is already public."}</p>:<>
-        <p>Publishing shares display names, scores and standings. It does not award WPU ranking points.</p>
+        <p>Publishing shares display names, scores and standings. Eligible doubles results may show provisional points in Passport. This does not publish official rankings.</p>
         <label className="es-run-toggle"><input type="checkbox" checked={verified} disabled={busy} onChange={e=>setVerified(e.target.checked)}/>I’ve checked the match outcomes and standings.</label>
         <button className="es-primary" type="button" disabled={!verified||busy} onClick={()=>{setVerified(false);send({action:"publish",confirmed:true});}}>
           {correctionMode?"Publish corrected results":"Publish verified results"}</button>
       </>}
+      {!!run.provisionalPublications?.length&&<details><summary>Provisional points history</summary>
+        <p>Recent published editions. Only the current edition counts. These are not official ranking points.</p>
+        <ul>{run.provisionalPublications.map(({revision,replaces,edition})=><li key={revision}>
+          <strong>Revision {revision} · {revision===run.publishedRevision?"Current":"Superseded"}</strong>
+          <p>{edition.tier} · {edition.season} · {edition.fieldSize} pairs{replaces!==null?" · Replaces revision "+replaces:""}</p>
+          {Object.keys(edition.awards).length>0?<details><summary>View pair estimates</summary><ul>
+            {Object.entries(edition.awards).map(([pair,award])=><li key={pair}>{pairs[Number(pair)]} · {award.points} points</li>)}
+          </ul></details>:<p>No provisional estimates for this edition.</p>}
+        </li>)}</ul>
+      </details>}
       {!!run.corrections.length&&<details><summary>Recent corrections</summary><ul>{run.corrections.map(c=><li key={c.revision}>Match {c.match} · {c.reason}</li>)}</ul></details>}
     </section>}
   </>;

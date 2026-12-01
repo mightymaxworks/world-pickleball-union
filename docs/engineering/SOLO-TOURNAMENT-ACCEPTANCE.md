@@ -24,7 +24,7 @@ Open [http://localhost:3100/_solo](http://localhost:3100/_solo) in Chrome. Keep 
 6. **Knockout.** Open **Draw**, choose **Seeded + Random** and enter distinct fictional seeding points such as 100, 90 and 80 for the three pool winners. Expect six qualifiers, eight slots and byes for seeds 1 and 2. Review the qualifiers, tick the confirmation, and lock the draw. Select **Schedule knockout**, then score the five matches in **Play**.
 7. **Verify and publish.** In **Results**, confirm the outcomes and select **Publish verified results**. Open **View public results**. You should see the champion, final score and bracket. The page is public only within this local sandbox.
 8. **Correct the final.** In **Draw → Final**, choose **Correct score**, enter a different valid final score and a reason, then save. The old score should remain on the public page until you return to **Results**, verify the change and select **Publish corrected results**.
-9. **Verify as a player.** Use the solo test page to switch back to either player, then open **My entries → View verified results**. Both players should reach the updated division result. The private correction reason should not appear on that page.
+9. **Verify as a player.** Use the solo test page to switch back to either player, then open **My entries → View verified results**. Both players should reach the updated division result. **Passport → Sporting record** also shows the verified finishing position and their partner. Open Doubles does not earn provisional points. The private correction reason should not appear on the public results page.
 
 ## Automated replay
 

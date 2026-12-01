@@ -1,0 +1,20 @@
+# Passport sporting record and provisional doubles points
+
+An organiser publishes verified results in Event Studio as before. Both members of a pair can then open **Passport → Sporting record** to see the division, date, partner and finish. Pool exits show the place *within the pool* rather than an invented overall position. Knockout exits show tied places. The record links to the verified result.
+
+Unpublished scoring and unrepublished corrections never appear in Passport. The current record is resolved through the locked roster’s entry IDs and the two stable person IDs. There are no public identity or award fields added to the verified event result. Previously published results can appear as history but do not get new points retrospectively.
+
+## Private prototype calculation
+
+`doubles-preview-v1` is **not an official numerical policy**. It produces private estimates only for newly verified sanctioned men’s, women’s or mixed doubles pool-to-knockout divisions with no age restriction, at least four pairs, and recorded non-walkover outcomes throughout. Uncategorised open doubles, round robin, age divisions and walkovers still show their verified histories but no estimates. Pending or revoked sanction handling and official rankings are outside this prototype.
+
+- Tier maximums for testing are T1 1,000, T2 750, T3 500, T4 300 and T5 150.
+- Finish factors are champion 100%, runner-up 70%, tied third 45%, tied fifth 30%, other knockout exit 20% and pool exit 10%.
+- Field factors are four pairs 50%, five to seven 75%, eight or more 100%. Round after the placement calculation and after the field reduction.
+- Both partners get the full estimate. Use the event’s recorded calendar date to pick the season in this prototype. Count the best ten per season and discipline. Stable date, event and division keys resolve equal estimates consistently without deleting awards.
+
+The existing publication audit trigger saves each edition in the same database write as the verified result. An edition includes the tier, discipline, season, policy version, field size and calculation for each roster position. Corrections use the same policy and tier as the previous edition. The previously published calculation remains in the audit, but Passport counts only the latest published edition. Repeating Publish without a new result does not issue another edition.
+
+## Acceptance
+
+Use Event Studio and Passport, with no new workflow for a player or organiser. The isolated automated Solo Test Cup additionally verifies a sanctioned Mixed Doubles fixture, equal points for both partners, no records for an uninvolved account, a champion-to-runner-up correction, the old public result before republication, both audit editions, and no duplicate points after repeated publication. This does not award official points, enable public rankings or qualify anyone for an event.
