@@ -39,7 +39,9 @@ export default function EntryForm({event,division,invite,plan,returned}:{
     if(lock.current)return;
     lock.current=true;setBusy(true);setError("");setWithdraw(false);
     try{
-      const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
+      // Keep the invite out of referrers, but let the same-origin request
+      // carry its origin so the API can verify it.
+      const r=await fetch(endpoint,{method:"POST",referrerPolicy:"origin",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({action:kind,event,division,invite,id:profile?.entry?.id,...(kind==="birthDate"?{birthDate:birth}:{})})});
       const data=await r.json();
       if(!r.ok){setError(data.error||"Registration could not be updated.");return;}

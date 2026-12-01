@@ -1,0 +1,135 @@
+// Loopback-only QA launcher. Nothing here is a Next route or deployed Worker code.
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import next from "next";
+import { digestVerificationCode, generateVerificationCode } from "../src/lib/auth/challenge.ts";
+import { emptyDraft } from "../src/lib/events/model.ts";
+import { newDivision } from "../src/lib/events/competition.ts";
+
+const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
+assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
+assert.ok(process.argv.slice(2).every(v=>v==="--verify"),"Use --verify or no arguments");
+const host="localhost:"+port, base="http://"+host;
+const pepper=randomBytes(32).toString("hex");
+const db=new DatabaseSync(":memory:");
+db.exec("PRAGMA foreign_keys=ON");
+for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3",
+  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1"]){
+  db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
+}
+globalThis[Symbol.for("__cloudflare-context__")]={env:{
+  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,
+  WPU_DB:{prepare:sql=>({bind:(...args)=>({all:async()=>({results:db.prepare(sql).all(...args)})})})},
+}};
+const app=next({dev:false,hostname:"localhost",port});
+await app.prepare();
+const handle=app.getRequestHandler();
+let event, division, closeEntries;
+const roles={organiser:"Test Organiser",captain:"Taylor Captain",partner:"Jordan Partner"};
+const organisation="wpu-solo-test";
+const lastChallenge=new Map();
+const sandboxIP=i=>"192.0.2."+(i+10);
+
+function mail(actor){return actor+"@solo.wpu.test";}
+const html=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function request(path,{body,cookie,ip=sandboxIP(0),status=200}={}){
+  const r=await fetch(base+path,{method:body?"POST":"GET",headers:{"Origin":base,"cf-connecting-ip":ip,
+    ...(body?{"Content-Type":"application/json"}:{}),...(cookie?{Cookie:cookie}:{})},body:body?JSON.stringify(body):undefined,redirect:"manual"});
+  const txt=await r.text();
+  assert.equal(r.status,status,path+": "+txt.slice(0,500));
+  const data=r.headers.get("content-type")?.startsWith("application/json")?JSON.parse(txt):txt;
+  return {data,header:r.headers.get("set-cookie")};
+}
+async function signIn(actor,name,i=0){
+  const email=mail(actor), code=generateVerificationCode(), id=randomUUID(), at=new Date(Math.max(Date.now(),(lastChallenge.get(email)??0)+1));
+  lastChallenge.set(email,at.getTime());
+  const created=new Date(at.getTime()).toISOString(), expires=new Date(at.getTime()+600_000).toISOString();
+  db.prepare("INSERT INTO wpu_auth_challenges(id,email_normalized,secret_hash,purpose,expires_at,created_at,delivered_at) VALUES(?,?,?,'signin',?,?,?)")
+    .run(id,email,digestVerificationCode(email,id,code,pepper),expires,created,created);
+  const [givenName,...last]=name.split(" ");
+  const {header}=await request("/api/auth/verify-code",{ip:sandboxIP(i),body:{email,code,givenName,familyName:last.join(" "),
+    country:"SG",locality:"Singapore",gender:i%2?"female":"male",adult:true,consent:true}});
+  assert.ok(header?.startsWith("__Host-wpu_session="),"Session cookie was not returned");
+  return {header,cookie:header.split(";")[0]};
+}
+const entryURL=()=>"/events/"+event.slug+"/enter/"+division.id;
+const resultURL=()=>"/events/"+event.slug+"/results/"+division.id;
+const entryBody=(action,extra)=>({event:event.slug,division:division.id,action,...extra});
+const entry=(cookie,action,extra,status)=>request("/api/events/entries",{cookie,body:entryBody(action,extra),status});
+function button(action,label){return '<form method="post" action="/_solo/'+action+'"><button>'+html(label)+'</button></form>';}
+const server=createServer(async (req,res)=>{
+  try{
+    if(req.headers.host!==host){res.writeHead(403).end();return;}
+    const route=new URL(req.url,base).pathname;
+    if(route==="/api/auth/request-code"){res.writeHead(403).end("Use the fake identities on /_solo. This sandbox never sends email.");return;}
+    // The role switcher is implemented only in this launcher and cannot use a real identity.
+    if(route.startsWith("/_solo")){
+      if(req.method==="GET"&&route==="/_solo"){
+        if(!event||!closeEntries){res.writeHead(503).end("Starting the sandbox.");return;}
+        const reg=db.prepare("SELECT closes_at FROM wpu_event_registration WHERE event_id=? AND division_id=?").get(event.id,division.id);
+        const count=db.prepare("SELECT count(*) AS n FROM wpu_event_entries WHERE event_id=? AND division_id=? AND status='confirmed'").get(event.id,division.id).n;
+        res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"});
+        res.end(`<!DOCTYPE html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WPU Solo Tournament Test</title><style>
+          body{margin:2rem auto;padding:0 1rem;max-width:44rem;font:1rem/1.55 system-ui;color:#153831} button{font:inherit;padding:.55rem .9rem;margin:.15rem;border:1px solid #347067;border-radius:.5rem;background:#e5f6ee;color:#153831;cursor:pointer} section{border:1px solid #c6ded1;border-radius:.7rem;padding:.8rem;margin:1rem 0} h2{margin:.1rem 0} a{color:#035f51}</style>
+          <main><h1>WPU Solo Tournament Test</h1><p>Private local sandbox. All identities are fictional. Nothing is sent to WPU production.</p>
+          <p><strong>${count} confirmed pairs</strong> · ${reg.closes_at<=Date.now()/1000?"Registration closed":"Registration open"}</p>
+          <section><h2>1. Enter as Captain</h2>${button("captain","Switch to Captain Passport")}<p>From Passport, open the <a href="${entryURL()}">free doubles entry</a>, add a test birth date, enter, and copy the invite link.</p></section>
+          <section><h2>2. Confirm as Partner</h2>${button("partner","Switch to Partner Passport")}<p>Paste the Captain’s invite link, add a test birth date, then accept the invitation. Return to this page once the pair is confirmed.</p></section>
+          <section><h2>3. Run the event as Organiser</h2>${button("organiser","Switch to Organiser Passport")}${button("close","End the test entry window")}${button("withdraw","Switch to Spare Player Passport")}
+          <p>End entries only after both partners are confirmed. Then open <a href="/event-studio">Event Studio</a>. To test a withdrawal first, enter as the Spare Player and withdraw that entry before ending entries.</p></section>
+          <section><h2>4. Check the public result</h2><p><a href="${resultURL()}">Open the local results page</a>. It will appear after verification and publication.</p></section>
+          <p>Stop the launcher and run it again to reset the tournament.</p></main></html>`);
+        return;
+      }
+      if(req.method!=="POST"||req.headers.origin!==base||!closeEntries){res.writeHead(403).end();return;}
+      const actor=route.slice("/_solo/".length);
+      if(actor==="close"){closeEntries();res.writeHead(303,{Location:"/_solo","Cache-Control":"no-store"}).end();return;}
+      if(!Object.hasOwn(roles,actor)&&actor!=="withdraw"){res.writeHead(404).end();return;}
+      const {header}=await signIn(actor,roles[actor]??"Spare Player",actor==="organiser"?1:actor==="captain"?2:actor==="partner"?3:4);
+      res.writeHead(303,{Location:"/passport","Set-Cookie":header,"Cache-Control":"no-store"}).end();return;
+    }
+    await handle(req,res);
+  }catch(e){console.error(e);if(!res.headersSent)res.writeHead(500);res.end("The local test request failed.");}
+});
+await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,hostname,resolve);});
+try{
+  const {cookie:organiser}=await signIn("organiser",roles.organiser,1);
+  db.prepare("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')").run(organisation,"Solo Test Club");
+  db.prepare("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?")
+    .run(randomUUID(),organisation,mail("organiser"));
+  division={...newDivision("doubles",randomUUID(),[]),name:"Open Doubles",format:"pools",capacity:11};
+  const date=new Date(Date.now()+8*86400000).toISOString().slice(0,10);
+  const draft={...emptyDraft(),title:"Solo Test Cup",date,timezone:"Asia/Singapore",venue:"Practice Courts",divisions:[division]};
+  const studio="/api/event-studio", registration=studio+"/entries";
+  ({data:{event}}=await request(studio,{cookie:organiser,body:{action:"create",organisation,draft},status:201}));
+  ({data:{event}}=await request(studio,{cookie:organiser,body:{action:"publish",id:event.id,revision:event.revision}}));
+  const setup={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:mail("organiser"),terms:"Free synthetic test."};
+  const {data}=await request(registration,{cookie:organiser,body:{event:event.id,division:division.id,action:"save-setup",setupRevision:0,eventRevision:event.revision,settings:setup}});
+  await request(registration,{cookie:organiser,body:{event:event.id,division:division.id,action:"open",setupRevision:data.setup.revision}});
+  closeEntries=()=>db.prepare("UPDATE wpu_event_registration SET closes_at=min(closes_at,unixepoch()-1) WHERE event_id=? AND division_id=?").run(event.id,division.id);
+  async function actorWithBirth(actor,name,i){
+    const {cookie}=await signIn(actor,name,i);
+    await entry(cookie,"birthDate",{birthDate:"1990-01-01"});
+    return cookie;
+  }
+  for(let n=1;n<=9;n++){
+    const a=await actorWithBirth("pair-"+n+"-a","Practice Lead "+n,4+n*2);
+    const b=await actorWithBirth("pair-"+n+"-b","Practice Partner "+n,5+n*2);
+    const {data:{entry:invite}}=await entry(a,"enter");
+    await entry(b,"accept",{invite:invite.invite});
+  }
+  console.log("Solo Test Cup is ready at "+base+"/_solo");
+  if(process.argv.includes("--verify")){
+    const {verify}=await import("../tests/solo-tournament-http.mjs");
+    await verify({assert,request,signIn,entry,closeEntries,event,division,organiser,roles,entryURL,resultURL,actorWithBirth});
+    await app.close();
+    server.close();
+  }
+}catch(e){
+  console.error(e);process.exitCode=1;
+  await app.close();
+  server.close();
+}
