@@ -5,6 +5,7 @@ import { CompetitionResultSummary } from "../passport/competition-record";
 import { type Division, type Draw, type Result } from "@/lib/rehearsal/draw";
 import { playerLabel, type Fixture } from "@/lib/rehearsal/fixture";
 import { rehearsalPlacements } from "@/lib/rehearsal/sporting-preview";
+import RehearsalHeading from "./rehearsal-heading";
 import WorkspacePanel from "./workspace-panel";
 
 export default function RehearsalResults({fixture,draw,division,played,showDraw}:{fixture:Fixture;draw:Draw;division:Division;
@@ -21,12 +22,10 @@ export default function RehearsalResults({fixture,draw,division,played,showDraw}
   const partner=selected?.entry.players.find(id=>id!==selected.id);
   const placement=selected&&placements.get(selected.entry.id);
   return <section className="es-rehearsal es-play-board" aria-label="Rehearsal results">
-    <div><p className="es-kicker">Private rehearsal</p><h1>Results</h1><p>{division.name} · {complete?"Simulation complete":"Simulation in progress"}</p></div>
-    <div className="es-score-update"><p>{scored} {scored===1?"match":"matches"} scored. Rehearsal never updates a player’s Passport.</p></div>
-    <div className="rh-actions">
+    <RehearsalHeading title="Results" summary={division.name+" · "+(complete?"Simulation complete":scored+" matches scored")}>
       {players.length>0&&<button type="button" className="es-primary" onClick={()=>setOpen(true)}>Preview player record</button>}
       <button type="button" className="es-secondary" onClick={showDraw}>View draw</button>
-    </div>
+    </RehearsalHeading>
     {!players.length&&<p>{division.unit==="teams"?"Player record preview is available for singles and doubles.":"There are no players in this rehearsal division yet."}</p>}
     {open&&selected&&<WorkspacePanel title="Preview player record" onClose={()=>setOpen(false)}>
       <div className="rh-inputs es-preview-record">

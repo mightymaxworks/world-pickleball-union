@@ -7,6 +7,7 @@ import { draftFixture, MAX_EXPECTED_ENTRIES, type ConfirmedRoster, type DraftSou
 import { clock, dayLabel } from "@/lib/rehearsal/schedule";
 import type { Fixture } from "@/lib/rehearsal/fixture";
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
+import RehearsalHeading from "./rehearsal-heading";
 import RehearsalProgress from "./rehearsal-progress";
 
 export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending,runError,embedded=false}:{draft:EventDraft;event?:EventRecord;
@@ -55,10 +56,8 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
   }
   return <section className="es-rehearsal">
     {!embedded&&<button className="es-back" type="button" onClick={onClose}>Back to tournament</button>}
-    <div><p className="es-kicker">Your tournament · Private</p><h1>Rehearse this tournament</h1>
-      <p><strong>{draft.title||"Untitled tournament"}</strong>{draft.venue?" · "+draft.venue:""}</p></div>
+    <RehearsalHeading title="Set up rehearsal" summary={[draft.title||"Untitled tournament",draft.venue].filter(Boolean).join(" · ")}/>
     {!embedded&&<RehearsalProgress step={1}/>}
-    <p className="rh-note">Check your real setup before you publish or open registration. No players are notified from rehearsal.</p>
     {!event?<div className="rh-panel"><h2>Save your current draft first</h2><p>Rehearsal starts from a saved tournament. Saving a draft does not publish it.</p>
       <button className="es-primary" type="button" disabled={savingEvent} onClick={onSaveEvent}>{savingEvent?"Saving…":"Save event draft"}</button>
       {eventError&&<p role="alert">{eventError}</p>}</div>:

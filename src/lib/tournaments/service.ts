@@ -2,7 +2,7 @@ import { parseMatchFormats } from "../events/competition.ts";
 import { clockMinutes, knockoutMatches, lastSlotEnd, checkLiveKnockout, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
 import { parseLeagueScoring } from "./league.ts";
 import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
-import { checkCourtBatch, checkCourtEdit, readCourtBatch, readCourtEdit, type CourtRehearsalSnapshot } from "./court-board.ts";
+import { checkCourtBatch, checkCourtEdit, checkGeneratedCourtSchedule, readCourtBatch, readCourtEdit, type CourtRehearsalSnapshot } from "./court-board.ts";
 import { loadSchedule, scheduleReady } from "../scheduling/service.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
@@ -92,7 +92,7 @@ async function otherCourtRuns(event:string,division:string,state:RunState,day:st
   const rows=await queryD1(`SELECT x.division_id,x.revision,x.state_json,r.division_name,r.event_date FROM wpu_tournament_runs x
     JOIN wpu_event_registration r ON r.event_id=x.event_id AND r.division_id=x.division_id
     WHERE x.event_id=? AND x.division_id<>? ORDER BY x.division_id`,[event,division]);
-  const peers=rows.filter(r=>r.event_date===day).map(r=>({name:String(r.division_name),state:JSON.parse(String(r.state_json)) as RunState}));
+  const peers=rows.filter(r=>r.event_date===day).map(r=>({division:String(r.division_id),name:String(r.division_name),state:JSON.parse(String(r.state_json)) as RunState}));
   const players=new Map<string,string[]>();
   if(peers.length){
     const ids=[...new Set([state,...peers.map(p=>p.state)].flatMap(s=>s.pairs.map(p=>p.id)))];
@@ -121,7 +121,7 @@ export async function liveCourtRehearsal(account:string,event:string,division:st
     return keys.get(id)!;
   }
   return {division,name:run.name,day:run.eventDate,timezone:run.timezone,revision:run.revision,state:run.state,plan:check.plan,
-    peers:peers.map(peer=>({name:peer.name,state:{
+    peers:peers.map(peer=>({division:peer.division,name:peer.name,state:{
       checkedIn:[],pairs:peer.state.pairs.map(p=>({id:p.id,label:""})),
       matches:peer.state.matches.filter(m=>m.court&&m.time).map(({id,a,b,court,time,stage,round})=>({id,a,b,court,time,stage,round})),
       courtMinutes:{play:peer.state.courtMinutes?.play??peer.state.pools?.minutes,knockout:peer.state.courtMinutes?.knockout},
@@ -207,11 +207,18 @@ export async function changeRun(account:string,event:string,division:string,comm
       return fail(422,"Choose a knockout start after the last scheduled pool match.");
     if(!knockout&&state.pools?.knockout)return fail(409,"Pool times are locked after the knockout draw.");
     const target=state.matches.filter(m=>knockout?m.stage==="knockout":m.stage!=="knockout");
-    const matches=assignCourts(target,command.start,command.minutes,command.courts);
+    const {guard,workspace,check}=await liveCourtContext(account,event,division,state,run.eventDate);
+    const rest=check.plan?.rules.find(r=>r.division===division)?.rest??check.plan?.timing?.rest??0;
+    const matches=assignCourts(target,command.start,command.minutes,command.courts,rest);
     if(!matches)return fail(422,"Choose distinct courts and valid match slots that fit on the event day. Bulk scheduling is locked once a match starts or a result is recorded.");
-    if(!knockout&&state.pools)state.pools.minutes=Number(command.minutes);
-    state.courtMinutes={...state.courtMinutes,[knockout?"knockout":"play"]:Number(command.minutes)};
-    state.matches=knockout?[...state.matches.filter(m=>m.stage!=="knockout"),...matches]:matches;
+    const duration=Number(command.minutes);
+    const checked=checkGeneratedCourtSchedule(state,matches,duration,check);
+    if(!checked.ok)return fail(422,checked.error+" Choose another start time or court list.");
+    if(!knockout&&state.pools)state.pools.minutes=duration;
+    state.courtMinutes={...state.courtMinutes,[knockout?"knockout":"play"]:duration};
+    state.matches=checked.matches;
+    if(workspace)planGuard={event:workspace.eventRevision,schedule:workspace.revision};
+    peerGuard=guard;
     detail={start:command.start,minutes:command.minutes,courts:command.courts,stage:knockout?"knockout":"pool-play"};
   }else if(action==="match-court"){
     const edit=readCourtEdit(command);

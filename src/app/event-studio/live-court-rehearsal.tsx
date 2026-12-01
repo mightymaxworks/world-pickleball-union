@@ -7,6 +7,7 @@ import { displayDate } from "@/lib/events/model";
 import { poolName } from "@/lib/tournaments/live-pools";
 import CourtTimeline from "./court-timeline";
 import MatchCourtEditor from "./match-court-editor";
+import RehearsalHeading from "./rehearsal-heading";
 import WorkspacePanel from "./workspace-panel";
 
 const label=(state:RunState,m:Pick<Match,"a"|"b">)=>(state.pairs[m.a]?.label??"Earlier match winner")+" vs "+(state.pairs[m.b]?.label??"Earlier match winner");
@@ -51,15 +52,13 @@ export default function LiveCourtRehearsal({snapshot,visible,board,openBoard,onR
   }
   if(!visible)return null;
   return <section className="es-run-card es-live-court-board" aria-label="Live court rehearsal">
-    <p className="es-kicker">Private copy of Live</p><h1>Rehearse court changes</h1>
-    <p><strong>{snapshot.name}</strong> · {displayDate(snapshot.day)} · {snapshot.timezone}</p>
-    <p>{locked} {locked===1?"match locked":"matches locked"}. Pools, draw and scores stay as they were when you copied Live. Move upcoming matches here without changing the real schedule.</p>
-    <div className="rh-actions">
+    <RehearsalHeading title="Rehearse court changes" label="Private copy of Live"
+      summary={snapshot.name+" · "+displayDate(snapshot.day)+" · "+locked+(locked===1?" match locked.":" matches locked.")}>
       {!board&&<button className="es-primary" type="button" onClick={openBoard}>Open rehearsal court board</button>}
       {board&&changes.length>0&&<button className="es-primary" type="button" onClick={()=>onReview({division:snapshot.division,revision:snapshot.revision,batch})}>Review changes in Live</button>}
       <button className="es-secondary" type="button" onClick={onExit}>Back to Live courts</button>
       <button className="es-back" type="button" onClick={onFullRehearsal}>Use full rehearsal</button>
-    </div>
+    </RehearsalHeading>
     {board&&<>
       <p role="status">{feedback||"No live changes applied."}</p>
       {reviewed&&!reviewed.ok&&<p className="es-error" role="alert">{reviewed.error}</p>}

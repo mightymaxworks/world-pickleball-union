@@ -32,3 +32,5 @@ Make one or more court moves in rehearsal, then choose **Review changes in Live 
 ## Player match day
 
 **Passport → My entries** shows the next assigned match for each current confirmed entry on the locked Live roster. It shows court, start time, event date and venue time zone, and prioritises a match in play. A fixture without a court or a confirmed opponent is not shown as scheduled. An entry without a current match stays on the normal entry list. **Refresh schedule** reloads saved Live assignments only. Drafts, rehearsal moves and unchecked Live previews never appear here. Verified results remain a separate link.
+
+The isolated Shared Court Test Cup uses two free doubles divisions and a pair entered in both. Bulk generation and Live rehearsal moves check the same-day court assignments of peer divisions and enforce the stricter of their configured minimum rest rules for shared players. A conflict leaves the existing board unchanged. A valid move only reaches Passport after the organiser confirms it in Live.

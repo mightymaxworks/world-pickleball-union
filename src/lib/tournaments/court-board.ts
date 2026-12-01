@@ -9,7 +9,7 @@ export function courtMinutes(state:RunState,match:Match){
 }
 export type CourtEdit={match:string;court:string;time:string;minutes?:number;shiftLater:boolean};
 export type CourtChange={id:string;a:number;b:number;before?:{court:string;time:string};after:{court:string;time:string}};
-export type CourtPeer={name:string;state:RunState};
+export type CourtPeer={division?:string;name:string;state:RunState};
 type Check={day:string;division:string;plan?:Plan;peers?:CourtPeer[];players?:Map<string,string[]>};
 const slot=(match:Match)=>match.time&&match.court?{time:match.time,court:match.court}:undefined;
 const sameCourt=(a:string,b:string)=>a.trim().toLowerCase()===b.trim().toLowerCase();
@@ -111,6 +111,12 @@ export function checkCourtEdit(state:RunState,edit:CourtEdit,check:Check){
   return checked.ok?{...checked,minutes:duration,stage:stage(target)}:checked;
 }
 
+export function checkGeneratedCourtSchedule(state:RunState,scheduled:Match[],duration:number,check:Check){
+  const ids=new Set(scheduled.map(m=>m.id));
+  const durations=(m:Match)=>ids.has(m.id)?duration:courtMinutes(state,m);
+  return validateCourtChanges(state,new Map(scheduled.map(m=>[m.id,m])),check,durations);
+}
+
 function validateCourtChanges(state:RunState,changed:Map<string,Match>,check:Check,durationFor:(m:Match)=>number|undefined){
   const rule=check.plan?.rules.find(r=>r.division===check.division);
   const matches=state.matches.map(m=>changed.get(m.id)??m);
@@ -154,7 +160,7 @@ function validateCourtChanges(state:RunState,changed:Map<string,Match>,check:Che
       if(!length)return fail("There is a fixture with an unknown slot length in "+peer.name+".");
       const ns=timeMinutes(n.time);
       if(court&&overlaps(begin,end,ns,ns+length))return fail("This court is occupied by "+peer.name+".");
-      if(common&&overlaps(begin,end,ns,ns+length,rest))return fail("A player has another match or needs more rest in "+peer.name+".");
+      if(common&&overlaps(begin,end,ns,ns+length,Math.max(rest,check.plan?.rules.find(r=>r.division===peer.division)?.rest??0)))return fail("A player has another match or needs more rest in "+peer.name+".");
     }
   }
   const changes: CourtChange[]=state.matches.flatMap(m=>{
