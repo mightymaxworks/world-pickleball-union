@@ -2,6 +2,7 @@
 
 import { gamesWon } from "@/lib/tournaments/round-robin";
 import { buildBracket, openingByes } from "@/lib/rehearsal/pool-draw";
+import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
 import CourtTimeline from "./court-timeline";
 import RehearsalMatchFormats from "./rehearsal-match-formats";
@@ -460,7 +461,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         <section className="es-connected-surface"><h2>Recent results</h2>
           {completed.length?<ul className="es-play-fixtures">{completed.slice(-8).reverse().map(g=>{
             const result=played.get(g.id)!;
-            return <li key={g.id}><small>Match {g.number} · {g.stage}</small><strong><PlayerLabel name={result.winner.name}/> won</strong><span>{result.walkover?"Walkover":(g.bestOf===3&&!g.team?Math.max(...gamesWon(result.scores))+"–"+Math.min(...gamesWon(result.scores))+" in games · ":"")+result.scores.map(score=>score.join("–")).join(" · ")}</span>{scoreAction(g)}</li>;
+            return <li key={g.id}><small>Match {g.number} · {g.stage}</small><MatchWinner name={result.winner.name} detail={result.walkover?"Walkover":(g.bestOf===3&&!g.team?Math.max(...gamesWon(result.scores))+"–"+Math.min(...gamesWon(result.scores))+" in games · ":"")+result.scores.map(score=>score.join("–")).join(" · ")}/>{scoreAction(g)}</li>;
           })}</ul>:<p>No scores yet. Play the first round to see results here.</p>}
         </section>
       </div>
@@ -857,8 +858,8 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
             onDrop={keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,i);}}>{g.name}</button>;
         })}</div>
       </div>}
-      <details><summary>Pool matches and controls</summary><ul className="rh-matches">{group.games.map(m=><li key={m.id}>
-        <strong>Match {m.number} · Round {m.round}</strong><small>{played.get(m.id)?played.get(m.id)!.winner.name+" won":"Not played"}</small></li>)}</ul>
+      <details><summary>Pool matches and controls</summary><ul className="rh-matches">{group.games.map(m=>{const result=played.get(m.id);return <li key={m.id}>
+        <strong>Match {m.number} · Round {m.round}</strong>{result?<MatchWinner name={result.winner.name}/>:<small>Not played</small>}</li>;})}</ul>
         <div className="rh-actions"><button type="button" className="es-secondary" onClick={()=>onTimes(group)}>Move pool match times</button>
           {!locked&&<button type="button" className="es-secondary" onClick={()=>onKeepGroup(group)}>{kept?"Allow pool edits":"Keep this pool"}</button>}
         </div></details>

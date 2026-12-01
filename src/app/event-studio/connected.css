@@ -334,3 +334,13 @@
 .es-pool-card .es-player-label-part{gap:.25rem}
 .es-pool-card .es-player-avatar{width:1.12rem;height:1.12rem;font-size:.54rem}
 .es-pool-card .es-pool-open{margin:.55rem .7rem .65rem;font-size:.78rem}
+
+.es-player-separator{color:#496a60;font-weight:750;flex:none}
+.es-match-winner{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .55rem;margin:.32rem 0;padding:.42rem .55rem;border:1px solid #bddac6;border-inline-start:3px solid #24724e;border-radius:.45rem;background:#ecf8ee;color:#154a32;max-width:100%}
+.es-match-winner>strong{min-width:0}
+.es-match-winner .es-winner-detail{font-size:.82rem;font-variant-numeric:tabular-nums}
+.es-winner-badge{display:inline-flex;align-items:center;white-space:nowrap;flex:none;border-radius:1rem;padding:.2rem .46rem;background:#18563c;color:#fff;font-size:.7rem;font-weight:800;line-height:1.15}
+.es-ladder-match>ol>li[data-won]{box-shadow:inset 3px 0 #24724e;flex-wrap:wrap}
+.es-ladder-match>ol>li[data-won]>div{flex-basis:8rem}
+.es-pool-card .es-player-label:has(.es-player-separator) .es-player-label-part:first-child{padding-inline-start:.72rem}
+.es-pool-card .es-player-separator{width:.47rem}
