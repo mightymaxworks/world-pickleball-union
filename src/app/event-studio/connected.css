@@ -363,3 +363,6 @@
 .es-preview-record select{width:100%;max-width:100%}
 .es-preview-record .es-connected-surface{overflow-wrap:anywhere}
 .es-preview-record .es-connected-surface p{margin:.35rem 0}
+
+.es-copy-match-actions{align-items:flex-start}
+.es-copy-match-actions small{flex-basis:100%}

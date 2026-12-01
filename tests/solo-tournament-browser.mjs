@@ -104,7 +104,43 @@ try{
      await submitScore(11,6);
    }
  };
- await scoreNext(12);
+ await scoreNext(1);
+ await view("Courts","courts");
+ await button("Start match").first().click();
+ await page.locator(".es-court-fixture-state").getByText("In play",{exact:true}).first().waitFor();
+ const changesDuringRehearsal=[];
+ const watchLiveCopy=r=>{if(r.method()==="POST"&&new URL(r.url()).pathname==="/api/event-studio/run")changesDuringRehearsal.push(r.postDataJSON());};
+ page.on("request",watchLiveCopy);
+ await button("Rehearse from current live state").click();
+ const copy=page.getByRole("region",{name:"Live court rehearsal"});
+ await copy.getByText("2 matches locked.",{exact:false}).waitFor();
+ for(const state of ["Finished","In play"]){
+   const fixture=copy.locator('.es-timeline-match[data-state="'+state+'"]');
+   assert.equal(await fixture.count(),1);
+   assert.equal(await fixture.getByRole("button",{name:"Move",exact:true}).count(),0);
+ }
+ await copy.getByRole("button",{name:"Move",exact:true}).first().click();
+ const editor=page.getByRole("dialog",{name:"Move match in rehearsal"});
+ await editor.getByLabel("Start time").fill("13:00");
+ await button("Check court change").click();
+ await button("Move in rehearsal").click();
+ await copy.getByText("1 match moved in rehearsal. Live is unchanged.").waitFor();
+ assert.deepEqual(changesDuringRehearsal,[]);
+ await button("Review changes in Live").click();
+ const review=page.getByRole("complementary",{name:"Review rehearsal court changes"});
+ await review.getByText(/13:00/).waitFor();
+ assert.deepEqual(changesDuringRehearsal,[]);
+ await button("Check against Live").click();
+ await button("Confirm and apply to Live").waitFor();
+ assert.equal(changesDuringRehearsal.length,1);
+ assert.equal(changesDuringRehearsal[0].preview,true);
+ await button("Confirm and apply to Live").click();
+ await page.getByText("Rehearsal court changes applied to Live.",{exact:true}).waitFor();
+ assert.equal(changesDuringRehearsal.length,2);
+ assert.equal(changesDuringRehearsal[1].confirmed,true);
+ page.off("request",watchLiveCopy);
+ await view("Play","home");
+ await scoreNext(11);
  await button("Review draw preview").click();
  await page.getByLabel("Draw mode").selectOption("seeded");
  const points=page.getByRole("group",{name:"Knockout seeding"}).getByRole("spinbutton");
@@ -148,6 +184,6 @@ try{
    assert.equal(headers.origin,base);
    assert.ok(!headers.referer,"Private entry requests must not include a referrer");
  }
- console.log("Solo roles, private preview, live tournament UI, corrections and Passport discovery passed at",width);
+ console.log("Solo roles, private previews, confirmed live court changes, tournament UI, corrections and Passport discovery passed at",width);
 }catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(0,2000)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}

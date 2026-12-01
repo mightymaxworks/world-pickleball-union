@@ -9,8 +9,8 @@ export function courtMinutes(state:RunState,match:Match){
 }
 export type CourtEdit={match:string;court:string;time:string;minutes?:number;shiftLater:boolean};
 export type CourtChange={id:string;a:number;b:number;before?:{court:string;time:string};after:{court:string;time:string}};
-type Peer={name:string;state:RunState};
-type Check={day:string;division:string;plan?:Plan;peers?:Peer[];players?:Map<string,string[]>};
+export type CourtPeer={name:string;state:RunState};
+type Check={day:string;division:string;plan?:Plan;peers?:CourtPeer[];players?:Map<string,string[]>};
 const slot=(match:Match)=>match.time&&match.court?{time:match.time,court:match.court}:undefined;
 const sameCourt=(a:string,b:string)=>a.trim().toLowerCase()===b.trim().toLowerCase();
 export function readCourtEdit(raw:Record<string,unknown>):CourtEdit|null{
@@ -20,10 +20,72 @@ export function readCourtEdit(raw:Record<string,unknown>):CourtEdit|null{
     {match,court:court.trim(),time,minutes,shiftLater}:null;
 }
 
+const fail=(error:string)=>({ok:false as const,error});
+export const courtMatchLocked=(state:RunState,match:Match)=>!!(match.outcome||match.startedAt||match.stage!=="knockout"&&state.pools?.knockout);
+const canonicalCourt=(state:RunState,check:Check,court:string)=>check.plan?.courts.find(c=>sameCourt(c.name,court))?.name??
+  state.matches.find(m=>m.court&&sameCourt(m.court,court))?.court??court;
+export const MAX_COURT_BATCH=100;
+export type CourtBatchSlot={match:string;court:string;time:string};
+export type CourtBatch={slots:CourtBatchSlot[];minutes?:RunState["courtMinutes"]};
+export type CourtRehearsalSnapshot={
+  division:string;name:string;day:string;timezone:string;revision:number;
+  state:RunState;plan?:Plan;peers:CourtPeer[];players:[string,string[]][];
+};
+export type CourtRehearsalProposal={division:string;revision:number;batch:CourtBatch};
+
+export function readCourtBatch(input:unknown):CourtBatch|null {
+  if(!input||typeof input!=="object"||Array.isArray(input))return null;
+  const {slots,minutes}=input as Record<string,unknown>;
+  if(!Array.isArray(slots)||!slots.length||slots.length>MAX_COURT_BATCH)return null;
+  if(minutes!==undefined&&(!minutes||typeof minutes!=="object"||Array.isArray(minutes)||
+    Object.entries(minutes).some(([key,value])=>key!=="play"&&key!=="knockout"||!validMinutes(value))))return null;
+  const edits=slots.map(slot=>{
+    if(!slot||typeof slot!=="object"||Array.isArray(slot))return null;
+    const edit=readCourtEdit({match:slot.match,court:slot.court,time:slot.time,shiftLater:false});
+    return edit&&{match:edit.match,court:edit.court,time:edit.time};
+  });
+  if(!edits.every(edit=>edit!==null)||new Set(edits.map(edit=>edit.match)).size!==edits.length)return null;
+  return {slots:edits,minutes:minutes as CourtBatch["minutes"]};
+}
+
+export function rehearsalCourtBatch(original:RunState,scenario:RunState):CourtBatch {
+  const initial=new Map(original.matches.map(m=>[m.id,m]));
+  const slots=scenario.matches.flatMap(m=>{
+    const before=initial.get(m.id);
+    return before&&m.court&&m.time&&(before.court!==m.court||before.time!==m.time)?[{match:m.id,court:m.court,time:m.time}]:[];
+  });
+  const minutes:NonNullable<CourtBatch["minutes"]>={};
+  for(const s of ["play","knockout"] as const){
+    if(slots.some(move=>scenario.matches.some(m=>m.id===move.match&&stage(m)===s))&&scenario.courtMinutes?.[s]!==undefined)minutes[s]=scenario.courtMinutes[s];
+  }
+  return {slots,minutes};
+}
+
+export function checkCourtBatch(state:RunState,batch:CourtBatch,check:Check){
+  const changed=new Map<string,Match>();
+  const durations={...state.courtMinutes};
+  for(const edit of batch.slots){
+    const target=state.matches.find(m=>m.id===edit.match);
+    if(!target||courtMatchLocked(state,target))return fail("Only matches that haven’t started or been scored can move. Start a new rehearsal from Live.");
+    const current=slot(target);
+    const court=canonicalCourt(state,check,edit.court);
+    if(current&&sameCourt(current.court,court)&&current.time===edit.time)continue;
+    const key=stage(target),known=courtMinutes(state,target),requested=batch.minutes?.[key];
+    if(known&&requested!==undefined&&known!==requested)return fail("The live slot length has changed. Start a new rehearsal from Live.");
+    if(!known&&state.matches.some(m=>stage(m)===key&&slot(m)))return fail("An existing schedule has an unknown slot length, so these moves cannot be checked.");
+    const duration=known??requested;
+    if(!validMinutes(duration))return fail("Choose a valid match slot length before reviewing these moves.");
+    durations[key]=duration;
+    changed.set(target.id,{...target,court,time:edit.time});
+  }
+  if(!changed.size)return fail("There are no court changes to apply.");
+  const checked=validateCourtChanges(state,changed,check,m=>durations[stage(m)]??courtMinutes(state,m));
+  return checked.ok?{...checked,durations}:checked;
+}
+
 export function checkCourtEdit(state:RunState,edit:CourtEdit,check:Check){
-  const fail=(error:string)=>({ok:false as const,error});
   const target=state.matches.find(m=>m.id===edit.match);
-  if(!target||target.outcome||target.startedAt||target.stage!=="knockout"&&state.pools?.knockout)return fail("Only matches that haven’t started or been scored can move.");
+  if(!target||courtMatchLocked(state,target))return fail("Only matches that haven’t started or been scored can move.");
   const known=courtMinutes(state,target);
   const hasExisting=state.matches.some(m=>stage(m)===stage(target)&&slot(m));
   if(hasExisting&&!known)return fail("The slot length of this older schedule is unknown. Regenerate the schedule before play starts to enable individual changes.");
@@ -33,26 +95,30 @@ export function checkCourtEdit(state:RunState,edit:CourtEdit,check:Check){
   if(!validMinutes(duration))return fail("Choose a slot length between 5 and 120 minutes.");
   const old=slot(target),start=timeMinutes(edit.time);
   if(old&&sameCourt(old.court,edit.court)&&old.time===edit.time)return fail("Choose a different court or time.");
-  const canonicalCourt=check.plan?.courts.find(c=>sameCourt(c.name,edit.court))?.name??
-    state.matches.find(m=>m.court&&sameCourt(m.court,edit.court))?.court??edit.court;
-  const updated={...target,court:canonicalCourt,time:edit.time};
+  const updated={...target,court:canonicalCourt(state,check,edit.court),time:edit.time};
   const changed=new Map<string,Match>([[target.id,updated]]);
   if(edit.shiftLater){
     if(!old||!sameCourt(old.court,edit.court)||start<=timeMinutes(old.time))return fail("Move this match later on the same court to also delay its following matches.");
     const offset=start-timeMinutes(old.time);
     for(const m of state.matches){
       if(m.id===target.id||!m.court||!m.time||!sameCourt(m.court,old.court)||timeMinutes(m.time)<=timeMinutes(old.time))continue;
-      if(m.outcome||m.startedAt||m.stage!=="knockout"&&state.pools?.knockout)return fail("A later match on this court has already started, been scored, or is locked.");
+      if(courtMatchLocked(state,m))return fail("A later match on this court has already started, been scored, or is locked.");
       changed.set(m.id,{...m,time:timeText(timeMinutes(m.time)+offset)});
     }
-    if(changed.size>100)return fail("This delay affects too many matches. Review a smaller change.");
+    if(changed.size>MAX_COURT_BATCH)return fail("This delay affects too many matches. Review a smaller change.");
   }
+  const checked=validateCourtChanges(state,changed,check,m=>stage(m)===stage(target)?duration:courtMinutes(state,m));
+  return checked.ok?{...checked,minutes:duration,stage:stage(target)}:checked;
+}
+
+function validateCourtChanges(state:RunState,changed:Map<string,Match>,check:Check,durationFor:(m:Match)=>number|undefined){
+  const rule=check.plan?.rules.find(r=>r.division===check.division);
   const matches=state.matches.map(m=>changed.get(m.id)??m);
   const overlaps=(s:number,e:number,ns:number,ne:number,rest=0)=>s<ne+rest&&ns<e+rest;
   const players=(s:RunState,m:Match)=>[m.a,m.b].flatMap(i=>check.players?.get(s.pairs[i]?.id)??[]);
   const rest=rule?.rest??check.plan?.timing?.rest??0;
   for(const m of changed.values()){
-    const length=stage(m)===stage(target)?duration:courtMinutes(state,m);
+    const length=durationFor(m);
     const begin=timeMinutes(m.time!);
     if(!length||!Number.isFinite(begin)||begin+length>1440)return fail("The new time or slot length doesn’t fit the event day.");
     const end=begin+length;
@@ -66,7 +132,7 @@ export function checkCourtEdit(state:RunState,edit:CourtEdit,check:Check){
     }
     for(const n of matches){
       if(n.id===m.id||!n.time||!n.court)continue;
-      const otherLength=stage(n)===stage(target)?duration:courtMinutes(state,n);
+      const otherLength=durationFor(n);
       const shared=[m.a,m.b].some(i=>i>=0&&(i===n.a||i===n.b));
       const ordered=stage(n)!==stage(m)||m.stage==="knockout"&&m.round!==n.round;
       if(!ordered&&!shared&&!sameCourt(n.court,m.court!))continue;
@@ -95,5 +161,5 @@ export function checkCourtEdit(state:RunState,edit:CourtEdit,check:Check){
     const after=changed.get(m.id);
     return after?[{id:m.id,a:m.a,b:m.b,before:slot(m),after:slot(after)!}]:[];
   });
-  return {ok:true as const,matches,minutes:duration,stage:stage(target),changes};
+  return {ok:true as const,matches,changes};
 }

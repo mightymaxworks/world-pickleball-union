@@ -24,7 +24,7 @@ vm.runInNewContext(outputText,{
    if(id==="@/lib/events/sanction") return sanction;
    if(id==="next/dynamic") return {default:()=>()=>null};
    if(id==="../workspace-ui/workspace") return { WorkspaceStatus:({children})=>children, WorkspaceNext:({action})=>action };
-   if(id==="./connected-workspace" || id==="./workspace-panel" || id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./run-tournament" || id==="./schedule-planner" || id==="./time-select") return {default:()=>null};
+   if(id==="./connected-workspace" || id==="./workspace-panel" || id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./run-tournament" || id==="./live-court-rehearsal" || id==="./schedule-planner" || id==="./time-select") return {default:()=>null};
    return require(id);
  },
 },{filename:"studio.tsx"});
