@@ -419,3 +419,10 @@
 .es-team-roster label input{width:1rem;height:1rem;flex:none}
 .es-team-notice{padding:.4rem .7rem}
 @media(max-width:640px){.es-team-grid{grid-template-columns:minmax(0,1fr)}.es-team-launch{justify-content:flex-start}.es-team-list>li{padding:.6rem}}
+
+.es-team-format { margin-bottom: .9rem; }
+.es-team-standings { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.es-team-standings th, .es-team-standings td { text-align: left; padding: .35rem .3rem; border-bottom: 1px solid #c7dad0; }
+.es-team-standings th:first-child { width: 60%; }
+.es-team-standings th small { display: block; font-weight: 400; }
+.es-team-qualifier { display: inline-block; font-size: .75rem; padding: .08rem .3rem; border-radius: .3rem; background: #e4f1ea; }

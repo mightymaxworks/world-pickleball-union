@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { View } from "@/lib/events/workspace";
 import { clock } from "@/lib/rehearsal/schedule";
-import { outcomeText, outcomeWinner, type Outcome } from "@/lib/tournaments/round-robin";
-import { assignCourts, categories, fixtureResult, lineupCandidates, lineupIssues, lockLineups, newFixture, playerName, practicePlayers, rulesIssue, saveScore, seats,
-  slotName, startMatch, submitLineup, substitute, suggestLineup, teamName, teams, verifyFixture,
+import { outcomeText, outcomeWinner } from "@/lib/tournaments/round-robin";
+import { assignCourts, categories, fixtureResult, lineupCandidates, lineupIssues, lockLineups, newFixture, playerName, rulesIssue, saveScore, seats, simulateFixture,
+  slotName, startMatch, submitLineup, substitute, suggestLineup, teams, verifyFixture,
   type FixtureState, type Lineup, type MatchSlot, type Rules, type Team } from "@/lib/team-events/fixture";
 import PlayerLabel from "./player-label";
 import ScoreEditor from "./score-editor";
@@ -12,30 +12,27 @@ import WorkspacePanel from "./workspace-panel";
 type Panel = {type:"rules"} | {type:"lineup";team:Team;slot?:string} | {type:"score";slot:MatchSlot};
 const slotTime = (slot:FixtureState["courts"][string]) => "Court "+slot.court+" · "+clock(slot.start);
 const seatLabel=(slot:MatchSlot,i:number)=>slot.category==="mixed-doubles"?(i===0?"Men’s position":"Women’s position"):"Player "+(i+1);
-const names = (state:FixtureState,team:Team,id:string) => (state.submitted[team]?.[id]??[]).map(p=>playerName(team,p)).join(" / ");
+const names = (state:FixtureState,team:Team,id:string) => (state.submitted[team]?.[id]??[]).map(p=>playerName(state,team,p)).join(" / ");
 
 export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:View)=>void;onExit:()=>void}){
-  const [state,setState]=useState(newFixture);
+  const [state,setState]=useState(()=>newFixture());
+  return <TeamFixtureWorkspace state={state} onChange={setState} view={view} onView={onView} onExit={onExit}/>;
+}
+
+export function TeamFixtureWorkspace({state,onChange,view,onView,onExit,fixtureLabel,readOnly=false}:{
+  state:FixtureState; onChange:(s:FixtureState)=>void; view:View; onView:(v:View)=>void; onExit:()=>void; fixtureLabel?:string; readOnly?:boolean;
+}){
+  const teamName={a:state.sides.a.name,b:state.sides.b.name};
   const [panel,setPanel]=useState<Panel>();
   const [notice,setNotice]=useState("");
   const result=fixtureResult(state), submitted=teams.filter(t=>state.submitted[t]).length;
   const scheduled=Object.keys(state.courts).length;
   function apply(next:FixtureState|undefined,message:string) {
-    if(!next) return false;
-    setState(next);setPanel(undefined);setNotice(message);return true;
+    if(!next||readOnly) return false;
+    onChange(next);setPanel(undefined);setNotice(message);return true;
   }
   function simulate(){
-    let next=state;
-    const ordered=[...state.rules.slots].sort((a,b)=>Number(state.started.includes(b.id))-Number(state.started.includes(a.id))||
-      (state.courts[a.id]?.start??Infinity)-(state.courts[b.id]?.start??Infinity));
-    for(const slot of ordered){
-      if(next.scores[slot.id]||!next.courts[slot.id])continue;
-      if(!next.started.includes(slot.id))next=startMatch(next,slot.id)??next;
-      const a=state.rules.slots.indexOf(slot)%2===0;
-      const game:[number,number]=a?[11,7]:[7,11];
-      const outcome:Outcome=slot.bestOf===1?{kind:"score",a:game[0],b:game[1]}:{kind:"series",games:[game,game]};
-      next=saveScore(next,slot.id,outcome)??next;
-    }
+    const next=simulateFixture(state);
     const count=fixtureResult(next).played-result.played;
     apply(next,count?count+" practice "+(count===1?"score":"scores")+" recorded.":"No scheduled matches were ready to simulate.");
   }
@@ -43,13 +40,13 @@ export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:
     scheduled?result.played+" of "+result.total+" scored":state.locked?"Lineups locked":submitted+" of 2 lineups submitted";
   return <section className="es-team" aria-label="Team event rehearsal">
     <header className="es-team-head">
-      <div><p className="es-kicker">Team event rehearsal</p><h1>Manshi vs Hive</h1><p>Single-fixture rehearsal · {result.total} matches · Fictional rosters</p></div>
-      <button className="es-secondary" type="button" onClick={onExit}>Division rehearsal</button>
+      <div><p className="es-kicker">Team event rehearsal</p><h1>{teamName.a} vs {teamName.b}</h1><p>{fixtureLabel??"Single-fixture rehearsal"} · {result.total} matches · Fictional rosters</p></div>
+      <button className="es-secondary" type="button" onClick={onExit}>{fixtureLabel?"Back to tournament":"Division rehearsal"}</button>
     </header>
-    <p className="es-team-result" role="status"><strong>Manshi {result.wins.a}–{result.wins.b} Hive</strong><span>{status}</span></p>
+    <p className="es-team-result" role="status"><strong>{teamName.a} {result.wins.a}–{result.wins.b} {teamName.b}</strong><span>{status}</span></p>
     {notice&&<p className="es-message es-team-notice" role="status">{notice}</p>}
     {view==="home"&&<div className="es-connected-surface">
-      <h2>Run the team fixture</h2><p>Rehearse one meeting between two teams. This doesn’t run a pool or knockout tournament.</p><p>Practise both captain roles on this device. No accounts, invitations or live results are created.</p>
+      <h2>Run the team fixture</h2>{!fixtureLabel&&<p>Rehearse one meeting between two teams. This doesn’t run a pool or knockout tournament.</p>}<p>Practise both captain roles on this device. No accounts, invitations or live results are created.</p>
       <dl className="es-team-rules"><div><dt>Roster per team</dt><dd>{state.rules.minRoster}–{state.rules.maxRoster} players</dd></div>
         <div><dt>Appearances</dt><dd>{state.rules.maxAppearances===0?"No limit":state.rules.maxAppearances===1?"No repeats":state.rules.maxAppearances+" matches per player"}</dd></div>
         <div><dt>Minimum rest</dt><dd>{state.rules.rest} minutes</dd></div></dl>
@@ -57,7 +54,7 @@ export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:
         <button className="es-primary" onClick={()=>onView(state.verified||result.complete?"results":state.locked?"courts":submitted===2?"draw":"entries")}>
           {state.verified||result.complete?"View results":state.locked?"Open courts":submitted===2?"Review draw":"Open players"}
         </button>
-        {!submitted&&<button className="es-secondary" onClick={()=>setPanel({type:"rules"})}>Edit fixture rules</button>}
+        {!fixtureLabel&&!submitted&&<button className="es-secondary" onClick={()=>setPanel({type:"rules"})}>Edit fixture rules</button>}
       </div>
     </div>}
     {view==="entries"&&<section aria-label="Team rosters">
@@ -65,10 +62,10 @@ export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:
       <div className="es-team-grid">{teams.map(team=><section className="es-connected-surface" key={team}>
         <h3>{teamName[team]}</h3><p>{state.roster[team].length} on roster · {state.locked?"Lineup locked":state.submitted[team]?"Lineup submitted":"Lineup needed"}</p>
         <details><summary>View roster</summary><fieldset className="es-team-roster" disabled={state.locked||!!state.submitted[team]}>
-          <legend>{teamName[team]} practice roster</legend>{practicePlayers[team].map(player=><label key={player.id}>
+          <legend>{teamName[team]} practice roster</legend>{state.sides[team].players.map(player=><label key={player.id}>
             <input type="checkbox" checked={state.roster[team].includes(player.id)} onChange={e=>{
               const roster=e.target.checked?[...state.roster[team],player.id]:state.roster[team].filter(p=>p!==player.id);
-              setState({...state,roster:{...state.roster,[team]:roster}});
+              onChange({...state,roster:{...state.roster,[team]:roster}});
             }}/><PlayerLabel name={player.name}/> <small>{player.age} · {player.gender==="men"?"Man":"Woman"}</small>
           </label>)}
         </fieldset></details>
@@ -78,7 +75,7 @@ export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:
     </section>}
     {(view==="draw"||view==="groups")&&<section aria-label="Team fixture draw">
       <h2>Fixture draw</h2>
-      <p>This draw shows the lineup for one fixture. It isn’t a tournament bracket.</p>
+      {!fixtureLabel&&<p>This draw shows the lineup for one fixture. It isn’t a tournament bracket.</p>}
       <p>{state.locked?"Lineups are locked. An organiser can substitute before a match starts.":submitted===2?"Both captains have submitted. Lock to reveal the lineups.":"Submit both lineups in Players to reveal them here."}</p>
       <div className="es-reg-actions">{!state.locked&&(submitted===2?<button className="es-primary" onClick={()=>apply(lockLineups(state),"Lineups locked and revealed.")}>Lock and reveal lineups</button>:
         <button className="es-primary" onClick={()=>onView("entries")}>Open players</button>)}{state.locked&&<button className="es-primary" onClick={()=>onView("courts")}>Open courts</button>}</div>
@@ -93,11 +90,11 @@ export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:
     {view==="courts"&&<section aria-label="Team courts">
       <h2>Courts and scoring</h2>
       {!state.locked?<><p>Lock both lineups in Draw before assigning courts.</p><button className="es-primary" onClick={()=>onView("draw")}>Open draw</button></>:<>
-        <div className="es-reg-actions"><button className={scheduled?"es-secondary":"es-primary"} onClick={()=>{
+        <div className="es-reg-actions">{!readOnly&&<button className={scheduled?"es-secondary":"es-primary"} onClick={()=>{
           const plan=assignCourts(state);
           apply({...state,courts:plan.courts},plan.unplaced.length?plan.unplaced.length+" matches need more court time.":result.total+" matches assigned without court or player clashes.");
-        }}>{scheduled?"Recalculate upcoming courts":"Assign courts"}</button>
-        {scheduled>0&&!result.complete&&<button className="es-secondary" onClick={simulate}>Simulate remaining scheduled matches</button>}
+        }}>{scheduled?"Recalculate upcoming courts":"Assign courts"}</button>}
+        {!readOnly&&scheduled>0&&!result.complete&&<button className="es-secondary" onClick={simulate}>Simulate remaining scheduled matches</button>}
         {result.complete&&<button className="es-primary" onClick={()=>onView("results")}>Review results</button>}</div>
         <ol className="es-team-list">{[...state.rules.slots].sort((a,b)=>(state.courts[a.id]?.start??Infinity)-(state.courts[b.id]?.start??Infinity)||(state.courts[a.id]?.court??0)-(state.courts[b.id]?.court??0)).map(slot=>{
           const outcome=state.scores[slot.id],court=state.courts[slot.id], started=state.started.includes(slot.id);
@@ -112,7 +109,7 @@ export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:
       </>}
     </section>}
     {view==="results"&&<section aria-label="Team results">
-      <h2>Fixture results</h2>
+      <h2>Fixture results</h2>{readOnly&&<p>Scores are locked because the next stage was created.</p>}
       {!result.complete?<p>Record all {result.total} scores before verifying this rehearsal fixture.</p>:!result.clinched?<p>The matches are tied. Draw and shoot-off resolution are not part of this first rehearsal.</p>:
         <p><strong>{teamName[result.clinched]} wins the fixture.</strong> {state.verified?"Verified in this rehearsal only.":"Check the scores, then verify."}</p>}
       <div className="es-reg-actions">{!result.complete&&<button className="es-secondary" onClick={()=>onView("courts")}>Open courts</button>}
@@ -121,7 +118,7 @@ export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:
         const score=state.scores[slot.id];
         return <li key={slot.id} aria-label={slotName(slot)}><h3>{slotName(slot)}</h3>
           {score?<><p><strong>{teamName[outcomeWinner(score)]} won</strong> · {outcomeText(score)}</p>
-            <button className="es-secondary" onClick={()=>setPanel({type:"score",slot})}>Correct score</button></>:<p>No score</p>}</li>;
+            {!readOnly&&<button className="es-secondary" onClick={()=>setPanel({type:"score",slot})}>Correct score</button>}</>:<p>No score</p>}</li>;
       })}</ol>
       {!!state.log.length&&<details><summary>Change history</summary><ul>{state.log.map((item,i)=><li key={i}>{item}</li>)}</ul></details>}
     </section>}
@@ -201,6 +198,6 @@ function LineupEditor({state,team,onlySlot,save}:{state:FixtureState;team:Team;o
     </fieldset>)}
     {onlySlot&&<label>Substitution reason<input required maxLength={200} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
     {!!errors.length&&<ul className="es-error" role="alert">{errors.map((error,i)=><li key={i}>{error}</li>)}</ul>}
-    <button className="es-primary" type="submit">{onlySlot?"Save substitution":"Submit "+teamName[team]+" lineup"}</button>
+    <button className="es-primary" type="submit">{onlySlot?"Save substitution":"Submit "+state.sides[team].name+" lineup"}</button>
   </form>;
 }
