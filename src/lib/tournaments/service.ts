@@ -9,6 +9,7 @@ import { organiserPredicate } from "../events/organiser-scope.ts";
 import { isEventId } from "../events/model.ts";
 import { getPublicEvent } from "../events/service.ts";
 import { calculateProvisionalAwards, markBestTen, pilotDiscipline, PROVISIONAL_POLICY, verifiedPlacements, type AwardEdition, type RankingPolicyInput, type SportingRecord, type SportingResult } from "./sporting-record.ts";
+import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
 import { assignCourts, circleDraw, emptyRun, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type Pair, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
 const poolFormat="json_extract(r.division_json,'$.format')='pools'";
@@ -328,6 +329,27 @@ const publicSource=`FROM wpu_tournament_runs x JOIN wpu_event_registration r ON 
 export async function publicResultIds(slug:string) {
   if(!await tournamentRunReady())return [];
   return (await queryD1(`SELECT x.division_id ${publicSource} WHERE ${publicScope}`,[slug])).map(r=>String(r.division_id));
+}
+export async function playerMatchAssignments(account:string,entryIds:readonly string[]) {
+  const assignments=new Map<string,PlayerMatch&{day:string;timezone:string}>();
+  if(!entryIds.length||!await tournamentRunReady())return assignments;
+  const rows=await queryD1(`SELECT t.id,r.event_date,r.time_zone,x.state_json FROM wpu_accounts a
+    JOIN wpu_event_entries t ON (t.lead_id=a.person_id OR t.partner_id=a.person_id)
+    JOIN wpu_event_registration r ON r.event_id=t.event_id AND r.division_id=t.division_id
+    JOIN wpu_tournament_runs x ON x.event_id=t.event_id AND x.division_id=t.division_id
+    JOIN wpu_studio_events e ON e.id=t.event_id JOIN wpu_organisations o ON o.id=e.organisation_id
+    WHERE a.id=? AND a.status='active' AND t.status='confirmed' AND e.published_json IS NOT NULL AND o.status='verified'
+    AND t.id IN (SELECT value FROM json_each(?))`,[account,JSON.stringify(entryIds)]);
+  for(const row of rows){
+    const day=String(row.event_date),timezone=String(row.time_zone);
+    try{
+      const today=new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:timezone}).format(new Date());
+      if(day<today)continue;
+      const match=nextPlayerMatch(JSON.parse(String(row.state_json)) as RunState,String(row.id));
+      if(match)assignments.set(String(row.id),{...match,day,timezone});
+    }catch{/* A malformed or obsolete assignment must not hide the player’s other entries. */}
+  }
+  return assignments;
 }
 export async function publicResultLinks(entries:readonly {eventSlug:string;divisionId:string}[]) {
   if(!entries.length||!await tournamentRunReady())return new Set<string>();

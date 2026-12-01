@@ -3,7 +3,9 @@ import Link from "next/link";
 import { signedInAccount } from "@/lib/control/http";
 import { entriesReady, entryPlayer, playerEntries } from "@/lib/entries/service";
 import { WorkspaceStatus } from "../../workspace-ui/workspace";
-import { publicResultLinks } from "@/lib/tournaments/service";
+import { playerMatchAssignments, publicResultLinks } from "@/lib/tournaments/service";
+import { displayDate } from "@/lib/events/model";
+import RefreshSchedule from "./refresh-schedule";
 import { registrationStatus } from "@/lib/entries/model";
 import "../../event-studio/studio.css";
 
@@ -14,19 +16,41 @@ export default async function MyEntries(){
   const ready=await entriesReady().catch(()=>false);
   const player=account&&ready?await entryPlayer(account).catch(()=>null):null;
   const entries=player?await playerEntries(player.id):[];
-  const results=await publicResultLinks(entries.filter(e=>e.status==="confirmed")).catch(()=>new Set<string>());
+  const confirmed=entries.filter(e=>e.status==="confirmed");
+  const [results,assignments]=await Promise.all([
+    publicResultLinks(confirmed).catch(()=>new Set<string>()),
+    account?playerMatchAssignments(account,confirmed.map(e=>e.id)).catch(()=>null):null,
+  ]);
+  const ordered=[...entries].sort((a,b)=>{
+    const key=(id:string)=>{
+      const match=assignments?.get(id);
+      return match&&"time" in match?(match.status==="in-play"?"0":"1")+match.day+match.time:"2";
+    };
+    return key(a.id).localeCompare(key(b.id));
+  });
   return <main className="es"><div className="es-shell"><section className="es-gate es-entry-loop">
     <Link href="/passport">Player Passport</Link><h1>My tournament entries</h1><p>See what’s confirmed and what needs your attention.</p>
+    {confirmed.length>0&&<div className="es-reg-actions"><RefreshSchedule/></div>}
+    {confirmed.length>0&&assignments===null&&<p role="status">Court assignments are temporarily unavailable. Try refreshing the schedule.</p>}
     {!account?<Link className="es-primary" href="/join?mode=login">Sign in to WPU</Link>:
       !ready?<p>Tournament entries are temporarily unavailable.</p>:
-      !entries.length?<div><p>No tournament entries yet.</p><Link className="es-primary" href="/competitions">Find a competition</Link></div>:<ul className="es-entry-list">{entries.map(entry=><li key={entry.id}>
+      !entries.length?<div><p>No tournament entries yet.</p><Link className="es-primary" href="/competitions">Find a competition</Link></div>:<ul className="es-entry-list">{ordered.map(entry=>{
+      const match=assignments?.get(entry.id);
+      const verified=entry.status==="confirmed"&&results.has(entry.eventSlug+"/"+entry.divisionId);
+      return <li key={entry.id}>
         <div><strong>{entry.eventTitle}</strong><p>{entry.name}</p>
           <WorkspaceStatus tone={entry.status==="confirmed"?"ready":entry.status==="invited"||entry.status==="paying"||entry.status==="ready"?"attention":"neutral"}>{registrationStatus[entry.status]}</WorkspaceStatus></div>
+        {match&&!verified&&<section className="es-player-match" aria-label="Match schedule">
+          <h2>{match.status==="in-play"?"Match in play":"Next match"}</h2>
+          {"time" in match?<><p><strong>{match.time} · {match.court}</strong></p>
+            <p>{displayDate(match.day)} · {match.timezone.replaceAll("_"," ")}</p><p>{match.detail}</p></>:
+            match.status==="awaiting-court"?<p>{match.detail} · Court and time not assigned yet.</p>:<p>Waiting for the next fixture to be confirmed.</p>}
+        </section>}
         <div className="es-reg-actions">
           <Link className="es-secondary" href={"/events/"+entry.eventSlug+"/enter/"+entry.divisionId}>View status</Link>
-          {entry.status==="confirmed"&&results.has(entry.eventSlug+"/"+entry.divisionId)&&
+          {verified&&
             <Link className="es-primary" href={"/events/"+entry.eventSlug+"/results/"+entry.divisionId}>View verified results</Link>}
         </div>
-      </li>)}</ul>}
+      </li>;})}</ul>}
   </section></div></main>;
 }
