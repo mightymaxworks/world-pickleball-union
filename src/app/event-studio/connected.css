@@ -426,3 +426,13 @@
 .es-team-standings th:first-child { width: 60%; }
 .es-team-standings th small { display: block; font-weight: 400; }
 .es-team-qualifier { display: inline-block; font-size: .75rem; padding: .08rem .3rem; border-radius: .3rem; background: #e4f1ea; }
+
+.es-team-match-result{display:grid;gap:.3rem}
+.es-team-winning-players{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem;color:#145439}
+.es-team-winning-players>span:first-child{font-size:.82rem;font-weight:700}
+.es-draw-ladder[data-stack] .es-ladder-match>footer button{min-height:44px}
+@media(max-width:640px){
+  .es-draw-ladder[data-stack] .es-ladder-round[data-current=false]{display:block}
+  .es-draw-ladder[data-stack] .es-ladder-round+.es-ladder-round{margin-top:1rem;padding-top:.6rem;border-top:2px solid #77a693}
+  .es-draw-ladder[data-stack] .es-ladder-next{display:none}
+}

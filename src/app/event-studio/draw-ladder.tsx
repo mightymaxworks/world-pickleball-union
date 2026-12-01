@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 export type LadderSide={name:string;source?:string;from?:string;seed?:number;score?:number|string;won?:boolean};
 export type LadderMatch={id:string;label:string;round:string;position?:number;sides:[LadderSide,LadderSide];status:string;meta?:string;action?:ReactNode};
 
-export default function DrawLadder({matches,label="Knockout ladder",slots,note,revealMatch}:{matches:LadderMatch[];label?:string;slots?:number;note?:string;revealMatch?:string}){
+export default function DrawLadder({matches,label="Knockout ladder",slots,note,revealMatch,stackOnMobile=false}:{matches:LadderMatch[];label?:string;slots?:number;note?:string;revealMatch?:string;stackOnMobile?:boolean}){
   const prefix=useId();
   const [selection,setSelection]=useState<{index:number;hint?:string}>({index:0});
   const track=useRef<HTMLDivElement>(null);
@@ -80,7 +80,7 @@ export default function DrawLadder({matches,label="Knockout ladder",slots,note,r
   }
   const byes=matches.filter(m=>m.status==="Bye").length;
   if(!rounds.length)return null;
-  return <section className="es-draw-ladder" aria-label={label}>
+  return <section className="es-draw-ladder" data-stack={stackOnMobile||undefined} aria-label={label}>
     <div className="es-ladder-intro"><h3>{label}</h3>{!!slots&&<p><strong>{slots-byes} qualifiers · {slots} slots · {slots/2-byes} opening matches · {byes} byes</strong></p>}{note&&<p className="es-ladder-note">{note}</p>}<p>Read from the opening round to the final. Select a round or a match link to follow the path.</p></div>
     {rounds.length>1&&<nav aria-label="Jump to round">{rounds.map((r,i)=><button type="button" key={r} className="es-secondary" aria-pressed={active===i} onClick={()=>jump(prefix+"-round-"+i,i)}>{r}</button>)}</nav>}
     <div className="es-ladder-track" ref={track}>
@@ -89,11 +89,18 @@ export default function DrawLadder({matches,label="Knockout ladder",slots,note,r
         <h4>{r}</h4>
         <ol>{matches.filter(m=>m.round===r).map(m=><li key={m.id} className="es-ladder-match" data-bye={m.status==="Bye"||undefined} id={anchors.get(m.id)} tabIndex={-1}>
           <header><strong>{m.label}</strong><span>{m.status}</span></header>
-          <ol>{m.sides.map((side,i)=><li key={i} id={anchors.get(m.id)+"-side-"+i} data-won={side.won||undefined}>
-            <div><strong><PlayerLabel name={side.name}/></strong>{side.seed!==undefined&&<span className="es-ladder-seed">Seed {side.seed}</span>}{side.source&&(side.from&&anchors.has(side.from)?
-              <button type="button" className="es-ladder-source" onClick={()=>jump(anchors.get(side.from!)!,rounds.indexOf(matches.find(m=>m.id===side.from)!.round))}>{side.source}</button>:<small>{side.source}</small>)}</div>
-            {side.score!==undefined&&<span className="es-ladder-score">{side.score}</span>}{side.won&&<span className="es-winner-badge">Winner</span>}
-          </li>)}</ol>
+          <ol>{m.sides.map((side,i)=>{
+            const feeder=matches.find(match=>match.id===side.from),anchor=feeder&&anchors.get(feeder.id);
+            const source=side.source&&(feeder&&anchor?
+              <button type="button" className="es-ladder-source" onClick={()=>jump(anchor,rounds.indexOf(feeder.round))}>{side.source}</button>:
+              <small>{side.source}</small>);
+            const sourceIsName=side.source===side.name;
+            return <li key={i} id={anchors.get(m.id)+"-side-"+i} data-won={side.won||undefined}>
+              <div><strong>{sourceIsName?source:<PlayerLabel name={side.name}/>}</strong>
+                {side.seed!==undefined&&<span className="es-ladder-seed">Seed {side.seed}</span>}{!sourceIsName&&source}</div>
+              {side.score!==undefined&&<span className="es-ladder-score">{side.score}</span>}{side.won&&<span className="es-winner-badge">Winner</span>}
+            </li>;
+          })}</ol>
           {(m.meta||m.action||feeds.has(m.id))&&<footer>{m.meta&&<small>{m.meta}</small>}{m.action}
             {feeds.get(m.id)?.map(next=><button key={next.id} type="button" className="es-ladder-source es-ladder-forward"
               onClick={()=>jump(anchors.get(next.id)!,rounds.indexOf(next.round))}>Next · {next.label}</button>)}

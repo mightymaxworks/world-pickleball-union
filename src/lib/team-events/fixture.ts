@@ -18,7 +18,7 @@ export const teams = ["a", "b"] as const;
 export const teamName = { a: "Manshi", b: "Hive" };
 export type MatchSlot = { id: string; category: Category; minAge: number; bestOf: 1 | 3 };
 export type Rules = { slots: MatchSlot[]; minRoster: number; maxRoster: number; maxAppearances: number; rest: number; courtCount: number };
-export type Player = { id: number; name: string; age: number; gender: "men" | "women" };
+export type Player = { id: number; name: string; age: number; photo?: string; gender: "men" | "women" };
 export type FixtureSide = { name: string; players: readonly Player[] };
 export type Lineup = Record<string, number[]>;
 export type FixtureState = {
@@ -188,6 +188,16 @@ export function fixtureResult(state: FixtureState) {
   const played=wins.a+wins.b, total=state.rules.slots.length;
   const clinched:Team|undefined=wins.a>total/2?"a":wins.b>total/2?"b":undefined;
   return {wins,played,total,clinched,complete:played===total};
+}
+export function winningPlayers(state:FixtureState,id:string):Player[]{
+  const outcome=state.scores[id];
+  if(!outcome||outcome.kind==="walkover")return [];
+  const team=outcomeWinner(outcome);
+  const roster=state.sides[team].players;
+  return (state.submitted[team]?.[id]??[]).flatMap(id=>{
+    const player=roster.find(p=>p.id===id);
+    return player?[player]:[];
+  });
 }
 export function verifyFixture(state:FixtureState):FixtureState|undefined {
   const result=fixtureResult(state);

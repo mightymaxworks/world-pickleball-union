@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assignCourts, fixtureResult, lineupCandidates, lineupIssues, lockLineups, manshiRules, newFixture, rulesIssue,
-  saveScore, startMatch, submitLineup, substitute, suggestLineup, teams, verifyFixture,
+  saveScore, startMatch, submitLineup, substitute, suggestLineup, teams, verifyFixture, winningPlayers,
 } from "../src/lib/team-events/fixture.ts";
 
 const score=(a,b)=>({kind:"score",a,b});
@@ -102,3 +102,26 @@ test("30 mixed match slots on shared team courts respect the actual players and 
     if(sharesPlayer)assert.ok(a.start+a.minutes+rules.rest<=b.start||b.start+b.minutes+rules.rest<=a.start,"Player rest conflict");
   }
 });
+
+
+test("match winner cards use the played lineup including substitutes, retain available photos and omit walkovers",()=>{
+  let state=playedFixtureWithPhoto();
+  const edited={...state.submitted.a,m4:[5,6]};
+  state=substitute(state,"a","m4",edited,"Reserve arrived");
+  assert.ok(state);
+  state=startMatch(state,"m4");
+  state=saveScore(state,"m4",{kind:"score",a:11,b:5});
+  assert.deepEqual(winningPlayers(state,"m4").map(({name,photo})=>[name,photo]),[["Aaron Shen","/player-photos/fixture-test.webp"],["Leo Gao",undefined]]);
+  state=saveScore(state,"m4",{kind:"walkover",winner:"a"},"No play");
+  assert.deepEqual(winningPlayers(state,"m4"),[]);
+});
+
+function playedFixtureWithPhoto(){
+  const original=newFixture();
+  let state=newFixture(original.rules,{...original.sides,a:{...original.sides.a,players:original.sides.a.players.map(p=>p.id===5?{...p,photo:"/player-photos/fixture-test.webp"}:p)}});
+  for(const team of teams)state=submitLineup(state,team,suggestLineup(state,team));
+  state=lockLineups(state);
+  const plan=assignCourts(state);
+  assert.deepEqual(plan.unplaced,[]);
+  return {...state,courts:plan.courts};
+}
