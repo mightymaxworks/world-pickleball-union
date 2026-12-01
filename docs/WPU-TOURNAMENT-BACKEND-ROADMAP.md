@@ -1,0 +1,51 @@
+# Tournament backend and completion plan
+
+## Current coverage
+
+Discipline and draw format are separate dimensions. Registration and a visible rehearsal are not proof that a format can run live.
+
+| Discipline | Setup and entries | Verified live run coverage |
+| --- | --- | --- |
+| Open, men’s and women’s singles | Setup and Passport entries for supported open entry rules | No live scoring or publication path yet. Rehearsal can exercise the draw engine. |
+| Open, men’s, women’s and mixed doubles | Setup, Passport entry and partner confirmation | Live run service supports eligible pools + knockout and free round robin. Straight single and double elimination are not live paths. |
+| Team | Setup and fictional rehearsal. Private pilot API adds Passport rosters, captain submissions and organiser operations for one six-team format | No public team entry, team result publication, or ranking awards yet. |
+
+Eligibility and payments have their own restrictions. Setup exposing a candidate format, ranking cutoff or handicap rule does not make it operational.
+
+## Private pilot API
+
+No Event Studio UI change. The flag `WPU_PRIVATE_TEAM_PILOT_ENABLED` is off by default. Apply `database/wpu-private-team-tournament-v1.sql` only to the intended test database before enabling it there. The pilot does not require production schema or data changes.
+
+The authenticated endpoint is `/api/event-studio/private-team`. GET takes `event`, an existing draft ID. Mutation commands use same-origin JSON with `event`, `action`, and expected `revision`. Start with revision 0. Joining by secret does not require a read of the private event or an expected revision. Commands still commit against the revision loaded by the service, so a competing join can retry after a conflict.
+
+- Organiser creates the run against an unpublished draft with an event date. It starts with the six practice team labels. Generate a team invitation and distribute it to the intended players. The invite is returned once, stored only as a digest, replaced on rotation, and removed at roster lock.
+- Authenticated players join with verified Passports. The organiser appoints a registered captain and checks in each team. Roster lock verifies every team can fill the fixed five match slots. Captain permissions are tracked at the team level and are checked on every submission.
+- The organiser locks both lineups, books courts, starts matches, enters scores and verifies fixtures. A conservative pilot scheduler reserves non-overlapping fixture windows, including player rest. It is not an optimiser or a multi-division scheduler.
+- Six verified pool fixtures unlock crossover semifinals. A correction to a locked pool score first records the old and proposed draw for organiser approval. If it would change the draw after knockout play has started, it remains blocked for review. The pilot permits dismissing the proposal, not overriding a started bracket.
+- Saved state is an append-only, revision-checked edition. It never publishes through the tournament results or rankings routes.
+- An organiser may set, replace or clear one HTTPS watch URL for each of the three pilot courts. Stream links are private organiser metadata. The backend does not fetch, embed, or validate playback of a stream.
+
+Acceptance command after building locally:
+
+```sh
+npm run build
+npm run solo:tournament -- --verify-private-team
+```
+
+This exercises real authenticated HTTP handlers with test Passports against a temporary, disk-backed SQLite database using the application's D1 query shape. It reopens the database mid-run and after the final. Tests cover role boundaries, private visibility, concurrent edits, court reservations, correction that changes qualification, the downstream lock, stream metadata and a verified final.
+
+## Recommended completion sequence
+
+1. **Close the discipline gap.** Introduce a versioned entrant and fixture contract for individuals, pairs and teams. Adapt the existing doubles live run before moving it, then use the same contract for singles round robin and pools + knockout. Test open and gender-restricted singles, age cutoffs, score correction, resume and publication.
+2. **Close the format gap.** Take single elimination live next, then double elimination with explicit reset, byes, withdrawals and no phantom losses. Keep match eligibility and scoring independent of the draw. Publish an organiser-facing coverage list showing which combinations are rehearsal-only and which are live.
+3. **Unify venue resources.** Give every physical court a stable ID, availability windows and an optional stream assignment. Use one event-wide scheduler across divisions and dates. Preview knock-on changes when moving a match. Enforce player rest, court conflicts and no moves once play starts unless explicitly reviewed.
+4. **Finish live team operations.** Move the private pilot into the shared lifecycle with real team names, per-player check-in, roster changes and explicit late withdrawal, substitution, tie and forfeit policies. Add a clearly separated promotion and publication path. Run real captains on separate accounts after API tests pass.
+5. **Make publication auditable.** Publish verified, versioned standings, brackets and match records together. Make correction impact review visible and protect already-started play. Add operational exports, then separately prove singles, doubles and team ranking ledgers and award reversals.
+
+## Backend capabilities that improve the eventual experience
+
+- Return a role-specific next action and block reasons, with progress counts and the exact roster slot, conflict or dependency involved.
+- Add command receipts and idempotency keys for retrying score entry even on unreliable venue Wi-Fi. Keep revision conflicts actionable, with the latest value and actor shown only to authorised staff.
+- Add previews for bracket changes, scheduling changes and stream assignment before applying them. Keep an audit timeline readable by an organiser, not just searchable by engineering.
+- Keep one Prep/Rehearse/Live experience. Captain and player surfaces should offer only the next task, while organisers use a court timeline and a queue of exceptions.
+- Treat streams as court resources with explicit publishing and optional match or session overrides. Start with safe, externally opened Watch links. Only add embeds once privacy and consent rules are agreed.

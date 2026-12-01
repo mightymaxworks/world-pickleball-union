@@ -15,13 +15,13 @@ const field: readonly FixtureSide[]=[newFixture().sides.a,newFixture().sides.b,.
 export const pools: Readonly<Record<Pool,readonly FixtureSide[]>>={A:[field[0],field[2],field[3]],B:[field[1],field[4],field[5]]};
 
 export type TournamentFixture = { id:string; stage:Stage; label:string; pool?:Pool; practiceWinner:Team; state:FixtureState };
-export type Tournament = { fixtures:TournamentFixture[] };
+export type Tournament = { groups:Readonly<Record<Pool,readonly FixtureSide[]>>; fixtures:TournamentFixture[] };
 function fixture(id:string,stage:Stage,label:string,a:FixtureSide,b:FixtureSide,practiceWinner:Team="a",pool?:Pool):TournamentFixture{
   return {id,stage,label,pool,practiceWinner,state:newFixture(undefined,{a,b})};
 }
-export function newTournament():Tournament {
-  return {fixtures:poolNames.flatMap(pool=>{
-    const [a,b,c]=pools[pool];
+export function newTournament(groups= pools):Tournament {
+  return {groups,fixtures:poolNames.flatMap(pool=>{
+    const [a,b,c]=groups[pool];
     return [fixture(pool+"1","pool","Pool "+pool+" · Round 1",a,b,"a",pool),
       fixture(pool+"2","pool","Pool "+pool+" · Round 2",b,c,"a",pool),
       fixture(pool+"3","pool","Pool "+pool+" · Round 3",a,c,"a",pool)];
@@ -35,8 +35,8 @@ export function fixtureLocked(t:Tournament,f:TournamentFixture):boolean {
 }
 export function replaceFixture(t:Tournament,id:string,state:FixtureState):Tournament {
   const match=t.fixtures.find(f=>f.id===id);
-  if(!match||fixtureLocked(t,match)||match.state.sides!==state.sides)return t;
-  return {fixtures:t.fixtures.map(f=>f===match?{...f,state}:f)};
+  if(!match||fixtureLocked(t,match)||teams.some(side=>match.state.sides[side].name!==state.sides[side].name))return t;
+  return {...t,fixtures:t.fixtures.map(f=>f===match?{...f,state}:f)};
 }
 export function fixtureWinner(state:FixtureState):FixtureSide|undefined {
   const {clinched}=fixtureResult(state);
@@ -44,14 +44,14 @@ export function fixtureWinner(state:FixtureState):FixtureSide|undefined {
 }
 
 export function standings(t:Tournament,pool:Pool) {
-  const rows=pools[pool].map((team,index)=>({team,seed:index+1,played:0,wins:0,points:0,matchDiff:0,pointDiff:0}));
+  const rows=t.groups[pool].map((team,index)=>({team,seed:index+1,played:0,wins:0,points:0,matchDiff:0,pointDiff:0}));
   for(const {state} of t.fixtures.filter(f=>f.pool===pool)){
     const winner=fixtureWinner(state);
     if(!winner)continue;
-    const a=rows.find(row=>row.team===state.sides.a)!,b=rows.find(row=>row.team===state.sides.b)!;
+    const a=rows.find(row=>row.team.name===state.sides.a.name)!,b=rows.find(row=>row.team.name===state.sides.b.name)!;
     const wins=fixtureResult(state).wins;
     a.played++;b.played++;
-    const row=winner===a.team?a:b;
+    const row=winner.name===a.team.name?a:b;
     row.wins++;row.points+=pointsPerPoolWin;
     a.matchDiff+=wins.a-wins.b;b.matchDiff+=wins.b-wins.a;
     const margin=Object.values(state.scores).reduce((sum,score)=>{const [x,y]=outcomePoints(score);return sum+x-y;},0);
@@ -69,11 +69,11 @@ export function advanceTournament(t:Tournament):Tournament {
   if(stage==="final"||!stageReady(t,stage)) return t;
   if(stage==="pool"){
     const [a1,a2]=standings(t,"A"),[b1,b2]=standings(t,"B");
-    return {fixtures:[...t.fixtures,fixture("S1","semi","Semifinal 1",a1.team,b2.team),
+    return {...t,fixtures:[...t.fixtures,fixture("S1","semi","Semifinal 1",a1.team,b2.team),
       fixture("S2","semi","Semifinal 2",b1.team,a2.team)]};
   }
   const [a,b]=t.fixtures.filter(f=>f.stage==="semi").map(f=>fixtureWinner(f.state)!);
-  return {fixtures:[...t.fixtures,fixture("F1","final","Final",a,b)]};
+  return {...t,fixtures:[...t.fixtures,fixture("F1","final","Final",a,b)]};
 }
 
 function playSample(state:FixtureState,winner:Team):FixtureState {
@@ -97,7 +97,7 @@ function playSample(state:FixtureState,winner:Team):FixtureState {
 /** Operator shortcut for fictional entries. Never changes recorded scores; fixtures are rehearsed one at a time. */
 export function simulateStage(t:Tournament) {
   const stage=currentStage(t);
-  return {fixtures:t.fixtures.map(f=>f.stage===stage&&!fixtureWinner(f.state)?{...f,state:playSample(f.state,f.practiceWinner)}:f)};
+  return {...t,fixtures:t.fixtures.map(f=>f.stage===stage&&!fixtureWinner(f.state)?{...f,state:playSample(f.state,f.practiceWinner)}:f)};
 }
 
 export function knockoutBracket(event:Tournament) {
