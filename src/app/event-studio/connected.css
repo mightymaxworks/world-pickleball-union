@@ -348,3 +348,8 @@
 .es-pool-points{font-weight:800;color:#174f39;font-variant-numeric:tabular-nums}
 .es-pool-card .es-pool-summary-table th.es-pool-points{color:#174f39}
 .es-pool-card .es-pool-summary-table td.es-pool-points{background-color:#14603e0a}
+
+.es-knockout-controls{margin:.5rem 0 .8rem;padding:.65rem .8rem;border:1px solid #bcd9cd;border-radius:.66rem;background:#f0f8f4}
+.es-knockout-controls h2,.es-knockout-controls p{margin:0}
+.es-knockout-controls .rh-actions{margin-top:.55rem}
+.es-knockout-controls h2:focus{outline:2px solid #24654f;outline-offset:2px}

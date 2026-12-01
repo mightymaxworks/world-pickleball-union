@@ -6,16 +6,17 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 export type LadderSide={name:string;source?:string;from?:string;score?:number|string;won?:boolean};
 export type LadderMatch={id:string;label:string;round:string;position?:number;sides:[LadderSide,LadderSide];status:string;meta?:string;action?:ReactNode};
 
-export default function DrawLadder({matches,label="Knockout ladder",slots,note}:{matches:LadderMatch[];label?:string;slots?:number;note?:string}){
+export default function DrawLadder({matches,label="Knockout ladder",slots,note,revealMatch}:{matches:LadderMatch[];label?:string;slots?:number;note?:string;revealMatch?:string}){
   const prefix=useId();
-  const [roundIndex,setRoundIndex]=useState(0);
+  const [selection,setSelection]=useState<{index:number;hint?:string}>({index:0});
   const track=useRef<HTMLDivElement>(null);
   const lines=useRef<SVGSVGElement>(null);
   const rounds=useMemo(()=>[...new Set(matches.map(m=>m.round))],[matches]);
   const anchors=useMemo(()=>new Map(matches.map((m,i)=>[m.id,prefix+"-match-"+i])),[matches,prefix]);
-  const active=Math.min(roundIndex,Math.max(0,rounds.length-1));
+  const hint=matches.find(m=>m.id===revealMatch)?.round;
+  const active=selection.hint===revealMatch?Math.min(selection.index,Math.max(0,rounds.length-1)):Math.max(0,hint?rounds.indexOf(hint):0);
   const jump=(id:string,round:number)=>{
-    setRoundIndex(round);
+    setSelection({index:round,hint:revealMatch});
     requestAnimationFrame(()=>{
       const el=document.getElementById(id);
       el?.focus({preventScroll:true});
