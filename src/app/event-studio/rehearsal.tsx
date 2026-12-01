@@ -16,7 +16,7 @@ import PoolCardHeading from "./pool-card-heading";
 import PoolStandingsSummary from "./pool-standings-summary";
 import WorkspacePanel from "./workspace-panel";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
-import {compareCourtSlots,type CourtImpact,type CourtSlotChange,type PracticeProgress,type PracticeView} from "@/lib/events/workspace.ts";
+import {compareCourtSlots,type CourtImpact,type CourtSlotChange,type PracticeProgress,type PracticeView,type View} from "@/lib/events/workspace.ts";
 
 import TimeSelect from "./time-select";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
@@ -27,7 +27,7 @@ import { setRehearsalMatchFormats, divisionHasStarted, poolQualifiers, rehearsal
 import { readCommand } from "@/lib/rehearsal/commands";
 import { readNewtonAction, type NewtonContext } from "@/lib/rehearsal/assistant";
 import type { EventDraft, EventRecord } from "@/lib/events/model";
-import PoolDrawBuilder from "./pool-draw-builder";
+import PoolDrawBuilder, { type BuilderView } from "./pool-draw-builder";
 import PlayerCapacityPanel from "./player-capacity";
 import RehearsalHeading from "./rehearsal-heading";
 import RehearsalResults from "./rehearsal-results";
@@ -59,7 +59,7 @@ function clearDrop(e:DragEvent<HTMLElement>){
 }
 function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
 
-type ConnectedPractice={visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
+type ConnectedPractice={destination?:View;visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
   preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
 export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected}:{draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
@@ -127,13 +127,14 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     [reportProgress,lab,practiceEntries,groupCount,remaining,scoreCount]);
   const nameOf=(d:string)=>lab?.draw.divisions.find(x=>x.id===d)?.name??"Division";
 
+  const [poolStages,setPoolStages]=useState<Record<string,BuilderView>>({});
   function start(make:()=>Fixture,draftSource?:DraftSource){
     setPending(true);setError("");
     // Let the loading state paint before building the large private example.
     window.setTimeout(()=>{
       try {
         const next=createRehearsal(make());setOffer(undefined);setPoolReceipt(undefined);connected?.onCourtImpact(undefined);
-        setLab(next);setSource(draftSource);if(!connected)setDivision(next.draw.divisions[0]?.id??"");if(!connected||connected.day===null)setDay(next.draw.divisions.find(d=>d.id===connected?.division)?.requiredDay??next.draw.divisions[0]?.requiredDay??0);
+        setLab(next);setPoolStages({});setSource(draftSource);if(!connected)setDivision(next.draw.divisions[0]?.id??"");if(!connected||connected.day===null)setDay(next.draw.divisions.find(d=>d.id===connected?.division)?.requiredDay??next.draw.divisions[0]?.requiredDay??0);
         if(!connected)setTab("schedule");setEdit(null);setReview(null);setRoom(null);setAlternatives([]);setUndo([]);setCopies([]);setStep(2);setSkipped(new Set());setShowTools(!!connected);setSelectedIssues(false);setSavedLab(null);showSettings(false);if(!connected)showAssistant(false);
         setNotice(draftSource?"":"Sample loaded. Nothing can be published from this workspace.");
       } catch {setError(draftSource?"Couldn’t run the rehearsal. Check the setup and try again.":"The sample couldn’t be prepared. Try the smaller club example.");}
@@ -377,7 +378,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   }
 
   if((!lab||!current||!fixture)&&draft)return <RehearsalSetup draft={draft} event={event} onSaveEvent={onSaveEvent}
-    embedded={!!connected} savingEvent={savingEvent} eventError={eventError} onClose={onClose} onOpenSchedule={onOpenSchedule} onStart={(model,basis)=>start(()=>model,basis)} pending={pending} runError={error}/>;
+    embedded={!!connected} destination={connected?.destination} savingEvent={savingEvent} eventError={eventError} onClose={onClose} onOpenSchedule={onOpenSchedule} onStart={(model,basis)=>start(()=>model,basis)} pending={pending} runError={error}/>;
 
   if(!lab||!current||!fixture)return <section className="es-rehearsal">
     <button className="es-back" type="button" onClick={onClose}>Back to Event Studio</button>
@@ -450,7 +451,10 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const lockProblem=plan?.settings.mode==="seeded"&&lockInputs?.qualifiers.some(q=>q.place===1&&q.points===undefined)
     ?"Enter ranking points for the pool winners in More options (0 if unranked).":
     plan?.settings.mode==="manual"&&(!plan.manual||plan.issue)?"Finish placing the qualifier slots in the draw builder.":undefined;
+  const poolStage=poolStages[current.id]??"pools";
+  function setPoolStage(stage:BuilderView){setPoolStages(previous=>({...previous,[current!.id]:stage}));}
   function reviewKnockout(){
+    if(current?.format==="pools"&&(poolsComplete||plan?.certified))setPoolStage("draw");
     setError("");setTab("draws");
     window.requestAnimationFrame(()=>focusEdit(knockoutControlsHeading.current));
   }
@@ -533,6 +537,46 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const poolTable=<GroupsPanel compact={current.format==="pools"&&!connected} connected={!!connected} format={current.format} onReviewCourtImpact={connected?.onReviewCourtImpact} moved={connected?.onReviewCourtImpact?poolReceipt?.moves.map(move=>move.id):undefined} key={current.id} groups={groups} played={played} locked={!!current.poolPlan?.certified||divisionHasStarted(lab,current.id)} keptGroups={lab.keptGroups} onKeepGroup={g=>commit(keepGroup(lab,g.id),lab.keptGroups.has(g.id)?g.name+" can be edited again.":g.name+" will keep its members.")} onEntrant={(entry,group)=>{setEdit({kind:"entrant",entry,group});setError("");}}
       players={entry=>entry.players.map(id=>playerLabel(fixture,id))} onDrop={(e,group,swap)=>{const id=readDrag(e,"entrant");const entry=id&&lab.draw.entries.get(id);if(entry){setError("");changeGroup(entry,group,swap);}}}
       onTimes={g=>{setTab("schedule");openMove(g.games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),g.name);}}/>;
+  const knockoutControls=showKnockoutControls&&<section className="es-knockout-controls" aria-label="Rehearsal knockout controls">
+      <div>
+        <h2 tabIndex={-1} ref={knockoutControlsHeading}>{awaitingDraw?"Pools complete":current.format==="pools"&&!plan?.certified?"Pool matches in progress":knockoutReady?(plan?.certified?"Draw locked · Knockout ready":"Knockout ready to simulate"):knockoutGames.length&&knockoutGames.every(g=>played.has(g.id)||!isActive(g,played))?"Knockout complete":"Knockout not ready"}</h2>
+        <p role="status">{awaitingDraw?poolsScored+" of "+poolGames.length+" pool matches scored. "+(lockProblem??(plan?"Review the bracket, then lock it to simulate the knockout.":"Open the draw builder below to set up the knockout.")):
+          current.format==="pools"&&!plan?.certified?poolsScored+" of "+poolGames.length+" pool matches scored. Finish the pools before locking the draw.":
+          (notice||"Rehearsal scores won’t change the live event.")}</p>
+      </div>
+      {error&&<p className="es-error" role="alert">{error}</p>}
+      <div className="rh-actions">
+        {awaitingDraw&&plan&&<button type="button" className="es-primary" disabled={!!lockProblem} onClick={lockKnockout}>Lock this rehearsal draw</button>}
+        {current.format==="pools"&&!poolsComplete&&<button type="button" className="es-secondary" onClick={()=>setPoolStage("pools")}>Back to pool stage</button>}
+        {knockoutReady&&(current.format!=="pools"||plan?.certified)&&<>
+          <button type="button" className="es-primary" onClick={()=>simulateFromBracket(false)}>Simulate next knockout round</button>
+          <button type="button" className="es-secondary" onClick={()=>simulateFromBracket(true)}>Simulate remaining knockout</button>
+        </>}
+        </div>
+    </section>;
+  const ladder=connected&&<RehearsalLadder lab={lab} division={current} played={played} scoreAction={scoreAction} revealMatch={simulatedMatch?.division===current.id&&played.has(simulatedMatch.id)?simulatedMatch.id:undefined}/>;
+
+  const standingsPreview=<section aria-label={current.format==="round-robin"?"Round robin standings":"Pool standings preview"}>
+    {!groups.length?<p>There aren’t enough entries to form a group yet.</p>:<div className="rh-group-grid">{groups.map(g=>{
+      const results=g.games.filter(m=>played.has(m.id)).length, complete=g.games.length>0&&results===g.games.length;
+      const advances=complete?new Set(eligibleStandings(g,played).slice(0,g.qualify).map(row=>row.entry.id)):undefined;
+      return <article className="rh-card es-pool-card" key={g.id}>
+        <PoolCardHeading name={current.format==="round-robin"?"Round robin standings":g.name} entries={g.entries.length} advances={g.qualify} played={results} total={g.games.length}/>
+        <PoolStandingsSummary name={g.name} rows={standings(g,played)} players={entry=>entry.players.map(id=>playerLabel(fixture,id))} leaguePoints={!!g.scoring} advances={advances} ineligible={g.ineligible}/>
+      </article>;
+    })}</div>}
+  </section>;
+  const poolActions=<div className="es-pool-stage-actions">
+    <p role="status">{error||(!poolGames.length?"No pool matches yet.":poolsComplete?"Pools complete · "+poolsScored+" matches scored.":poolsScored+" of "+poolGames.length+" pool matches scored.")}</p>
+    <div className="rh-actions">
+      {!connected?.preparing&&poolsComplete&&<button type="button" className="es-primary" onClick={()=>setPoolStage("draw")}>Review knockout draw</button>}
+      {!connected?.preparing&&!poolsComplete&&poolGames.length>0&&<button type="button" className="es-primary" onClick={()=>{
+        const pending=poolGames.filter(g=>!played.has(g.id));
+        commit({...lab,played:new Set([...lab.played,...pending.map(g=>g.id)])},"Pool matches simulated.");
+      }}>Simulate remaining pool matches</button>}
+      <button type="button" className="es-secondary" onClick={()=>setTab("groups")}>Open Pools</button>
+    </div>
+  </div>;
   const groupBoard=!!connected&&tab==="groups";
   const scheduleReview=connected&&tab==="schedule"&&review?.tab==="schedule"?compareCourtSlots(describeSlots(lab),describeSlots(review.next)):undefined;
   const clearGroupEdit=()=>{setEdit(null);setReview(null);setError("");setRoom(null);setAlternatives([]);};
@@ -765,31 +809,11 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       <button className="es-back" type="button" onClick={()=>{setEdit(null);setError("");setRoom(null);setAlternatives([]);}}>Close editor</button>
     </div>}
     {tab==="groups"&&!connected&&poolTable}
-    {tab==="draws"&&showKnockoutControls&&<section className="es-knockout-controls" aria-label="Rehearsal knockout controls">
-      <div>
-        <h2 tabIndex={-1} ref={knockoutControlsHeading}>{awaitingDraw?"Pools complete":current.format==="pools"&&!plan?.certified?"Pool matches in progress":knockoutReady?(plan?.certified?"Draw locked · Knockout ready":"Knockout ready to simulate"):knockoutGames.length&&knockoutGames.every(g=>played.has(g.id)||!isActive(g,played))?"Knockout complete":"Knockout not ready"}</h2>
-        <p role="status">{awaitingDraw?poolsScored+" of "+poolGames.length+" pool matches scored. "+(lockProblem??(plan?"Review the bracket, then lock it to simulate the knockout.":"Open the draw builder below to set up the knockout.")):
-          current.format==="pools"&&!plan?.certified?poolsScored+" of "+poolGames.length+" pool matches scored. Finish the pools before locking the draw.":
-          (notice||"Rehearsal scores won’t change the live event.")}</p>
-      </div>
-      {error&&<p className="es-error" role="alert">{error}</p>}
-      <div className="rh-actions">
-        {awaitingDraw&&plan&&<button type="button" className="es-primary" disabled={!!lockProblem} onClick={lockKnockout}>Lock this rehearsal draw</button>}
-        {current.format==="pools"&&!poolsComplete&&!plan?.certified&&poolGames.length>0&&<button type="button" className="es-primary" onClick={()=>{
-          const pending=poolGames.filter(g=>!played.has(g.id));
-          commit({...lab,played:new Set([...lab.played,...pending.map(g=>g.id)])},"Pool matches simulated.");
-          focusEdit(knockoutControlsHeading.current);
-        }}>Simulate remaining pool matches</button>}
-        {knockoutReady&&(current.format!=="pools"||plan?.certified)&&<>
-          <button type="button" className="es-primary" onClick={()=>simulateFromBracket(false)}>Simulate next knockout round</button>
-          <button type="button" className="es-secondary" onClick={()=>simulateFromBracket(true)}>Simulate remaining knockout</button>
-        </>}
-        </div>
-    </section>}
-    {tab==="draws"&&connected&&<RehearsalLadder lab={lab} division={current} played={played} scoreAction={scoreAction} revealMatch={simulatedMatch?.division===current.id&&played.has(simulatedMatch.id)?simulatedMatch.id:undefined}/>}
-    {tab==="draws"&&current.format==="pools"&&<PoolDrawBuilder key={current.id} startOnKnockout={!!connected} lockAboveBracket={showKnockoutControls} lab={lab} division={current} groups={groups} played={played}
+    {tab==="draws"&&current.format!=="pools"&&(current.format==="round-robin"?standingsPreview:<>{knockoutControls}{ladder}</>)}
+    {tab==="draws"&&current.format==="pools"&&<PoolDrawBuilder key={current.id} stageView={connected?poolStage:undefined} onStageView={connected?setPoolStage:undefined} lockAboveBracket={showKnockoutControls} lab={lab} division={current} groups={groups} played={played}
       onStart={()=>previewPool(startPoolBuilder(lab,current.id),"Open pool draw builder","This starts a private knockout preview.")}
-      poolTable={poolTable}
+      poolTable={connected?standingsPreview:poolTable} poolActions={connected?poolActions:undefined}
+      knockoutContent={connected?<>{knockoutControls}{(poolsComplete||!!plan?.certified)&&ladder}</>:undefined}
       onUpdate={(settings,count,seats,reseed)=>previewPool(updatePoolDraw(lab,current.id,settings,count,seats,reseed),
         "Apply pool draw settings","Changing draw rules starts a fresh rehearsal of this division. The knockout is recalculated.")}
       onLock={lockKnockout}

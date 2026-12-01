@@ -8,22 +8,22 @@ import { type Division, type Group, type Result } from "@/lib/rehearsal/draw";
 import { divisionHasStarted, poolQualifiers, type Rehearsal } from "@/lib/rehearsal/session";
 
 type Props={startOnKnockout?:boolean;lockAboveBracket?:boolean;lab:Rehearsal;division:Division;played:Map<string,Result>;groups:Group[];
-  poolTable:ReactNode;onStart:()=>void;onUpdate:(settings:PoolSettings,count:number,seats?:Seat[],reseed?:boolean)=>void;
+  poolTable:ReactNode;stageView?:BuilderView;onStageView?:(view:BuilderView)=>void;poolActions?:ReactNode;knockoutContent?:ReactNode;onStart:()=>void;onUpdate:(settings:PoolSettings,count:number,seats?:Seat[],reseed?:boolean)=>void;
   onLock:()=>void;onWithdraw:(entry:string)=>void};
-type BuilderView="pools"|"draw"|"options";
+export type BuilderView="pools"|"draw"|"options";
 const fmt=(n:number)=>n.toLocaleString("en-GB");
 
 export default function PoolDrawBuilder(props:Props){
   const {division,groups,onStart}=props;
-  const [view,setView]=useState<BuilderView>(props.startOnKnockout?"draw":"pools");
+  const [localView,setLocalView]=useState<BuilderView>(props.startOnKnockout?"draw":"pools");
   const plan=division.poolPlan;
   if(!groups.length)return null;
   if(!plan)return <section className="rh-panel rh-pool-builder"><h3>Pool-to-knockout builder</h3>
     <p>Try seeded, random and manual draws without changing the tournament.</p>
     <button type="button" className="es-secondary rh-guide-inline" onClick={onStart}>Open pool draw builder</button></section>;
-  return <Builder {...props} view={view} onView={setView} key={JSON.stringify([plan.settings,plan.manual,plan.certified?.seed,plan.lateWithdrawal])}/>;
+  return <Builder {...props} view={props.stageView??localView} onView={props.onStageView??setLocalView} key={JSON.stringify([plan.settings,plan.manual,plan.certified?.seed,plan.lateWithdrawal])}/>;
 }
-function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdraw,view,onView,lockAboveBracket}:Props&{view:BuilderView;onView:(view:BuilderView)=>void}){
+function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdraw,view,onView,lockAboveBracket,poolActions,knockoutContent,onStageView}:Props&{view:BuilderView;onView:(view:BuilderView)=>void}){
   const plan=division.poolPlan!, {settings,certified}=plan, locked=!!certified;
   const [method,setMethod]=useState(settings.method);
   const [count,setCount]=useState(groups.length);
@@ -87,11 +87,12 @@ function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdra
       }finally {setChecking(false);}
     },20);
   }
-  return <section className="rh-panel rh-pool-builder" aria-label="Pool-to-knockout draw builder">
-    <div><p className="es-kicker">Private rehearsal · {locked?"Draw locked":"Planning preview"}</p><h3>Pool-to-knockout builder</h3>
-      <p>{locked?"Pool standings and knockout slots are locked in this rehearsal. Use Undo to revisit the draw.":"Check your pools first, then set up the knockout."}</p></div>
+  return <section className={"rh-panel rh-pool-builder"+(onStageView?" es-rehearsal-stages":"")} aria-label="Pool-to-knockout draw builder">
+    {!onStageView&&<div><p className="es-kicker">Private rehearsal · {locked?"Draw locked":"Planning preview"}</p><h3>Pool-to-knockout builder</h3>
+      <p>{locked?"Pool standings and knockout slots are locked in this rehearsal. Use Undo to revisit the draw.":"Check your pools first, then set up the knockout."}</p></div>}
+    {view==="pools"&&poolActions}
     <nav className="rh-tabs rh-pool-tabs" aria-label="Pool draw builder views">
-      {([["pools","Pool table"],["draw","Knockout"],["options","More options"]] as const).map(([key,label])=><button type="button"
+      {([["pools",onStageView?"Pool stage":"Pool table"],["draw","Knockout"],["options","More options"]] as const).map(([key,label])=><button type="button"
         key={key} className="es-section-tab" aria-pressed={view===key} onClick={()=>onView(key)}>{label}</button>)}
     </nav>
     {view==="pools"&&<>
@@ -111,9 +112,10 @@ function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdra
         {g.entries.length%2!==0?" · One entry rests each round":""}{g.ineligible?" · Withdrawal recorded":""}</li>)}</ul>
       {division.matchFormats?<p>Ties use total point difference across all games, then a recorded draw if still tied. A series counts as one match.</p>:<p>Standings use wins, head-to-head for two tied entries, then a mini-table for larger ties. The mini-table uses wins, point difference capped at 10 per match, then a recorded lot.</p>}
     </details>
-      <button type="button" className="es-primary rh-guide-inline" onClick={()=>onView("draw")}>View knockout</button>
+      {!onStageView&&<button type="button" className="es-primary rh-guide-inline" onClick={()=>onView("draw")}>View knockout</button>}
     </>}
     {view==="draw"&&<>
+      {knockoutContent}
       <p className="rh-pool-totals"><strong>{fmt(qualifiers.length)} qualifiers</strong> · {fmt(size)} slots · {fmt(byes)} byes · {fmt(Math.max(0,qualifiers.length-size/2))} opening matches</p>
       {!locked&&<div className="rh-inputs"><label>Knockout mode<select value={settings.mode} onChange={e=>onUpdate({...settings,mode:e.target.value as DrawMode},groups.length)}>
         {Object.entries(drawModes).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
