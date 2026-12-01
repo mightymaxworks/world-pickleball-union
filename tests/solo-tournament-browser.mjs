@@ -99,7 +99,7 @@ try{
  assert.equal(entryWrites.length,4);
  for(const headers of await Promise.all(entryWrites)){
    assert.equal(headers.origin,base);
-   assert.ok(!headers.referer||headers.referer===base+"/","The private invite must not be in the referrer");
+   assert.ok(!headers.referer,"Private entry requests must not include a referrer");
  }
  console.log("Solo roles, tournament UI, corrections and private Passport result discovery passed at",width);
 }catch(e){console.error("Solo browser journey did not complete",e);process.exitCode=1;}
