@@ -264,6 +264,14 @@ export async function publicResultIds(slug:string) {
   if(!await tournamentRunReady())return [];
   return (await queryD1(`SELECT x.division_id ${publicSource} WHERE ${publicScope}`,[slug])).map(r=>String(r.division_id));
 }
+export async function publicResultLinks(entries:readonly {eventSlug:string;divisionId:string}[]) {
+  if(!entries.length||!await tournamentRunReady())return new Set<string>();
+  const keys=entries.map(entry=>entry.eventSlug+"/"+entry.divisionId);
+  const rows=await queryD1(`SELECT e.slug || '/' || x.division_id AS entry_key ${publicSource}
+    WHERE e.published_json IS NOT NULL AND o.status='verified' AND x.public_json IS NOT NULL
+    AND (e.slug || '/' || x.division_id) IN (SELECT value FROM json_each(?))`,[JSON.stringify(keys)]);
+  return new Set(rows.map(row=>String(row.entry_key)));
+}
 export async function publicResultFor(slug:string,division:string) {
   if(!await tournamentRunReady())return null;
   const [row]=await queryD1(`SELECT r.division_name,r.event_date,r.time_zone,x.public_json,x.public_revision,

@@ -1,0 +1,32 @@
+name: Solo tournament HTTP acceptance
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  solo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run solo:tournament -- --verify
+      - run: npx playwright install --with-deps chromium
+      - name: Run the solo role-switching and publication flow in Chromium
+        run: |
+          set -euo pipefail
+          node scripts/wpu-solo-tournament.mjs > /tmp/wpu-solo.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/wpu-solo.log' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3100/_solo >/dev/null; then break; fi
+            kill -0 "$pid"
+            sleep 1
+          done
+          node tests/solo-tournament-browser.mjs 390

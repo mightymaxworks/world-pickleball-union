@@ -6,6 +6,7 @@ import { displayDate, isEventId, isEventSlug } from "@/lib/events/model";
 import { isSinglesKind } from "@/lib/events/competition";
 import { feeUnit, formatFee, isInvite } from "@/lib/entries/model";
 import { entriesReady, registrationFor } from "@/lib/entries/service";
+import { publicResultIds } from "@/lib/tournaments/service";
 import EntryForm from "./form";
 import "../../../../event-studio/studio.css";
 
@@ -19,12 +20,13 @@ export default async function EntryPage({params,searchParams}:{
   if(!isEventSlug(slug)||!isEventId(division)||q.invite!==undefined&&!isInvite(q.invite)||!await entriesReady())notFound();
   const plan=await registrationFor(slug,division);
   if(!plan||q.invite&&isSinglesKind(plan.kind))notFound();
-  const account=await signedInAccount().catch(()=>null);
+  const [account,resultIds]=await Promise.all([signedInAccount().catch(()=>null),publicResultIds(slug).catch(():string[]=>[])]);
   const query=new URLSearchParams({mode:"login",from:"event-entry",event:slug,division,...(q.invite?{invite:q.invite}:{})});
   const closing=new Intl.DateTimeFormat("en-SG",{dateStyle:"medium",timeStyle:"short",timeZone:plan.timeZone}).format(new Date(plan.closesAt*1000));
   return <main className="es"><div className="es-shell"><section className="es-gate es-entry-loop">
     <nav className="es-entry-nav" aria-label="Tournament entry navigation">
       <Link href={"/events/"+slug}>Event page</Link><Link href="/passport/entries">My entries</Link>
+      {resultIds.includes(division)&&<Link href={"/events/"+slug+"/results/"+division}>View verified results</Link>}
     </nav>
     <p className="es-kicker">Tournament entry</p><h1>{plan.name}</h1>
     <p><strong>{formatFee(plan.fee)}</strong> · {feeUnit(plan.kind)} · {plan.accepting?"Entries close "+closing+" · "+plan.timeZone:"Registration closed"}</p>
