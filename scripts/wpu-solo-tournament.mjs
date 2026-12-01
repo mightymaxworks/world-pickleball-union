@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import next from "next";
 import { digestVerificationCode, generateVerificationCode } from "../src/lib/auth/challenge.ts";
@@ -11,17 +13,20 @@ import { newDivision } from "../src/lib/events/competition.ts";
 
 const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
-assert.ok(process.argv.slice(2).every(v=>v==="--verify"),"Use --verify or no arguments");
+const privateTeam=process.argv.includes("--verify-private-team");
+assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>v==="--verify"||v==="--verify-private-team"),"Use --verify, --verify-private-team or no arguments");
 const host="localhost:"+port, base="http://"+host;
 const pepper=randomBytes(32).toString("hex");
-const db=new DatabaseSync(":memory:");
+const dbDir=privateTeam?mkdtempSync(join(tmpdir(),"wpu-private-team-")):undefined;
+const dbPath=dbDir?join(dbDir,"pilot.sqlite"):":memory:";
+let db=new DatabaseSync(dbPath);
 db.exec("PRAGMA foreign_keys=ON");
 for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3",
-  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1"]){
+  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","private-team-tournament-v1"]){
   db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
 }
 globalThis[Symbol.for("__cloudflare-context__")]={env:{
-  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,
+  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam?"true":"false",
   WPU_DB:{prepare:sql=>({bind:(...args)=>({all:async()=>({results:db.prepare(sql).all(...args)})})})},
 }};
 const app=next({dev:false,hostname:"localhost",port});
@@ -100,43 +105,55 @@ try{
   db.prepare("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')").run(organisation,"Solo Test Club");
   db.prepare("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?")
     .run(randomUUID(),organisation,mail("organiser"));
-  const category=process.argv.includes("--verify")?"mixed":"doubles";
-  division={...newDivision(category,randomUUID(),[]),name:category==="mixed"?"Mixed Doubles":"Open Doubles",format:"pools",capacity:11};
-  const date=new Date(Date.now()+8*86400000).toISOString().slice(0,10);
-  const draft={...emptyDraft(),title:"Solo Test Cup",date,timezone:"Asia/Singapore",venue:"Practice Courts",divisions:[division]};
-  const studio="/api/event-studio", registration=studio+"/entries";
-  ({data:{event}}=await request(studio,{cookie:organiser,body:{action:"create",organisation,draft},status:201}));
-  ({data:{event}}=await request(studio,{cookie:organiser,body:{action:"publish",id:event.id,revision:event.revision}}));
-  const setup={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:mail("organiser"),terms:"Free synthetic test."};
-  const {data}=await request(registration,{cookie:organiser,body:{event:event.id,division:division.id,action:"save-setup",setupRevision:0,eventRevision:event.revision,settings:setup}});
-  await request(registration,{cookie:organiser,body:{event:event.id,division:division.id,action:"open",setupRevision:data.setup.revision}});
-  closeEntries=()=>db.prepare("UPDATE wpu_event_registration SET closes_at=min(closes_at,unixepoch()-1) WHERE event_id=? AND division_id=?").run(event.id,division.id);
-  async function actorWithBirth(actor,name,i){
-    const {cookie}=await signIn(actor,name,i);
-    await entry(cookie,"birthDate",{birthDate:"1990-01-01"});
-    return cookie;
-  }
-  const seededPairs=[];
-  for(let n=1;n<=9;n++){
-    const a=await actorWithBirth("pair-"+n+"-a","Practice Lead "+n,4+n*2);
-    const b=await actorWithBirth("pair-"+n+"-b","Practice Partner "+n,5+n*2);
-    seededPairs.push([a,b]);
-    const {data:{entry:invite}}=await entry(a,"enter");
-    await entry(b,"accept",{invite:invite.invite});
-  }
-  console.log("Solo Test Cup is ready at "+base+"/_solo");
-  if(process.argv.includes("--verify")){
-    const {verify,verifySharedCourts}=await import("../tests/solo-tournament-http.mjs");
-    const editions=()=>db.prepare("SELECT revision,detail_json FROM wpu_tournament_run_audit WHERE event_id=? AND division_id=? AND action='publish' ORDER BY revision")
-      .all(event.id,division.id).map(a=>({revision:a.revision,...JSON.parse(a.detail_json)}));
-    await verify({assert,request,signIn,entry,closeEntries,event,division,organiser,roles,entryURL,resultURL,actorWithBirth,editions});
-    await verifySharedCourts({assert,request,signIn,organiser,organisation,draft,division,roles,seededPairs,setup,
-      closeShared:id=>db.prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?").run(id)});
+  if(privateTeam){
+    const {verifyPrivateTeam}=await import("../tests/private-team-tournament-http.mjs");
+    await verifyPrivateTeam({request,signIn,organiser,organisation,database:()=>db,reopen:()=>{
+      db.close();db=new DatabaseSync(dbPath);db.exec("PRAGMA foreign_keys=ON");
+    }});
+    db.close();
+    rmSync(dbDir,{recursive:true,force:true});
     await app.close();
     server.close();
+  }else{
+    const category=process.argv.includes("--verify")?"mixed":"doubles";
+    division={...newDivision(category,randomUUID(),[]),name:category==="mixed"?"Mixed Doubles":"Open Doubles",format:"pools",capacity:11};
+    const date=new Date(Date.now()+8*86400000).toISOString().slice(0,10);
+    const draft={...emptyDraft(),title:"Solo Test Cup",date,timezone:"Asia/Singapore",venue:"Practice Courts",divisions:[division]};
+    const studio="/api/event-studio", registration=studio+"/entries";
+    ({data:{event}}=await request(studio,{cookie:organiser,body:{action:"create",organisation,draft},status:201}));
+    ({data:{event}}=await request(studio,{cookie:organiser,body:{action:"publish",id:event.id,revision:event.revision}}));
+    const setup={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:mail("organiser"),terms:"Free synthetic test."};
+    const {data}=await request(registration,{cookie:organiser,body:{event:event.id,division:division.id,action:"save-setup",setupRevision:0,eventRevision:event.revision,settings:setup}});
+    await request(registration,{cookie:organiser,body:{event:event.id,division:division.id,action:"open",setupRevision:data.setup.revision}});
+    closeEntries=()=>db.prepare("UPDATE wpu_event_registration SET closes_at=min(closes_at,unixepoch()-1) WHERE event_id=? AND division_id=?").run(event.id,division.id);
+    async function actorWithBirth(actor,name,i){
+      const {cookie}=await signIn(actor,name,i);
+      await entry(cookie,"birthDate",{birthDate:"1990-01-01"});
+      return cookie;
+    }
+    const seededPairs=[];
+    for(let n=1;n<=9;n++){
+      const a=await actorWithBirth("pair-"+n+"-a","Practice Lead "+n,4+n*2);
+      const b=await actorWithBirth("pair-"+n+"-b","Practice Partner "+n,5+n*2);
+      seededPairs.push([a,b]);
+      const {data:{entry:invite}}=await entry(a,"enter");
+      await entry(b,"accept",{invite:invite.invite});
+    }
+    console.log("Solo Test Cup is ready at "+base+"/_solo");
+    if(process.argv.includes("--verify")){
+      const {verify,verifySharedCourts}=await import("../tests/solo-tournament-http.mjs");
+      const editions=()=>db.prepare("SELECT revision,detail_json FROM wpu_tournament_run_audit WHERE event_id=? AND division_id=? AND action='publish' ORDER BY revision")
+        .all(event.id,division.id).map(a=>({revision:a.revision,...JSON.parse(a.detail_json)}));
+      await verify({assert,request,signIn,entry,closeEntries,event,division,organiser,roles,entryURL,resultURL,actorWithBirth,editions});
+      await verifySharedCourts({assert,request,signIn,organiser,organisation,draft,division,roles,seededPairs,setup,
+        closeShared:id=>db.prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?").run(id)});
+      await app.close();
+      server.close();
+    }
   }
 }catch(e){
   console.error(e);process.exitCode=1;
+  if(dbDir){try{db.close();}catch{}rmSync(dbDir,{recursive:true,force:true});}
   await app.close();
   server.close();
 }
