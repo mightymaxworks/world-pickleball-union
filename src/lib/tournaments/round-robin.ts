@@ -1,4 +1,4 @@
-import { leagueStandings, type LeagueScoring, type LeagueRow } from "./league.ts";
+import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueScoring, type LeagueRow } from "./league.ts";
 import type { LivePools } from "./live-pools.ts";
 export const MIN_PAIRS=3, MAX_PAIRS=16;
 export const standingsRule="Match wins, then point difference from played games. Equal records share a place. Walkovers count as wins or losses but add no points.";
@@ -91,8 +91,9 @@ export type PublicPool={name:string;advances:number;rows:Standing[]};
 export function publicRun(state:RunState,pools?:PublicPool[]) {
   const final=state.pools?.knockout?state.matches.filter(m=>m.stage==="knockout").at(-1):undefined;
   const winner=final?.outcome&&final[outcomeWinner(final.outcome)];
+  const scoring=state.scoring??(pools?DEFAULT_POOL_SCORING:undefined);
   return {pairs:state.pairs.map(p=>p.label),matches:state.matches,standings:pools?[]:standings(state.pairs.length,state.matches,state.scoring),
-    ...(state.scoring?{scoring:state.scoring}:{}),...(state.matchFormats?{totalPointTieBreak:true}:{}),...(state.pools?.knockout?{bracket:state.pools.knockout}:{}),...(pools?{pools}:{}),
+    ...(scoring?{scoring}:{}),...(state.matchFormats?{totalPointTieBreak:true}:{}),...(state.pools?.knockout?{bracket:state.pools.knockout}:{}),...(pools?{pools}:{}),
     ...(winner!==undefined&&final?{final:{winner,runnerUp:winner===final.a?final.b:final.a}}:{})};
 }
 export type PublicRun=ReturnType<typeof publicRun>;

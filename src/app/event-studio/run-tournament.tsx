@@ -1,5 +1,6 @@
 import { matchForCourtProposal, type CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import { workspaceDivisionId, type CourtImpact, type LiveProgress, type LiveView, type WorkspaceDivision } from "@/lib/events/workspace.ts";
+import { DEFAULT_POOL_SCORING, poolPointsRule } from "@/lib/tournaments/league";
 import type { CourtChange, CourtEdit } from "@/lib/tournaments/court-board";
 import MatchCourtEditor from "./match-court-editor";
 import TimeSelect from "./time-select";
@@ -221,10 +222,11 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
       <div className="es-run-section-head"><h2>All pools</h2>
         <PoolPicker pools={tables.map(t=>t.name)} selected={poolFocus} onSelect={id=>{setPoolFocus(id);setMove(null);}}/>
       </div>
+      <p className="es-pool-summary-note">{poolPointsRule(run.state.scoring??DEFAULT_POOL_SCORING)}</p>
       <PoolJumps pools={tables.map(t=>t.name)} prefix="es-live-pool"/>
       <div className="es-connected-pools">{tables.map((t,i)=><article className="es-connected-pool es-pool-card" key={t.name} id={"es-live-pool-"+i} tabIndex={-1}>
         <PoolCardHeading name={t.name} entries={t.rows.length} advances={t.advances} played={t.played} total={t.total}/>
-        <PoolStandingsSummary name={t.name} rows={t.rows} leaguePoints={!!run.state.scoring} provisional={!t.complete&&t.rows[t.advances-1]?new Set(t.rows.filter(r=>r.place<=t.advances&&t.rows.filter(x=>x.place<=r.place).length<=t.advances).map(r=>r.entry.id)):undefined} advances={t.complete?new Set(t.rows.slice(0,t.advances).map(r=>r.entry.id)):undefined}
+        <PoolStandingsSummary name={t.name} rows={t.rows} leaguePoints provisional={!t.complete&&t.rows[t.advances-1]?new Set(t.rows.filter(r=>r.place<=t.advances&&t.rows.filter(x=>x.place<=r.place).length<=t.advances).map(r=>r.entry.id)):undefined} advances={t.complete?new Set(t.rows.slice(0,t.advances).map(r=>r.entry.id)):undefined}
           action={!complete&&!matches.some(m=>m.startedAt)&&tables.length>1?row=><button type="button" className="es-secondary" aria-label={"Move or swap "+row.entry.name} onClick={()=>setMove({pair:row.entry.pair,from:i})}>Move</button>:undefined}
           dragRow={row=>({className:onReviewCourtImpact&&poolReceipt?.moves.some(m=>m.id===row.entry.id)?"es-connected-picked":undefined})}/>
         <button type="button" className="es-secondary es-pool-open" onClick={()=>{setPoolFocus(String(i));setMove(null);}}>View {t.name}</button>
@@ -232,7 +234,7 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
       {poolReceipt&&onReviewCourtImpact&&!move&&<PoolChangeReceipt change={poolReceipt} onReview={onReviewCourtImpact} onDismiss={()=>setPoolReceipt(undefined)}/>}
       {focusedPool&&<WorkspacePanel title={focusedPool.name} onClose={()=>setPoolFocus("")}>
         <p>{focusedPool.rows.length} pairs · {focusedPool.advances} advance</p>
-        <LeagueTable rows={focusedPool.rows} title={focusedPool.name+" standings"} scoring={run.state.scoring} complete={focusedPool.complete}
+        <LeagueTable rows={focusedPool.rows} title={focusedPool.name+" standings"} scoring={run.state.scoring??DEFAULT_POOL_SCORING} complete={focusedPool.complete}
           advances={new Set(focusedPool.rows.slice(0,focusedPool.advances).map(r=>r.entry.id))}
           action={!complete&&!matches.some(m=>m.startedAt)&&tables.length>1?row=><button type="button" className="es-secondary" onClick={()=>setMove({pair:row.entry.pair,from:Number(poolFocus)})}>Move</button>:undefined}/>
         <details><summary>Pool matches</summary><ul className="es-run-matches">{poolMatches.filter(m=>m.pool===Number(poolFocus)).map(m=><li key={m.id}>
@@ -263,7 +265,7 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
       <div className="es-run-section-head"><h2>Pool standings</h2><label>Choose a pool<select value={pool} onChange={e=>{setPool(Number(e.target.value));setMove(null);}}>
         {tables.map((t,i)=><option value={i} key={i}>{t.name} · {t.played} of {t.total} played</option>)}</select></label></div>
       <p>{table.played} of {table.total} matches complete · {table.advances===1?"Pool winner advances":"Top "+table.advances+" advance"}</p>
-      <LeagueTable rows={table.rows} title={table.name+" standings"} scoring={run.state.scoring} complete={table.complete}
+      <LeagueTable rows={table.rows} title={table.name+" standings"} scoring={run.state.scoring??DEFAULT_POOL_SCORING} complete={table.complete}
         advances={new Set(table.rows.slice(0,table.advances).map(r=>r.entry.id))}
         action={!complete?row=><button className="es-secondary" aria-label={"Move "+row.entry.name} onClick={()=>setMove({pair:row.entry.pair,from:pool})}>Move</button>:undefined}/>
       {!complete&&move&&<MoveLivePair key={move.pair} run={run} pair={move.pair} from={move.from} busy={busy} onCancel={()=>setMove(null)} send={send}/>}

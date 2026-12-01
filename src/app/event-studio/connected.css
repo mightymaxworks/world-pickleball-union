@@ -344,3 +344,7 @@
 .es-ladder-match>ol>li[data-won]>div{flex-basis:8rem}
 .es-pool-card .es-player-label:has(.es-player-separator) .es-player-label-part:first-child{padding-inline-start:.72rem}
 .es-pool-card .es-player-separator{width:.47rem}
+
+.es-pool-points{font-weight:800;color:#174f39;font-variant-numeric:tabular-nums}
+.es-pool-card .es-pool-summary-table th.es-pool-points{color:#174f39}
+.es-pool-card .es-pool-summary-table td.es-pool-points{background-color:#14603e0a}

@@ -7,6 +7,7 @@ import {
 } from "@/lib/events/competition";
 import { displayDate, type EventDraft, type EventRecord } from "@/lib/events/model";
 import { canSanctionDivision, tierLabel, type SanctionWorkspace } from "@/lib/events/sanction";
+import { DEFAULT_POOL_SCORING } from "@/lib/tournaments/league";
 import Sanctions from "./sanctions";
 import { StartingScoreSettings } from "./starting-score";
 
@@ -165,15 +166,15 @@ export default function Competition({
                 <label key={stage}>{stage==="pool"?"Pool matches":"Knockout matches"}<select value={d.matchFormats?.[stage]??1} onChange={e=>update(d,{matchFormats:{pool:d.matchFormats?.pool??1,knockout:d.matchFormats?.knockout??1,[stage]:e.target.value==="3"?3:1}})}>
                   <option value={1}>One game to 11</option><option value={3}>Best of three to 11</option>
                 </select></label>)}</div>
-              <p className="es-comp-help">Publish these settings before locking the live roster. In pools, tied records are ranked by total point difference across all games in new live runs.</p>
+              <p className="es-comp-help">Publish these settings before locking the live roster. In new live pools, ties on pool points are decided by total point difference across all games.</p>
             </fieldset>}
             {(d.format==="round-robin"||d.format==="pools")&&<fieldset className="es-fields es-league-settings">
               <legend>Pool scoring</legend>
-              <label>How are entries ranked?<select value={d.leagueScoring?"league":"wins"} onChange={e=>update(d,{leagueScoring:e.target.value==="league"?{mode:"league",win:3,loss:0}:undefined})}>
+              {d.format==="pools"?<p className="es-comp-help">Pool points determine the group order.</p>:<label>How are entries ranked?<select value={d.leagueScoring?"league":"wins"} onChange={e=>update(d,{leagueScoring:e.target.value==="league"?{mode:"league",win:3,loss:0}:undefined})}>
                 <option value="wins">Most match wins</option><option value="league">League points</option>
-              </select></label>
-              {d.leagueScoring&&(()=>{
-                const scoring=d.leagueScoring;
+              </select></label>}
+              {(d.format==="pools"||d.leagueScoring)&&(()=>{
+                const scoring=d.leagueScoring??DEFAULT_POOL_SCORING;
                 return <div className="es-comp-edit-row">
                   <label>Points for a win<select value={scoring.win} onChange={e=>{const win=Number(e.target.value);update(d,{leagueScoring:{...scoring,win,loss:Math.min(win-1,scoring.loss)}});}}>
                     {Array.from({length:Math.max(10,scoring.win)},(_,i)=><option key={i+1}>{i+1}</option>)}

@@ -32,8 +32,9 @@ test("compact standings show result order, win and loss, league points and quali
     complete:true,scoring:{mode:"league",win:3,loss:1}
   });
   const html=render({rows,leaguePoints:true,advances:new Set(["b"])});
-  assert.match(html,/<td>1<\/td><th scope="row">.*Ng.*Lau.*<small[^>]*>Advances<\/small>.*<\/th><td>1–0<\/td><td>3<\/td><td>\+4<\/td>/);
-  assert.match(html,/<td>2<\/td><th scope="row">.*Lee.*Tan.*<\/th><td>0–1<\/td><td>1<\/td><td>-4<\/td>/);
+  assert.match(html,/title="Pool points">Pts<.*title="Wins and losses">W–L<.*title="Total point difference">\+\/−</);
+  assert.match(html,/<td>1<\/td><th scope="row">.*Ng.*Lau.*<small[^>]*>Advances<\/small>.*<\/th><td class="es-pool-points">3<\/td><td>1–0<\/td><td>\+4<\/td>/);
+  assert.match(html,/<td>2<\/td><th scope="row">.*Lee.*Tan.*<\/th><td class="es-pool-points">1<\/td><td>0–1<\/td><td>-4<\/td>/);
   assert.doesNotMatch(html,/Court|Schedule|vs/);
 });
 

@@ -1,5 +1,5 @@
 import { buildBracket, defaultPoolCount, lotOrder, poolLabel, qualification, qualifierKey, seedPools, type Seat } from "../rehearsal/pool-draw.ts";
-import { leagueStandings, type LeagueRow } from "./league.ts";
+import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueRow } from "./league.ts";
 import { circleDraw, outcomeWinner, outcomePoints, type Match, type RunState } from "./round-robin.ts";
 
 export const MIN_POOL_PAIRS=4, MAX_POOL_PAIRS=64;
@@ -37,7 +37,7 @@ export function livePoolTables(state:RunState):LivePoolTable[] {
     const entries=g.map(n=>entry(state,n));
     return {name:poolName(i),complete,played:played.length,total:matches.length,advances:Math.min(g.length,pools.advance),
       rows:leagueStandings(entries,played.map(m=>{const [pointsA,pointsB]=outcomePoints(m.outcome!);return {a:String(m.a),b:String(m.b),winner:String(matchWinner(m)),pointsA,pointsB};}),
-        {scoring:state.scoring,complete,totalPointTieBreak:!!state.matchFormats,lot:lotOrder(entries.map(e=>e.id),pools.seed+":"+i)})};
+        {scoring:state.scoring??DEFAULT_POOL_SCORING,complete,totalPointTieBreak:!!state.matchFormats,lot:lotOrder(entries.map(e=>e.id),pools.seed+":"+i)})};
   });
 }
 export function liveKnockoutPreview(state:RunState) {

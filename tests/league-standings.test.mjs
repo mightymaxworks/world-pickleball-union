@@ -26,3 +26,26 @@ test("league points remain separate from court points and apply head-to-head at 
  const provisional=leagueStandings(ids,matches,{...opt,complete:false});
  assert.deepEqual(provisional.slice(1,3).map(x=>x.place),[2,2]);
 });
+
+test("pool points rank uneven records before score difference, using published win and loss values",()=>{
+ const entries=ids.slice(0,4);
+ const results=[m("a","b",11,0),m("a","c",0,11),m("a","d",0,11)];
+ const opt={scoring:{mode:"league",win:3,loss:1},complete:false,totalPointTieBreak:true};
+ const rows=leagueStandings(entries,results,opt);
+ assert.deepEqual(rows.map(r=>[r.entry.id,r.leaguePoints,r.difference]),[["a",5,-11],["c",3,11],["d",3,11],["b",1,-11]]);
+ assert.equal(rows[1].place,rows[2].place);
+});
+
+test("an existing rehearsal division with no points setting shows nine points for three pool wins",async()=>{
+ const {makeDraw,standings,eligibleStandings}=await import("../src/lib/rehearsal/draw.ts");
+ const entries=ids.slice(0,4).map(({id},i)=>({id,name:id,players:[i],seed:i+1}));
+ const draw=makeDraw([{id:"div",name:"Doubles",format:"pools",unit:"doubles",entries,groups:[entries],matchFormats:{pool:1,knockout:1}}]);
+ const group=draw.groups[0];
+ const scores=new Map(group.games.map(game=>{
+  const a=draw.entries.get(game.a.id),b=draw.entries.get(game.b.id);
+  const [winner,loser]=a.seed<b.seed?[a,b]:[b,a];
+  return [game.id,{a,b,winner,loser,scores:[a===winner?[11,4]:[4,11]]}];
+ }));
+ assert.deepEqual(standings(group,scores).map(r=>r.leaguePoints),[9,6,3,0]);
+ assert.deepEqual(eligibleStandings(group,scores).slice(0,group.qualify).map(r=>r.entry.id),["a","b"]);
+});
