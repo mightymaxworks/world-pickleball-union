@@ -386,3 +386,10 @@
  .es-connected .es-rehearsal-heading{align-items:start}
  .es-connected .es-rehearsal-heading-actions{flex-basis:100%}
 }
+
+.es-rehearsal-setup-guide{margin:0;padding:.5rem .7rem;border-radius:.45rem;background:#edf4ef}
+.es-pool-stage-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem .75rem}
+.es-pool-stage-actions p{margin:0}
+.es-connected .es-rehearsal-stages{background:transparent;border:0;padding:0;gap:.5rem}
+.es-connected .es-rehearsal-stages .rh-pool-tabs{gap:.28rem;padding:.3rem}
+.es-connected .es-rehearsal-stages .rh-pool-tabs button{padding-inline:.48rem;font-size:.85rem}

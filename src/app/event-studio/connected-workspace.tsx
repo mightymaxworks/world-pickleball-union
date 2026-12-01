@@ -4,8 +4,8 @@ import { useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { workspaceModes, workspaceViews, type Mode, type View, type WorkspaceMilestone } from "@/lib/events/workspace.ts";
 
-export default function ConnectedWorkspace({title,division,divisions,mode,view,progress,visibility,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,milestones,children}:{
-  title:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;progress:string;visibility:string;busy:boolean;
+export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,milestones,children}:{
+  title:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;rehearsalNeedsSetup?:boolean;progress:string;visibility:string;busy:boolean;
   onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;milestones:readonly WorkspaceMilestone[];children:ReactNode;
 }){
   const options=useRef<HTMLDetailsElement>(null);
@@ -36,19 +36,20 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,p
       </details>
     </header>
     <div className="es-connected-nav">
-      <nav className="es-event-progress" aria-label="Tournament progress">{boardViews.map(m=><button type="button" key={m.view} aria-current={view===m.view?"page":undefined}
+      <nav className="es-event-progress" aria-label="Tournament progress">{boardViews.map(m=><button type="button" key={m.view} aria-current={!rehearsalNeedsSetup&&view===m.view?"page":undefined}
         disabled={busy} onClick={()=>onView(m.view)}>
         <strong>{m.view==="home"&&mode==="prepare"?"Home":m.label}</strong><small aria-hidden={!m.detail}>{m.detail??" "}</small>
       </button>)}</nav>
       <details className="es-mobile-progress"><summary>Tournament progress</summary>
-        <div>{boardViews.map(m=><button type="button" className="es-secondary" key={m.view} aria-current={view===m.view?"page":undefined} disabled={busy}
+        <div>{boardViews.map(m=><button type="button" className="es-secondary" key={m.view} aria-current={!rehearsalNeedsSetup&&view===m.view?"page":undefined} disabled={busy}
           onClick={e=>{const d=e.currentTarget.closest("details");if(d)d.open=false;
             onView(m.view);}}>
           {m.label}{m.detail&&<small>{m.detail}</small>}
         </button>)}</div>
       </details>
       <label className="es-connected-mobile-view"><span>View</span>
-        <select aria-label="View" value={view} disabled={busy} onChange={e=>{const next=workspaceViews.find(v=>v.id===e.target.value);if(next)onView(next.id);}}>
+        <select aria-label="View" value={rehearsalNeedsSetup?"rehearsal-setup":view} disabled={busy} onChange={e=>{const next=workspaceViews.find(v=>v.id===e.target.value);if(next)onView(next.id);}}>
+          {rehearsalNeedsSetup&&<option value="rehearsal-setup" disabled>Set up rehearsal</option>}
           {workspaceViews.map(v=><option key={v.id} value={v.id}>{viewLabel(v)}</option>)}
         </select>
       </label>
