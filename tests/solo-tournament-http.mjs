@@ -176,3 +176,73 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   assert.doesNotMatch(corrected.data,/solo\.wpu\.test|Synthetic signed score slip|WPU-[A-F0-9]{32}/);
   console.log("Passed scoped Live access, check-in, court move, seeded knockout, verified publication, and audited correction with explicit republication, both Passport records, and provisional award revision without duplication.");
 }
+
+// Separate in-memory event with one shared Passport pair and two independent divisions.
+export async function verifySharedCourts({assert,request,signIn,organiser,organisation,draft,division,roles,seededPairs,setup,closeShared}){
+  const captain=(await signIn("captain",roles.captain,228)).cookie;
+  const partner=(await signIn("partner",roles.partner,229)).cookie;
+  const divisions=["Morning Doubles","Afternoon Doubles"].map(name=>({...division,id:crypto.randomUUID(),name,kind:"doubles",format:"round-robin",capacity:4}));
+  const studio="/api/event-studio",path=studio+"/run";
+  const send=(path,body,status)=>request(path,{cookie:organiser,body,status});
+  let {data:{event}}=await send(studio,{action:"create",organisation,draft:{...draft,title:"Shared Court Test Cup",divisions}},201);
+  ({data:{event}}=await send(studio,{action:"publish",id:event.id,revision:event.revision}));
+  const {data:{book}}=await request(studio+"/schedule?event="+event.id,{cookie:organiser});
+  book.plans[0].timing={minutes:15,rest:10};
+  await send(studio+"/schedule",{event:event.id,revision:0,eventRevision:event.revision,book});
+  async function register(div,pairs){
+    const {data:{setup:config}}=await send(studio+"/entries",{event:event.id,division:div.id,action:"save-setup",setupRevision:0,eventRevision:event.revision,settings:setup});
+    await send(studio+"/entries",{event:event.id,division:div.id,action:"open",setupRevision:config.revision});
+    for(const [a,b] of pairs){
+      const fields={event:event.slug,division:div.id};
+      const {data:{entry:invitation}}=await request("/api/events/entries",{cookie:a,body:{action:"enter",...fields}});
+      await request("/api/events/entries",{cookie:b,body:{action:"accept",invite:invitation.invite,...fields}});
+    }
+  }
+  await register(divisions[0],[[captain,partner],...seededPairs.slice(0,3)]);
+  await register(divisions[1],[[captain,partner],...seededPairs.slice(3,6)]);
+  closeShared(event.id);
+  const url=i=>path+"?"+new URLSearchParams({event:event.id,division:divisions[i].id});
+  const get=async i=>(await request(url(i),{cookie:organiser})).data.run;
+  const values=await Promise.all([get(0),get(1)]);
+  const act=async (i,action,extra={},status=200)=>{
+    const {data}=await send(path,{event:event.id,division:divisions[i].id,revision:values[i].revision,action,...extra},status);
+    if(data.run)values[i]=data.run;
+    return data;
+  };
+  for(const i of [0,1]){
+    assert.equal(values[i].candidates.length,4);
+    await act(i,"check-in",{ids:values[i].candidates.map(p=>p.id)});
+    await act(i,"lock");
+  }
+  const schedule=(start,court)=>({start,courts:[court],minutes:15});
+  await act(0,"schedule",schedule("09:00","Court 1"));
+  assert.match((await act(1,"schedule",schedule("09:00","Court 1"),422)).error,/court is occupied by Morning Doubles/i);
+  assert.match((await act(1,"schedule",schedule("09:00","Court 2"),422)).error,/player has another match or needs more rest in Morning Doubles/i);
+  assert.equal((await get(1)).state.matches.every(m=>!m.time),true);
+  await act(1,"schedule",schedule("12:00","Court 1"));
+  const cards=async cookie=>[...(await request("/passport/entries",{cookie})).data.matchAll(/<section class="es-player-match".*?<\/section>/gs)]
+    .map(([card])=>card.replace(/<!--.*?-->/g,""));
+  const original=await cards(captain);
+  assert.equal(original.length,2);
+  assert.deepEqual(await cards(partner),original);
+  const morning=values[0], afternoon=values[1];
+  const sharedMatch=run=>run.state.matches.find(m=>[m.a,m.b].some(i=>run.state.pairs[i].label.includes(roles.captain)));
+  const early=sharedMatch(morning), late=sharedMatch(afternoon);
+  const shift=(court,time)=>({sourceRevision:afternoon.revision,batch:{slots:[{match:late.id,court,time}]}});
+  const snap=(await request(url(1)+"&view=rehearsal",{cookie:organiser})).data.snapshot;
+  assert.equal(snap.peers.length,1);
+  assert.equal(snap.peers[0].name,divisions[0].name);
+  await act(1,"rehearsal-courts",{...shift("Court 1",early.time),preview:true},422);
+  const earlyEnd=early.time.split(":").map(Number).reduce((h,m)=>h*60+m)+15;
+  const restSlot=String(Math.floor(earlyEnd/60)).padStart(2,"0")+":"+String(earlyEnd%60).padStart(2,"0");
+  assert.match((await act(1,"rehearsal-courts",{...shift("Court 2",restSlot),preview:true},422)).error,/needs more rest/);
+  await act(1,"rehearsal-courts",{...shift("Court 2","11:00"),preview:true});
+  assert.deepEqual(await cards(captain),original);
+  await act(1,"rehearsal-courts",{...shift("Court 2","11:00"),confirmed:true});
+  const changed=await cards(captain);
+  assert.equal(changed[0],original[0]);
+  assert.match(changed[1],/11:00 · Court 2/);
+  assert.deepEqual(await cards(partner),changed);
+  assert.deepEqual(await get(0),morning);
+  console.log("Passed two divisions sharing one court, including court and shared-player collision rejection, mandatory rest, and a Live-confirmed move reflected in both Passports.");
+}

@@ -58,6 +58,15 @@ try{
  await button("Run private rehearsal").click();
  await button("Run private rehearsal").waitFor({state:"detached"});
  await view("Draw","draw");
+ const drawHeading=page.getByRole("heading",{name:"Draw preview",exact:true});
+ const knockoutControls=page.getByRole("region",{name:"Rehearsal knockout controls"});
+ const drawFont=await drawHeading.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+ assert.ok(drawFont<=33);
+ const [headingBox,controlsBox]=await Promise.all([drawHeading.boundingBox(),knockoutControls.boundingBox()]);
+ assert.ok(controlsBox.y-headingBox.y<170,"Draw controls should be close to the compact heading, got "+(controlsBox.y-headingBox.y)+"px");
+ await page.getByText("Run details",{exact:true}).click();
+ await page.getByText("Nothing here changes real entries, matches or results.",{exact:true}).waitFor();
+ await page.getByText("Run details",{exact:true}).click();
  await button("More options").click();
  await page.getByLabel("One entry number and points per line").fill(Array.from({length:10},(_,i)=>[i+1,10-i].join(",")).join("\n"));
  await button("Use these points in rehearsal").click();

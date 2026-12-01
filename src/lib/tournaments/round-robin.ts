@@ -25,7 +25,7 @@ export function circleDraw(count:number,minimum=MIN_PAIRS):Match[] {
   return matches;
 }
 
-export function assignCourts(matches:Match[],start:unknown,minutes:unknown,courts:unknown):Match[]|null {
+export function assignCourts(matches:Match[],start:unknown,minutes:unknown,courts:unknown,rest=0):Match[]|null {
   if(!matches.length||matches.some(m=>m.outcome||m.startedAt)||typeof start!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||
     typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<5||minutes>120||!Array.isArray(courts)||!courts.length||courts.length>8)return null;
   const labels=courts.map(x=>typeof x==="string"?x.trim():"");
@@ -33,7 +33,7 @@ export function assignCourts(matches:Match[],start:unknown,minutes:unknown,court
   let clock=Number(start.slice(0,2))*60+Number(start.slice(3)), lastRound=matches[0].round, court=0;
   const scheduled:Match[]=[];
   for(const m of matches){
-    if(m.round!==lastRound||court===labels.length){clock+=minutes;court=0;lastRound=m.round;}
+    if(m.round!==lastRound||court===labels.length){clock+=minutes+(m.round!==lastRound?rest:0);court=0;lastRound=m.round;}
     if(clock+minutes>1440)return null;
     const time=String(Math.floor(clock/60)).padStart(2,"0")+":"+String(clock%60).padStart(2,"0");
     scheduled.push({...m,time,court:labels[court++]});
