@@ -23,7 +23,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, t
 import { formatLabels, gameLines, isActive, makeDraw, readyWave, playersOnLine, resolve, slotId, standings, eligibleStandings, type Division, type Draw, type Entry, type Game, type Group, type Result, type Source } from "@/lib/rehearsal/draw";
 import { courtHours, playerLabel, sample, type Fixture, type Settings } from "@/lib/rehearsal/fixture";
 import { absolute, clock, courtDropTarget, dayLabel, makeRoom, minute, moveSlots, scanConflicts, suggestTimes, type Schedule, type Slot } from "@/lib/rehearsal/schedule";
-import { setRehearsalMatchFormats, divisionHasStarted, poolQualifiers, rehearsalMatchStatus, scoreRehearsalMatch, startRehearsalMatch, changeRequiredDay, changeTeamLineup, checkedFix, createRehearsal, exchangeSeeds, forceUpset, keepGroup, moveEntrant, nextRound, projection, replay, replaceSettings, resultsFor, runAll, withdraw, certifyPoolDraw, updatePoolDraw, startPoolBuilder, rehearsePoolWithdrawal, type IssueTarget, type PlanChange, type Rehearsal } from "@/lib/rehearsal/session";
+import { setRehearsalMatchFormats, divisionHasStarted, poolQualifiers, rehearsalMatchStatus, scoreRehearsalMatch, startRehearsalMatch, changeRequiredDay, changeTeamLineup, checkedFix, createRehearsal, exchangeSeeds, forceUpset, keepGroup, moveEntrant, nextRound, simulateKnockout, projection, replay, replaceSettings, resultsFor, runAll, withdraw, certifyPoolDraw, updatePoolDraw, startPoolBuilder, rehearsePoolWithdrawal, type IssueTarget, type PlanChange, type Rehearsal } from "@/lib/rehearsal/session";
 import { readCommand } from "@/lib/rehearsal/commands";
 import { readNewtonAction, type NewtonContext } from "@/lib/rehearsal/assistant";
 import type { EventDraft, EventRecord } from "@/lib/events/model";
@@ -80,6 +80,8 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const day=connected?.day??ownDay, setDay=connected?.onDay??setOwnDay;
   const [poolReceipt,setPoolReceipt]=useState<PoolChange>();
   const [showMatchFormats,setShowMatchFormats]=useState(false);
+  const knockoutControlsHeading=useRef<HTMLHeadingElement|null>(null);
+  const [simulatedMatch,setSimulatedMatch]=useState<{id:string;division:string}>();
   const [scoreMatch,setScoreMatch]=useState<string>();
   const [scoreGroup,setScoreGroup]=useState<string>();
   const [scoreError,setScoreError]=useState("");
@@ -434,25 +436,55 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       }}/>
   </WorkspacePanel>;
   const standingsAction=scoreGroup!==undefined&&tab!=="groups"&&<button type="button" className="es-secondary" onClick={()=>{setTab("groups");requestAnimationFrame(()=>document.getElementById("es-practice-pool-"+groups.findIndex(g=>g.id===scoreGroup))?.scrollIntoView({block:"start"}));}}>View updated standings</button>;
+  const poolGames=groups.flatMap(g=>g.games);
+  const poolsScored=poolGames.filter(g=>played.has(g.id)).length;
+  const poolsComplete=poolGames.length>0&&poolsScored===poolGames.length;
+  const plan=current.poolPlan;
+  const awaitingDraw=current.format==="pools"&&poolsComplete&&!plan?.certified;
+  const knockoutGames=lab.draw.games.filter(g=>g.division===current.id&&!g.group);
+  const knockoutReady=readyWave(lab.draw,current.id,played).some(g=>!g.group);
+  const showKnockoutControls=!!connected&&!connected.preparing&&(current.format==="pools"||knockoutGames.length>0);
+  const lockInputs=awaitingDraw&&plan?poolQualifiers(lab,current,played):null;
+  const lockProblem=plan?.settings.mode==="seeded"&&lockInputs?.qualifiers.some(q=>q.place===1&&q.points===undefined)
+    ?"Enter ranking points for the pool winners in More options (0 if unranked).":
+    plan?.settings.mode==="manual"&&(!plan.manual||plan.issue)?"Finish placing the qualifier slots in the draw builder.":undefined;
+  function reviewKnockout(){
+    setError("");setTab("draws");
+    window.requestAnimationFrame(()=>focusEdit(knockoutControlsHeading.current));
+  }
+  function lockKnockout(){
+    if(!lab||!current)return;
+    const result=certifyPoolDraw(lab,current.id,"knockout:"+current.poolPlan?.settings.seed);
+    if("error" in result){setError(result.error);return;}
+    commit(result.state,"Draw locked in rehearsal. Live is unchanged.");
+    focusEdit(knockoutControlsHeading.current);
+  }
+  function simulateFromBracket(remaining:boolean){
+    if(!lab||!current)return;
+    const next=simulateKnockout(lab,current.id,remaining);
+    if(!next.count||!next.last)return;
+    setSimulatedMatch({id:next.last,division:current.id});
+    commit(next.state,remaining?plural(next.count,"knockout match")+" simulated.":next.stage+" · "+plural(next.count,"match")+" simulated.");
+    focusEdit(knockoutControlsHeading.current);
+  }
   if(connected&&tab==="play"){
     const wave=readyWave(lab.draw,current.id,played);
     const completed=lab.draw.games.filter(g=>g.division===current.id&&played.has(g.id));
-    const awaitingDraw=current.format==="pools"&&!current.poolPlan?.certified&&wave.length===0;
     return <section className="es-rehearsal es-play-board" aria-label="Rehearsal play">
       <div><p className="es-kicker">Private rehearsal</p><h1>Play</h1><p>Simulate results for {current.name}. The live event won’t change.</p></div>
       <div className="rh-actions">
-        <button className="es-primary" type="button" disabled={!wave.length} onClick={()=>{
+        {awaitingDraw?<button className="es-primary" type="button" onClick={reviewKnockout}>Review and lock knockout</button>:<button className="es-primary" type="button" disabled={!wave.length} onClick={()=>{
           const next=nextRound(lab,current.id);
           commit(next.state,plural(next.count,"match")+" played. Standings and draw updated.");
-        }}>Simulate scores</button>
-        <button type="button" className="es-secondary" onClick={()=>setTab("draws")}>{awaitingDraw?"Review knockout":"View draw"}</button>
+        }}>Simulate scores</button>}
+        {!awaitingDraw&&<button type="button" className="es-secondary" onClick={reviewKnockout}>View draw</button>}
         {!!groups.length&&<button type="button" className="es-secondary" onClick={()=>setTab("groups")}>View standings</button>}
         {!!undo.length&&<button type="button" className="es-back" onClick={undoLast}>Undo last change</button>}
       </div>
       {current.unit!=="teams"&&<div className="es-rehearsal-format-bar"><p>{formatSummary}{formatsLocked?" · Locked":""}</p>
         <button className="es-secondary" type="button" onClick={()=>setShowMatchFormats(true)}>Match formats</button></div>}
       {scorePanel}{formatPanel}
-      <div className="es-score-update"><p role="status">{error||notice||plural(completed.length,"result")+" recorded in this rehearsal."}</p>{standingsAction}</div>
+      <div className="es-score-update"><p role="status">{error||(awaitingDraw?"Pools complete · "+poolsScored+" of "+poolGames.length+" results recorded.":notice)||plural(completed.length,"result")+" recorded in this rehearsal."}</p>{standingsAction}</div>
       <div className="es-connected-columns">
         <section className="es-connected-surface"><h2>Up next</h2>
           {wave.length?<ul className="es-play-fixtures">{wave.slice(0,8).map(g=><li key={g.id}><small>Match {g.number} · {g.stage}</small><strong><PlayerLabel name={sourceName(lab.draw,g.a,played)}/> vs <PlayerLabel name={sourceName(lab.draw,g.b,played)}/></strong>{scoreAction(g)}</li>)}</ul>:
@@ -628,12 +660,13 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
           const first=activeSlots.find(s=>lab.draw.byId.get(s.game)?.division===value);if(first)setDay(first.day);
         }
       }}>{lab.draw.divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
-      {!connected?.preparing&&<div className="rh-actions"><button className="es-primary" type="button" onClick={()=>{
+      {!connected?.preparing&&!(tab==="draws"&&showKnockoutControls)&&<div className="rh-actions"><button className="es-primary" type="button" onClick={()=>{
         const n=nextRound(lab,current.id);
         if(!n.count){setNotice("No more matches to play in this division.");return;}
         commit(n.state,plural(n.count,"match")+" played in "+current.name+".");
       }}>Play next round</button>
       <button className="es-secondary" type="button" onClick={()=>{const next=runAll(lab);commit(next,unlockedPools?"Available matches played. Open Draws to lock any remaining pool draws.":"Rehearsal finished. See who advanced in Draws.");}}>{unlockedPools?"Run available matches":"Run whole tournament"}</button>
+      {awaitingDraw&&connected&&<button className="es-primary" type="button" onClick={reviewKnockout}>Pools complete · Review and lock knockout</button>}
       {played.size>0&&<button className="es-back" type="button" onClick={()=>commit(replay(lab),"Unlocked results reset. Locked pool standings stay in place.")}>Replay results</button>}</div>}
     </div>}
     {!groupBoard&&<p className="rh-note">{plural(played.size,"result")} played. Simulated games use a repeatable result pattern for this scenario.</p>}
@@ -713,17 +746,35 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       <button className="es-back" type="button" onClick={()=>{setEdit(null);setError("");setRoom(null);setAlternatives([]);}}>Close editor</button>
     </div>}
     {tab==="groups"&&!connected&&poolTable}
-    {tab==="draws"&&connected&&<RehearsalLadder lab={lab} division={current} played={played} scoreAction={scoreAction}/>}
-    {tab==="draws"&&current.format==="pools"&&<PoolDrawBuilder key={current.id} startOnKnockout={!!connected} lab={lab} division={current} groups={groups} played={played}
+    {tab==="draws"&&showKnockoutControls&&<section className="es-knockout-controls" aria-label="Rehearsal knockout controls">
+      <div><p className="es-kicker">Private rehearsal</p>
+        <h2 tabIndex={-1} ref={knockoutControlsHeading}>{awaitingDraw?"Pools complete":current.format==="pools"&&!plan?.certified?"Pool matches in progress":knockoutReady?(plan?.certified?"Draw locked · Knockout ready":"Knockout ready to simulate"):knockoutGames.length&&knockoutGames.every(g=>played.has(g.id)||!isActive(g,played))?"Knockout complete":"Knockout not ready"}</h2>
+        <p role="status">{awaitingDraw?poolsScored+" of "+poolGames.length+" pool matches scored. "+(lockProblem??(plan?"Review the bracket, then lock it to simulate the knockout.":"Open the draw builder below to set up the knockout.")):
+          current.format==="pools"&&!plan?.certified?poolsScored+" of "+poolGames.length+" pool matches scored. Finish the pools before locking the draw.":
+          (notice||"Rehearsal scores won’t change the live event.")}</p>
+      </div>
+      {error&&<p className="es-error" role="alert">{error}</p>}
+      <div className="rh-actions">
+        {awaitingDraw&&plan&&<button type="button" className="es-primary" disabled={!!lockProblem} onClick={lockKnockout}>Lock this rehearsal draw</button>}
+        {current.format==="pools"&&!poolsComplete&&!plan?.certified&&poolGames.length>0&&<button type="button" className="es-primary" onClick={()=>{
+          const pending=poolGames.filter(g=>!played.has(g.id));
+          commit({...lab,played:new Set([...lab.played,...pending.map(g=>g.id)])},"Pool matches simulated.");
+          focusEdit(knockoutControlsHeading.current);
+        }}>Simulate remaining pool matches</button>}
+        {knockoutReady&&(current.format!=="pools"||plan?.certified)&&<>
+          <button type="button" className="es-primary" onClick={()=>simulateFromBracket(false)}>Simulate next knockout round</button>
+          <button type="button" className="es-secondary" onClick={()=>simulateFromBracket(true)}>Simulate remaining knockout</button>
+        </>}
+        {undo.length>0&&<button type="button" className="es-back" onClick={undoLast}>Undo last change</button>}
+      </div>
+    </section>}
+    {tab==="draws"&&connected&&<RehearsalLadder lab={lab} division={current} played={played} scoreAction={scoreAction} revealMatch={simulatedMatch?.division===current.id&&played.has(simulatedMatch.id)?simulatedMatch.id:undefined}/>}
+    {tab==="draws"&&current.format==="pools"&&<PoolDrawBuilder key={current.id} startOnKnockout={!!connected} lockAboveBracket={showKnockoutControls} lab={lab} division={current} groups={groups} played={played}
       onStart={()=>previewPool(startPoolBuilder(lab,current.id),"Open pool draw builder","This starts a private knockout preview.")}
       poolTable={poolTable}
       onUpdate={(settings,count,seats,reseed)=>previewPool(updatePoolDraw(lab,current.id,settings,count,seats,reseed),
         "Apply pool draw settings","Changing draw rules starts a fresh rehearsal of this division. The knockout is recalculated.")}
-      onLock={()=>{
-        const result=certifyPoolDraw(lab,current.id,"knockout:"+current.poolPlan?.settings.seed);
-        if("error" in result){setError(result.error);return;}
-        commit(result.state,"Knockout draw locked in rehearsal. Nothing went live.");
-      }}
+      onLock={lockKnockout}
       onWithdraw={entry=>previewPool(rehearsePoolWithdrawal(lab,current.id,entry),"Rehearse a withdrawal",
         current.poolPlan?.certified?"The bracket stays put. The relevant knockout match becomes a walkover.":"Only this rehearsal is changed. The pool standings and eligible qualifiers are checked again.")}/>}
     {tab==="draws"&&<details open={!connected&&current.format!=="pools"||undefined} className="rh-draw-details"><summary>Match list and draw tools</summary><DrawPanel key={current.id} lab={lab} division={current} played={played} onSeed={entry=>setEdit({kind:"seeds",entry})} onLineup={()=>setEdit({kind:"lineup"})} onSeedDrop={(e,target)=>{const id=readDrag(e,"seed");if(id&&id!==target.id)seedSwap(id,target.id);}}
@@ -913,7 +964,7 @@ function gameText(draw:Draw,g:Game,results:Map<string,Result>){
   if(g.pendingDraw)return "Provisional · "+sourceName(draw,g.a,new Map())+" vs "+sourceName(draw,g.b,new Map());
   return sourceName(draw,g.a,results)+" vs "+sourceName(draw,g.b,results);
 }
-function RehearsalLadder({lab,division,played,scoreAction}:{lab:Rehearsal;division:Division;played:Map<string,Result>;scoreAction:(game:Game)=>ReactNode}){
+function RehearsalLadder({lab,division,played,scoreAction,revealMatch}:{lab:Rehearsal;division:Division;played:Map<string,Result>;scoreAction:(game:Game)=>ReactNode;revealMatch?:string}){
   const plan=division.poolPlan,qualifiers=plan&&!plan.certified?poolQualifiers(lab,division,played):null;
   const actualLayout=qualifiers&&plan&&plan.settings.mode!=="manual"?
     buildBracket(qualifiers.qualifiers,plan.settings.mode,"knockout:"+plan.settings.seed).layout:undefined;
@@ -955,7 +1006,7 @@ function RehearsalLadder({lab,division,played,scoreAction}:{lab:Rehearsal;divisi
       sides:[{name:name??sourceName(lab.draw,source,new Map())},{name:"No opponent",source:"Advances automatically"}]};
   });
   const all=byes.length?[...matches.filter(m=>m.position!==undefined),...opening].sort((a,b)=>a.position!-b.position!).concat(matches.filter(m=>m.position===undefined)):matches;
-  return <DrawLadder slots={seats.length||undefined} matches={all} note={games.some(g=>g.pendingDraw)?"Provisional draw. Lock the knockout before scoring.":undefined}/>;
+  return <DrawLadder slots={seats.length||undefined} matches={all} revealMatch={revealMatch} note={games.some(g=>g.pendingDraw)?"Provisional draw. Lock the knockout before scoring.":undefined}/>;
 }
 function DrawPanel({lab,division,played,onSeed,onSeedDrop,onTimes,onLineup}:{lab:Rehearsal;division:Division;played:Map<string,Result>;onLineup:()=>void;onSeed:(entry?:Entry)=>void;onSeedDrop:(e:DragEvent,entry:Entry)=>void;onTimes:(games:Game[],label:string)=>void}) {
   const [stage,setStage]=useState("all");

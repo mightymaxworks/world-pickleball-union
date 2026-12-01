@@ -7,7 +7,7 @@ import { poolReceipt, pointsOf, previewQualifiers, type PoolSettings } from "@/l
 import { type Division, type Group, type Result } from "@/lib/rehearsal/draw";
 import { divisionHasStarted, poolQualifiers, type Rehearsal } from "@/lib/rehearsal/session";
 
-type Props={startOnKnockout?:boolean;lab:Rehearsal;division:Division;played:Map<string,Result>;groups:Group[];
+type Props={startOnKnockout?:boolean;lockAboveBracket?:boolean;lab:Rehearsal;division:Division;played:Map<string,Result>;groups:Group[];
   poolTable:ReactNode;onStart:()=>void;onUpdate:(settings:PoolSettings,count:number,seats?:Seat[],reseed?:boolean)=>void;
   onLock:()=>void;onWithdraw:(entry:string)=>void};
 type BuilderView="pools"|"draw"|"options";
@@ -23,7 +23,7 @@ export default function PoolDrawBuilder(props:Props){
     <button type="button" className="es-secondary rh-guide-inline" onClick={onStart}>Open pool draw builder</button></section>;
   return <Builder {...props} view={view} onView={setView} key={JSON.stringify([plan.settings,plan.manual,plan.certified?.seed,plan.lateWithdrawal])}/>;
 }
-function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdraw,view,onView}:Props&{view:BuilderView;onView:(view:BuilderView)=>void}){
+function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdraw,view,onView,lockAboveBracket}:Props&{view:BuilderView;onView:(view:BuilderView)=>void}){
   const plan=division.poolPlan!, {settings,certified}=plan, locked=!!certified;
   const [method,setMethod]=useState(settings.method);
   const [count,setCount]=useState(groups.length);
@@ -120,11 +120,11 @@ function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdra
       </div>}
       <p>Pool winners have priority for byes, but a bye is not guaranteed.</p>
     <div className="rh-pool-lock">
-      {!locked?<><h4>Lock rehearsal draw</h4>
+      {!locked?(!lockAboveBracket&&<><h4>Lock rehearsal draw</h4>
         <p>{rankings?"Pool results are complete. Check the standings before locking.": "Use Play next round or Run available matches to finish the pools. The knockout won’t play until you lock its draw."}</p>
         {missingPoints>0&&settings.mode==="seeded"&&<p className="rh-attention">Frozen points are missing for {missingPoints} pool {missingPoints===1?"winner":"winners"}. Enter points or choose Full Random.</p>}
         <button type="button" className="es-primary rh-guide-inline" disabled={!rankings||!plan.layout||settings.mode==="seeded"&&missingPoints>0||changed} onClick={onLock}>Lock this rehearsal draw</button>
-      </>:<><p role="status">Draw locked in rehearsal. You can now play the knockout.</p>
+      </>):<><p role="status">Draw locked in rehearsal. You can now play the knockout.</p>
         <details><summary>See reproducible draw record</summary><pre>{JSON.stringify(receipt,null,2)}</pre></details></>}
     </div>
     {plan.layout?.byeLot===false&&<p className="rh-attention">No independent bye lottery could be verified within the rehearsal search limit. This preview uses a checked allocation subject to the draw constraints.</p>}

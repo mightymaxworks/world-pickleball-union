@@ -205,3 +205,30 @@ test("private match formats can change before play without replacing the schedul
   assert.match(scoreRehearsalMatch(started,game.id,{kind:"score",a:11,b:9}).error,/completed score/);
   assert.deepEqual(resultsFor(scoreRehearsalMatch(started,game.id,{kind:"series",games:[[11,7],[8,11],[11,9]]}).state).get(game.id).scores,[[11,7],[8,11],[11,9]]);
 });
+
+test('bracket simulation requires certification and only advances the selected knockout',async()=>{
+  const {simulateKnockout}=await import('../src/lib/rehearsal/session.ts');
+  const base=fixture(),[division]=base.divisions;
+  const second={...division,id:'other',entries:division.entries.map(e=>({...e,id:e.id+'-other'})),
+    groups:division.groups.map(g=>g.map(e=>({...e,id:e.id+'-other'})))};
+  const setup=createRehearsal({...base,divisions:[division,second]});
+  assert.equal(simulateKnockout(setup,division.id,true).state,setup);
+  const pools=runAll(setup);
+  assert.equal(simulateKnockout(pools,division.id).count,0);
+  const locked=certifyPoolDraw(pools,division.id,'bracket-simulation').state;
+  assert.ok(locked);
+  const opening=simulateKnockout(locked,division.id);
+  assert.equal(opening.count,4);
+  assert.equal(opening.stage,'Quarterfinals');
+  assert.equal(resultsFor(opening.state).size,resultsFor(locked).size+4);
+  const finish=simulateKnockout(opening.state,division.id,true);
+  assert.equal(finish.count,3);
+  assert.equal(finish.state.draw.byId.get(finish.last).stage,'Final');
+  assert.ok(resultsFor(finish.state).has(finish.last));
+  for(const id of finish.state.played)if(!locked.played.has(id)){
+    const g=locked.draw.byId.get(id);
+    assert.equal(g.division,division.id);
+    assert.equal(g.group,undefined);
+  }
+  assert.equal(simulateKnockout(finish.state,division.id,true).state,finish.state);
+});

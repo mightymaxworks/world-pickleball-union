@@ -218,6 +218,14 @@ export function nextRound(r:Rehearsal,division:string) {
   const wave=readyWave(r.draw,division,resultsFor(r));
   return {state:wave.length?{...r,played:new Set([...r.played,...wave.map(g=>g.id)])}:r,count:wave.length};
 }
+export function simulateKnockout(r:Rehearsal,id:string,remaining=false){
+  const d=r.draw.divisions.find(d=>d.id===id);
+  const played=resultsFor(r);
+  const wave=d&&(d.format!=="pools"||d.poolPlan?.certified)?readyWave(r.draw,id,played).filter(g=>!g.group):[];
+  const projected=wave.length&&remaining?projection(r):undefined;
+  const games=wave.length?(remaining?r.draw.games.filter(g=>g.division===id&&!g.group&&!g.pendingDraw&&!played.has(g.id)&&projected?.has(g.id)):wave):[];
+  return {state:games.length?{...r,played:new Set([...r.played,...games.map(g=>g.id)])}:r,count:games.length,stage:games[0]?.stage,last:games.at(-1)?.id};
+}
 export function runAll(r:Rehearsal):Rehearsal {
   return {...r,played:new Set([...projection(r).keys()].filter(id=>!r.draw.byId.get(id)?.pendingDraw))};
 }
