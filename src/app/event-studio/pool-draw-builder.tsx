@@ -92,7 +92,7 @@ function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdra
       <p>{locked?"Pool standings and knockout slots are locked in this rehearsal. Use Undo to revisit the draw.":"Check your pools first, then set up the knockout."}</p></div>}
     {view==="pools"&&poolActions}
     <nav className="rh-tabs rh-pool-tabs" aria-label="Pool draw builder views">
-      {([["pools",onStageView?"Pool stage":"Pool table"],["draw","Knockout"],["options","More options"]] as const).map(([key,label])=><button type="button"
+      {([["pools",onStageView?"Pools":"Pool table"],["draw","Knockout"],["options","More options"]] as const).map(([key,label])=><button type="button"
         key={key} className="es-section-tab" aria-pressed={view===key} onClick={()=>onView(key)}>{label}</button>)}
     </nav>
     {view==="pools"&&<>

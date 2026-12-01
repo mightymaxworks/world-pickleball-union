@@ -55,7 +55,7 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
     }catch(err){setError(err instanceof Error?err.message:"Couldn’t prepare the rehearsal.");}
     finally{setLoadingRoster(false);}
   }
-  const nextView=destination?({home:"Play",entries:"Entries",groups:"Pools",courts:"Courts",draw:"Draw",results:"Results"} as const)[destination]:undefined;
+  const nextView=destination?({home:"Overview",entries:"Players",groups:"Draw",courts:"Courts",draw:"Draw",results:"Results"} as const)[destination]:undefined;
   return <section className="es-rehearsal">
     {!embedded&&<button className="es-back" type="button" onClick={onClose}>Back to tournament</button>}
     <RehearsalHeading title="Set up rehearsal" summary={[draft.title||"Untitled tournament",draft.venue].filter(Boolean).join(" · ")}/>

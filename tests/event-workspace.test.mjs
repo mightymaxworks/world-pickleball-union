@@ -53,3 +53,13 @@ test("Rehearse Play has its own view and Courts still maps to the schedule",asyn
  assert.equal(practiceView("results"),"results");
  assert.equal(rehearsalView("results"),"results");
 });
+
+test("the five workspace destinations keep old pool locations pointing at Draw",async()=>{
+ const {workspaceNavigation,eventView,practiceView}=await import("../src/lib/events/workspace.ts");
+ assert.deepEqual(workspaceNavigation.map(v=>v.label),["Overview","Players","Draw","Courts","Results"]);
+ assert.equal(readWorkspacePosition(JSON.stringify({mode:"rehearse",view:"groups",division:"a"}),true)?.view,"draw");
+ assert.equal(eventView("pools"),"draw");
+ assert.equal(eventView("knockout"),"draw");
+ assert.equal(eventView("players"),"entries");
+ assert.equal(practiceView("entries"),"players");
+});

@@ -46,6 +46,11 @@ try{
  const rehearsalWrites=[];
  const watchRehearsal=r=>{if(!["GET","HEAD","OPTIONS"].includes(r.method())&&new URL(r.url()).pathname.startsWith("/api/"))rehearsalWrites.push(r.url());};
  page.on("request",watchRehearsal);
+ if(width<=640){
+   assert.deepEqual(await page.getByLabel("View",{exact:true}).locator("option").allTextContents(),["Overview","Players","Draw","Courts","Results"]);
+ }else{
+   assert.deepEqual(await nav.getByRole("button").locator("strong").allTextContents(),["Overview","Players","Draw","Courts","Results"]);
+ }
  await button("Rehearse").click();
  await page.getByRole("heading",{name:"Set up rehearsal",exact:true}).waitFor();
  await view("Courts","courts");
@@ -58,8 +63,15 @@ try{
  await button("Start rehearsal").click();
  const drawHeading=page.getByRole("heading",{name:"Draw preview",exact:true});
  await drawHeading.waitFor();
- const pools=page.getByRole("region",{name:"Pool standings preview",exact:true});
- await pools.getByText(/Group A/).first().waitFor();
+ const pools=page.getByRole("region",{name:"Pool stage standings",exact:true});
+ await pools.getByRole("heading",{name:"Group A",exact:true}).waitFor();
+ await pools.getByRole("button",{name:/^Move /}).first().click();
+ const poolEditor=page.getByRole("dialog",{name:"Move or swap a pair"});
+ await poolEditor.getByRole("button",{name:"Close",exact:true}).click();
+ await view("Players","entries");
+ await page.getByRole("region",{name:"Rehearsal player list"}).waitFor();
+ await view("Draw","draw");
+ await pools.getByRole("heading",{name:"Group A",exact:true}).waitFor();
  assert.equal(await page.getByRole("region",{name:"Rehearsal knockout controls"}).count(),0);
  assert.equal(await page.getByRole("region",{name:"Knockout ladder",exact:true}).count(),0);
  assert.ok(await drawHeading.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))<=33);
@@ -71,7 +83,7 @@ try{
  await button("More options").click();
  await page.getByLabel("One entry number and points per line").fill(Array.from({length:10},(_,i)=>[i+1,10-i].join(",")).join("\n"));
  await button("Use these points in rehearsal").click();
- await button("Pool stage").click();
+ await button("Pools").click();
  await button("Simulate remaining pool matches").click();
  await pools.getByText("Advances",{exact:true}).first().waitFor();
  await view("Courts","courts");
@@ -105,7 +117,8 @@ try{
  assert.deepEqual(rehearsalWrites,[]);
  page.off("request",watchRehearsal);
  await button("Live").click();
- await view("Play","home");
+ await view("Overview","home");
+ await button("Open Players").click();
  const checkboxes=page.getByRole("group",{name:"Confirmed pairs"}).getByRole("checkbox");
  await checkboxes.first().waitFor();
  assert.equal(await checkboxes.count(),10);
@@ -113,6 +126,10 @@ try{
  await button("Save check-in").click();
  page.once("dialog",d=>d.accept());
  await button("Lock roster and create pools").click();
+ await button("Open draw").click();
+ await page.getByRole("heading",{name:"All pools",exact:true}).waitFor();
+ await page.getByRole("navigation",{name:"Draw stage"}).getByRole("button",{name:"Pools",exact:true}).getAttribute("aria-pressed").then(active=>assert.equal(active,"true"));
+ await view("Overview","home");
  await page.getByRole("button",{name:"Open courts",exact:true}).click();
  await page.getByText("Assign courts",{exact:true}).first().click();
  await button("Generate court schedule").click();
@@ -127,15 +144,22 @@ try{
  await refreshed;
  await playerMatch.getByRole("heading",{name:"Next match"}).waitFor();
  await playerPage.close();
- await view("Play","home");
+ await view("Overview","home");
  const scoreNext=async n=>{
    for(let i=0;i<n;i++){
      const score=page.getByRole("button",{name:"Enter score",exact:true}).first();
      await score.click();
+     await page.getByRole("dialog",{name:"Enter score",exact:true}).waitFor();
      await submitScore(11,6);
    }
  };
- await scoreNext(1);
+ await view("Draw","draw");
+ await button("View Pool A").click();
+ const livePool=page.getByRole("dialog",{name:"Pool A"});
+ await livePool.getByText("Pool matches",{exact:true}).click();
+ await livePool.getByRole("button",{name:"Enter score",exact:true}).first().click();
+ await page.getByRole("dialog",{name:"Enter score",exact:true}).waitFor();
+ await submitScore(11,6);
  await view("Courts","courts");
  await button("Start match").first().click();
  await page.locator(".es-court-fixture-state").getByText("In play",{exact:true}).first().waitFor();
@@ -170,7 +194,7 @@ try{
  assert.equal(changesDuringRehearsal.length,2);
  assert.equal(changesDuringRehearsal[1].confirmed,true);
  page.off("request",watchLiveCopy);
- await view("Play","home");
+ await view("Overview","home");
  await scoreNext(11);
  await button("Review draw preview").click();
  await page.getByLabel("Draw mode").selectOption("seeded");
@@ -183,7 +207,7 @@ try{
  await button("Confirm and lock draw").click();
  await page.getByText("Official draw",{exact:true}).waitFor();
  await button("Schedule knockout").click();
- await view("Play","home");
+ await view("Overview","home");
  await scoreNext(5);
  await button("Review results").click();
  await page.getByRole("checkbox",{name:/checked the match outcomes/}).check();
