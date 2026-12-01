@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { View } from "@/lib/events/workspace";
 import { clock } from "@/lib/rehearsal/schedule";
 import { outcomeText, outcomeWinner, type Outcome } from "@/lib/tournaments/round-robin";
-import { assignCourts, categories, fixtureResult, lineupIssues, lockLineups, newFixture, playerName, practicePlayers, rulesIssue, saveScore, seats,
+import { assignCourts, categories, fixtureResult, lineupCandidates, lineupIssues, lockLineups, newFixture, playerName, practicePlayers, rulesIssue, saveScore, seats,
   slotName, startMatch, submitLineup, substitute, suggestLineup, teamName, teams, verifyFixture,
   type FixtureState, type Lineup, type MatchSlot, type Rules, type Team } from "@/lib/team-events/fixture";
 import PlayerLabel from "./player-label";
@@ -43,13 +43,13 @@ export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:
     scheduled?result.played+" of "+result.total+" scored":state.locked?"Lineups locked":submitted+" of 2 lineups submitted";
   return <section className="es-team" aria-label="Team event rehearsal">
     <header className="es-team-head">
-      <div><p className="es-kicker">Team event rehearsal</p><h1>Manshi vs Hive</h1><p>{result.total} match slots · Fictional rosters</p></div>
+      <div><p className="es-kicker">Team event rehearsal</p><h1>Manshi vs Hive</h1><p>Single-fixture rehearsal · {result.total} matches · Fictional rosters</p></div>
       <button className="es-secondary" type="button" onClick={onExit}>Division rehearsal</button>
     </header>
     <p className="es-team-result" role="status"><strong>Manshi {result.wins.a}–{result.wins.b} Hive</strong><span>{status}</span></p>
     {notice&&<p className="es-message es-team-notice" role="status">{notice}</p>}
     {view==="home"&&<div className="es-connected-surface">
-      <h2>Run the team fixture</h2><p>Practise both captain roles on this device. No accounts, invitations or live results are created.</p>
+      <h2>Run the team fixture</h2><p>Rehearse one meeting between two teams. This doesn’t run a pool or knockout tournament.</p><p>Practise both captain roles on this device. No accounts, invitations or live results are created.</p>
       <dl className="es-team-rules"><div><dt>Roster per team</dt><dd>{state.rules.minRoster}–{state.rules.maxRoster} players</dd></div>
         <div><dt>Appearances</dt><dd>{state.rules.maxAppearances===0?"No limit":state.rules.maxAppearances===1?"No repeats":state.rules.maxAppearances+" matches per player"}</dd></div>
         <div><dt>Minimum rest</dt><dd>{state.rules.rest} minutes</dd></div></dl>
@@ -78,6 +78,7 @@ export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:
     </section>}
     {(view==="draw"||view==="groups")&&<section aria-label="Team fixture draw">
       <h2>Fixture draw</h2>
+      <p>This draw shows the lineup for one fixture. It isn’t a tournament bracket.</p>
       <p>{state.locked?"Lineups are locked. An organiser can substitute before a match starts.":submitted===2?"Both captains have submitted. Lock to reveal the lineups.":"Submit both lineups in Players to reveal them here."}</p>
       <div className="es-reg-actions">{!state.locked&&(submitted===2?<button className="es-primary" onClick={()=>apply(lockLineups(state),"Lineups locked and revealed.")}>Lock and reveal lineups</button>:
         <button className="es-primary" onClick={()=>onView("entries")}>Open players</button>)}{state.locked&&<button className="es-primary" onClick={()=>onView("courts")}>Open courts</button>}</div>
@@ -174,7 +175,6 @@ function LineupEditor({state,team,onlySlot,save}:{state:FixtureState;team:Team;o
   const [lineup,setLineup]=useState<Lineup>(state.submitted[team]??{});
   const [reason,setReason]=useState("");
   const [errors,setErrors]=useState<string[]>([]);
-  const roster=practicePlayers[team].filter(p=>state.roster[team].includes(p.id));
   return <form className="es-fields" onSubmit={e=>{
     e.preventDefault();
     const issues=lineupIssues(state,team,lineup);
@@ -182,18 +182,22 @@ function LineupEditor({state,team,onlySlot,save}:{state:FixtureState;team:Team;o
     else if(!save(lineup,reason))setErrors([onlySlot?"Choose a different eligible player or pair and enter a reason. Started matches can’t change.":"This lineup can’t be submitted. Check fixture rules."]);
   }}>
     {onlySlot?<p>Update only this match. The original lineup and reason are kept in Change history.</p>:
-      <><p>Only this team’s lineup is shown. Both lineups are revealed together in Draw.</p>
+      <><p>Only this team’s lineup is shown. Both lineups are revealed together in Draw. Each dropdown lists only players who meet that position’s age and gender rules.</p>
       <button className="es-secondary" type="button" onClick={()=>{
         const suggestion=suggestLineup(state,team);
         if(suggestion){setLineup(suggestion);setErrors([]);}else setErrors(["No sample lineup fit these rules. Check roster size, eligibility and appearance limits."]);
       }}>Fill sample lineup</button></>}
     {state.rules.slots.filter(s=>!onlySlot||s.id===onlySlot).map(slot=><fieldset className="es-fields es-setup-fields" key={slot.id}><legend>{slotName(slot)}</legend>
-      <div className="es-team-grid">{Array.from({length:seats(slot)},(_,i)=><label key={i}>{seatLabel(slot,i)}
-        <select aria-label={seatLabel(slot,i)} value={lineup[slot.id]?.[i]??0} onChange={e=>{
-          const ids=Array.from({length:seats(slot)},(_,index)=>lineup[slot.id]?.[index]??0);ids[i]=Number(e.target.value);
-          setLineup({...lineup,[slot.id]:ids});setErrors([]);
-        }}><option value={0}>Choose player</option>{roster.map(p=><option key={p.id} value={p.id}>{p.name} · {p.age}</option>)}</select>
-      </label>)}</div>
+      <div className="es-team-grid">{Array.from({length:seats(slot)},(_,i)=>{
+        const candidates=lineupCandidates(state,team,slot,i);
+        return <label key={i}>{seatLabel(slot,i)}
+          <select aria-label={seatLabel(slot,i)} value={lineup[slot.id]?.[i]??0} disabled={!candidates.length} onChange={e=>{
+            const ids=Array.from({length:seats(slot)},(_,index)=>lineup[slot.id]?.[index]??0);ids[i]=Number(e.target.value);
+            setLineup({...lineup,[slot.id]:ids});setErrors([]);
+          }}><option value={0}>{candidates.length?"Choose player":"No eligible roster players"}</option>{candidates.map(p=>
+            <option key={p.id} value={p.id}>{p.name} · {p.age}</option>)}</select>
+        </label>;
+      })}</div>
     </fieldset>)}
     {onlySlot&&<label>Substitution reason<input required maxLength={200} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
     {!!errors.length&&<ul className="es-error" role="alert">{errors.map((error,i)=><li key={i}>{error}</li>)}</ul>}
