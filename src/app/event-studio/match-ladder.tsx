@@ -7,6 +7,7 @@ export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Recor
   const labels=new Map(fixtures.map((m,i)=>[m.id,"Match "+(i+1)]));
   const qualifierLabels=new Map(Object.entries(draw.entries).map(([key,pair])=>[pair,"Pool place "+slotLabel(key)]));
   const byes=openingByes(draw.seats);
+  const seeds=new Map(Object.entries(draw.entries).flatMap(([key,pair])=>key.endsWith(":1")&&draw.seedRanks?.[key]?[[pair,draw.seedRanks[key]] as const]:[]));
   const ladder=fixtures.map((m):LadderMatch=>{
     const position=Number(m.id.split("-").at(-1));
     const field=draw.seats.length/2**(m.round-1);
@@ -16,7 +17,7 @@ export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Recor
       const result=m.outcome,score=result&&result.kind!=="walkover"?outcomeGames(result).map(g=>g[index]).join(" · "):undefined;
       const won=result&&outcomeWinner(result)===(index===0?"a":"b");
       const bye=m.round===2?byes.find(b=>b.index===position*2+index):undefined;
-      return {name:pairs[pair]??"To be decided",from:prior?from:bye?"opening-bye-"+bye.index:undefined,
+      return {name:pairs[pair]??"To be decided",seed:seeds.get(pair),from:prior?from:bye?"opening-bye-"+bye.index:undefined,
         source:prior?"Winner of "+prior:bye?"Advanced by bye":qualifierLabels.get(pair)?(m.round>1?"Bye · ":"")+qualifierLabels.get(pair):undefined,score,won};
     };
     return {id:m.id,position:m.round===1?position:undefined,label:labels.get(m.id)!,round:field===2?"Final":field===4?"Semifinals":field===8?"Quarterfinals":"Round of "+field,
