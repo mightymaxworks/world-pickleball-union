@@ -971,7 +971,11 @@ function RehearsalLadder({lab,division,played,scoreAction,revealMatch}:{lab:Rehe
   const actualLayout=actual?.layout;
   if(actual?.reason&&!actualLayout)return <p className="rh-attention" role="status">{actual.reason}</p>;
   const ranked=plan?.certified?.qualifiers??qualifiers?.qualifiers;
-  const ranks=(actualLayout??plan?.layout)?.byePolicy==="seeded-priority"&&ranked?seededRanks(ranked,drawSeed):undefined;
+  const ranks=plan?.settings.mode==="seeded"&&ranked?seededRanks(ranked,drawSeed):undefined;
+  const seedsByEntry=new Map((plan?.certified??qualifiers)?.qualifiers.flatMap((q,i)=>{
+    const entry=(plan?.certified??qualifiers)?.entries[i], rank=ranks?.get(q.pool+":"+q.place);
+    return entry&&rank&&q.place===1?[[entry,rank] as const]:[];
+  })??[]);
   const draw=actualLayout&&plan?makeDraw(lab.draw.divisions.map(d=>d.id===division.id?{...d,poolPlan:{...plan,layout:actualLayout}}:d)):lab.draw;
   const games=draw.games.filter(g=>g.division===division.id&&!g.group);
   if(!games.length)return null;
@@ -993,7 +997,7 @@ function RehearsalLadder({lab,division,played,scoreAction,revealMatch}:{lab:Rehe
       const origin=source.type==="entry"?undefined:source.type==="qualifier"?(bye?"Advanced by bye · ":"")+sourceName(lab.draw,source,new Map()):
         (source.type==="winner"?"Winner of ":"Loser of ")+"Match "+(reference?.number??"—");
       return {name:side?.name??known?.name??(source.type==="qualifier"?"Pool place pending":"To be decided"),
-        source:origin,from:reference?.id??(bye?"opening-bye-"+bye.index:undefined),score:result&&!result.walkover&&!game.team?result.scores.map(g=>g[index]).join(" · "):undefined,won:!!side&&result?.winner.id===side.id};
+        seed:seedsByEntry.get((side??known)?.id??""),source:origin,from:reference?.id??(bye?"opening-bye-"+bye.index:undefined),score:result&&!result.walkover&&!game.team?result.scores.map(g=>g[index]).join(" · "):undefined,won:!!side&&result?.winner.id===side.id};
     };
     const remainingRounds=lastRound-game.round;
     const round=game.stage==="Winners’ bracket"||game.stage==="Losers’ bracket"?game.stage+" · Round "+game.round:
@@ -1006,7 +1010,7 @@ function RehearsalLadder({lab,division,played,scoreAction,revealMatch}:{lab:Rehe
   const round=matches.find(m=>m.position!==undefined)?.round??(seats.length===4?"Semifinals":"Round of "+seats.length);
   const opening:LadderMatch[]=byes.map(({index,qualifier})=>{
     const source=qualifyingSource(qualifier),name=plan?.certified||qualifiers?resolve(draw,source,played)?.name:undefined;
-    return {id:"opening-bye-"+index,position:index,label:ranks?.has(qualifier)?"Seed "+ranks.get(qualifier)+" · Bye":"Opening position "+(index+1),round,status:"Bye",
+    return {id:"opening-bye-"+index,position:index,label:(actualLayout??plan?.layout)?.byePolicy==="seeded-priority"&&ranks?.has(qualifier)?"Seed "+ranks.get(qualifier)+" · Bye":"Opening position "+(index+1),round,status:"Bye",
       sides:[{name:name??sourceName(lab.draw,source,new Map())},{name:"No opponent",source:"Advances automatically"}]};
   });
   const all=byes.length?[...matches.filter(m=>m.position!==undefined),...opening].sort((a,b)=>a.position!-b.position!).concat(matches.filter(m=>m.position===undefined)):matches;

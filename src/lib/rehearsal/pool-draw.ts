@@ -13,6 +13,15 @@ export const bracketSize=(n:number)=>2**Math.ceil(Math.log2(Math.max(1,n)));
 export function seedOrder(n:number):number[]{
   return n<=1?[1]:seedOrder(n/2).flatMap(x=>[x,n+1-x]);
 }
+export function knockoutSeedOrder(n:number):number[]{
+  const order=seedOrder(n), quarter=n/4;
+  // The base order has quarter anchors 1, 4, 2, 3. Move whole quarters
+  // instead of swapping ranks, so their seeded pairings remain intact.
+  return n<4?order:[
+    ...order.slice(0,quarter),...order.slice(3*quarter),
+    ...order.slice(quarter,2*quarter).reverse(),...order.slice(2*quarter,3*quarter).reverse(),
+  ];
+}
 function hash(s:string){
   let n=2166136261;
   for(let i=0;i<s.length;i++)n=Math.imul(n^s.charCodeAt(i),16777619);
@@ -56,7 +65,7 @@ export function seededRanks(qualifiers:readonly Qualifier[],seed:string):Map<str
 function seedPriority(qs:readonly Qualifier[],seed:string){
   const ranks=seededRanks(qs,seed), size=bracketSize(qs.length);
   const winners=new Map(qs.filter(q=>q.place===1).map(q=>[ranks.get(qualifierKey(q)),qualifierKey(q)]));
-  const fixed=new Map(seedOrder(size).flatMap((rank,seat)=>winners.has(rank)?[[seat,winners.get(rank)!] as const]:[]));
+  const fixed=new Map(knockoutSeedOrder(size).flatMap((rank,seat)=>winners.has(rank)?[[seat,winners.get(rank)!] as const]:[]));
   const byes=new Set([...ranks].filter(([,rank])=>rank<=size-qs.length).map(([key])=>key));
   return {fixed,byes};
 }
@@ -318,7 +327,10 @@ export function buildBracket(qs:readonly Qualifier[],mode:Exclude<DrawMode,"manu
 }
 
 export function opponentOptions(qs:readonly Qualifier[],mode:Exclude<DrawMode,"manual">,seed:string,layout:Layout,key:string){
-  const priority=mode==="seeded"?seedPriority(qs,seed):undefined, fixed=priority?.fixed??new Map<number,string>();
+  const winners=new Set(mode==="seeded"?qs.filter(q=>q.place===1).map(qualifierKey):[]);
+  // Honour the actual positions even for a draw locked under an earlier layout.
+  const fixed=new Map(layout.seats.flatMap((key,i)=>key&&winners.has(key)?[[i,key] as const]:[]));
+  const byeKeys=layout.byePolicy==="seeded-priority"?new Set(openingByes(layout.seats).map(b=>b.qualifier)):undefined;
   const source=qs.find(q=>qualifierKey(q)===key);
   if(!source)return {options:[],exact:true};
   if(completePairField(qs)){
@@ -332,7 +344,7 @@ export function opponentOptions(qs:readonly Qualifier[],mode:Exclude<DrawMode,"m
   for(const q of qs){
     const other=qualifierKey(q);
     if(q.pool===source.pool||found.has(other))continue;
-    if(solve(qs,seed,fixed,{split:layout.split,mixed:layout.mixed,force:{a:key,b:other},byeKeys:layout.byePolicy==="seeded-priority"?priority?.byes:undefined,budget}))found.add(other);
+    if(solve(qs,seed,fixed,{split:layout.split,mixed:layout.mixed,force:{a:key,b:other},byeKeys,budget}))found.add(other);
     if(budget.exhausted)break;
   }
   return {options:[...found].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),exact:!budget.exhausted};

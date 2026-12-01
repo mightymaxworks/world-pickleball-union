@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allSplit, buildBracket, earliestPoolRematch, firstOpponents, openingByes, opponentOptions, protectedSeats, qualification, seededRanks, seedPools, slotLabel, swapBracket, validateBracket } from '../src/lib/rehearsal/pool-draw.ts';
+import { allSplit, buildBracket, earliestPoolRematch, firstOpponents, knockoutSeedOrder, openingByes, opponentOptions, protectedSeats, qualification, seededRanks, seedPools, slotLabel, swapBracket, validateBracket } from '../src/lib/rehearsal/pool-draw.ts';
 import { eligibleStandings, standings, makeDraw, playDraw } from '../src/lib/rehearsal/draw.ts';
 import { poolDefaults, poolReceipt, previewPlan } from '../src/lib/rehearsal/pool-plan.ts';
 import { createRehearsal, certifyPoolDraw, moveEntrant, nextRound, poolQualifiers, rehearsePoolWithdrawal, replay, resultsFor, runAll, updatePoolDraw } from '../src/lib/rehearsal/session.ts';
@@ -23,12 +23,12 @@ test('four protected pool winners occupy seeded quarters, opponents are randomiz
     const res=buildBracket(q16,'seeded',seed);
     assert.ok(res.layout,res.reason);
     const {seats}=res.layout;
-    assert.deepEqual([seats[0],seats[2],seats[4],seats[6]].map(slotLabel),['A1','C1','D1','B1']);
+    assert.deepEqual([seats[0],seats[2],seats[5],seats[7]].map(slotLabel),['A1','B1','C1','D1']);
     assert.deepEqual(validateBracket(q16,seats,protectedSeats(q16,seed)),[]);
     assert.ok(allSplit(q16,seats));
     assert.equal(earliestPoolRematch(seats),'Final');
     const available=opponentOptions(q16,'seeded',seed,res.layout,'0:1');
-    assert.deepEqual(available,{options:['1:2','3:2'],exact:true});
+    assert.deepEqual(available,{options:['2:2','3:2'],exact:true});
     layouts.push(seats.join());
   }
   assert.ok(new Set(layouts).size>1);
@@ -51,7 +51,10 @@ test('24 entries always give byes to seeds 1–4 while randomizing matchups and 
     assert.equal(seats.filter(s=>s===null).length,4);
     const byeWinners=openingByes(seats).map(b=>b.qualifier);
     assert.deepEqual(byeWinners.slice().sort(),['0:1','1:1','2:1','3:1']);
-    assert.deepEqual(byeWinners.map(key=>seededRanks(qs,seed).get(key)).sort(),[1,2,3,4]);
+    const ranks=seededRanks(qs,seed);
+    assert.deepEqual(byeWinners.map(key=>ranks.get(key)),[1,3,4,2]);
+    assert.equal(ranks.get(seats[0]),1);
+    assert.equal(ranks.get(seats.at(-1)),2);
     observed.add(firstOpponents(seats,'0:1').sort().join(','));
     assert.equal(layout.mixed,2);
     assert.deepEqual(validateBracket(qs,seats),[]);
@@ -269,4 +272,24 @@ test('certifying a seeded rehearsal records bye recipients and keeps high seeds 
  }
  assert.ok(opponents.size>1);
  assert.ok(positions.size>1);
+});
+
+test("WPU seeded knockout quarters let 1 and 2 meet only in the final",()=>{
+ for(const size of [4,8,16,32,64,128]){
+   const order=knockoutSeedOrder(size), meet=(a,b)=>Math.floor(Math.log2(order.indexOf(a)^order.indexOf(b)))+1;
+   const final=Math.log2(size);
+   assert.equal(order[0],1);
+   assert.equal(order.at(-1),2);
+   assert.deepEqual(order.filter(n=>n<=4),[1,3,4,2]);
+   assert.equal(meet(1,3),final-1);
+   assert.equal(meet(2,4),final-1);
+   assert.equal(meet(1,2),final);
+   if(size>4)for(let i=0;i<size;i+=2)assert.equal(order[i]+order[i+1],size+1);
+ }
+});
+
+test("opponent checks on a previously locked seeded layout keep its original halves",()=>{
+ const legacy={seats:['0:1','1:2','2:1','3:2','3:1','0:2','1:1','2:2'],split:true,mixed:4};
+ assert.deepEqual(opponentOptions(q16,'seeded','legacy',legacy,'0:1'),{options:['1:2','3:2'],exact:true});
+ assert.deepEqual(legacy.seats,['0:1','1:2','2:1','3:2','3:1','0:2','1:1','2:2']);
 });

@@ -2,7 +2,7 @@
 
 import { allowDrag, readDrag, startDrag } from "@/lib/scheduling/move-input";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { bracketSize, drawModes, earliestPoolRematch, firstOpponents, opponentOptions, protectedSeats, qualifierKey, seedOrder, slotLabel, swapBracket, validateBracket, type DrawMode, type PoolMethod, type Seat } from "@/lib/rehearsal/pool-draw";
+import { bracketSize, drawModes, earliestPoolRematch, firstOpponents, opponentOptions, qualifierKey, seededRanks, slotLabel, swapBracket, validateBracket, type DrawMode, type PoolMethod, type Seat } from "@/lib/rehearsal/pool-draw";
 import { poolReceipt, pointsOf, previewQualifiers, type PoolSettings } from "@/lib/rehearsal/pool-plan";
 import { type Division, type Group, type Result } from "@/lib/rehearsal/draw";
 import { divisionHasStarted, poolQualifiers, type Rehearsal } from "@/lib/rehearsal/session";
@@ -48,7 +48,8 @@ function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdra
   const present=latestSeats?.filter(Boolean).length===available.length&&latestSeats?.length===size;
   const previewQuals=previewQualifiers(division,settings);
   const slotNames=new Map(certified?.qualifiers.map((q,i)=>[qualifierKey(q),lab.draw.entries.get(certified.entries[i])?.name]));
-  const ranks=seedOrder(size||1), seedPositions=settings.mode==="seeded"?protectedSeats(certified?.qualifiers??previewQuals,certified?.seed??settings.seed):new Map();
+  const shownSeeds=settings.mode==="seeded"?new Map([...seededRanks(certified?.qualifiers??previewQuals,certified?.seed??settings.seed)]
+    .filter(([key])=>key.endsWith(":1"))):new Map<string,number>();
   const isForced=!manual&&available.length===4&&groups.length===2&&settings.advance===2;
   function configure(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
@@ -134,7 +135,7 @@ function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdra
     {isForced&&<p className="rh-attention"><strong>Fixed matchups under these rules.</strong> With two pools and top two advancing, the protected cross-pool winner-versus-runner-up draw has one possible opponent per slot. A manual layout can choose a different policy.</p>}
     {present&&latestSeats&&<details open={manual||locked||undefined}><summary>{manual&&!locked?"Place knockout slots":"See knockout slots"}</summary>
       <BracketSeats seats={latestSeats} editable={manual&&!locked} available={available} qualifiers={qualifiers} names={slotNames}
-        shownSeeds={new Map([...seedPositions].map(([i,k])=>[k,ranks[i]]))}
+        shownSeeds={shownSeeds}
         onApply={seats=>onUpdate(settings,groups.length,seats)}/>
     </details>}
     {manual&&!locked&&(!present||plan.issue)&&<button type="button" className="es-secondary rh-guide-inline" onClick={()=>{

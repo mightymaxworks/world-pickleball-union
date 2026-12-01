@@ -355,7 +355,9 @@ test("Live locks the reviewed seeded draw, retains seeds 1–4 across shuffled o
    const seeded=checkLiveKnockout(state,"seeded",seedingPoints);
    assert.ok(seeded.draw,seeded.error);
    assert.deepEqual(seeded.draw.receipt.byeRecipients.map(r=>r.slot).sort(),expected);
-   assert.deepEqual(seeded.draw.receipt.byeRecipients.map(r=>r.seed).sort(),[1,2,3,4]);
+   assert.deepEqual(seeded.draw.receipt.byeRecipients.map(r=>r.seed),[1,3,4,2]);
+   assert.equal(seeded.draw.seedRanks[seeded.draw.seats[0]],1);
+   assert.equal(seeded.draw.seedRanks[seeded.draw.seats.at(-1)],2);
    assert.deepEqual(validateBracket(qualifiers,seeded.draw.seats),[]);
    opponents.add(firstOpponents(seeded.draw.seats,qualifierKey(qualifiers[0])).sort().join());
  }

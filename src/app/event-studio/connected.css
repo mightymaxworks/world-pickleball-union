@@ -356,3 +356,5 @@
 
 .es-live-knockout-seeding{margin:.65rem 0;background:#f0f8f4}
 .es-live-knockout-seeding input{min-width:0;width:100%}
+
+.es-ladder-seed{display:inline-block;margin-inline-start:.35rem;padding:.1rem .35rem;border-radius:.8rem;background:#e5efea;color:#255544;font-size:.7rem;font-weight:750;white-space:nowrap}
