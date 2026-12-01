@@ -29,6 +29,7 @@ import { readNewtonAction, type NewtonContext } from "@/lib/rehearsal/assistant"
 import type { EventDraft, EventRecord } from "@/lib/events/model";
 import PoolDrawBuilder from "./pool-draw-builder";
 import PlayerCapacityPanel from "./player-capacity";
+import RehearsalResults from "./rehearsal-results";
 import RehearsalSetup from "./rehearsal-setup";
 import RehearsalProgress from "./rehearsal-progress";
 import { mergeRehearsalSettings, type DraftSource, type KeepSettings } from "@/lib/rehearsal/draft";
@@ -57,7 +58,7 @@ function clearDrop(e:DragEvent<HTMLElement>){
 }
 function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
 
-type ConnectedPractice={view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
+type ConnectedPractice={visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
   preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
 export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected}:{draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
@@ -467,6 +468,8 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     commit(next.state,remaining?plural(next.count,"knockout match")+" simulated.":next.stage+" · "+plural(next.count,"match")+" simulated.");
     focusEdit(knockoutControlsHeading.current);
   }
+  if(connected&&tab==="results")return connected.visible?<RehearsalResults key={current.id} fixture={fixture} draw={lab.draw} division={current} played={played}
+    showDraw={reviewKnockout}/>:null;
   if(connected&&tab==="play"){
     const wave=readyWave(lab.draw,current.id,played);
     const completed=lab.draw.games.filter(g=>g.division===current.id&&played.has(g.id));

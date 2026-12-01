@@ -43,7 +43,49 @@ try{
  await role("Organiser","Test Organiser");
  await page.goto(base+"/event-studio");
  await page.getByRole("button",{name:/Solo Test Cup/}).click();
+ const rehearsalWrites=[];
+ const watchRehearsal=r=>{if(!["GET","HEAD","OPTIONS"].includes(r.method())&&new URL(r.url()).pathname.startsWith("/api/"))rehearsalWrites.push(r.url());};
+ page.on("request",watchRehearsal);
+ await button("Rehearse").click();
+ await page.getByRole("combobox").filter({has:page.getByRole("option",{name:"Confirmed players",exact:true})}).selectOption("confirmed");
+ const timing=page.getByLabel("Minutes per match if not set for a division");
+ if(!(await timing.inputValue())){
+   const settings=timing.locator("xpath=ancestor::details");
+   if(await settings.getAttribute("open")===null)await settings.locator("summary").click();
+   await timing.fill("20");
+   await page.getByLabel("Minimum rest in minutes if not set for a division").fill("10");
+ }
+ await button("Run private rehearsal").click();
+ await button("Run private rehearsal").waitFor({state:"detached"});
+ await view("Draw","draw");
+ await button("More options").click();
+ await page.getByLabel("One entry number and points per line").fill(Array.from({length:10},(_,i)=>[i+1,10-i].join(",")).join("\n"));
+ await button("Use these points in rehearsal").click();
+ await button("Simulate remaining pool matches").click();
+ await button("Lock this rehearsal draw").click();
+ await button("Simulate remaining knockout").click();
+ await view("Results","results");
+ await page.getByText(/Simulation complete/).waitFor();
+ await button("Preview player record").click();
+ const preview=page.getByRole("dialog",{name:"Preview player record"});
+ const previewRecord=preview.getByRole("region",{name:"Sporting record preview"});
+ const picker=preview.getByRole("combobox");
+ await picker.selectOption({label:"Taylor Captain"});
+ await previewRecord.getByText(/With Jordan Partner/).waitFor();
+ const captainFinish=await previewRecord.locator("b").innerText();
+ assert.match(captainFinish,/Champion|Runner-up|Tied|Pool stage/);
+ await picker.selectOption({label:"Jordan Partner"});
+ await previewRecord.getByText(/With Taylor Captain/).waitFor();
+ assert.equal(await previewRecord.locator("b").innerText(),captainFinish);
+ assert.equal(await preview.getByRole("link").count(),0);
+ await preview.evaluate(async el=>{await Promise.all(el.getAnimations().map(animation=>animation.finished));});
+ const previewBounds=await preview.boundingBox();
+ assert.ok(previewBounds.x>=-1&&previewBounds.x+previewBounds.width<=width+1);
+ await preview.getByRole("button",{name:"Close",exact:true}).click();
+ assert.deepEqual(rehearsalWrites,[]);
+ page.off("request",watchRehearsal);
  await button("Live").click();
+ await view("Play","home");
  const checkboxes=page.getByRole("group",{name:"Confirmed pairs"}).getByRole("checkbox");
  await checkboxes.first().waitFor();
  assert.equal(await checkboxes.count(),10);
@@ -106,6 +148,6 @@ try{
    assert.equal(headers.origin,base);
    assert.ok(!headers.referer,"Private entry requests must not include a referrer");
  }
- console.log("Solo roles, tournament UI, corrections and private Passport result discovery passed at",width);
-}catch(e){console.error("Solo browser journey did not complete",e);process.exitCode=1;}
+ console.log("Solo roles, private preview, live tournament UI, corrections and Passport discovery passed at",width);
+}catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(0,2000)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}

@@ -50,4 +50,6 @@ test("Rehearse Play has its own view and Courts still maps to the schedule",asyn
  assert.equal(rehearsalView("play"),"home");
  assert.equal(practiceView("courts"),"schedule");
  assert.equal(practiceView("draw"),"draws");
+ assert.equal(practiceView("results"),"results");
+ assert.equal(rehearsalView("results"),"results");
 });
