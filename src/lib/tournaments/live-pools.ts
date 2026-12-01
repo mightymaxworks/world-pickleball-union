@@ -1,11 +1,16 @@
-import { buildBracket, defaultPoolCount, lotOrder, poolLabel, qualification, qualifierKey, seedPools, type Seat } from "../rehearsal/pool-draw.ts";
+import { buildBracket, defaultPoolCount, lotOrder, openingByes, poolLabel, qualification, qualifierKey, seededRanks, seedPools, type Seat } from "../rehearsal/pool-draw.ts";
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueRow } from "./league.ts";
 import { circleDraw, outcomeWinner, outcomePoints, type Match, type RunState } from "./round-robin.ts";
 
 export const MIN_POOL_PAIRS=4, MAX_POOL_PAIRS=64;
+export type LiveDrawMode="seeded"|"random";
+export type LiveKnockout={
+  seats:Seat[];entries:Record<string,number>;seedRanks?:Record<string,number>;
+  receipt?:{mode:LiveDrawMode;drawSeed:string;seedingPoints?:Record<string,number>;byeRecipients:{slot:string;seed?:number}[]};
+};
 export type LivePools={
   groups:number[][];advance:1|2;seed:string;minutes?:number;
-  knockout?:{seats:Seat[];entries:Record<string,number>};
+  knockout?:LiveKnockout;
 };
 const entry=(state:RunState,i:number)=>({id:String(i),name:state.pairs[i].label,pair:i});
 export type LivePoolRow=LeagueRow<ReturnType<typeof entry>>;
@@ -40,14 +45,41 @@ export function livePoolTables(state:RunState):LivePoolTable[] {
         {scoring:state.scoring??DEFAULT_POOL_SCORING,complete,totalPointTieBreak:!!state.matchFormats,lot:lotOrder(entries.map(e=>e.id),pools.seed+":"+i)})};
   });
 }
-export function liveKnockoutPreview(state:RunState) {
-  const p=state.pools,tables=livePoolTables(state);
-  if(!p||!tables.length||tables.some(t=>!t.complete))return null;
-  if(p.knockout)return p.knockout;
-  const qualifiers=qualification(p.groups.map(g=>g.length),p.advance);
-  const result=buildBracket(qualifiers,"random","knockout:"+p.seed);
-  if(!result.layout)return null;
-  return {seats:result.layout.seats,entries:Object.fromEntries(qualifiers.map(q=>[qualifierKey(q),tables[q.pool].rows[q.place-1].entry.pair]))};
+export function liveKnockoutQualifiers(state:RunState,tables=livePoolTables(state)){
+  const p=state.pools;
+  if(!p||!tables.length||tables.some(t=>!t.complete))return [];
+  return qualification(p.groups.map(g=>g.length),p.advance).map(q=>({
+    ...q,pair:tables[q.pool].rows[q.place-1].entry.pair,
+  }));
+}
+export function checkLiveKnockout(state:RunState,mode:LiveDrawMode="random",input?:unknown):{draw?:LiveKnockout;error?:string}{
+  const p=state.pools;
+  if(p?.knockout)return {draw:p.knockout};
+  const ranked=liveKnockoutQualifiers(state);
+  if(!p||ranked.length<2)return {error:"Finish all pool matches before locking the knockout draw."};
+  const points:Record<string,number>={};
+  if(mode==="seeded"){
+    const winners=ranked.filter(q=>q.place===1);
+    if(!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).length!==winners.length)
+      return {error:"Enter frozen seeding points for each pool winner (0 for an unranked pair)."};
+    const values=input as Record<string,unknown>;
+    for(const q of winners){
+      const id=state.pairs[q.pair].id, value=Object.hasOwn(values,id)?values[id]:undefined;
+      if(typeof value!=="number"||!Number.isSafeInteger(value)||value<0)
+        return {error:"Enter valid frozen seeding points for each current pool winner (0 for an unranked pair)."};
+      points[qualifierKey(q)]=value;
+    }
+  }
+  const qualifiers=ranked.map(q=>({...q,points:points[qualifierKey(q)]}));
+  const drawSeed="knockout:"+p.seed, result=buildBracket(qualifiers,mode,drawSeed);
+  if(!result.layout)return {error:result.reason??"No valid knockout draw could be created."};
+  const {seats}=result.layout, seedRanks=mode==="seeded"?Object.fromEntries(seededRanks(qualifiers,drawSeed)):undefined;
+  return {draw:{seats,entries:Object.fromEntries(ranked.map(q=>[qualifierKey(q),q.pair])),...(seedRanks?{seedRanks}:{}),
+    receipt:{mode,drawSeed,...(mode==="seeded"?{seedingPoints:points}:{}),
+      byeRecipients:openingByes(seats).map(({qualifier:slot})=>({slot,seed:seedRanks?.[slot]}))}}};
+}
+export function liveKnockoutPreview(state:RunState){
+  return checkLiveKnockout(state).draw??null;
 }
 export function knockoutMatches(state:RunState):Match[] {
   const draw=state.pools?.knockout;if(!draw)return [];

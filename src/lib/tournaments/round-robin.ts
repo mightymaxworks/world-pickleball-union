@@ -91,9 +91,9 @@ export type PublicPool={name:string;advances:number;rows:Standing[]};
 export function publicRun(state:RunState,pools?:PublicPool[]) {
   const final=state.pools?.knockout?state.matches.filter(m=>m.stage==="knockout").at(-1):undefined;
   const winner=final?.outcome&&final[outcomeWinner(final.outcome)];
-  const scoring=state.scoring??(pools?DEFAULT_POOL_SCORING:undefined);
+  const scoring=state.scoring??(pools?DEFAULT_POOL_SCORING:undefined), draw=state.pools?.knockout;
   return {pairs:state.pairs.map(p=>p.label),matches:state.matches,standings:pools?[]:standings(state.pairs.length,state.matches,state.scoring),
-    ...(scoring?{scoring}:{}),...(state.matchFormats?{totalPointTieBreak:true}:{}),...(state.pools?.knockout?{bracket:state.pools.knockout}:{}),...(pools?{pools}:{}),
+    ...(scoring?{scoring}:{}),...(state.matchFormats?{totalPointTieBreak:true}:{}),...(draw?{bracket:{seats:draw.seats,entries:draw.entries,...(draw.seedRanks?{seedRanks:draw.seedRanks}:{})}}:{}),...(pools?{pools}:{}),
     ...(winner!==undefined&&final?{final:{winner,runnerUp:winner===final.a?final.b:final.a}}:{})};
 }
 export type PublicRun=ReturnType<typeof publicRun>;

@@ -1,5 +1,5 @@
 import { parseMatchFormats } from "../events/competition.ts";
-import { clockMinutes, knockoutMatches, lastSlotEnd, liveKnockoutPreview, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
+import { clockMinutes, knockoutMatches, lastSlotEnd, checkLiveKnockout, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
 import { parseLeagueScoring } from "./league.ts";
 import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
 import { checkCourtEdit, readCourtEdit } from "./court-board.ts";
@@ -142,11 +142,13 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else if(action==="lock-knockout"){
     if(!state.pools||state.pools.knockout)return fail(409,"This knockout draw is not available to lock.");
     if(command.confirmed!==true)return fail(422,"Confirm the qualifier review before locking the knockout.");
-    const preview=liveKnockoutPreview(state);
-    if(!preview)return fail(422,"Finish all pool matches before locking a valid knockout draw.");
+    const mode=command.mode??"random";
+    if(mode!=="seeded"&&mode!=="random")return fail(422,"Choose Seeded + Random or Full Random.");
+    const {draw:preview,error}=checkLiveKnockout(state,mode,command.seedingPoints);
+    if(!preview)return fail(422,error??"No valid knockout draw could be created.");
     state.pools.knockout=preview;
     state.matches.push(...knockoutMatches(state));
-    action="lock";detail={kind:"knockout",seed:"knockout:"+state.pools.seed,seats:preview.seats,entries:preview.entries};
+    action="lock";detail={kind:"knockout",seed:"knockout:"+state.pools.seed,seats:preview.seats,entries:preview.entries,receipt:preview.receipt};
   }else if(action==="schedule"){
     const knockout=command.stage==="knockout";
     if(knockout&&(!state.pools?.knockout||typeof command.start!=="string"||

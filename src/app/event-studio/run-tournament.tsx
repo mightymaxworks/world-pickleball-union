@@ -23,7 +23,7 @@ import PoolCardHeading from "./pool-card-heading";
 import PoolStandingsSummary from "./pool-standings-summary";
 import WorkspacePanel from "./workspace-panel";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
-import { formatClock, lastSlotEnd, knockoutMatches, liveKnockoutPreview, livePoolTables, poolName } from "@/lib/tournaments/live-pools";
+import { formatClock, lastSlotEnd, knockoutMatches, checkLiveKnockout, liveKnockoutQualifiers, livePoolTables, poolName, type LiveDrawMode } from "@/lib/tournaments/live-pools";
 
 type Run=NonNullable<Awaited<ReturnType<typeof runWorkspace>>>;
 type Choice={id:string;name:string;started:boolean;published:boolean};
@@ -99,6 +99,8 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
   const [review,setReview]=useState(false);
   const [verified,setVerified]=useState(false);
   const [confirmDraw,setConfirmDraw]=useState(false);
+  const [drawMode,setDrawMode]=useState<LiveDrawMode>("random");
+  const [drawPoints,setDrawPoints]=useState<Record<string,string>>({});
   const [showCompleted,setShowCompleted]=useState(false);
   const matches=run.state.matches,pairs=run.state.pairs.map(p=>p.label),pools=run.state.pools;
   const tabs: (readonly [LiveView,string])[]=[["matches","Matches"],["pools",pools?"Pools":"Standings"],
@@ -111,8 +113,15 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
   const canPublish=complete===matches.length&&(!pools||!!pools.knockout)&&run.publishedRevision!==run.revision;
   const tables=livePoolTables(run.state),table=tables[pool]??tables[0];
   const focusedPool=poolFocus!==""?tables[Number(poolFocus)]:undefined;
-  const preview=view==="knockout"?liveKnockoutPreview(run.state):pools?.knockout;
   const allPoolDone=!!pools&&tables.every(t=>t.complete);
+  const choosingDraw=view==="knockout"&&allPoolDone&&!pools?.knockout;
+  const winners=choosingDraw?liveKnockoutQualifiers(run.state,tables).filter(q=>q.place===1):[];
+  const seedingPoints=drawMode==="seeded"?Object.fromEntries(winners.flatMap(q=>{
+    const id=run.state.pairs[q.pair].id, value=drawPoints[id];
+    return value!==undefined&&/^\d+$/.test(value)?[[id,Number(value)]]:[];
+  })):undefined;
+  const drawCheck=choosingDraw?checkLiveKnockout(run.state,drawMode,seedingPoints):undefined;
+  const preview=pools?.knockout??drawCheck?.draw;
   const readyMatch=matches.filter(m=>m.court&&!m.outcome&&m.a>=0&&m.b>=0)
     .sort((a,b)=>(a.time??"").localeCompare(b.time??""))[0];
   const currentMatch=matches.find(m=>m.id===editing);
@@ -274,9 +283,22 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
     </section>:<RunStandings rows={standings(pairs.length,matches,run.state.scoring)} pairs={pairs} scoring={run.state.scoring}/>)}
     {view==="knockout"&&!pools&&connected&&<WorkspaceNext title="No knockout for this division" detail="This round robin finishes with league standings." action={<button className="es-primary" onClick={()=>setView("pools")}>View standings</button>}/>}
     {view==="knockout"&&pools&&<section className="es-run-card"><h2>Knockout draw</h2>{connected&&currentMatch&&<section className="es-connected-surface"><h3>{currentMatch.outcome?"Correct score":"Enter score"}</h3>{score(currentMatch)}</section>}
+      {choosingDraw&&<fieldset className="es-fields es-league-settings es-live-knockout-seeding" disabled={busy}>
+        <legend>Knockout seeding</legend>
+        <label>Draw mode<select value={drawMode} onChange={e=>{setDrawMode(e.target.value==="seeded"?"seeded":"random");setReview(false);setConfirmDraw(false);}}>
+          <option value="random">Full Random</option><option value="seeded">Seeded + Random</option>
+        </select></label>
+        {drawMode==="seeded"?<><p>Enter frozen seeding points, not pool points. Use 0 for an unranked pair. The highest knockout seeds get the available byes.</p>
+          <div className="es-comp-edit-row">{winners.map(q=>{
+            const pair=run.state.pairs[q.pair];
+            return <label key={pair.id}>{poolName(q.pool)} winner · {pair.label}<input type="number" min={0} step={1} inputMode="numeric" value={drawPoints[pair.id]??""}
+              onChange={e=>{setDrawPoints({...drawPoints,[pair.id]:e.target.value});setReview(false);setConfirmDraw(false);}}/></label>;
+          })}</div></>:<p>Byes are drawn among pool winners first.</p>}
+      </fieldset>}
       {!allPoolDone?<p>Finish pool play to confirm the qualifiers. {poolMatches.filter(m=>!m.outcome).length} pool matches still need scores.</p>:!preview?
-        <p role="alert">No protected draw could be created for these pools. No knockout has been locked.</p>:<>
+        <p role="status">{drawCheck?.error??"No valid draw could be created for these pools."} No knockout has been locked.</p>:<>
         <WorkspaceStatus tone={pools.knockout?"ready":"attention"}>{pools.knockout?"Official draw":"Preview only"}</WorkspaceStatus>
+        {pools.knockout?.receipt&&<details><summary>Knockout draw receipt</summary><pre>{JSON.stringify(pools.knockout.receipt,null,2)}</pre></details>}
         <p>{Object.keys(preview.entries).length} qualifiers · {preview.seats.length} places · {preview.seats.filter(x=>!x).length} byes</p>
         <details open={review||undefined}><summary>Who advances</summary><ul className="es-run-matches">{tables.map((t,i)=><li key={t.name}><strong>{poolName(i)}</strong><p>{t.rows.slice(0,t.advances).map(r=>r.entry.name).join(" · ")}</p></li>)}</ul></details>
         {connected?<DrawLadder slots={preview.seats.length} matches={buildMatchLadder(pairs,preview,knockout.length?knockout:knockoutMatches({...run.state,pools:{...pools,knockout:preview}}),!!knockout.length,m=>
@@ -290,7 +312,7 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
               I’ve checked the qualifiers. Pool scores will be locked.</label>}
             <button className="es-primary" disabled={busy||connected&&!confirmDraw} onClick={()=>{
               if(connected||window.confirm("Confirm these qualifiers and lock the official draw? Pool scores can no longer be changed here."))
-                send({action:"lock-knockout",confirmed:true},()=>{setReview(false);setConfirmDraw(false);});
+                send({action:"lock-knockout",confirmed:true,mode:drawMode,seedingPoints},()=>{setReview(false);setConfirmDraw(false);});
             }}>Confirm and lock draw</button></>}
         </div>:<>
           {!knockout.some(m=>m.outcome)&&<RunSchedule key="knockout" busy={busy} scheduled={knockout.every(m=>m.time&&m.court)} send={send} stage="knockout"

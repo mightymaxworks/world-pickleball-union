@@ -1,7 +1,7 @@
 "use client";
 
 import { gamesWon } from "@/lib/tournaments/round-robin";
-import { buildBracket, openingByes } from "@/lib/rehearsal/pool-draw";
+import { buildBracket, openingByes, seededRanks } from "@/lib/rehearsal/pool-draw";
 import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
 import CourtTimeline from "./court-timeline";
@@ -966,8 +966,12 @@ function gameText(draw:Draw,g:Game,results:Map<string,Result>){
 }
 function RehearsalLadder({lab,division,played,scoreAction,revealMatch}:{lab:Rehearsal;division:Division;played:Map<string,Result>;scoreAction:(game:Game)=>ReactNode;revealMatch?:string}){
   const plan=division.poolPlan,qualifiers=plan&&!plan.certified?poolQualifiers(lab,division,played):null;
-  const actualLayout=qualifiers&&plan&&plan.settings.mode!=="manual"?
-    buildBracket(qualifiers.qualifiers,plan.settings.mode,"knockout:"+plan.settings.seed).layout:undefined;
+  const drawSeed=plan?.certified?.seed??"knockout:"+plan?.settings.seed;
+  const actual=qualifiers&&plan&&plan.settings.mode!=="manual"?buildBracket(qualifiers.qualifiers,plan.settings.mode,drawSeed):undefined;
+  const actualLayout=actual?.layout;
+  if(actual?.reason&&!actualLayout)return <p className="rh-attention" role="status">{actual.reason}</p>;
+  const ranked=plan?.certified?.qualifiers??qualifiers?.qualifiers;
+  const ranks=(actualLayout??plan?.layout)?.byePolicy==="seeded-priority"&&ranked?seededRanks(ranked,drawSeed):undefined;
   const draw=actualLayout&&plan?makeDraw(lab.draw.divisions.map(d=>d.id===division.id?{...d,poolPlan:{...plan,layout:actualLayout}}:d)):lab.draw;
   const games=draw.games.filter(g=>g.division===division.id&&!g.group);
   if(!games.length)return null;
@@ -1002,7 +1006,7 @@ function RehearsalLadder({lab,division,played,scoreAction,revealMatch}:{lab:Rehe
   const round=matches.find(m=>m.position!==undefined)?.round??(seats.length===4?"Semifinals":"Round of "+seats.length);
   const opening:LadderMatch[]=byes.map(({index,qualifier})=>{
     const source=qualifyingSource(qualifier),name=plan?.certified||qualifiers?resolve(draw,source,played)?.name:undefined;
-    return {id:"opening-bye-"+index,position:index,label:"Opening position "+(index+1),round,status:"Bye",
+    return {id:"opening-bye-"+index,position:index,label:ranks?.has(qualifier)?"Seed "+ranks.get(qualifier)+" · Bye":"Opening position "+(index+1),round,status:"Bye",
       sides:[{name:name??sourceName(lab.draw,source,new Map())},{name:"No opponent",source:"Advances automatically"}]};
   });
   const all=byes.length?[...matches.filter(m=>m.position!==undefined),...opening].sort((a,b)=>a.position!-b.position!).concat(matches.filter(m=>m.position===undefined)):matches;
