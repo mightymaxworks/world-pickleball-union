@@ -67,6 +67,10 @@ export function rulesIssue(r: Rules): string | undefined {
 const requiredGender = (s: MatchSlot, i: number) =>
   s.category.startsWith("men-") ? "men" : s.category.startsWith("women-") ? "women" : s.category === "mixed-doubles" ? (i === 0 ? "men" : "women") : null;
 const eligible = (p: Player, s: MatchSlot, i: number) => p.age >= s.minAge && (!requiredGender(s, i) || p.gender === requiredGender(s, i));
+export function lineupCandidates(state: FixtureState, team: Team, slot: MatchSlot, position: number): Player[] {
+  return practicePlayers[team].filter(p => state.roster[team].includes(p.id) && eligible(p, slot, position));
+}
+
 export function lineupIssues(state: FixtureState, team: Team, lineup: Lineup): string[] {
   const roster = practicePlayers[team].filter(p => state.roster[team].includes(p.id));
   const errors: string[] = [];
@@ -89,9 +93,8 @@ export function lineupIssues(state: FixtureState, team: Team, lineup: Lineup): s
 }
 
 export function suggestLineup(state: FixtureState, team: Team): Lineup | undefined {
-  const players = practicePlayers[team].filter(p => state.roster[team].includes(p.id));
   const positions = state.rules.slots.flatMap(slot => Array.from({length: seats(slot)}, (_, index) => ({
-    id: slot.id, index, candidates: players.filter(p => eligible(p, slot, index)),
+    id: slot.id, index, candidates: lineupCandidates(state, team, slot, index),
   }))).sort((a, b) => a.candidates.length - b.candidates.length);
   const assigned: Lineup = Object.fromEntries(state.rules.slots.map(s => [s.id, Array(seats(s)).fill(0)]));
   const used = new Map<number, number>();

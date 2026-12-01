@@ -22,6 +22,7 @@ try {
   await button("Rehearse").click();
   await button("Try team event rehearsal").click();
   await heading("Manshi vs Hive").waitFor();
+  await page.getByText("Single-fixture rehearsal · 5 matches · Fictional rosters",{exact:true}).waitFor();
   await button("Edit fixture rules").click();
   const rules=page.getByRole("dialog",{name:"Edit fixture rules"});
   const match4=rules.getByRole("group",{name:"Match slot 4"});
@@ -33,10 +34,15 @@ try {
   const a=page.getByRole("dialog",{name:"Manshi captain lineup"});
   await button("Fill sample lineup",a).click();
   const senior=a.getByRole("group",{name:"Men’s Doubles · 35+"});
-  await senior.getByLabel("Player 1",{exact:true}).selectOption("4");
-  await button("Submit Manshi lineup",a).click();
-  await a.getByRole("alert").getByText(/Jay Li isn’t eligible/).waitFor();
-  await button("Fill sample lineup",a).click();
+  const options=async(root,label)=>root.getByLabel(label,{exact:true}).locator("option").evaluateAll(items=>items.map(item=>Number(item.value)).filter(Boolean));
+  for(const position of ["Player 1","Player 2"]){
+    assert.deepEqual(await options(senior,position),[1,2,3]);
+    assert.deepEqual(await options(a.getByRole("group",{name:"Women’s Doubles · 19+"}),position),[7,8,9,10,11,12]);
+    assert.deepEqual(await options(a.getByRole("group",{name:"Any-Pair Doubles · 19+"}),position),[1,2,3,4,5,6,7,8,9,10,11,12]);
+  }
+  const mixed=a.getByRole("group",{name:"Mixed Doubles · 35+"});
+  assert.deepEqual(await options(mixed,"Men’s position"),[1,2,3]);
+  assert.deepEqual(await options(mixed,"Women’s position"),[7,8,9]);
   await button("Submit Manshi lineup",a).click();
   await button("Build Hive lineup").click();
   const b=page.getByRole("dialog",{name:"Hive captain lineup"});
@@ -44,6 +50,7 @@ try {
   await button("Submit Hive lineup",b).click();
   await button("Review draw").click();
   await heading("Fixture draw").waitFor();
+  await page.getByText("This draw shows the lineup for one fixture. It isn’t a tournament bracket.",{exact:true}).waitFor();
   assert.equal(await page.getByText("Kai Lin",{exact:true}).count(),0,"Lineups should not show in the draw before lock");
   await button("Lock and reveal lineups").click();
   await page.getByText("Kai Lin",{exact:true}).first().waitFor();
@@ -60,6 +67,7 @@ try {
   assert.equal(await button("Substitute for Manshi",drawMatches.filter({has:heading("Men’s Doubles · 35+")})).count(),0);
   await button("Substitute for Manshi",drawMatches.filter({has:heading("Any-Pair Doubles · 19+")})).click();
   const sub=page.getByRole("dialog",{name:"Substitute for Manshi"});
+  assert.deepEqual(await options(sub,"Player 1"),[1,2,3,4,5,6,7,8,9,10,11,12]);
   await sub.getByLabel("Player 1",{exact:true}).selectOption("5");
   await sub.getByLabel("Player 2",{exact:true}).selectOption("6");
   await sub.getByLabel("Substitution reason").fill("Reserve called in");

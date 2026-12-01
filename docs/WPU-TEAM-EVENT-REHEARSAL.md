@@ -4,7 +4,7 @@ In a saved event in the connected Event Studio, select **Rehearse → Try team e
 
 ## Quick group test
 
-1. **Players** — One person builds the Manshi lineup and another builds Hive. Use **Fill sample lineup** if needed. To test the rule, try selecting 29-year-old Jay Li in Men’s 35+ Doubles and confirm it is rejected.
+1. **Players** — One person builds the Manshi lineup and another builds Hive. Use **Fill sample lineup** if needed. To test the rule, open Men’s Doubles · 35+ and confirm 29-year-old Jay Li and women on the roster aren’t listed. Check that an eligible woman is listed for the Women’s position in Mixed Doubles · 35+.
 2. **Draw** — Choose **Lock and reveal lineups**. Check that five slots and both teams are shown. The fourth slot is **Any-Pair Doubles · 19+**, with no gender-composition restriction.
 3. **Courts** — Choose **Assign courts**. Start Men’s 35+ Doubles and enter **11–7** for Manshi. Use **Simulate remaining scheduled matches** to finish the fixture.
 4. **Results** — Check **Manshi 3–2 Hive**, then choose **Verify rehearsal result**. For a second run-through, change that 11–7 to 7–11, give a reason and check that Hive wins and verification is required again.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assignCourts, fixtureResult, lineupIssues, lockLineups, manshiRules, newFixture, rulesIssue,
+import { assignCourts, fixtureResult, lineupCandidates, lineupIssues, lockLineups, manshiRules, newFixture, rulesIssue,
   saveScore, startMatch, submitLineup, substitute, suggestLineup, teams, verifyFixture,
 } from "../src/lib/team-events/fixture.ts";
 
@@ -23,6 +23,18 @@ function scheduled(rules=manshiRules()){
   return {...state,courts:plan.courts};
 }
 
+test("lineup choices apply the roster, age and gender constraints to each position",()=>{
+  const state=newFixture();
+  state.roster.a=state.roster.a.filter(id=>id!==2 && id!==7);
+  const [senior,,,anyPair,mixed]=state.rules.slots;
+  const ids=(slot,position)=>lineupCandidates(state,"a",slot,position).map(p=>p.id);
+  assert.deepEqual(ids(senior,0),[1,3]);
+  assert.deepEqual(ids(senior,1),[1,3]);
+  assert.deepEqual(ids(mixed,0),[1,3]);
+  assert.deepEqual(ids(mixed,1),[8,9]);
+  assert.deepEqual(ids(anyPair,0),[1,3,4,5,6,8,9,10,11,12]);
+  assert.deepEqual(ids({...senior,minAge:60},0),[]);
+});
 test("rejects ineligible participants, duplicate pair members, and excessive repeats",()=>{
   const state=newFixture(), good=suggestLineup(state,"a");
   assert.equal(lockLineups(state),undefined);
