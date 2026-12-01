@@ -2,7 +2,7 @@ export type DrawMode="seeded"|"random"|"manual";
 export type PoolMethod="snake"|"pots"|"manual";
 export type Qualifier={pool:number;place:1|2;points?:number};
 export type Seat=string|null;
-export type Layout={seats:Seat[];split:boolean;mixed:number;byeLot?:boolean};
+export type Layout={seats:Seat[];split:boolean;mixed:number;byeLot?:boolean;byePolicy?:"seeded-priority"};
 export type DrawCheck={layout?:Layout;reason?:string;uncertain?:boolean};
 export const drawModes:Record<DrawMode,string>={seeded:"Seeded + Random",random:"Full Random",manual:"Full Manual"};
 export const qualifierKey=(q:Qualifier)=>q.pool+":"+q.place;
@@ -47,10 +47,21 @@ export const defaultPoolCount=(n:number)=>Math.max(1,Math.round(n/4));
 export const qualification=(sizes:readonly number[],advance:1|2):Qualifier[]=>
   sizes.flatMap((n,pool)=>Array.from({length:Math.min(n,advance)},(_,i)=>({pool,place:(i+1) as 1|2})));
 
+export function seededRanks(qualifiers:readonly Qualifier[],seed:string):Map<string,number>{
+  // Break points ties with the recorded draw seed, never with pool order.
+  const ranked=[1,2].flatMap(place=>shuffle(qualifiers.filter(q=>q.place===place),lottery(seed+(place===1?":seed-ties":":runner-ties")))
+    .sort((a,b)=>(b.points??0)-(a.points??0)));
+  return new Map(ranked.map((q,i)=>[qualifierKey(q),i+1]));
+}
+function seedPriority(qs:readonly Qualifier[],seed:string){
+  const ranks=seededRanks(qs,seed), size=bracketSize(qs.length);
+  const winners=new Map(qs.filter(q=>q.place===1).map(q=>[ranks.get(qualifierKey(q)),qualifierKey(q)]));
+  const fixed=new Map(seedOrder(size).flatMap((rank,seat)=>winners.has(rank)?[[seat,winners.get(rank)!] as const]:[]));
+  const byes=new Set([...ranks].filter(([,rank])=>rank<=size-qs.length).map(([key])=>key));
+  return {fixed,byes};
+}
 export function protectedSeats(qualifiers:readonly Qualifier[],seed:string):Map<number,string>{
-  // A point tie is broken by a recorded neutral lot, not entry or pool order.
-  const ranked=shuffle(qualifiers.filter(q=>q.place===1),lottery(seed+":seed-ties")).sort((a,b)=>(b.points??0)-(a.points??0));
-  return new Map(seedOrder(bracketSize(qualifiers.length)).flatMap((rank,seat)=>rank<=ranked.length?[[seat,qualifierKey(ranked[rank-1])] as const]:[]));
+  return seedPriority(qualifiers,seed).fixed;
 }
 const otherPair=(i:number)=>[(i>>2)*4+((i&2)^2),(i>>2)*4+((i&2)^2)+1];
 export function firstOpponents(seats:readonly Seat[],key:string):string[]{
@@ -202,10 +213,10 @@ function drawComplete(qs:readonly Qualifier[],fixed:ReadonlyMap<number,string>,s
   }
   return filled;
 }
-function drawSeparatedByes(qs:readonly Qualifier[],fixed:ReadonlyMap<number,string>,seed:string):Layout|undefined{
+function drawSeparatedByes(qs:readonly Qualifier[],fixed:ReadonlyMap<number,string>,seed:string,required?:ReadonlySet<string>):Layout|undefined{
   // With at most one protected anchor per opening pair, distribute actual
-  // entrants by half first. Assign byes by lot in each feasible half, then
-  // fill the runner-up slots. This costs O(n) per attempt.
+  // entrants by half first. Place required seeded byes, or draw byes by lot
+  // in each feasible half, then fill the runner-up slots.
   const size=bracketSize(qs.length), half=size/2, count=half/2, byes=size-qs.length;
   const winners=qs.filter(q=>q.place===1), runners=qs.filter(q=>q.place===2);
   if(!byes||size<8||winners.length>size/2||runners.some(r=>!winners.some(w=>w.pool===r.pool)))return;
@@ -233,20 +244,25 @@ function drawSeparatedByes(qs:readonly Qualifier[],fixed:ReadonlyMap<number,stri
     const minFirst=Math.max(sides[0].min,winnerByes-sides[1].max),maxFirst=Math.min(sides[0].max,winnerByes-sides[1].min);
     if(minFirst>maxFirst)continue;
     const first=minFirst+Math.floor(rng()*(maxFirst-minFirst+1));
+    let fits=true;
     for(const [side,{anchors,runnerKeys,vacancies}] of sides.entries()){
       const bw=side===0?first:winnerByes-first;
-      const hasBye=new Set(shuffle(anchors,rng).slice(0,bw));
-      for(const i of anchors)if(!hasBye.has(i))seats[i^1]=runnerKeys.pop()!;
-      const extraByes=vacancies-bw, free=shuffle(Array.from({length:count},(_,i)=>side*half+2*i)
+      const hasBye=new Set(required?anchors.filter(i=>required.has(seats[i]!)):shuffle(anchors,rng).slice(0,bw));
+      const extraByes=vacancies-hasBye.size, plain=count-anchors.length;
+      const runnerByes=required?runnerKeys.filter(k=>required.has(k)):[];
+      if(hasBye.size>vacancies||extraByes<0||extraByes>plain||required&&runnerByes.length!==extraByes){fits=false;break;}
+      const opponents=required?runnerKeys.filter(k=>!required.has(k)):runnerKeys;
+      for(const i of anchors)if(!hasBye.has(i))seats[i^1]=opponents.pop()!;
+      const free=shuffle(Array.from({length:count},(_,i)=>side*half+2*i)
         .filter(i=>seats[i]===null&&seats[i+1]===null),rng);
       free.forEach((i,j)=>{
         const offset=Math.floor(rng()*2);
-        seats[i+offset]=runnerKeys.pop()!;
-        if(j>=extraByes)seats[i+(offset^1)]=runnerKeys.pop()!;
+        seats[i+offset]=required&&j<extraByes?runnerByes.pop()!:opponents.pop()!;
+        if(j>=extraByes)seats[i+(offset^1)]=opponents.pop()!;
       });
     }
-    if(seats.every(k=>k!==undefined)&&!validateBracket(qs,seats,fixed).length&&allSplit(qs,seats))
-      return {seats,split:true,mixed:winners.length-winnerByes,byeLot:true};
+    if(fits&&seats.every(k=>k!==undefined)&&!validateBracket(qs,seats,fixed).length&&allSplit(qs,seats))
+      return {seats,split:true,mixed:winners.length-winnerByes,...(required?{byePolicy:"seeded-priority" as const}:{byeLot:true})};
   }
 }
 function neutralByes(qs:readonly Qualifier[],n:number,w:number,seed:string){
@@ -257,15 +273,28 @@ function neutralByes(qs:readonly Qualifier[],n:number,w:number,seed:string){
 
 export function buildBracket(qs:readonly Qualifier[],mode:Exclude<DrawMode,"manual">,seed:string):DrawCheck{
   if(qs.length<2)return {reason:"At least two eligible qualifiers are needed for a knockout."};
-  const fixed=mode==="seeded"?protectedSeats(qs,seed):new Map<number,string>();
+  const priority=mode==="seeded"?seedPriority(qs,seed):undefined, fixed=priority?.fixed??new Map<number,string>();
   if(completePairField(qs)){
     const seats=drawComplete(qs,fixed,seed);
     if(!validateBracket(qs,seats,fixed).length)return {layout:{seats,split:true,mixed:qs.length/2}};
   }
-  const separated=drawSeparatedByes(qs,fixed,seed);
+  const separated=drawSeparatedByes(qs,fixed,seed,priority?.byes);
   if(separated)return {layout:separated};
   const byes=bracketSize(qs.length)-qs.length,w=qs.filter(q=>q.place===1).length;
   const maxMixed=Math.min(w-Math.min(w,byes),qs.length-w-Math.max(0,byes-w));
+  if(priority){
+    let uncertain=false;
+    for(const split of [true,false]){
+      const budget={left:120000,exhausted:false};
+      for(let mixed=maxMixed;mixed>=0&&!budget.exhausted;mixed--){
+        const seats=solve(qs,seed,fixed,{split,mixed,byeKeys:priority.byes,budget});
+        if(seats)return {layout:{seats,split,mixed,byePolicy:"seeded-priority"}};
+      }
+      uncertain||=budget.exhausted;
+    }
+    return {uncertain,reason:uncertain?"Couldn’t verify a draw with the required seeded byes. Try a different pool or qualification setup. No lower seed was substituted.":
+      "Seeded bye priority and the no-rematch rule leave no legal bracket. Change the pool or qualification setup before locking."};
+  }
   const budget={left:120000,exhausted:false};
   for(const split of [true,false]){
     for(let mixed=maxMixed;mixed>=0;mixed--){
@@ -289,7 +318,7 @@ export function buildBracket(qs:readonly Qualifier[],mode:Exclude<DrawMode,"manu
 }
 
 export function opponentOptions(qs:readonly Qualifier[],mode:Exclude<DrawMode,"manual">,seed:string,layout:Layout,key:string){
-  const fixed=mode==="seeded"?protectedSeats(qs,seed):new Map<number,string>();
+  const priority=mode==="seeded"?seedPriority(qs,seed):undefined, fixed=priority?.fixed??new Map<number,string>();
   const source=qs.find(q=>qualifierKey(q)===key);
   if(!source)return {options:[],exact:true};
   if(completePairField(qs)){
@@ -303,7 +332,7 @@ export function opponentOptions(qs:readonly Qualifier[],mode:Exclude<DrawMode,"m
   for(const q of qs){
     const other=qualifierKey(q);
     if(q.pool===source.pool||found.has(other))continue;
-    if(solve(qs,seed,fixed,{split:layout.split,mixed:layout.mixed,force:{a:key,b:other},budget}))found.add(other);
+    if(solve(qs,seed,fixed,{split:layout.split,mixed:layout.mixed,force:{a:key,b:other},byeKeys:layout.byePolicy==="seeded-priority"?priority?.byes:undefined,budget}))found.add(other);
     if(budget.exhausted)break;
   }
   return {options:[...found].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),exact:!budget.exhausted};

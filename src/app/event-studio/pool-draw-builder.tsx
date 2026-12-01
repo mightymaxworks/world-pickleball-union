@@ -118,7 +118,7 @@ function Builder({lab,division,played,groups,poolTable,onUpdate,onLock,onWithdra
         {Object.entries(drawModes).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
         {settings.mode==="seeded"&&lab.fixture.entryMode==="confirmed"&&<button type="button" className="es-secondary" onClick={()=>onView("options")}>Enter ranking points</button>}
       </div>}
-      <p>Pool winners have priority for byes, but a bye is not guaranteed.</p>
+      <p>{settings.mode==="seeded"&&(!locked||plan.layout?.byePolicy==="seeded-priority")?"The highest knockout seeds get the available byes. Pool winners rank ahead of runners-up.":"Pool winners have priority for byes, but a bye is not guaranteed."}</p>
     <div className="rh-pool-lock">
       {!locked?(!lockAboveBracket&&<><h4>Lock rehearsal draw</h4>
         <p>{rankings?"Pool results are complete. Check the standings before locking.": "Use Play next round or Run available matches to finish the pools. The knockout won’t play until you lock its draw."}</p>

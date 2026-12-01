@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allSplit, buildBracket, earliestPoolRematch, firstOpponents, opponentOptions, protectedSeats, qualification, seedPools, slotLabel, swapBracket, validateBracket } from '../src/lib/rehearsal/pool-draw.ts';
+import { allSplit, buildBracket, earliestPoolRematch, firstOpponents, openingByes, opponentOptions, protectedSeats, qualification, seededRanks, seedPools, slotLabel, swapBracket, validateBracket } from '../src/lib/rehearsal/pool-draw.ts';
 import { eligibleStandings, standings, makeDraw, playDraw } from '../src/lib/rehearsal/draw.ts';
 import { poolDefaults, poolReceipt, previewPlan } from '../src/lib/rehearsal/pool-plan.ts';
 import { createRehearsal, certifyPoolDraw, moveEntrant, nextRound, poolQualifiers, rehearsePoolWithdrawal, replay, resultsFor, runAll, updatePoolDraw } from '../src/lib/rehearsal/session.ts';
@@ -40,7 +40,7 @@ test('detect a forced two-pool crossover even in Full Random',()=>{
     assert.deepEqual(opponentOptions(qs,mode,'check',layout,'0:1'),{options:['1:2'],exact:true});
   }
 });
-test('24 entries yield twelve qualifiers, four winner byes and no after-bye rematch',()=>{
+test('24 entries always give byes to seeds 1–4 while randomizing matchups and preventing after-bye rematches',()=>{
   const qs=qualification([4,4,4,4,4,4],2).map(q=>({...q,points:10-q.pool}));
   const observed=new Set();
   for(let i=0;i<12;i++){
@@ -49,9 +49,10 @@ test('24 entries yield twelve qualifiers, four winner byes and no after-bye rema
     const {layout}=result,{seats}=layout;
     assert.equal(seats.length,16);
     assert.equal(seats.filter(s=>s===null).length,4);
-    const byeWinners=seats.filter((s,j)=>s&&seats[j^1]===null);
-    assert.ok(byeWinners.every(k=>k.endsWith(':1')));
-    observed.add(byeWinners.slice().sort().join(','));
+    const byeWinners=openingByes(seats).map(b=>b.qualifier);
+    assert.deepEqual(byeWinners.slice().sort(),['0:1','1:1','2:1','3:1']);
+    assert.deepEqual(byeWinners.map(key=>seededRanks(qs,seed).get(key)).sort(),[1,2,3,4]);
+    observed.add(firstOpponents(seats,'0:1').sort().join(','));
     assert.equal(layout.mixed,2);
     assert.deepEqual(validateBracket(qs,seats),[]);
     assert.ok(allSplit(qs,seats));
@@ -231,4 +232,41 @@ test('bracket simulation requires certification and only advances the selected k
     assert.equal(g.group,undefined);
   }
   assert.equal(simulateKnockout(finish.state,division.id,true).state,finish.state);
+});
+
+test('ties at the bye cutoff use the recorded lot while Full Random still varies its bye recipients',()=>{
+ const qs=qualification([4,4,4,4,4,4],2).map(q=>({...q,points:[100,90,80,70,70,10][q.pool]}));
+ const tied=new Set(),random=new Set();
+ for(let i=0;i<24;i++){
+   const seed='bye-lot-'+i, seeded=buildBracket(qs,'seeded',seed).layout;
+   assert.ok(seeded);
+   const recipients=openingByes(seeded.seats).map(b=>b.qualifier);
+   assert.ok(['0:1','1:1','2:1'].every(k=>recipients.includes(k)));
+   assert.equal(recipients.filter(k=>k==='3:1'||k==='4:1').length,1);
+   tied.add(recipients.includes('3:1'));
+   const draw=buildBracket(qs,'random',seed).layout;
+   assert.ok(draw);
+   random.add(openingByes(draw.seats).map(b=>b.qualifier).sort().join(','));
+ }
+ assert.equal(tied.size,2);
+ assert.ok(random.size>1);
+});
+
+test('certifying a seeded rehearsal records bye recipients and keeps high seeds above higher-point runners-up',()=>{
+ const rehearsal=runAll(createRehearsal(fixture(6)));
+ const d=rehearsal.draw.divisions[0], actual=poolQualifiers(rehearsal,d);
+ const opponents=new Set();
+ const positions=new Set();
+ for(let i=0;i<12;i++){
+   const {state,error}=certifyPoolDraw(rehearsal,d.id,'rehearsal-'+i);
+   assert.ok(state,error);
+   const receipt=poolReceipt(state.draw.divisions[0]);
+   const forced=[...actual.qualifiers].filter(q=>q.place===1).sort((a,b)=>b.points-a.points).slice(0,4).map(q=>q.pool+':1').sort();
+   assert.deepEqual(receipt.seededByeRecipients.map(b=>b.slot).sort(),forced);
+   assert.deepEqual(receipt.seededByeRecipients.map(b=>b.seed).sort(),[1,2,3,4]);
+   opponents.add(firstOpponents(receipt.slots,forced[0]).sort().join());
+   positions.add(receipt.slots.join());
+ }
+ assert.ok(opponents.size>1);
+ assert.ok(positions.size>1);
 });

@@ -1,4 +1,4 @@
-import { drawModes, allSplit, buildBracket, qualification, qualifierKey, seedPools, validateBracket, type DrawMode, type PoolMethod, type Qualifier, type Seat, type Layout } from "./pool-draw.ts";
+import { drawModes, allSplit, buildBracket, openingByes, qualification, qualifierKey, seededRanks, seedPools, validateBracket, type DrawMode, type PoolMethod, type Qualifier, type Seat, type Layout } from "./pool-draw.ts";
 import type { Division, Entry } from "./draw.ts";
 
 export type PoolSettings={
@@ -47,8 +47,11 @@ export function seedDivision(d:Division,count:number,settings:PoolSettings){
 export function poolReceipt(d:Division){
   if(!d.poolPlan?.certified)return null;
   const {settings,layout,certified,lateWithdrawal}=d.poolPlan;
-  return {version:1,division:d.id,mode:drawModes[settings.mode],poolMethod:settings.method,advancePerPool:settings.advance,
-    drawSeed:certified.seed,tiebreakSeed:settings.seed,pointsCutoff:settings.pointsCutoff??null,withdrawalBeforeDraw:settings.withdrew??null,byes:"Pool winners first",matchupRule:"First played match cannot be against the same pool.",
+  const ranks=layout?.byePolicy==="seeded-priority"?seededRanks(certified.qualifiers,certified.seed):undefined;
+  return {version:ranks?2:1,division:d.id,mode:drawModes[settings.mode],poolMethod:settings.method,advancePerPool:settings.advance,
+    drawSeed:certified.seed,tiebreakSeed:settings.seed,pointsCutoff:settings.pointsCutoff??null,withdrawalBeforeDraw:settings.withdrew??null,byes:ranks?"Highest knockout seeds first":"Pool winners first",matchupRule:"First played match cannot be against the same pool.",
     qualifiers:certified.qualifiers.map((q,i)=>({slot:qualifierKey(q),entry:certified.entries[i],points:q.points??null})),
-    slots:layout?.seats,neutralByeLot:layout?.byeLot??null,lateWithdrawal:lateWithdrawal??null};
+    slots:layout?.seats,...(ranks&&layout?{seededByeRecipients:openingByes(layout.seats).map(({qualifier:slot})=>({
+      slot,seed:ranks.get(slot),entry:certified.entries[certified.qualifiers.findIndex(q=>qualifierKey(q)===slot)]
+    }))}:{}),neutralByeLot:layout?.byeLot??null,lateWithdrawal:lateWithdrawal??null};
 }

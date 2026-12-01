@@ -41,7 +41,7 @@ test("validate completed games and count walkovers without fictitious margin",()
 });
 
 const binding=Symbol.for("__cloudflare-context__");
-async function fixture(t,format="round-robin"){
+async function fixture(t,format="round-robin",pairCount=4){
  const db=new DatabaseSync(":memory:");
  for(const name of ["identity-foundation-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","event-studio-v1","event-sanction-v1","event-entries-v1","event-schedule-v1","tournament-run-v1"]){
   db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
@@ -49,7 +49,7 @@ async function fixture(t,format="round-robin"){
  globalThis[binding]={env:{WPU_DB:{prepare:q=>({bind:(...params)=>({all:async()=>({results:db.prepare(q).all(...params)})})})}}};
  t.after(()=>{db.close();delete globalThis[binding];});
  db.exec("INSERT INTO wpu_organisations(id,name,status) VALUES('one','Host','verified'),('two','Other','verified')");
- for(let i=1;i<=8;i++){
+ for(let i=1;i<=pairCount*2;i++){
   db.prepare("INSERT INTO wpu_persons(id,display_name,birth_date,gender) VALUES(?,?,?,?)")
     .run("p"+i,"Fixture player "+i,"1990-05-12",i%2===1?"female":"male");
   db.prepare("INSERT INTO wpu_accounts(id,person_id,auth_subject) VALUES(?,?,?)").run("a"+i,"p"+i,"a"+i);
@@ -57,13 +57,13 @@ async function fixture(t,format="round-robin"){
   db.prepare("INSERT INTO wpu_auth_emails(email_normalized,account_id,verified_at) VALUES(?,?,?)").run("p"+i+"@example.org","a"+i,"2026-01-01");
  }
  db.exec("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) VALUES('host','a1','organiser','organisation','one'),('other','a8','organiser','organisation','two')");
- const division={...newDivision("doubles",crypto.randomUUID(),[]),format,capacity:6,...(format==="pools"?{leagueScoring:{mode:"league",win:3,loss:0}}:{})};
+ const division={...newDivision("doubles",crypto.randomUUID(),[]),format,capacity:Math.max(6,pairCount),...(format==="pools"?{leagueScoring:{mode:"league",win:3,loss:0}}:{})};
  const draft={title:"Round robin rehearsal",date:new Date(Date.now()+8*86400000).toISOString().slice(0,10),timezone:"Asia/Singapore",venue:"Fixture courts",description:"",activities:[],divisions:[division]};
  const event=await createEvent("a1","one",draft);
  assert.equal((await changeEvent("a1",event.id,event.revision,"publish")).status,"ok");
  assert.equal(await openRegistration("a1",event.id,division.id,{closesAt:Math.floor(Date.now()/1000)+600,contact:"run@example.org",terms:"",amount:0,currency:"SGD"},null),"ok");
  const context=await registrationFor(event.slug,division.id);
- for(const i of [1,3,5,7]){
+ for(let i=1;i<=pairCount*2;i+=2){
   assert.equal(await startEntry(context,await entryPlayer("a"+i)),"ok");
   const invited=await entryFor(context,"p"+i);
   assert.equal(await acceptEntry(context,await entryPlayer("a"+(i+1)),invited.invite),"ok");
@@ -328,4 +328,47 @@ test("default live pool points award nine for three match wins and drive the sav
  const snap=publicRun(state,pools);
  assert.deepEqual(snap.scoring,{mode:"league",win:3,loss:0});
  assert.equal(snap.pools[0].rows[0].leaguePoints,9);
+});
+
+test("Live locks the reviewed seeded draw, retains seeds 1–4 across shuffled opponents, and records the receipt",async t=>{
+ const {db,event,division}=await fixture(t,"pools",24);
+ const {checkLiveKnockout,liveKnockoutQualifiers}=await import("../src/lib/tournaments/live-pools.ts");
+ const {firstOpponents,qualifierKey,validateBracket}=await import("../src/lib/rehearsal/pool-draw.ts");
+ const {publicRun}=await import("../src/lib/tournaments/round-robin.ts");
+ db.prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?").run(event.id);
+ const get=()=>runWorkspace("a1",event.id,division.id);
+ const act=(action,revision,fields={})=>changeRun("a1",event.id,division.id,{action,revision,...fields});
+ let run=(await act("check-in",0,{ids:(await get()).candidates.map(p=>p.id)})).run;
+ run=(await act("lock",run.revision,{advance:2})).run;
+ assert.equal(run.state.pools.groups.length,6);
+ run=(await act("schedule",run.revision,{start:"09:00",minutes:12,courts:["Court 1","Court 2","Court 3","Court 4"]})).run;
+ for(const match of run.state.matches){
+   const scored=await act("score",run.revision,{match:match.id,outcome:{kind:"score",a:match.a<match.b?11:5,b:match.a<match.b?5:11}});
+   assert.ok(scored.ok,scored.error);
+   run=scored.run;
+ }
+ const qualifiers=liveKnockoutQualifiers(run.state);
+ const seedingPoints=Object.fromEntries(qualifiers.filter(q=>q.place===1).map(q=>[run.state.pairs[q.pair].id,100-q.pool]));
+ const opponents=new Set(),expected=["0:1","1:1","2:1","3:1"];
+ for(let i=0;i<16;i++){
+   const state={...run.state,pools:{...run.state.pools,seed:"live-"+i}};
+   const seeded=checkLiveKnockout(state,"seeded",seedingPoints);
+   assert.ok(seeded.draw,seeded.error);
+   assert.deepEqual(seeded.draw.receipt.byeRecipients.map(r=>r.slot).sort(),expected);
+   assert.deepEqual(seeded.draw.receipt.byeRecipients.map(r=>r.seed).sort(),[1,2,3,4]);
+   assert.deepEqual(validateBracket(qualifiers,seeded.draw.seats),[]);
+   opponents.add(firstOpponents(seeded.draw.seats,qualifierKey(qualifiers[0])).sort().join());
+ }
+ assert.ok(opponents.size>1);
+ assert.equal((await act("lock-knockout",run.revision,{confirmed:true,mode:"seeded"})).status,422);
+ assert.equal((await act("lock-knockout",run.revision,{confirmed:true,mode:"seeded",seedingPoints:{...seedingPoints,incorrect:10}})).status,422);
+ const preview=checkLiveKnockout(run.state,"seeded",seedingPoints).draw;
+ const locked=await act("lock-knockout",run.revision,{confirmed:true,mode:"seeded",seedingPoints});
+ assert.ok(locked.ok,locked.error);
+ assert.deepEqual(locked.run.state.pools.knockout,preview);
+ assert.equal((await act("lock-knockout",locked.run.revision,{confirmed:true,mode:"random"})).status,409);
+ const record=JSON.parse(db.prepare("SELECT detail_json FROM wpu_tournament_run_audit WHERE event_id=? AND revision=?").get(event.id,locked.run.revision).detail_json);
+ assert.deepEqual(record.receipt,preview.receipt);
+ assert.deepEqual(publicRun(locked.run.state,[]).bracket.seedRanks,preview.seedRanks);
+ assert.equal(publicRun(locked.run.state,[]).bracket.receipt,undefined);
 });
