@@ -2,7 +2,7 @@ import { parseMatchFormats } from "../events/competition.ts";
 import { clockMinutes, knockoutMatches, lastSlotEnd, checkLiveKnockout, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
 import { parseLeagueScoring } from "./league.ts";
 import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
-import { checkCourtEdit, readCourtEdit } from "./court-board.ts";
+import { checkCourtBatch, checkCourtEdit, readCourtBatch, readCourtEdit, type CourtRehearsalSnapshot } from "./court-board.ts";
 import { loadSchedule, scheduleReady } from "../scheduling/service.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
@@ -102,6 +102,31 @@ async function otherCourtRuns(event:string,division:string,state:RunState,day:st
   return {peers,players,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision]))};
 }
 
+async function liveCourtContext(account:string,event:string,division:string,state:RunState,day:string){
+  const [{peers,players,guard},workspace]=await Promise.all([
+    otherCourtRuns(event,division,state,day),scheduleReady().then(ready=>ready?loadSchedule(account,event):null),
+  ]);
+  return {peers,players,guard,workspace,check:{day,division,plan:workspace?.revision?workspace.book.plans[0]:undefined,peers,players}};
+}
+
+export async function liveCourtRehearsal(account:string,event:string,division:string):Promise<CourtRehearsalSnapshot|null>{
+  const run=await runWorkspace(account,event,division);
+  if(!run?.state.matches.length)return null;
+  const {check,peers,players}=await liveCourtContext(account,event,division,run.state,run.eventDate);
+  // The browser needs equality across divisions, not permanent person identifiers.
+  const keys=new Map<string,string>();
+  function anonymous(id:string){
+    if(!keys.has(id))keys.set(id,String(keys.size+1));
+    return keys.get(id)!;
+  }
+  return {division,name:run.name,day:run.eventDate,timezone:run.timezone,revision:run.revision,state:run.state,plan:check.plan,
+    peers:peers.map(peer=>({name:peer.name,state:{
+      checkedIn:[],pairs:peer.state.pairs.map(p=>({id:p.id,label:""})),
+      matches:peer.state.matches.filter(m=>m.court&&m.time).map(({id,a,b,court,time,stage,round})=>({id,a,b,court,time,stage,round})),
+      courtMinutes:{play:peer.state.courtMinutes?.play??peer.state.pools?.minutes,knockout:peer.state.courtMinutes?.knockout},
+    }})),players:[...players].map(([pair,ids])=>[pair,ids.map(anonymous)])};
+}
+
 async function previewRankingInput(event:string,division:string,slug:string,prior:number|null):Promise<RankingPolicyInput|undefined>{
   if(prior!==null){
     const [row]=await queryD1(`SELECT json_extract(detail_json,'$.provisional') AS edition
@@ -190,10 +215,8 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else if(action==="match-court"){
     const edit=readCourtEdit(command);
     if(!edit)return fail(422,"Choose a match, court and valid time.");
-    const [{peers,players,guard},workspace]=await Promise.all([
-      otherCourtRuns(event,division,state,run.eventDate),scheduleReady().then(ready=>ready?loadSchedule(account,event):null),
-    ]);
-    const checked=checkCourtEdit(state,edit,{day:run.eventDate,division,plan:workspace?.revision?workspace.book.plans[0]:undefined,peers,players});
+    const {guard,workspace,check}=await liveCourtContext(account,event,division,state,run.eventDate);
+    const checked=checkCourtEdit(state,edit,check);
     if(!checked.ok)return fail(422,checked.error);
     if(command.preview===true)return {ok:true as const,preview:checked.changes};
     if(command.confirmed!==true)return fail(422,"Review and confirm the court changes before saving.");
@@ -203,6 +226,20 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(workspace)planGuard={event:workspace.eventRevision,schedule:workspace.revision};
     peerGuard=guard;
     action="schedule";detail={kind:"match-court",changes:checked.changes};
+  }else if(action==="rehearsal-courts"){
+    if(command.sourceRevision!==run.revision)return fail(409,"Live has changed since this rehearsal was copied. Start a new rehearsal from Live.");
+    const batch=readCourtBatch(command.batch);
+    if(!batch)return fail(422,"Choose valid upcoming court changes.");
+    const {guard,workspace,check}=await liveCourtContext(account,event,division,state,run.eventDate);
+    const checked=checkCourtBatch(state,batch,check);
+    if(!checked.ok)return fail(422,checked.error);
+    if(command.preview===true)return {ok:true as const,preview:checked.changes};
+    if(command.confirmed!==true)return fail(422,"Review and confirm these court changes in Live before saving.");
+    state.matches=checked.matches;
+    state.courtMinutes=checked.durations;
+    if(workspace)planGuard={event:workspace.eventRevision,schedule:workspace.revision};
+    peerGuard=guard;
+    action="schedule";detail={kind:"live-state-rehearsal",sourceRevision:run.revision,changes:checked.changes};
   }else if(action==="start-match"){
     const match=state.matches.find(m=>m.id===command.match);
     if(!match?.court||!match.time||match.outcome||match.a<0||match.b<0)return fail(422,"Choose a scheduled match with both entries assigned.");

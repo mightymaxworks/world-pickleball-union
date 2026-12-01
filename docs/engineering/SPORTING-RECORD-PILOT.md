@@ -22,3 +22,9 @@ The existing publication audit trigger saves each edition in the same database w
 ## Acceptance
 
 Use Event Studio and Passport, with no new workflow for a player or organiser. The isolated automated Solo Test Cup additionally verifies a sanctioned Mixed Doubles fixture, equal points for both partners, no records for an uninvolved account, a champion-to-runner-up correction, the old public result before republication, both audit editions, and no duplicate points after repeated publication. This does not award official points, enable public rankings or qualify anyone for an event.
+
+## Rehearse the current live court schedule
+
+In **Live → Courts**, after locking the roster and creating matches, choose **Rehearse from current live state**. This opens a private copy of the selected division in the same workspace. Its match IDs, participants, pools, draw, scores and in-play flags come from Live. Score and draw editing are not available in this court-only copy. Started and completed matches cannot move. The existing Live scheduler supplies the same event-day, court, round-order and player-conflict rules. Other divisions are constraints, not editable parts of this copy.
+
+Make one or more court moves in rehearsal, then choose **Review changes in Live → Check against Live → Confirm and apply to Live**. The first two actions do not write any changes. The confirm action checks the entire batch again and saves it atomically with an audit entry. Only court assignments and times (and an initial slot length for a stage that had none) can change. Changes to the copied division revision require a fresh copy. Concurrent peer or court-plan changes are checked again and guarded at write time. This does not publish results, affect Passport, or send player notifications.

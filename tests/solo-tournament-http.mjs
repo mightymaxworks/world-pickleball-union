@@ -53,9 +53,40 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   await act("match-court",{...move,confirmed:true});
   assert.equal(run.state.matches.find(m=>m.id===first).time,"08:00");
   await act("start-match",{match:first});
-  await act("lock-knockout",{confirmed:true,mode:"seeded"},422);
+  const finished=run.state.matches[1].id;
   const champion=run.state.pairs.findIndex(p=>p.id===confirmed.id);
   const winsFor=(a,b)=>a===champion||b!==champion&&a<b;
+  const poolOutcome=({a,b})=>winsFor(a,b)?{kind:"score",a:11,b:6}:{kind:"score",a:6,b:11};
+  await act("score",{match:finished,outcome:poolOutcome(run.state.matches[1])});
+  const snapshotURL=path+"?"+query+"&view=rehearsal";
+  await request(snapshotURL,{cookie:partner,status:404});
+  const capture=async()=>(await request(snapshotURL,{cookie:organiser})).data.snapshot;
+  const snapshot=await capture();
+  assert.equal(snapshot.revision,run.revision);
+  assert.deepEqual(snapshot.state,run.state);
+  assert.ok(snapshot.state.matches.find(m=>m.id===first).startedAt);
+  assert.ok(snapshot.state.matches.find(m=>m.id===finished).outcome);
+  const destination=(match,time)=>({match,court:"Court 4",time});
+  const moves=[destination(run.state.matches[2].id,"12:00"),destination(run.state.matches[3].id,"12:30")];
+  await act("rehearsal-courts",{sourceRevision:snapshot.revision,batch:{slots:[...moves,destination(first,"12:45")]},confirmed:true},422);
+  await act("rehearsal-courts",{sourceRevision:snapshot.revision,batch:{slots:[destination(finished,"12:45")]},confirmed:true},422);
+  await act("rehearsal-courts",{sourceRevision:snapshot.revision,batch:{slots:moves}},422);
+  const previewed=await act("rehearsal-courts",{sourceRevision:snapshot.revision,batch:{slots:moves},preview:true});
+  assert.equal(previewed.preview.length,2);
+  assert.deepEqual(await get(),run);
+  // Another organiser could record an outcome between copying and applying.
+  await act("score",{match:first,outcome:poolOutcome(run.state.matches[0])});
+  await act("rehearsal-courts",{sourceRevision:snapshot.revision,batch:{slots:moves},confirmed:true},409);
+  const latest=await capture(),before=structuredClone(run.state);
+  await act("rehearsal-courts",{sourceRevision:latest.revision,batch:{slots:moves},confirmed:true});
+  assert.equal(run.revision,latest.revision+1);
+  assert.deepEqual(run.state,{...before,matches:before.matches.map(m=>{
+    const next=moves.find(move=>move.match===m.id);
+    return next?{...m,time:next.time,court:next.court}:m;
+  })});
+  assert.equal(run.publishedRevision,null);
+  assert.deepEqual((await passport(captain)).data.passport.sportingRecord,{records:[],seasons:[]});
+  await act("lock-knockout",{confirmed:true,mode:"seeded"},422);
   for(const match of run.state.matches){
     const win=winsFor(match.a,match.b);
     await act("score",{match:match.id,outcome:{kind:"score",a:win?11:6,b:win?6:11}});
