@@ -524,3 +524,8 @@
 @media(hover:none){.es-schedule-drop{display:none}}
 .rh-tools-heading{font-size:1rem!important;color:#355645;font-weight:750}
 .rh-pair-move{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem}
+
+.es-player-match{flex:1 0 100%;min-width:0;padding:.7rem .8rem;border-radius:.45rem;background:#eaf5f0}
+.es-player-match h2{margin:0;font-size:1rem}
+.es-player-match p{margin:.25rem 0}
+.es-player-match p strong{font-size:1.2rem}

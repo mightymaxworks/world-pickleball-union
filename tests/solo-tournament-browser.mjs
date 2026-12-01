@@ -10,10 +10,10 @@ page.on("request",r=>{
  if(r.method()==="POST"&&new URL(r.url()).pathname==="/api/events/entries")entryWrites.push(r.allHeaders());
 });
 const base="http://localhost:"+port, solo=base+"/_solo", button=(name)=>page.getByRole("button",{name,exact:true});
-async function role(name,display){
- await page.goto(solo);
- await button("Switch to "+name+" Passport").click();
- await page.getByText(display,{exact:true}).first().waitFor();
+async function role(name,display,target=page){
+ await target.goto(solo);
+ await target.getByRole("button",{name:"Switch to "+name+" Passport",exact:true}).click();
+ await target.getByText(display,{exact:true}).first().waitFor();
 }
 async function addDOB(){
  await page.getByLabel("Date of birth").fill("1990-01-01");
@@ -96,6 +96,17 @@ try{
  await page.getByRole("button",{name:"Open courts",exact:true}).click();
  await page.getByText("Assign courts",{exact:true}).first().click();
  await button("Generate court schedule").click();
+ const playerPage=await browser.newPage({viewport:{width,height:950}});
+ await role("Captain","Taylor Captain",playerPage);
+ await playerPage.goto(base+"/passport/entries");
+ const playerMatch=playerPage.getByRole("region",{name:"Match schedule"});
+ await playerMatch.getByRole("heading",{name:"Next match"}).waitFor();
+ assert.match(await playerMatch.innerText(),/\d\d:\d\d · Court/);
+ const refreshed=playerPage.waitForResponse(r=>new URL(r.url()).pathname==="/passport/entries"&&r.ok());
+ await playerPage.getByRole("button",{name:"Refresh schedule"}).click();
+ await refreshed;
+ await playerMatch.getByRole("heading",{name:"Next match"}).waitFor();
+ await playerPage.close();
  await view("Play","home");
  const scoreNext=async n=>{
    for(let i=0;i<n;i++){
