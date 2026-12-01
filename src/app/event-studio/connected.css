@@ -143,8 +143,7 @@
 /* Keep the selected board steady while secondary work opens over it. */
 .es-connected-nav .es-connected-div > span{white-space:nowrap}
 .es-event-progress button{display:grid;align-content:center;gap:.1rem;text-align:left}
-.es-event-progress small,.es-mobile-progress small{display:block;font-size:.72rem;color:#48676a;font-weight:600}
-.es-mobile-progress{display:none}
+.es-event-progress small{display:block;font-size:.72rem;color:#48676a;font-weight:600}
 .es-rehearsal-rosters .rh-optional-tools{min-width:0}
 .es-connected .es-rehearsal-rosters .rh-group-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
 .es-connected :is(.rh-entries,.es-connected-pool) li button{flex:none;white-space:nowrap;overflow-wrap:normal}
@@ -163,10 +162,6 @@
 .es-work-panel .es-secondary{min-height:44px}
 @keyframes wpu-panel-arrive{from{opacity:.5;transform:translateX(.7rem)}to{opacity:1;transform:translateX(0)}}
 @media(max-width:640px){
-  .es-mobile-progress{display:block;grid-row:2;grid-column:2;justify-self:end;align-self:center}
-  .es-mobile-progress summary{cursor:pointer;font-size:.8rem}
-  .es-mobile-progress[open]{grid-column:1/-1;grid-row:auto;justify-self:stretch}
-  .es-mobile-progress>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;margin-top:.4rem}
   .es-connected-state{grid-column:1;grid-row:2}
   .es-connected-head{gap:.35rem;padding-block:.45rem}
   .es-connected-nav{gap:.3rem .65rem;padding-block:.45rem}
@@ -393,3 +388,8 @@
 .es-connected .es-rehearsal-stages{background:transparent;border:0;padding:0;gap:.5rem}
 .es-connected .es-rehearsal-stages .rh-pool-tabs{gap:.28rem;padding:.3rem}
 .es-connected .es-rehearsal-stages .rh-pool-tabs button{padding-inline:.48rem;font-size:.85rem}
+
+.es-draw-stage-nav{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.6rem}
+.es-draw-stage-nav button[aria-pressed=true]{background:#e3f0e8;border-color:#6b9b80;color:#203e2d}
+.es-rehearsal-players{list-style:none;margin:0;padding:0;display:grid;gap:.35rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
+.es-rehearsal-players>li{border:1px solid var(--es-line);border-radius:.45rem;padding:.55rem .65rem}

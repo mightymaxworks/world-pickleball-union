@@ -17,7 +17,7 @@ import type { CourtRehearsalProposal, CourtRehearsalSnapshot } from "@/lib/tourn
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import ConnectedWorkspace from "./connected-workspace";
 import WorkspacePanel from "./workspace-panel";
-import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
+import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
 import Competition, { CompetitionStatus, EventDetails } from "./competition";
 
 const RehearsalWorkspace=dynamic(()=>import("./rehearsal"),{loading:()=> <p className="es-message" role="status">Opening private rehearsal…</p>});
@@ -52,6 +52,7 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
   const [mode,setMode]=useState<Mode>("prepare");
   const [workspaceView,setWorkspaceView]=useState<View>("home");
   const [division,setDivision]=useState("");
+  const [liveDrawStages,setLiveDrawStages]=useState<Record<string,"pools"|"knockout">>({});
   const [liveDivision,setLiveDivision]=useState("");
   const [liveDivisions,setLiveDivisions]=useState<WorkspaceDivision[]>();
   const [practiceStarted,setPracticeStarted]=useState(false);
@@ -130,7 +131,7 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function resetWorkspace(){
     setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
-    setCourtImpact(undefined);setShowCourtImpact(false);setCourtFocus(false);setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);setNewton(false);setSettings(false);setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
+    setCourtImpact(undefined);setShowCourtImpact(false);setCourtFocus(false);setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);setNewton(false);setSettings(false);setLiveDrawStages({});setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
   }
   function chooseMode(value:Mode){
     if(value==="rehearse"&&scheduleDirty&&!liveCourtCopy){setError("Save your court plan before starting rehearsal. Your changes are still here.");return;}
@@ -151,7 +152,6 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
     resetWorkspace();setScheduleDirty(false);setCurrent(event);setDraft(event.draft);setOrganisation(event.organisation.id);
     setSection("overview");
     if(connected){
-      if(event.publishedRevision===null&&event.draft.divisions[0]?.format==="pools"){setWorkspaceView("groups");setPracticeStarted(true);}
       try{
         const last=readWorkspacePosition(localStorage.getItem("wpu:event-workspace:"+event.organisation.id+":"+event.id),event.publishedRevision!==null);
         if(last){
@@ -291,17 +291,18 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
   const activeDivision=draft.divisions.find(d=>d.id===division)??draft.divisions[0];
   const divisionId=activeDivision?.id??"";
   const useConnected=connected&&!!current;
-  const liveOperational=mode==="live"&&workspaceView!=="entries";
+  const liveOperational=mode==="live";
   const eligibleDivisions=liveDivisions??[];
   const rehearsalCopyOpen=mode==="rehearse"&&!!liveCourtCopy;
   const rehearsalNeedsSetup=mode==="rehearse"&&!rehearsalCopyOpen&&!practiceProgress;
   const toolbarDivisions=liveOperational?eligibleDivisions:rehearsalCopyOpen?[{id:liveCourtCopy.snapshot.division,name:liveCourtCopy.snapshot.name}]:draft.divisions;
   const selectedLiveDivision=workspaceDivisionId(eligibleDivisions,liveDivision||divisionId);
-  const practiceVisible=view==="edit"&&!settings&&(mode==="rehearse"&&(rehearsalNeedsSetup||workspaceView!=="entries")||
+  const practiceVisible=view==="edit"&&!settings&&(mode==="rehearse"||
     mode==="prepare"&&(workspaceView==="groups"||workspaceView==="draw"));
   const connectedSchedule=view==="edit"&&mode==="prepare"&&workspaceView==="courts"&&!settings;
-  const connectedRun=view==="edit"&&mode==="live"&&workspaceView!=="entries"&&!settings;
-  const connectedEntries=view==="edit"&&workspaceView==="entries"&&!settings&&mode!=="rehearse";
+  const connectedRun=view==="edit"&&mode==="live"&&!settings;
+  const liveView:LiveView=workspaceView==="entries"?"players":workspaceView==="draw"?liveDrawStages[selectedLiveDivision]??"pools":liveViews[workspaceView];
+  const connectedEntries=view==="edit"&&workspaceView==="entries"&&!settings&&mode==="prepare";
   const summary=workspaceMilestones(mode,entryProgress,practiceProgress,liveProgress,courtImpact);
   const reportCourtImpact=(value:CourtImpact|undefined)=>setCourtImpact(value);
   const progress=mode==="live"&&liveProgress?liveProgressLabel(liveProgress):
@@ -439,11 +440,11 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
       <button className="es-back" onClick={()=>setNewton(false)}>Close Newton</button>
     </aside>}
     {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="home"&&<div className="es-connected-columns">
-      <section className="es-connected-surface"><h1>Event home</h1>
+      <section className="es-connected-surface"><h1>Overview</h1>
         <p>{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""}</p>
         <WorkspaceNext title={entryProgress?.confirmed?"Your entries are taking shape":draft.divisions.length?"Your first division is ready":"Add your first division"}
           detail={entryProgress?.confirmed?"Review who’s in before you arrange groups and assign courts.":draft.divisions.length?"Set up entries, then check your groups and court plan.":"Start with the format and who can enter."}
-          action={<button className="es-primary" onClick={()=>draft.divisions.length?chooseView("entries"):eventSetup("competition")}>{entryProgress?.confirmed?"Review entries":draft.divisions.length?"Set up entries":"Add division"}</button>}/>
+          action={<button className="es-primary" onClick={()=>draft.divisions.length?chooseView("entries"):eventSetup("competition")}>{entryProgress?.confirmed?"Review players":draft.divisions.length?"Set up registration":"Add division"}</button>}/>
         <div className="es-connected-lower"><button className="es-secondary" onClick={()=>eventSetup("competition")}>Event settings</button>
           <button className="es-secondary" onClick={()=>chooseView("courts")}>Plan courts</button></div>
       </section>
@@ -455,20 +456,20 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
     {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="results"&&<WorkspaceNext title="No draft results"
       detail="Use Live to see official results, or Rehearse to practise a draw. Practice scores are never published."
       action={<button className="es-primary" onClick={()=>chooseMode("live")}>View real results</button>}/>}
-    {mode==="rehearse"&&!rehearsalNeedsSetup&&!rehearsalCopyOpen&&workspaceView==="entries"&&view==="edit"&&!settings&&<WorkspaceNext title="Entries don’t change in practice"
-      detail="Rehearsal uses expected entries or a private snapshot of confirmed entries. Go to Prepare to manage registration."
-      action={<button className="es-primary" onClick={()=>chooseMode("prepare")}>View real entries</button>}/>}
     <fieldset className="es-comp-shell" hidden={!connectedEntries} disabled={busy}><Entries key={current.id} event={current} dirty={dirty}
       division={divisionId} onProgress={setEntryProgress} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} reviewEvent={openReview}/></fieldset>
     <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current}
-      active={connectedRun} division={liveDivision||divisionId} onDivisions={setLiveDivisions} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveViews[workspaceView==="entries"?"home":workspaceView]}
+      active={connectedRun} division={liveDivision||divisionId} onDivisions={setLiveDivisions} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} onManagePlayers={()=>{chooseMode("prepare");chooseView("entries");}}
       onRehearse={snapshot=>{
         setLiveCourtCopy(previous=>({number:(previous?.number??0)+1,snapshot}));
         setLiveCourtProposal(undefined);setCourtProposal(undefined);setCourtImpact(undefined);setShowCourtImpact(false);setNewton(false);
         setMode("rehearse");setSettings(false);chooseView("courts");
       }} rehearsalProposal={liveCourtProposal} onRehearsalDismiss={()=>setLiveCourtProposal(undefined)}
       onRehearsalApplied={()=>{setLiveCourtProposal(undefined);setLiveCourtCopy(undefined);}}
-      onView={v=>chooseView(eventView(v))} courtFocus={courtFocus} onCourtFocus={setCourtFocus} onCourtImpact={reportCourtImpact} onReviewCourtImpact={courtImpact?()=>setShowCourtImpact(true):undefined} onProgress={setLiveProgress}/></fieldset>
+      onView={v=>{
+        if(v==="pools"||v==="knockout")setLiveDrawStages(previous=>({...previous,[selectedLiveDivision]:v}));
+        chooseView(eventView(v));
+      }} courtFocus={courtFocus} onCourtFocus={setCourtFocus} onCourtImpact={reportCourtImpact} onReviewCourtImpact={courtImpact?()=>setShowCourtImpact(true):undefined} onProgress={setLiveProgress}/></fieldset>
     {liveCourtCopy&&<LiveCourtRehearsal key={liveCourtCopy.number} snapshot={liveCourtCopy.snapshot}
       visible={view==="edit"&&!settings&&rehearsalCopyOpen} board={workspaceView==="courts"} openBoard={()=>chooseView("courts")}
       onExit={()=>{setLiveCourtProposal(undefined);setLiveDivision(liveCourtCopy.snapshot.division);chooseView("courts");chooseMode("live");}}
@@ -477,7 +478,7 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
     {practiceStarted&&<div hidden={!practiceVisible||rehearsalCopyOpen}><RehearsalWorkspace key={current.id} draft={draft} event={!dirty?current:undefined}
       onSaveEvent={()=>void save("save")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}
       onOpenSchedule={()=>{chooseMode("prepare");chooseView("courts");}} onClose={()=>chooseMode("prepare")}
-      connected={{destination:rehearsalNeedsSetup?workspaceView:undefined,visible:practiceVisible&&!rehearsalCopyOpen,view:practiceView(workspaceView),changeView:v=>chooseView(rehearsalView(v)),division:divisionId,onDivision:setDivision,day:practiceDay,onDay:setPracticeDay,
+      connected={{onManagePlayers:()=>{chooseMode("prepare");chooseView("entries");},destination:rehearsalNeedsSetup?workspaceView:undefined,visible:practiceVisible&&!rehearsalCopyOpen,view:practiceView(workspaceView),changeView:v=>chooseView(rehearsalView(v)),division:divisionId,onDivision:setDivision,day:practiceDay,onDay:setPracticeDay,
         preparing:mode==="prepare",newton,onNewton:setNewton,onProgress:setPracticeProgress,onCourtImpact:reportCourtImpact,onReviewCourtImpact:courtImpact?()=>setShowCourtImpact(true):undefined,canKeepPlan:!dirty&&!scheduleDirty,onKeepPlan:()=>{setCourtProposal(undefined);setPlanningRefresh(v=>v+1);},
         onProposal:proposal=>{setCourtProposal(proposal);setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
   </ConnectedWorkspace>;

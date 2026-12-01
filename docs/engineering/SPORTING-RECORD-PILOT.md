@@ -38,3 +38,7 @@ The isolated Shared Court Test Cup uses two free doubles divisions and a pair en
 ### Rehearsal navigation
 
 Before a rehearsal starts, the active view is **Set up rehearsal**. Picking a destination shows what is needed and opens that destination once the run is ready. A pool-to-knockout Draw opens on the pool stage, then offers a qualifier review and knockout when results are ready. The current draw stage and run survive switching workspace tabs. A round robin opens on standings and a straight knockout opens on its bracket.
+
+### Organiser workspace
+
+The connected organiser workspace uses **Overview, Players, Draw, Courts, Results** in all three modes. Players handles registration in Prepare and check-in in Live. Draw contains editable Pools and the Knockout stage for pool-to-knockout formats, with the round robin standings shown directly for round robins. Overview points to the next action, and connected Live scoring uses the same match panel from Overview, Draw or Courts. Previously saved Pools positions reopen under Draw.

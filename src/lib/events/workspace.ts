@@ -7,12 +7,16 @@ export const workspaceViews=[
 ] as const;
 export type Mode=typeof workspaceModes[number]["id"];
 export type View=typeof workspaceViews[number]["id"];
-export type LiveView="matches"|"pools"|"courts"|"knockout"|"results";
-export type PracticeView="schedule"|"groups"|"draws"|"play"|"results";
+export type LiveView="players"|"matches"|"pools"|"courts"|"knockout"|"results";
+export type PracticeView="players"|"schedule"|"groups"|"draws"|"play"|"results";
 export const liveViews:Record<Exclude<View,"entries">,LiveView>={home:"matches",groups:"pools",courts:"courts",draw:"knockout",results:"results"};
-export const practiceView=(view:View):PracticeView=>view==="groups"?"groups":view==="results"?"results":view==="draw"?"draws":view==="home"?"play":"schedule";
-export const rehearsalView=(view:PracticeView):View=>view==="groups"?"groups":view==="results"?"results":view==="draws"?"draw":view==="play"?"home":"courts";
-export const eventView=(view:LiveView):View=>view==="matches"?"home":view==="pools"?"groups":view==="knockout"?"draw":view;
+export const practiceView=(view:View):PracticeView=>view==="entries"?"players":view==="groups"?"groups":view==="results"?"results":view==="draw"?"draws":view==="home"?"play":"schedule";
+export const rehearsalView=(view:PracticeView):View=>view==="players"?"entries":view==="groups"?"groups":view==="results"?"results":view==="draws"?"draw":view==="play"?"home":"courts";
+export const eventView=(view:LiveView):View=>view==="players"?"entries":view==="matches"?"home":view==="pools"||view==="knockout"?"draw":view;
+export const workspaceNavigation=[
+  {view:"home",label:"Overview"},{view:"entries",label:"Players"},{view:"draw",label:"Draw"},{view:"courts",label:"Courts"},{view:"results",label:"Results"},
+] as const;
+export const displayedWorkspaceView=(view:View):View=>view==="groups"?"draw":view;
 export type LiveProgress={checked:number;pairs:number;pools:number;scheduled:number;matches:number;scored:number;qualifiers:number;published:boolean;correction:boolean};
 export type PracticeProgress={entries:number;groups:number;issues:number;scored:number};
 export type EntryProgress={confirmed:number;capacity:number;open:boolean};
@@ -38,7 +42,7 @@ export function readWorkspacePosition(raw:string|null,published:boolean):Workspa
     if(!data||!workspaceModes.some(m=>m.id===data.mode)||!workspaceViews.some(v=>v.id===data.view)||
       typeof data.division!=="string"||data.division.length>100)return null;
     if(data.mode==="live"&&!published)return {mode:"prepare",view:"home",division:data.division};
-    return {mode:data.mode,view:data.view,division:data.division};
+    return {mode:data.mode,view:displayedWorkspaceView(data.view),division:data.division};
   }catch{return null;}
 }
 export function workspaceDivisionId(divisions:readonly WorkspaceDivision[],preferred:string){

@@ -59,7 +59,7 @@ function clearDrop(e:DragEvent<HTMLElement>){
 }
 function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
 
-type ConnectedPractice={destination?:View;visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
+type ConnectedPractice={onManagePlayers:()=>void;destination?:View;visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
   preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
 export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected}:{draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
@@ -438,7 +438,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         setScoreGroup(group?.id);setScoreMatch(undefined);
       }}/>
   </WorkspacePanel>;
-  const standingsAction=scoreGroup!==undefined&&tab!=="groups"&&<button type="button" className="es-secondary" onClick={()=>{setTab("groups");requestAnimationFrame(()=>document.getElementById("es-practice-pool-"+groups.findIndex(g=>g.id===scoreGroup))?.scrollIntoView({block:"start"}));}}>View updated standings</button>;
+  const standingsAction=scoreGroup!==undefined&&tab!=="groups"&&<button type="button" className="es-secondary" onClick={()=>{openPools();requestAnimationFrame(()=>document.getElementById("es-practice-pool-"+groups.findIndex(g=>g.id===scoreGroup))?.scrollIntoView({block:"start"}));}}>View updated standings</button>;
   const poolGames=groups.flatMap(g=>g.games);
   const poolsScored=poolGames.filter(g=>played.has(g.id)).length;
   const poolsComplete=poolGames.length>0&&poolsScored===poolGames.length;
@@ -453,6 +453,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     plan?.settings.mode==="manual"&&(!plan.manual||plan.issue)?"Finish placing the qualifier slots in the draw builder.":undefined;
   const poolStage=poolStages[current.id]??"pools";
   function setPoolStage(stage:BuilderView){setPoolStages(previous=>({...previous,[current!.id]:stage}));}
+  function openPools(){if(connected){setPoolStage("pools");setTab("draws");}else setTab("groups");}
   function reviewKnockout(){
     if(current?.format==="pools"&&(poolsComplete||plan?.certified))setPoolStage("draw");
     setError("");setTab("draws");
@@ -473,19 +474,25 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     commit(next.state,remaining?plural(next.count,"knockout match")+" simulated.":next.stage+" · "+plural(next.count,"match")+" simulated.");
     focusEdit(knockoutControlsHeading.current);
   }
+  if(connected&&tab==="players")return <section className="es-rehearsal" aria-label="Rehearsal player list">
+    <RehearsalHeading title="Players" summary={current.name+" · "+current.entries.length+" rehearsal entries"}>
+      <button className="es-secondary" type="button" onClick={connected.onManagePlayers}>Manage registration in Prepare</button>
+    </RehearsalHeading>
+    <p>{fixture.entryMode==="confirmed"?"Private copy of confirmed entries.":"Expected entries use sample players."} To change pool assignments, use Draw.</p>
+    <ul className="es-rehearsal-players">{current.entries.map(entry=><li key={entry.id}><PlayerLabel name={entry.name}/></li>)}</ul>
+  </section>;
   if(connected&&tab==="results")return connected.visible?<RehearsalResults key={current.id} fixture={fixture} draw={lab.draw} division={current} played={played}
     showDraw={reviewKnockout}/>:null;
   if(connected&&tab==="play"){
     const wave=readyWave(lab.draw,current.id,played);
     const completed=lab.draw.games.filter(g=>g.division===current.id&&played.has(g.id));
     return <section className="es-rehearsal es-play-board" aria-label="Rehearsal play">
-      <RehearsalHeading title="Play" summary={current.name}>
-        {awaitingDraw?<button className="es-primary" type="button" onClick={reviewKnockout}>Review and lock knockout</button>:<button className="es-primary" type="button" disabled={!wave.length} onClick={()=>{
+      <RehearsalHeading title="Overview" summary={current.name}>
+        {awaitingDraw?<button className="es-primary" type="button" onClick={reviewKnockout}>Review and lock knockout</button>:!wave.length&&completed.length?<button className="es-primary" type="button" onClick={()=>setTab("results")}>View rehearsal results</button>:<button className="es-primary" type="button" disabled={!wave.length} onClick={()=>{
           const next=nextRound(lab,current.id);
           commit(next.state,plural(next.count,"match")+" played. Standings and draw updated.");
         }}>Simulate scores</button>}
         {!awaitingDraw&&<button type="button" className="es-secondary" onClick={reviewKnockout}>View draw</button>}
-        {!!groups.length&&<button type="button" className="es-secondary" onClick={()=>setTab("groups")}>View standings</button>}
         {!!undo.length&&<button type="button" className="es-back" onClick={undoLast}>Undo last change</button>}
       </RehearsalHeading>
       {current.unit!=="teams"&&<div className="es-rehearsal-format-bar"><p>{formatSummary}{formatsLocked?" · Locked":""}</p>
@@ -556,25 +563,14 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     </section>;
   const ladder=connected&&<RehearsalLadder lab={lab} division={current} played={played} scoreAction={scoreAction} revealMatch={simulatedMatch?.division===current.id&&played.has(simulatedMatch.id)?simulatedMatch.id:undefined}/>;
 
-  const standingsPreview=<section aria-label={current.format==="round-robin"?"Round robin standings":"Pool standings preview"}>
-    {!groups.length?<p>There aren’t enough entries to form a group yet.</p>:<div className="rh-group-grid">{groups.map(g=>{
-      const results=g.games.filter(m=>played.has(m.id)).length, complete=g.games.length>0&&results===g.games.length;
-      const advances=complete?new Set(eligibleStandings(g,played).slice(0,g.qualify).map(row=>row.entry.id)):undefined;
-      return <article className="rh-card es-pool-card" key={g.id}>
-        <PoolCardHeading name={current.format==="round-robin"?"Round robin standings":g.name} entries={g.entries.length} advances={g.qualify} played={results} total={g.games.length}/>
-        <PoolStandingsSummary name={g.name} rows={standings(g,played)} players={entry=>entry.players.map(id=>playerLabel(fixture,id))} leaguePoints={!!g.scoring} advances={advances} ineligible={g.ineligible}/>
-      </article>;
-    })}</div>}
-  </section>;
   const poolActions=<div className="es-pool-stage-actions">
-    <p role="status">{error||(!poolGames.length?"No pool matches yet.":poolsComplete?"Pools complete · "+poolsScored+" matches scored.":poolsScored+" of "+poolGames.length+" pool matches scored.")}</p>
+    <p role="status">{(!poolGames.length?"No pool matches yet.":poolsComplete?"Pools complete · "+poolsScored+" matches scored.":poolsScored+" of "+poolGames.length+" pool matches scored.")}</p>
     <div className="rh-actions">
       {!connected?.preparing&&poolsComplete&&<button type="button" className="es-primary" onClick={()=>setPoolStage("draw")}>Review knockout draw</button>}
       {!connected?.preparing&&!poolsComplete&&poolGames.length>0&&<button type="button" className="es-primary" onClick={()=>{
         const pending=poolGames.filter(g=>!played.has(g.id));
         commit({...lab,played:new Set([...lab.played,...pending.map(g=>g.id)])},"Pool matches simulated.");
       }}>Simulate remaining pool matches</button>}
-      <button type="button" className="es-secondary" onClick={()=>setTab("groups")}>Open Pools</button>
     </div>
   </div>;
   const groupBoard=!!connected&&tab==="groups";
@@ -588,6 +584,41 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       setOffer(undefined);setLab(null);setSource(undefined);setNotice("");setError("");clearGroupEdit();connected?.onCourtImpact(undefined);
     }
   }}>Change inputs and rerun</button>;
+  const poolWorkspace=connected&&<section aria-label={current.format==="round-robin"?"Round robin standings":"Pool stage standings"} className="es-rehearsal-rosters">
+      {poolTable}
+      {poolReceipt&&connected?.onReviewCourtImpact&&!edit&&<PoolChangeReceipt change={poolReceipt} practice onUndo={undoLast}
+        onReview={connected.onReviewCourtImpact} onDismiss={()=>{setPoolReceipt(undefined);setNotice("");}}/>}
+      {!poolReceipt&&notice&&!edit&&<div className="es-group-feedback" role="status">{notice}{undo.length>0&&<button className="es-secondary" type="button" onClick={undoLast}>Undo</button>}</div>}
+      {error&&!edit&&!review&&<p className="es-error" role="alert">{error}</p>}
+      {tab==="groups"&&<details className="es-practice-settings"><summary>Practice settings</summary>
+        {!connected.preparing&&<button className="es-secondary" type="button" onClick={()=>{
+          const n=nextRound(lab,current.id);
+          if(n.count)commit(n.state,plural(n.count,"match")+" played. Pool standings updated.");
+          else setNotice("No more matches to play in this division.");
+        }}>Play next practice round</button>}
+        <p>Practice changes don’t affect real entries, schedules or results.</p>
+        {fixture.notes.length>0&&<ul>{fixture.notes.map(note=><li key={note}>{note}</li>)}</ul>}
+        {source&&<button className="es-secondary" type="button" disabled={savingSettings} onClick={()=>{
+          if(!undo.length||window.confirm("Run again? Unsaved practice changes will be lost.")){
+            setOffer(undefined);setLab(null);setSource(undefined);setNotice("");setError("");clearGroupEdit();connected?.onCourtImpact(undefined);
+          }
+        }}>Change inputs and rerun</button>}
+        {copies.length>0&&<label className="es-pool-picker">Saved rehearsal copies<select value="" onChange={e=>{
+          const copy=copies[Number(e.target.value)];if(copy)commit(copy.lab,"Opened "+copy.name+".");
+        }}><option value="" disabled>Choose a copy</option>{copies.map((c,i)=><option key={i} value={i}>{c.name}</option>)}</select></label>}
+      </details>}
+      {(edit?.kind==="entrant"||review?.tab==="groups")&&<WorkspacePanel title={review?.title??"Move or swap a pair"} onClose={clearGroupEdit}>
+        {error&&<p className="es-error" role="alert">{error}</p>}
+        {review?.tab==="groups"?<><p>{review.details}</p><p>This will recheck the practice court plan. No real assignments will change.</p><div className="rh-actions">
+          <button className="es-primary" type="button" onClick={()=>commit(review.next,review.title+". Practice updated.")}>Apply change</button>
+          {review.copy&&<button className="es-secondary" type="button" onClick={()=>{
+            setCopies(xs=>[...xs.slice(-3),{name:"Before the change "+(xs.length+1),lab}]);
+            commit(review.next,"Change applied. The earlier rehearsal remains in Saved rehearsal copies.");
+          }}>Try this in a copy</button>}
+          <button className="es-secondary" type="button" onClick={()=>setReview(null)}>Back to selection</button>
+        </div></>:edit?.kind==="entrant"&&<GroupEditor key={edit.entry.id} entry={edit.entry} origin={edit.group} groups={groups} initialTarget={edit.target} kept={lab.keptGroups} onMove={changeGroup}/>}
+      </WorkspacePanel>}
+     </section>;
   return <section className={"es-rehearsal"+(groupBoard?" es-rehearsal-rosters":"")}>
     {scorePanel}{formatPanel}{(tab==="schedule"||tab==="draws")&&standingsAction}
     {connected&&!groupBoard&&<RehearsalHeading title={tab==="draws"?"Draw preview":"Courts"} label={runLabel} headingRef={toolsHeading}>
@@ -751,41 +782,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     </form>}
     {settingsOpen&&<SettingsPanel key={current.id+":"+day} lab={lab} division={current} day={day} propose={proposeSchedule} onUpset={()=>{const next=forceUpset(lab,current.id);if(next)proposeSchedule(next,"Try an upset in the next round");else setError("No new match is ready for an upset in this division.");}}
       onWithdraw={entry=>{const next=withdraw(lab,entry);if(next)proposeSchedule(next,"Rehearse a withdrawal");else setError("Replay from the start before adding a withdrawal.");}}/>}
-    {groupBoard&&<>
-      {poolTable}
-      {poolReceipt&&connected?.onReviewCourtImpact&&!edit&&<PoolChangeReceipt change={poolReceipt} practice onUndo={undoLast}
-        onReview={connected.onReviewCourtImpact} onDismiss={()=>{setPoolReceipt(undefined);setNotice("");}}/>}
-      {!poolReceipt&&notice&&!edit&&<div className="es-group-feedback" role="status">{notice}{undo.length>0&&<button className="es-secondary" type="button" onClick={undoLast}>Undo</button>}</div>}
-      {error&&!edit&&!review&&<p className="es-error" role="alert">{error}</p>}
-      <details className="es-practice-settings"><summary>Practice settings</summary>
-        {!connected.preparing&&<button className="es-secondary" type="button" onClick={()=>{
-          const n=nextRound(lab,current.id);
-          if(n.count)commit(n.state,plural(n.count,"match")+" played. Pool standings updated.");
-          else setNotice("No more matches to play in this division.");
-        }}>Play next practice round</button>}
-        <p>Practice changes don’t affect real entries, schedules or results.</p>
-        {fixture.notes.length>0&&<ul>{fixture.notes.map(note=><li key={note}>{note}</li>)}</ul>}
-        {source&&<button className="es-secondary" type="button" disabled={savingSettings} onClick={()=>{
-          if(!undo.length||window.confirm("Run again? Unsaved practice changes will be lost.")){
-            setOffer(undefined);setLab(null);setSource(undefined);setNotice("");setError("");clearGroupEdit();connected?.onCourtImpact(undefined);
-          }
-        }}>Change inputs and rerun</button>}
-        {copies.length>0&&<label className="es-pool-picker">Saved rehearsal copies<select value="" onChange={e=>{
-          const copy=copies[Number(e.target.value)];if(copy)commit(copy.lab,"Opened "+copy.name+".");
-        }}><option value="" disabled>Choose a copy</option>{copies.map((c,i)=><option key={i} value={i}>{c.name}</option>)}</select></label>}
-      </details>
-      {(edit?.kind==="entrant"||review?.tab==="groups")&&<WorkspacePanel title={review?.title??"Move or swap a pair"} onClose={clearGroupEdit}>
-        {error&&<p className="es-error" role="alert">{error}</p>}
-        {review?.tab==="groups"?<><p>{review.details}</p><p>This will recheck the practice court plan. No real assignments will change.</p><div className="rh-actions">
-          <button className="es-primary" type="button" onClick={()=>commit(review.next,review.title+". Practice updated.")}>Apply change</button>
-          {review.copy&&<button className="es-secondary" type="button" onClick={()=>{
-            setCopies(xs=>[...xs.slice(-3),{name:"Before the change "+(xs.length+1),lab}]);
-            commit(review.next,"Change applied. The earlier rehearsal remains in Saved rehearsal copies.");
-          }}>Try this in a copy</button>}
-          <button className="es-secondary" type="button" onClick={()=>setReview(null)}>Back to selection</button>
-        </div></>:edit?.kind==="entrant"&&<GroupEditor key={edit.entry.id} entry={edit.entry} origin={edit.group} groups={groups} initialTarget={edit.target} kept={lab.keptGroups} onMove={changeGroup}/>}
-      </WorkspacePanel>}
-    </>}
+    {groupBoard&&poolWorkspace}
     {connected&&tab==="schedule"&&(edit?.kind==="slot"||!guidePreview&&review?.tab==="schedule")&&<WorkspacePanel title={review?.title??"Move match"} onClose={clearGroupEdit}>
       {review?.tab==="schedule"?<>
         {!!scheduleReview?.changes.length&&<div className="es-court-change-review">
@@ -809,10 +806,10 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       <button className="es-back" type="button" onClick={()=>{setEdit(null);setError("");setRoom(null);setAlternatives([]);}}>Close editor</button>
     </div>}
     {tab==="groups"&&!connected&&poolTable}
-    {tab==="draws"&&current.format!=="pools"&&(current.format==="round-robin"?standingsPreview:<>{knockoutControls}{ladder}</>)}
+    {tab==="draws"&&current.format!=="pools"&&(current.format==="round-robin"&&connected?poolWorkspace:<>{knockoutControls}{ladder}</>)}
     {tab==="draws"&&current.format==="pools"&&<PoolDrawBuilder key={current.id} stageView={connected?poolStage:undefined} onStageView={connected?setPoolStage:undefined} lockAboveBracket={showKnockoutControls} lab={lab} division={current} groups={groups} played={played}
       onStart={()=>previewPool(startPoolBuilder(lab,current.id),"Open pool draw builder","This starts a private knockout preview.")}
-      poolTable={connected?standingsPreview:poolTable} poolActions={connected?poolActions:undefined}
+      poolTable={connected?poolWorkspace:poolTable} poolActions={connected?poolActions:undefined}
       knockoutContent={connected?<>{knockoutControls}{(poolsComplete||!!plan?.certified)&&ladder}</>:undefined}
       onUpdate={(settings,count,seats,reseed)=>previewPool(updatePoolDraw(lab,current.id,settings,count,seats,reseed),
         "Apply pool draw settings","Changing draw rules starts a fresh rehearsal of this division. The knockout is recalculated.")}
