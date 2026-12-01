@@ -1,5 +1,5 @@
 // Invoked only by the in-memory loopback QA launcher.
-export async function verify({assert,request,signIn,entry,closeEntries,event,division,organiser,roles,entryURL,resultURL,actorWithBirth}){
+export async function verify({assert,request,signIn,entry,closeEntries,event,division,organiser,roles,entryURL,resultURL,actorWithBirth,editions}){
   const captain=(await signIn("captain",roles.captain,2)).cookie;
   const partner=(await signIn("partner",roles.partner,3)).cookie;
   const passport=cookie=>request("/api/passport",{cookie});
@@ -8,7 +8,9 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   assert.equal(b.data.passport.name,roles.partner);
   assert.notEqual(a.data.passport.playerCode,b.data.passport.playerCode);
   assert.match((await request("/passport",{cookie:captain})).data,/Player Passport/);
-  assert.match((await request(entryURL(),{cookie:captain})).data,/Open Doubles/);
+  assert.match((await request(entryURL(),{cookie:captain})).data,/Mixed Doubles/);
+  assert.deepEqual(a.data.passport.sportingRecord,{records:[],seasons:[]});
+  await request("/api/passport",{status:401});
   await entry(captain,"enter",{},422);
   await entry(captain,"birthDate",{birthDate:"1990-01-01"});
   await entry(partner,"birthDate",{birthDate:"1990-01-02"});
@@ -52,19 +54,39 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   assert.equal(run.state.matches.find(m=>m.id===first).time,"08:00");
   await act("start-match",{match:first});
   await act("lock-knockout",{confirmed:true,mode:"seeded"},422);
-  for(const match of run.state.matches)await act("score",{match:match.id,outcome:{kind:"score",a:match.a<match.b?11:6,b:match.a<match.b?6:11}});
-  // Seed the known pool winners by giving the lowest-numbered pair in each pool the most seeding points.
-  const seedingPoints=Object.fromEntries(run.state.pools.groups.map((group,i)=>[run.state.pairs[Math.min(...group)].id,100-i]));
+  const champion=run.state.pairs.findIndex(p=>p.id===confirmed.id);
+  const winsFor=(a,b)=>a===champion||b!==champion&&a<b;
+  for(const match of run.state.matches){
+    const win=winsFor(match.a,match.b);
+    await act("score",{match:match.id,outcome:{kind:"score",a:win?11:6,b:win?6:11}});
+  }
+  const seedingPoints=Object.fromEntries(run.state.pools.groups.map((group,i)=>[run.state.pairs[group.includes(champion)?champion:Math.min(...group)].id,100-i]));
   await act("lock-knockout",{confirmed:true,mode:"seeded"},422);
   await act("lock-knockout",{confirmed:true,mode:"seeded",seedingPoints});
   assert.deepEqual(run.state.pools.knockout.receipt.byeRecipients.map(x=>x.seed).sort(),[1,2]);
   await act("schedule",{stage:"knockout",start:"15:00",minutes:15,courts});
-  for(const {id} of run.state.matches.filter(m=>m.stage==="knockout"))
-    await act("score",{match:id,outcome:{kind:"score",a:11,b:7}});
+  for(const {id} of run.state.matches.filter(m=>m.stage==="knockout")){
+    const match=run.state.matches.find(m=>m.id===id), win=winsFor(match.a,match.b);
+    await act("score",{match:id,outcome:{kind:"score",a:win?11:7,b:win?7:11}});
+  }
   await request(resultURL(),{status:404});
   assert.ok(!(await request("/passport/entries",{cookie:captain})).data.includes(resultURL()));
   await act("publish",{},422);
   await act("publish",{confirmed:true});
+  const originalRevision=run.publishedRevision;
+  const record=async cookie=>(await passport(cookie)).data.passport.sportingRecord;
+  const firstA=await record(captain),firstB=await record(partner);
+  assert.equal(firstA.records.length,1);
+  assert.equal(firstB.records.length,1);
+  assert.equal(firstA.records[0].partner,roles.partner);
+  assert.equal(firstB.records[0].partner,roles.captain);
+  assert.deepEqual(firstA.records[0].placement,{stage:"final",place:1});
+  assert.equal(firstA.records[0].revision,originalRevision);
+  assert.deepEqual(firstA.records[0].award,firstB.records[0].award);
+  assert.equal(firstA.records[0].award.points,150);
+  assert.equal(firstA.records[0].award.discipline,"mixed-doubles");
+  assert.equal(firstA.seasons[0].points,150);
+  assert.deepEqual(await record(spare),{records:[],seasons:[]});
   const final=run.state.matches.at(-1);
   const original=await request(resultURL());
   for(const cookie of [captain,partner]){
@@ -78,13 +100,32 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   }
   const firstWinner=winner(original.data);
   assert.ok(firstWinner,"The public final winner must be visible");
-  await act("score",{match:final.id,outcome:{kind:"score",a:7,b:11}},422);
-  await act("score",{match:final.id,outcome:{kind:"score",a:7,b:11},reason:"Synthetic signed score slip"});
+  const flipped={kind:"score",a:final.outcome.b,b:final.outcome.a};
+  await act("score",{match:final.id,outcome:flipped},422);
+  await act("score",{match:final.id,outcome:flipped,reason:"Synthetic signed score slip"});
   assert.equal(run.corrections[0].reason,"Synthetic signed score slip");
   assert.equal(winner((await request(resultURL())).data),firstWinner);
+  assert.deepEqual(await record(captain),firstA);
+  assert.deepEqual(await record(partner),firstB);
   await act("publish",{confirmed:true});
   const corrected=await request(resultURL());
+  const current=await record(captain),currentPartner=await record(partner);
+  assert.equal(current.records.length,1);
+  assert.deepEqual(current.records[0].placement,{stage:"final",place:2});
+  assert.deepEqual(current.records[0].award,currentPartner.records[0].award);
+  assert.equal(current.records[0].award.points,105);
+  assert.equal(current.seasons[0].points,105);
+  assert.equal(current.seasons[0].counted,1);
+  assert.ok(current.records[0].revision>originalRevision);
+  const audit=editions();
+  assert.equal(audit.length,2);
+  assert.deepEqual(run.provisionalPublications.map(row=>row.edition.awards[champion].points),[105,150]);
+  assert.deepEqual(audit.map(item=>item.provisional.awards[champion].points),[150,105]);
+  assert.deepEqual(audit.map(item=>item.replaces),[null,originalRevision]);
+  await act("publish",{confirmed:true});
+  assert.deepEqual(editions(),audit);
+  assert.doesNotMatch(JSON.stringify(current),/Synthetic signed score slip|solo\.wpu\.test/);
   assert.ok(winner(corrected.data)&&winner(corrected.data)!==firstWinner);
   assert.doesNotMatch(corrected.data,/solo\.wpu\.test|Synthetic signed score slip|WPU-[A-F0-9]{32}/);
-  console.log("Passed scoped Live access, check-in, court move, seeded knockout, verified publication, and audited correction with explicit republication.");
+  console.log("Passed scoped Live access, check-in, court move, seeded knockout, verified publication, and audited correction with explicit republication, both Passport records, and provisional award revision without duplication.");
 }

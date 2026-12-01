@@ -7,6 +7,8 @@ import { loadSchedule, scheduleReady } from "../scheduling/service.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { isEventId } from "../events/model.ts";
+import { getPublicEvent } from "../events/service.ts";
+import { calculateProvisionalAwards, markBestTen, pilotDiscipline, PROVISIONAL_POLICY, verifiedPlacements, type AwardEdition, type RankingPolicyInput, type SportingRecord, type SportingResult } from "./sporting-record.ts";
 import { assignCourts, circleDraw, emptyRun, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type Pair, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
 const poolFormat="json_extract(r.division_json,'$.format')='pools'";
@@ -45,7 +47,7 @@ export async function runWorkspace(account:string,event:string,division:string) 
     state.matchFormats??=parseMatchFormats(row.match_formats?JSON.parse(String(row.match_formats)):rules.matchFormats)??{pool:1,knockout:1};
   }
   const maxPairs=poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,minPairs=poolFormatEnabled?MIN_POOL_PAIRS:MIN_PAIRS;
-  const [confirmed,audit,priorLengths]=await Promise.all([
+  const [confirmed,audit,priorLengths,awardAudit]=await Promise.all([
     state.pairs.length?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner
       ${fromRegistration} JOIN wpu_event_entries t ON t.event_id=r.event_id AND t.division_id=r.division_id
       JOIN wpu_persons l ON l.id=t.lead_id JOIN wpu_persons p ON p.id=t.partner_id
@@ -60,6 +62,10 @@ export async function runWorkspace(account:string,event:string,division:string) 
         ${fromRegistration} JOIN wpu_tournament_run_audit a ON a.event_id=r.event_id AND a.division_id=r.division_id
         WHERE ${scoped} AND r.division_id=? AND a.action='schedule' AND json_type(a.detail_json,'$.minutes')='integer'
         ORDER BY a.revision DESC`,[event,account,division]):Promise.resolve([]),
+    row.public_revision!=null?queryD1(`SELECT a.revision,a.recorded_at,a.detail_json
+      ${fromRegistration} JOIN wpu_tournament_run_audit a ON a.event_id=r.event_id AND a.division_id=r.division_id
+      WHERE ${scoped} AND r.division_id=? AND a.action='publish' AND json_extract(a.detail_json,'$.provisional.policy')=?
+      ORDER BY a.revision DESC LIMIT 10`,[event,account,division,PROVISIONAL_POLICY]):Promise.resolve([]),
   ]);
   for(const slot of priorLengths){
     const stage=slot.stage==="knockout"?"knockout":"play";
@@ -73,6 +79,10 @@ export async function runWorkspace(account:string,event:string,division:string) 
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
     candidates:confirmed.map((p):Pair=>({id:String(p.id),label:String(p.lead)+" / "+String(p.partner)})),
+    provisionalPublications:awardAudit.map(r=>{
+      const item=JSON.parse(String(r.detail_json)) as {replaces:number|null;provisional:AwardEdition};
+      return {revision:Number(r.revision),at:String(r.recorded_at),replaces:item.replaces,edition:item.provisional};
+    }),
     corrections:audit.map(r=>({revision:Number(r.revision),at:String(r.recorded_at),...JSON.parse(String(r.detail_json)) as {match:string;reason:string}})),
   };
 }
@@ -90,6 +100,21 @@ async function otherCourtRuns(event:string,division:string,state:RunState,day:st
       players.set(String(row.id),[String(row.lead_id),String(row.partner_id)]);
   }
   return {peers,players,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision]))};
+}
+
+async function previewRankingInput(event:string,division:string,slug:string,prior:number|null):Promise<RankingPolicyInput|undefined>{
+  if(prior!==null){
+    const [row]=await queryD1(`SELECT json_extract(detail_json,'$.provisional') AS edition
+      FROM wpu_tournament_run_audit WHERE event_id=? AND division_id=? AND revision=? AND action='publish'`,[event,division,prior]);
+    const saved:AwardEdition|undefined=row?.edition?JSON.parse(String(row.edition)):undefined;
+    // A correction uses the same policy and tier as the original award.
+    // Do not retrospectively grant points to older or non-pilot publications.
+    return saved?.policy===PROVISIONAL_POLICY?{tier:saved.tier,discipline:saved.discipline,season:saved.season}:undefined;
+  }
+  const published=await getPublicEvent(slug), rules=published?.programme.divisions.find(d=>d.id===division);
+  const tier=published?.tiers?.[division], discipline=pilotDiscipline(rules?.kind,rules?.minimumAge);
+  if(!published||!tier||!discipline||rules?.format!=="pools")return undefined;
+  return {tier,discipline,season:Number(published.programme.date.slice(0,4))};
 }
 
 const fail=(status:number,error:string)=>({ok:false as const,status,error});
@@ -231,8 +256,11 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(run.revision===run.publishedRevision)return {ok:true as const,run};
     if(command.confirmed!==true)return fail(422,"Confirm that the organiser has verified the results.");
     const pools:PublicPool[]|undefined=state.pools?livePoolTables(state).map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...r})=>({pair:entry.pair,...r}))})):undefined;
-    publish=JSON.stringify(publicRun(state,pools));
-    detail={matches:state.matches.length,replaces:run.publishedRevision};
+    const result=publicRun(state,pools);
+    const input=await previewRankingInput(event,division,run.slug,run.publishedRevision);
+    publish=JSON.stringify(result);
+    // The existing publish trigger appends the edition in the same transaction as the verified result.
+    detail={matches:state.matches.length,replaces:run.publishedRevision,...(input?{provisional:calculateProvisionalAwards(result,input)}:{})};
   }else return fail(400,"Unknown tournament action.");
 
   const currentPlan=planGuard?`AND e.revision=? AND coalesce((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=?
@@ -278,4 +306,36 @@ export async function publicResultFor(slug:string,division:string) {
     json_extract(e.published_json,'$.programme.title') AS title ${publicSource} WHERE ${publicScope} AND x.division_id=?`,[slug,division]);
   return row?{name:String(row.division_name),title:String(row.title),eventDate:String(row.event_date),timezone:String(row.time_zone),
     revision:Number(row.public_revision),result:JSON.parse(String(row.public_json)) as PublicRun}:null;
+}
+
+// Resolve the locked roster through immutable person IDs, never through display names or an input player code.
+// The audit join selects only the current published revision, so corrections do not count twice.
+export async function passportSportingRecord(account:string):Promise<SportingRecord>{
+  const records:SportingResult[]=[];
+  if(!await tournamentRunReady())return {records,seasons:[]};
+  const rows=await queryD1(`SELECT e.slug,x.division_id,r.division_name,r.event_date,x.public_revision,
+      json_extract(e.published_json,'$.programme.title') AS event_title,x.public_json,pos.key AS pair_index,
+      partner.display_name AS partner,json_extract(audit.detail_json,'$.provisional') AS edition
+    FROM wpu_accounts account JOIN wpu_event_entries t ON (t.lead_id=account.person_id OR t.partner_id=account.person_id)
+    JOIN wpu_persons partner ON partner.id=CASE WHEN t.lead_id=account.person_id THEN t.partner_id ELSE t.lead_id END
+    JOIN wpu_tournament_runs x ON x.event_id=t.event_id AND x.division_id=t.division_id
+    JOIN wpu_event_registration r ON r.event_id=x.event_id AND r.division_id=x.division_id
+    JOIN wpu_studio_events e ON e.id=x.event_id JOIN wpu_organisations o ON o.id=e.organisation_id
+    JOIN json_each(x.state_json,'$.pairs') pos ON json_extract(pos.value,'$.id')=t.id
+    LEFT JOIN wpu_tournament_run_audit audit ON audit.event_id=x.event_id AND audit.division_id=x.division_id
+      AND audit.revision=x.public_revision AND audit.action='publish'
+    WHERE account.id=? AND account.status='active' AND x.public_json IS NOT NULL AND e.published_json IS NOT NULL AND o.status='verified'
+    ORDER BY r.event_date DESC,audit.recorded_at DESC,e.slug,x.division_id`,[account]);
+  for(const row of rows){
+    const index=Number(row.pair_index);
+    const placement=verifiedPlacements(JSON.parse(String(row.public_json)) as PublicRun).get(index);
+    if(!placement)continue;
+    const edition:AwardEdition|undefined=row.edition?JSON.parse(String(row.edition)):undefined;
+    const award=edition?.awards[index];
+    records.push({eventSlug:String(row.slug),divisionId:String(row.division_id),event:String(row.event_title),division:String(row.division_name),
+      date:String(row.event_date),partner:String(row.partner),revision:Number(row.public_revision),placement,
+      ...(award&&edition?.policy===PROVISIONAL_POLICY?{award:{...award,policy:edition.policy,tier:edition.tier,discipline:edition.discipline,season:edition.season,counted:false}}:{})});
+  }
+  const seasons=markBestTen(records);
+  return {records:records.slice(0,60),seasons};
 }

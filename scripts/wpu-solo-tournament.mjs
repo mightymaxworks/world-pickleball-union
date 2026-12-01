@@ -100,7 +100,8 @@ try{
   db.prepare("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')").run(organisation,"Solo Test Club");
   db.prepare("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?")
     .run(randomUUID(),organisation,mail("organiser"));
-  division={...newDivision("doubles",randomUUID(),[]),name:"Open Doubles",format:"pools",capacity:11};
+  const category=process.argv.includes("--verify")?"mixed":"doubles";
+  division={...newDivision(category,randomUUID(),[]),name:category==="mixed"?"Mixed Doubles":"Open Doubles",format:"pools",capacity:11};
   const date=new Date(Date.now()+8*86400000).toISOString().slice(0,10);
   const draft={...emptyDraft(),title:"Solo Test Cup",date,timezone:"Asia/Singapore",venue:"Practice Courts",divisions:[division]};
   const studio="/api/event-studio", registration=studio+"/entries";
@@ -124,7 +125,9 @@ try{
   console.log("Solo Test Cup is ready at "+base+"/_solo");
   if(process.argv.includes("--verify")){
     const {verify}=await import("../tests/solo-tournament-http.mjs");
-    await verify({assert,request,signIn,entry,closeEntries,event,division,organiser,roles,entryURL,resultURL,actorWithBirth});
+    const editions=()=>db.prepare("SELECT revision,detail_json FROM wpu_tournament_run_audit WHERE event_id=? AND division_id=? AND action='publish' ORDER BY revision")
+      .all(event.id,division.id).map(a=>({revision:a.revision,...JSON.parse(a.detail_json)}));
+    await verify({assert,request,signIn,entry,closeEntries,event,division,organiser,roles,entryURL,resultURL,actorWithBirth,editions});
     await app.close();
     server.close();
   }

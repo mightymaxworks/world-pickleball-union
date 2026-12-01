@@ -92,6 +92,11 @@ try{
  await button("Publish corrected results").click();
  await page.getByText("This version is already public.",{exact:true}).waitFor();
  await role("Partner","Jordan Partner");
+ const history=page.getByRole("region",{name:"Sporting record"});
+ await history.getByText("Solo Test Cup",{exact:true}).waitFor();
+ await history.getByText(/With Taylor Captain/).waitFor();
+ assert.equal(await history.getByText(/provisional points/i).count(),0,"Uncategorised Open Doubles remains unranked");
+ assert.equal(await history.getByRole("link",{name:"View verified result"}).getAttribute("href"),result);
  await page.goto(base+"/passport/entries");
  await page.getByRole("link",{name:"View verified results"}).click();
  await page.waitForURL(base+result);
