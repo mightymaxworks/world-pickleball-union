@@ -16,7 +16,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: node --test tests/sporting-record.test.mjs tests/team-fixture.test.mjs
+      - run: node --test tests/sporting-record.test.mjs tests/team-fixture.test.mjs tests/team-tournament.test.mjs
       - run: npm run solo:tournament -- --verify
       - run: npx playwright install --with-deps chromium
       - name: Run the solo role-switching and publication flow in Chromium
@@ -33,3 +33,5 @@ jobs:
           node tests/solo-tournament-browser.mjs 390
           node tests/team-fixture-browser.mjs 390
           node tests/team-fixture-browser.mjs 1440
+          node tests/team-tournament-browser.mjs 390
+          node tests/team-tournament-browser.mjs 1440
