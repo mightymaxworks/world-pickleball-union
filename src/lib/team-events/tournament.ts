@@ -3,6 +3,7 @@ import { assignCourts, fixtureResult, lockLineups, newFixture, practicePlayers, 
   suggestLineup, teams, verifyFixture, type FixtureSide, type FixtureState, type Team } from "./fixture.ts";
 
 export const tournamentFormat = "Pools + knockout";
+export const pointsPerPoolWin=3;
 export const poolNames=["A","B"] as const;
 export type Pool = typeof poolNames[number];
 export type Stage = "pool" | "semi" | "final";
@@ -43,19 +44,20 @@ export function fixtureWinner(state:FixtureState):FixtureSide|undefined {
 }
 
 export function standings(t:Tournament,pool:Pool) {
-  const rows=pools[pool].map((team,index)=>({team,seed:index+1,played:0,wins:0,matchDiff:0,pointDiff:0}));
+  const rows=pools[pool].map((team,index)=>({team,seed:index+1,played:0,wins:0,points:0,matchDiff:0,pointDiff:0}));
   for(const {state} of t.fixtures.filter(f=>f.pool===pool)){
     const winner=fixtureWinner(state);
     if(!winner)continue;
     const a=rows.find(row=>row.team===state.sides.a)!,b=rows.find(row=>row.team===state.sides.b)!;
     const wins=fixtureResult(state).wins;
     a.played++;b.played++;
-    a.wins+=Number(winner===a.team);b.wins+=Number(winner===b.team);
+    const row=winner===a.team?a:b;
+    row.wins++;row.points+=pointsPerPoolWin;
     a.matchDiff+=wins.a-wins.b;b.matchDiff+=wins.b-wins.a;
     const margin=Object.values(state.scores).reduce((sum,score)=>{const [x,y]=outcomePoints(score);return sum+x-y;},0);
     a.pointDiff+=margin;b.pointDiff-=margin;
   }
-  return rows.sort((a,b)=>b.wins-a.wins||b.matchDiff-a.matchDiff||b.pointDiff-a.pointDiff||a.seed-b.seed);
+  return rows.sort((a,b)=>b.points-a.points||b.matchDiff-a.matchDiff||b.pointDiff-a.pointDiff||a.seed-b.seed);
 }
 
 export function stageReady(t:Tournament,stage:Stage) {
@@ -96,4 +98,27 @@ function playSample(state:FixtureState,winner:Team):FixtureState {
 export function simulateStage(t:Tournament) {
   const stage=currentStage(t);
   return {fixtures:t.fixtures.map(f=>f.stage===stage&&!fixtureWinner(f.state)?{...f,state:playSample(f.state,f.practiceWinner)}:f)};
+}
+
+export function knockoutBracket(event:Tournament) {
+  const match=(id:string)=>event.fixtures.find(f=>f.id===id);
+  const first=match("S1"),second=match("S2");
+  const sources=[
+    {id:"S1",label:"Semifinal 1",round:"Semifinals",fixture:first,origins:[{label:"Pool A #1"},{label:"Pool B #2"}]},
+    {id:"S2",label:"Semifinal 2",round:"Semifinals",fixture:second,origins:[{label:"Pool B #1"},{label:"Pool A #2"}]},
+    {id:"F1",label:"Final",round:"Final",fixture:match("F1"),origins:[
+      {label:"Winner of Semifinal 1",from:"S1",winner:first&&fixtureWinner(first.state)},
+      {label:"Winner of Semifinal 2",from:"S2",winner:second&&fixtureWinner(second.state)}]},
+  ] satisfies {id:string;label:string;round:string;fixture?:TournamentFixture;origins:{label:string;from?:string;winner?:FixtureSide}[]}[];
+  return sources.map(({fixture,origins,...node})=>{
+    const result=fixture&&fixtureResult(fixture.state), state=fixture?.state;
+    const sides=teams.map((side,index)=>{
+      const origin:{label:string;from?:string;winner?:FixtureSide}=origins[index];
+      const name=state?.sides[side].name??origin.winner?.name;
+      return {name:name??origin.label,source:name||origin.from?origin.label:undefined,from:origin.from,
+        score:result?.played?result.wins[side]:undefined,won:!!state?.verified&&result?.clinched===side};
+    });
+    return {...node,fixture,sides:[sides[0],sides[1]] as [typeof sides[number],typeof sides[number]],
+      status:state?.verified?"Verified":result?.complete?"Awaiting verification":result?.played?"In progress":state?"Ready":"Awaiting teams"};
+  });
 }

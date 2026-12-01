@@ -3,7 +3,7 @@ import type { View } from "@/lib/events/workspace";
 import { clock } from "@/lib/rehearsal/schedule";
 import { outcomeText, outcomeWinner } from "@/lib/tournaments/round-robin";
 import { assignCourts, categories, fixtureResult, lineupCandidates, lineupIssues, lockLineups, newFixture, playerName, rulesIssue, saveScore, seats, simulateFixture,
-  slotName, startMatch, submitLineup, substitute, suggestLineup, teams, verifyFixture,
+  slotName, startMatch, submitLineup, substitute, suggestLineup, teams, verifyFixture, winningPlayers,
   type FixtureState, type Lineup, type MatchSlot, type Rules, type Team } from "@/lib/team-events/fixture";
 import PlayerLabel from "./player-label";
 import ScoreEditor from "./score-editor";
@@ -13,6 +13,18 @@ type Panel = {type:"rules"} | {type:"lineup";team:Team;slot?:string} | {type:"sc
 const slotTime = (slot:FixtureState["courts"][string]) => "Court "+slot.court+" · "+clock(slot.start);
 const seatLabel=(slot:MatchSlot,i:number)=>slot.category==="mixed-doubles"?(i===0?"Men’s position":"Women’s position"):"Player "+(i+1);
 const names = (state:FixtureState,team:Team,id:string) => (state.submitted[team]?.[id]??[]).map(p=>playerName(state,team,p)).join(" / ");
+
+function ScoredMatch({state,id}:{state:FixtureState;id:string}){
+  const outcome=state.scores[id], side=outcomeWinner(outcome);
+  const players=winningPlayers(state,id);
+  return <div className="es-team-match-result">
+    <div><strong>{state.sides[side].name} won</strong><span> · {outcomeText(outcome)}</span></div>
+    {players.length>0?<div className="es-team-winning-players">
+      <span>{players.length===1?"Winning player":"Winning pair"}</span>
+      <PlayerLabel name={players.map(p=>p.name).join(" / ")} players={players}/>
+    </div>:outcome.kind==="walkover"&&<small>No match played</small>}
+  </div>;
+}
 
 export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:View)=>void;onExit:()=>void}){
   const [state,setState]=useState(()=>newFixture());
@@ -101,7 +113,7 @@ export function TeamFixtureWorkspace({state,onChange,view,onView,onExit,fixtureL
           return <li key={slot.id} aria-label={slotName(slot)}>
             <h3>{slotName(slot)}</h3><p>{court?slotTime(court):"Unassigned"}{started&&!outcome?" · In play":""}</p>
             <div className="es-team-grid">{teams.map(t=><PlayerLabel key={t} name={names(state,t,slot.id)}/>)}</div>
-            {outcome?<p><strong>{teamName[outcomeWinner(outcome)]} won</strong> · {outcomeText(outcome)}</p>:court&&(started?
+            {outcome?<ScoredMatch state={state} id={slot.id}/>:court&&(started?
               <button className="es-primary" onClick={()=>setPanel({type:"score",slot})}>Enter score</button>:
               <button className="es-secondary" onClick={()=>{if(!apply(startMatch(state,slot.id),slotName(slot)+" is in play."))setNotice("That court or player is still in use. Finish the active match first.");}}>Start match</button>)}
           </li>;
@@ -117,7 +129,7 @@ export function TeamFixtureWorkspace({state,onChange,view,onView,onExit,fixtureL
       <ol className="es-team-list">{state.rules.slots.map(slot=>{
         const score=state.scores[slot.id];
         return <li key={slot.id} aria-label={slotName(slot)}><h3>{slotName(slot)}</h3>
-          {score?<><p><strong>{teamName[outcomeWinner(score)]} won</strong> · {outcomeText(score)}</p>
+          {score?<><ScoredMatch state={state} id={slot.id}/>
             {!readOnly&&<button className="es-secondary" onClick={()=>setPanel({type:"score",slot})}>Correct score</button>}</>:<p>No score</p>}</li>;
       })}</ol>
       {!!state.log.length&&<details><summary>Change history</summary><ul>{state.log.map((item,i)=><li key={i}>{item}</li>)}</ul></details>}

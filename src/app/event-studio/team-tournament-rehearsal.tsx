@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { View } from "@/lib/events/workspace";
 import { fixtureResult } from "@/lib/team-events/fixture";
-import { advanceTournament, currentStage, fixtureLocked, fixtureWinner, newTournament, poolNames, pools, replaceFixture, simulateStage,
+import { advanceTournament, currentStage, fixtureLocked, fixtureWinner, knockoutBracket, newTournament, poolNames, pools, pointsPerPoolWin, replaceFixture, simulateStage,
   stageReady, standings, tournamentFormat, type Stage, type TournamentFixture } from "@/lib/team-events/tournament";
+import DrawLadder from "./draw-ladder";
 import PlayerLabel from "./player-label";
 import { TeamFixtureWorkspace } from "./team-rehearsal";
 
@@ -25,7 +26,7 @@ export default function TeamTournamentRehearsal({view,onView,onExit}:{view:View;
 
   function open(f:TournamentFixture,from:View) {
     setSelected(f.id);
-    onView(fixtureLocked(event,f)?"results":from==="courts"?"courts":"home");
+    onView(fixtureLocked(event,f)||f.state.verified?"results":from==="courts"?"courts":"home");
   }
   function simulate(){
     const next=simulateStage(event), added=next.fixtures.filter(f=>f.state.verified).length-played;
@@ -83,25 +84,24 @@ export default function TeamTournamentRehearsal({view,onView,onExit}:{view:View;
     </section>}
     {(view==="draw"||view==="groups")&&<section aria-label="Team tournament draw">
       <h2>Tournament draw</h2>
-      <p>Only verified fixtures count toward standings. Ties in fixture wins are ordered by match difference, then point difference, then the displayed rehearsal seed.</p>
+      <p>Only verified fixtures count. A fixture win earns {pointsPerPoolWin} pool points and a loss earns 0. Teams tied on points are ranked by match difference, then point difference, then rehearsal seed.</p>
       {stageActions}
       <div className="es-team-grid">{poolNames.map(pool=><section className="es-connected-surface" key={pool}>
         <h3>Pool {pool}</h3>
         <table className="es-team-standings" aria-label={"Pool "+pool+" standings"}>
-          <thead><tr><th scope="col">Team</th><th scope="col"><abbr title="Played">P</abbr></th><th scope="col"><abbr title="Won">W</abbr></th>
+          <thead><tr><th scope="col">Team</th><th scope="col"><abbr title="Played">P</abbr></th><th scope="col"><abbr title="Won">W</abbr></th><th scope="col" aria-label="Points earned"><abbr title="Points earned">Pts</abbr></th>
             <th scope="col"><abbr title="Match difference">MD</abbr></th><th scope="col"><abbr title="Point difference">PD</abbr></th></tr></thead>
           <tbody>{standings(event,pool).map((row,index)=><tr key={row.team.name}>
             <th scope="row">{row.team.name} <small>Seed {row.seed}</small>{stageReady(event,"pool")&&index<2&&<span className="es-team-qualifier">Qualified</span>}</th>
-            <td>{row.played}</td><td>{row.wins}</td><td>{row.matchDiff}</td><td>{row.pointDiff}</td>
+            <td>{row.played}</td><td>{row.wins}</td><td><strong>{row.points}</strong></td><td>{row.matchDiff}</td><td>{row.pointDiff}</td>
           </tr>)}</tbody>
         </table>
         <ol className="es-team-list">{event.fixtures.filter(f=>f.pool===pool).map(card)}</ol>
       </section>)}</div>
-      <section aria-label="Knockout bracket">
-        <h3>Knockout bracket</h3>
-        {stage==="pool"?<p>Semifinal 1 is Pool A first vs Pool B second. Semifinal 2 is Pool B first vs Pool A second.</p>:
-          <ol className="es-team-list">{event.fixtures.filter(f=>f.stage!=="pool").map(card)}</ol>}
-      </section>
+      <DrawLadder label="Knockout bracket" stackOnMobile matches={knockoutBracket(event).map(({fixture,...node})=>({...node,action:fixture&&
+        <button type="button" className="es-secondary" onClick={()=>open(fixture,view)}>
+          {fixtureLocked(event,fixture)||fixture.state.verified?"View ":"Open "}{fixture.state.sides.a.name} vs {fixture.state.sides.b.name}
+        </button>}))}/>
     </section>}
     {view==="courts"&&<section aria-label="Tournament courts">
       <h2>Courts and scoring</h2><p>Rehearse one fixture at a time. Court assignments are local to each fixture, not a tournament-wide timetable.</p>

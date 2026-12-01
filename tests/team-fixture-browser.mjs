@@ -87,12 +87,17 @@ try {
   await button("Verify rehearsal result").click();
   await page.getByText("Verified in this rehearsal only.",{exact:false}).waitFor();
   const resultMatch=page.getByRole("listitem",{name:"Men’s Doubles · 35+",exact:true});
+  const matchWinners=resultMatch.locator(".es-team-winning-players");
+  assert.equal(await matchWinners.locator(".es-player-avatar").count(),2);
+  await matchWinners.getByText("Kai Lin",{exact:true}).waitFor();
   await button("Correct score",resultMatch).click();
   const correction=page.getByRole("dialog",{name:/Correct score/});
   await correction.getByRole("spinbutton").nth(0).fill("7");
   await correction.getByRole("spinbutton").nth(1).fill("11");
   await correction.getByLabel("Correction reason").fill("Check against scorecard");
   await button("Save correction",correction).click();
+  await matchWinners.getByText("Ravi Tan",{exact:true}).waitFor();
+  assert.equal(await matchWinners.getByText("Kai Lin",{exact:true}).count(),0);
   await page.getByText("Hive wins the fixture.",{exact:true}).waitFor();
   await page.getByText("Manshi 2–3 Hive",{exact:true}).waitFor();
   await button("Verify rehearsal result").click();
