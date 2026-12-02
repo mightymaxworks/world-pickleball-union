@@ -1,0 +1,16 @@
+// Draws address entrants by their locked roster position. An entrant's ID is
+// the verified event entry, not an account ID or a display name.
+export type EntrantKind="singles"|"doubles";
+export type Entrant={id:string;label:string};
+export function registeredEntrant(kind:EntrantKind,row:{id?:unknown;lead?:unknown;partner?:unknown}):Entrant|undefined{
+  if(typeof row.id!=="string"||typeof row.lead!=="string"||!row.lead)return;
+  if(kind==="singles")return row.partner==null?{id:row.id,label:row.lead}:undefined;
+  return typeof row.partner==="string"&&row.partner?{id:row.id,label:row.lead+" / "+row.partner}:undefined;
+}
+export function entryParticipantIds(lead:unknown,partner:unknown):string[]{
+  return [lead,partner].filter((id):id is string=>typeof id==="string"&&id.length>0);
+}
+export function singlesRunEnabled(){
+  const context=(globalThis as unknown as Record<symbol,{env?:{WPU_SINGLES_RUN_ENABLED?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
+  return (context?.env?.WPU_SINGLES_RUN_ENABLED??process.env.WPU_SINGLES_RUN_ENABLED)==="true";
+}

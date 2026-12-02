@@ -6,11 +6,19 @@ Discipline and draw format are separate dimensions. Registration and a visible r
 
 | Discipline | Setup and entries | Verified live run coverage |
 | --- | --- | --- |
-| Open, men’s and women’s singles | Setup and Passport entries for supported open entry rules | No live scoring or publication path yet. Rehearsal can exercise the draw engine. |
+| Open, men’s and women’s singles | Setup and Passport entries for supported open entry rules | Round robin and pools + knockout tested end to end through the default-off singles API. Event Studio has not enabled singles scoring. |
 | Open, men’s, women’s and mixed doubles | Setup, Passport entry and partner confirmation | Live run service supports eligible pools + knockout and free round robin. Straight single and double elimination are not live paths. |
 | Team | Setup and fictional rehearsal. Private pilot API adds Passport rosters, captain submissions and organiser operations for one six-team format | No public team entry, team result publication, or ranking awards yet. |
 
 Eligibility and payments have their own restrictions. Setup exposing a candidate format, ranking cutoff or handicap rule does not make it operational.
+
+## Singles backend acceptance
+
+The same tournament run, fixtures, standings, qualification, court and publication code serves singles and doubles. The locked entrant represents one verified event entry. A singles entrant has a single Passport player and no partner, while a doubles entrant uses the confirmed pair. Stable participant IDs drive the shared court and rest checks. Existing `pairs` fields are retained as compatibility names for the workspace and older saved runs.
+
+For the isolated test environment, set `WPU_SINGLES_RUN_ENABLED=true`. Authenticated organiser reads and commands use `entrantKind=singles` on the existing Run API (query string for GET, JSON for POST). Requests without the selector behave exactly as the existing doubles workspace. Public result verification and explicit republication use the existing workflow. Singles results produce no provisional ranking points. Disabling the organiser pilot does not retract results that were already published.
+
+Run `npm run build` then `npm run solo:tournament -- --verify-singles`. The sandbox covers open, men’s and women’s registration, category and age checks, shared court scheduling, both supported formats, corrected standings and finalists, Passport records and result republication. It reopens the saved database before confirming corrections. No schema migration is required.
 
 ## Private pilot API
 
@@ -36,7 +44,7 @@ This exercises real authenticated HTTP handlers with test Passports against a te
 
 ## Recommended completion sequence
 
-1. **Close the discipline gap.** Introduce a versioned entrant and fixture contract for individuals, pairs and teams. Adapt the existing doubles live run before moving it, then use the same contract for singles round robin and pools + knockout. Test open and gender-restricted singles, age cutoffs, score correction, resume and publication.
+1. **Close the discipline gap.** Introduce a versioned entrant and fixture contract for individuals, pairs and teams. The first shared singles/doubles entrant slice now passes the isolated backend tests. Next, validate singles against a controlled D1 environment and decide when to enable it for organisers. Extend the contract for team rosters without disrupting the established doubles flow.
 2. **Close the format gap.** Take single elimination live next, then double elimination with explicit reset, byes, withdrawals and no phantom losses. Keep match eligibility and scoring independent of the draw. Publish an organiser-facing coverage list showing which combinations are rehearsal-only and which are live.
 3. **Unify venue resources.** Give every physical court a stable ID, availability windows and an optional stream assignment. Use one event-wide scheduler across divisions and dates. Preview knock-on changes when moving a match. Enforce player rest, court conflicts and no moves once play starts unless explicitly reviewed.
 4. **Finish live team operations.** Move the private pilot into the shared lifecycle with real team names, per-player check-in, roster changes and explicit late withdrawal, substitution, tie and forfeit policies. Add a clearly separated promotion and publication path. Run real captains on separate accounts after API tests pass.
