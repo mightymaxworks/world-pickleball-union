@@ -14,10 +14,11 @@ import { newDivision } from "../src/lib/events/competition.ts";
 const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
 const privateTeam=process.argv.includes("--verify-private-team");
-assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>v==="--verify"||v==="--verify-private-team"),"Use --verify, --verify-private-team or no arguments");
+const singles=process.argv.includes("--verify-singles");
+assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>v==="--verify"||v==="--verify-private-team"||v==="--verify-singles"),"Use --verify, --verify-private-team, --verify-singles or no arguments");
 const host="localhost:"+port, base="http://"+host;
 const pepper=randomBytes(32).toString("hex");
-const dbDir=privateTeam?mkdtempSync(join(tmpdir(),"wpu-private-team-")):undefined;
+const dbDir=privateTeam||singles?mkdtempSync(join(tmpdir(),"wpu-tournament-")):undefined;
 const dbPath=dbDir?join(dbDir,"pilot.sqlite"):":memory:";
 let db=new DatabaseSync(dbPath);
 db.exec("PRAGMA foreign_keys=ON");
@@ -26,7 +27,7 @@ for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordle
   db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
 }
 globalThis[Symbol.for("__cloudflare-context__")]={env:{
-  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam?"true":"false",
+  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam?"true":"false",WPU_SINGLES_RUN_ENABLED:singles?"true":"false",
   WPU_DB:{prepare:sql=>({bind:(...args)=>({all:async()=>({results:db.prepare(sql).all(...args)})})})},
 }};
 const app=next({dev:false,hostname:"localhost",port});
@@ -105,11 +106,17 @@ try{
   db.prepare("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')").run(organisation,"Solo Test Club");
   db.prepare("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?")
     .run(randomUUID(),organisation,mail("organiser"));
-  if(privateTeam){
-    const {verifyPrivateTeam}=await import("../tests/private-team-tournament-http.mjs");
-    await verifyPrivateTeam({request,signIn,organiser,organisation,database:()=>db,reopen:()=>{
+  if(privateTeam||singles){
+    const sandbox={request,signIn,organiser,organisation,database:()=>db,reopen:()=>{
       db.close();db=new DatabaseSync(dbPath);db.exec("PRAGMA foreign_keys=ON");
-    }});
+    }};
+    if(privateTeam){
+      const {verifyPrivateTeam}=await import("../tests/private-team-tournament-http.mjs");
+      await verifyPrivateTeam(sandbox);
+    }else{
+      const {verifySingles}=await import("../tests/singles-tournament-http.mjs");
+      await verifySingles(sandbox);
+    }
     db.close();
     rmSync(dbDir,{recursive:true,force:true});
     await app.close();

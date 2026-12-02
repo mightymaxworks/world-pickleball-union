@@ -1,0 +1,176 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { newDivision } from "../src/lib/events/competition.ts";
+import { emptyDraft } from "../src/lib/events/model.ts";
+
+const studio="/api/event-studio";
+const path=studio+"/run";
+const win=(m,sideIndex)=>({kind:"score",a:m.a===sideIndex?11:7,b:m.b===sideIndex?11:7});
+const reverse=(o)=>({kind:"score",a:o.b,b:o.a});
+
+export async function verifySingles({request,signIn,organiser,organisation,database,reopen}){
+  const make=(kind,name,format,capacity,age)=>({...newDivision(kind,randomUUID(),[]),name,format,capacity,...(age?{minimumAge:age}:{})});
+  const men=make("mens-singles","Men’s Singles 35+", "round-robin",6,35);
+  const women=make("womens-singles","Women’s Singles", "pools",8);
+  const open=make("singles","Open Singles","round-robin",4);
+  const sections=[men,women,open];
+  const date=new Date(Date.now()+14*86400000).toISOString().slice(0,10);
+  const draft={...emptyDraft(),title:"Singles Acceptance Cup",date,timezone:"Asia/Singapore",venue:"Test Arena",divisions:sections};
+  const {data:{event:created}}=await request(studio,{cookie:organiser,status:201,body:{action:"create",organisation,draft}});
+  const {data:{event}}=await request(studio,{cookie:organiser,body:{action:"publish",id:created.id,revision:created.revision}});
+  const setup={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:"organiser@solo.wpu.test",terms:"Synthetic test entries."};
+  for(const d of sections){
+    const meta={event:event.id,division:d.id};
+    const {data}=await request(studio+"/entries",{cookie:organiser,body:{...meta,action:"save-setup",setupRevision:0,eventRevision:event.revision,settings:setup}});
+    await request(studio+"/entries",{cookie:organiser,body:{...meta,action:"open",setupRevision:data.setup.revision}});
+  }
+  const enter=(cookie,division,action,extra={},status=200)=>request("/api/events/entries",{
+    cookie,status,body:{action,event:event.slug,division:division.id,...extra},
+  });
+  async function passport(alias,name,index,division,birthDate,checkMissing=false){
+    const {cookie}=await signIn(alias,name,index);
+    if(checkMissing)await enter(cookie,division,"enter",{},422);
+    await enter(cookie,division,"birthDate",{birthDate});
+    return {cookie,name};
+  }
+  async function register(player,division){
+    const {data:{entry}}=await enter(player.cookie,division,"enter");
+    assert.equal(entry.status,"confirmed");
+    assert.equal(entry.invite,undefined);
+    assert.equal(database().prepare("SELECT partner_id FROM wpu_event_entries WHERE id=?").get(entry.id).partner_id,null);
+    return {...player,id:entry.id};
+  }
+  const adults=[];
+  for(let i=0;i<3;i++){
+    const player=await passport("singles-men-"+i,"Mens Entrant"+i,20+i*2,men,"1980-01-01",i===0);
+    adults.push(await register(player,men));
+  }
+  const young=await passport("singles-young","Young Entrant",26,men,"2005-01-01");
+  await enter(young.cookie,men,"enter",{},422);
+  const womenEntries=[];
+  for(let i=0;i<8;i++){
+    const player=await passport("singles-women-"+i,"Womens Entrant"+i,31+i*2,women,"1985-01-01");
+    womenEntries.push(await register(player,women));
+  }
+  await enter(adults[0].cookie,women,"enter",{},422);
+  await enter(womenEntries[0].cookie,men,"enter",{},422);
+  const openEntries=[];
+  for(const player of [adults[0],womenEntries[0],young])openEntries.push(await register(player,open));
+
+  const getPath=(d,kind)=>path+"?"+new URLSearchParams({event:event.id,...(d?{division:d.id}:{}),...(kind?{entrantKind:kind}:{})});
+  const resPath=d=>"/events/"+event.slug+"/results/"+d.id;
+  assert.deepEqual((await request(getPath(),{cookie:organiser})).data.divisions,[],"Event Studio’s default listing is unchanged.");
+  assert.equal((await request(getPath(undefined,"singles"),{cookie:organiser})).data.divisions.length,3);
+  await request(getPath(men),{cookie:organiser,status:404});
+  await request(getPath(men,"singles"),{cookie:adults[0].cookie,status:404});
+  const runs={};
+  async function load(d){
+    const {data:{run}}=await request(getPath(d,"singles"),{cookie:organiser});
+    runs[d.id]=run;
+    return run;
+  }
+  async function act(d,action,extra={},status=200){
+    const {data}=await request(path,{status,cookie:organiser,body:{action,event:event.id,division:d.id,
+      entrantKind:"singles",revision:runs[d.id].revision,...extra}});
+    if(data.run)runs[d.id]=data.run;
+    return data;
+  }
+  for(const [d,expected] of [[men,adults],[women,womenEntries],[open,openEntries]]){
+    const run=await load(d);
+    assert.equal(run.entrantKind,"singles");
+    assert.deepEqual(new Set(run.candidates.map(e=>e.label)),new Set(expected.map(e=>e.name)));
+    assert.ok(run.candidates.every(e=>!e.label.includes(" / ")));
+    await act(d,"check-in",{ids:run.candidates.map(e=>e.id)});
+    await act(d,"lock",{advance:2},409);
+    database().prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=? AND division_id=?").run(event.id,d.id);
+    await act(d,"lock",{advance:2});
+  }
+  const menMatches=runs[men.id].state.matches, womensPools=runs[women.id].state.pools;
+  assert.equal(menMatches.length,3);
+  assert.equal(womensPools.groups.length,2);
+  assert.equal(runs[women.id].state.matches.length,12);
+  await act(men,"schedule",{start:"09:00",minutes:15,courts:["Court 1"]});
+  // Distinct singles players have no placeholder/shared partner, so these coexist.
+  await act(women,"schedule",{start:"09:00",minutes:15,courts:["Court 2","Court 3","Court 4","Court 5"]});
+  await act(open,"schedule",{start:"12:00",minutes:15,courts:["Court 6"]});
+  const stateM=runs[men.id].state,stateO=runs[open.id].state;
+  const pM=stateM.pairs.findIndex(e=>e.id===adults[0].id),pO=stateO.pairs.findIndex(e=>e.id===openEntries[0].id);
+  const matchM=stateM.matches.find(m=>[m.a,m.b].includes(pM)), matchO=stateO.matches.find(m=>[m.a,m.b].includes(pO));
+  const blocked=await act(open,"match-court",{match:matchO.id,court:"Court 6",time:matchM.time,minutes:15,shiftLater:false,confirmed:true},422);
+  assert.match(blocked.error,/player/i);
+
+  for(const d of [men,women]){
+    const saved=await load(d);
+    assert.equal(saved.state.matches.every(m=>m.court&&m.time),true);
+    assert.equal(saved.state.pairs.some(e=>typeof e.id!=="string"),false);
+  }
+  const named=({pairs},index)=>pairs[index].label;
+  const record=async player=>(await request("/api/passport",{cookie:player.cookie})).data.passport.sportingRecord;
+  const card=async(d)=>database().prepare("SELECT public_json,public_revision FROM wpu_tournament_runs WHERE event_id=? AND division_id=?").get(event.id,d.id);
+  async function publishAndCorrect(d,target,newWinner,previousWinner,locate){
+    await request(resPath(d),{status:404});
+    await act(d,"publish",{},422);
+    await act(d,"publish",{confirmed:true});
+    const first=await card(d);
+    const result=JSON.parse(first.public_json);
+    assert.equal(result.entrantKind,"singles");
+    assert.equal(locate(result),previousWinner);
+    assert.match((await request(resPath(d))).data,/Organiser-verified results/);
+    const members=d.id===men.id?adults:womenEntries;
+    const player=members.find(e=>e.name===result.pairs[previousWinner]);
+    const published=await record(player);
+    assert.equal(published.records.length,1);
+    assert.equal(published.records[0].revision,first.public_revision);
+    assert.equal(published.records[0].placement.place,1);
+    assert.equal(published.records[0].partner,undefined);
+    assert.equal(published.records[0].award,undefined);
+    await act(d,"score",{match:target.id,outcome:reverse(target.outcome)},422);
+    await act(d,"score",{match:target.id,outcome:reverse(target.outcome),reason:"Checked signed singles scorecard"});
+    assert.equal(runs[d.id].corrections[0].reason,"Checked signed singles scorecard");
+    assert.deepEqual(await card(d),first,"A private score correction must not republish.");
+    assert.deepEqual(await record(player),published);
+    reopen();
+    await load(d);
+    assert.equal(runs[d.id].corrections[0].reason,"Checked signed singles scorecard");
+    await act(d,"publish",{confirmed:true});
+    const current=await card(d);
+    const revised=JSON.parse(current.public_json);
+    assert.equal(locate(revised),newWinner);
+    assert.ok(current.public_revision>first.public_revision);
+    assert.match((await request(resPath(d))).data,new RegExp(revised.pairs[newWinner]));
+    const updated=await record(player);
+    assert.equal(updated.records.length,1);
+    assert.equal(updated.records[0].placement.place,2);
+    assert.equal(updated.records[0].revision,current.public_revision);
+    assert.deepEqual(updated.seasons,[]);
+  }
+  await act(men,"publish",{confirmed:true},422);
+  await act(men,"start-match",{match:stateM.matches[0].id});
+  for(const m of runs[men.id].state.matches)await act(men,"score",{match:m.id,outcome:win(m,Math.min(m.a,m.b))});
+  const decisive=runs[men.id].state.matches.find(m=>[m.a,m.b].includes(0)&&[m.a,m.b].includes(1));
+  await publishAndCorrect(men,decisive,1,0,r=>r.standings[0].pair);
+
+  await act(women,"lock-knockout",{confirmed:true},422);
+  for(const m of runs[women.id].state.matches)await act(women,"score",{match:m.id,outcome:win(m,Math.min(m.a,m.b))});
+  await act(women,"lock-knockout",{confirmed:true});
+  await act(women,"schedule",{stage:"knockout",start:"14:00",minutes:15,courts:["Court 2","Court 3"]});
+  const knockout=runs[women.id].state.matches.filter(m=>m.stage==="knockout");
+  assert.equal(knockout.length,3);
+  for(const {id} of knockout){
+    const m=runs[women.id].state.matches.find(match=>match.id===id);
+    assert.ok(named(runs[women.id].state,m.a)&&named(runs[women.id].state,m.b));
+    await act(women,"start-match",{match:id});
+    await act(women,"score",{match:id,outcome:win(m,m.a)});
+  }
+  const final=runs[women.id].state.matches.at(-1);
+  const earlier=runs[women.id].state.matches.find(m=>m.stage==="knockout");
+  await act(women,"score",{match:earlier.id,outcome:reverse(earlier.outcome),reason:"Late correction"},409);
+  await publishAndCorrect(women,final,final.b,final.a,r=>r.final.winner);
+  await request(resPath(open),{status:404});
+  const env=globalThis[Symbol.for("__cloudflare-context__")].env;
+  env.WPU_SINGLES_RUN_ENABLED="false";
+  await request(getPath(women,"singles"),{cookie:organiser,status:404});
+  await act(women,"publish",{confirmed:true},404);
+  assert.match((await request(resPath(women))).data,/Organiser-verified results/);
+  console.log("Saved singles HTTP acceptance passed: Passport entry, shared courts, round robin, pools, knockout, corrections and republished results.");
+}
