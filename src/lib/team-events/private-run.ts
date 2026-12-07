@@ -1,0 +1,261 @@
+import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
+import { assignCourts, lineupIssues, lockLineups, saveScore, startMatch, submitLineup, substitute, suggestLineup,
+  verifyFixture, type FixtureState, type Lineup, type Player, type Team } from "./fixture.ts";
+import { advanceTournament, currentStage, fixtureWinner, knockoutBracket, newTournament, standings,
+  type Pool, type Tournament, type TournamentFixture } from "./tournament.ts";
+
+const labels=["Manshi","Summit","River","Hive","Metro","Horizon"] as const;
+type TeamLabel=typeof labels[number];
+type Member=Player&{person:string};
+type Registration={name:TeamLabel;members:Member[];captain?:string;checkedIn:boolean;inviteDigest?:string};
+type Stream={url:string;provider:string};
+type Correction={fixture:string;slot:string;score:Outcome;reason:string;changesDraw:boolean;previousDraw:string[];proposedDraw:string[];blocked:boolean};
+export type PrivateRun={version:1;eventDate:string;registration:Registration[];tournament?:Tournament;
+  streams:Record<string,Stream>;pending?:Correction;lastCorrection?:{reason:string;decision:"accepted"|"dismissed";note?:string}};
+export type Command=Record<string,unknown>;
+export type Actor={organiser:boolean;person:string;passport?:{name:string;birthDate:string;gender:"men"|"women"}};
+export class RunError extends Error {
+  constructor(public readonly status:number,message:string){super(message);}
+}
+function check(value:unknown,status:number,message:string):asserts value{
+  if(!value)throw new RunError(status,message);
+}
+const text=(v:unknown,limit=240)=>typeof v==="string"&&v.trim()&&v.trim().length<=limit?v.trim():undefined;
+export const createPrivateRun=(eventDate:string):PrivateRun=>({
+  version:1,eventDate,streams:{},registration:labels.map(name=>({name,members:[],checkedIn:false}))
+});
+const ageOn=(birth:string,day:string)=>Number(day.slice(0,4))-Number(birth.slice(0,4))-Number(day.slice(5)<birth.slice(5));
+const validCourt=(c:unknown):c is number=>typeof c==="number"&&Number.isInteger(c)&&c>=1&&c<=3;
+export function courtStream(value:unknown):Stream|undefined{
+  if(typeof value!=="string"||!value.trim()||value.length>2000)return;
+  try{
+    const url=new URL(value.trim());
+    if(url.protocol!=="https:"||url.username||url.password||url.port)return;
+    const host=url.hostname.toLowerCase();
+    if(!host.includes(".")||host==="localhost"||/^(?:\d+\.){3}\d+$/.test(host)||host.endsWith(".local"))return;
+    return {url:url.href,provider:host==="youtu.be"||host==="youtube.com"||host.endsWith(".youtube.com")?"YouTube":
+      host==="twitch.tv"||host.endsWith(".twitch.tv")?"Twitch":host==="vimeo.com"||host.endsWith(".vimeo.com")?"Vimeo":"Other"};
+  }catch{return;}
+}
+function lineup(value:unknown):Lineup{
+  check(value&&typeof value==="object"&&!Array.isArray(value),422,"Provide the match lineups.");
+  const entries=Object.entries(value);
+  check(entries.length===5&&entries.every(([key,ids])=>/^m[1-5]$/.test(key)&&Array.isArray(ids)&&ids.length===2&&ids.every(id=>Number.isInteger(id)&&id>0)),422,"Each match needs two valid roster players.");
+  return Object.fromEntries(entries) as Lineup;
+}
+function freshGroups(registration:Registration[]) {
+  const team=(name:TeamLabel)=>{
+    const roster=registration.find(r=>r.name===name)!;
+    return {name,players:roster.members.map(({id,name,age,gender})=>({id,name,age,gender}))};
+  };
+  return {A:[team("Manshi"),team("Summit"),team("River")],B:[team("Hive"),team("Metro"),team("Horizon")]};
+}
+const replace=(t:Tournament,f:TournamentFixture,state:FixtureState)=>({...t,fixtures:t.fixtures.map(row=>row.id===f.id?{...row,state}:row)});
+const fixturePair=(f:TournamentFixture)=>[f.state.sides.a.name,f.state.sides.b.name];
+function drawFor(t:Tournament){
+  const pools=t.fixtures.filter(f=>f.stage==="pool");
+  return advanceTournament({...t,fixtures:pools}).fixtures.filter(f=>f.stage==="semi");
+}
+function poolCorrection(t:Tournament,f:TournamentFixture,slot:string,score:Outcome,reason:string){
+  const changed=saveScore(f.state,slot,score,reason);
+  check(changed,422,"The corrected score is not valid.");
+  const verified=verifyFixture(changed);
+  check(verified,422,"Corrected fixture could not be verified.");
+  return replace(t,f,verified);
+}
+const pairKey=(f:TournamentFixture)=>fixturePair(f).join(" vs ");
+const sideIds=(f:TournamentFixture,slot:string)=>["a","b"].flatMap(side=>f.state.submitted[side as Team]?.[slot]??[]);
+const minute=(slot:FixtureState["courts"][string])=>slot.day*1440+slot.start;
+function scheduleFixture(t:Tournament,f:TournamentFixture):FixtureState {
+  check(f.state.locked,409,"Lock both lineups first.");
+  check(!f.state.started.length,409,"A started fixture already has its court times.");
+  // This pilot reserves whole fixture windows in sequence. Matches inside a fixture can use several courts.
+  const allocation=assignCourts(f.state);
+  check(!allocation.unplaced.length,422,"Not all matches fit the court plan.");
+  const bookings=t.fixtures.filter(row=>row!==f).flatMap(row=>Object.values(row.state.courts));
+  const first=Math.max(540,...bookings.map(s=>minute(s)+s.minutes+f.state.rules.rest));
+  const duration=Math.max(...Object.values(allocation.courts).map(slot=>slot.start+slot.minutes))-540;
+  const day=Math.floor(first/1440), localStart=Math.max(540,first%1440);
+  const anchor=localStart+duration<=1200?day*1440+localStart:(day+1)*1440+540;
+  const courts=Object.fromEntries(Object.entries(allocation.courts).map(([id,s])=>[id,{
+    ...s,day:Math.floor(anchor/1440),start:anchor%1440+s.start-540,
+  }]));
+  return checkBookings(t,f,{...f.state,courts});
+}
+function checkBookings(t:Tournament,f:TournamentFixture,state:FixtureState):FixtureState{
+  const courts=state.courts;
+  // Check the proposed offsets against all slots, including midnight boundary cases.
+  const proposed={...f,state};
+  const existing=[...t.fixtures.filter(row=>row!==f),proposed].flatMap(row=>Object.entries(row.state.courts).map(([id,s])=>({fixture:row,id,s})));
+  for(const [id,slot] of Object.entries(courts))for(const other of existing){
+    if(other.fixture===proposed&&other.id===id)continue;
+    const a=minute(slot),b=minute(other.s),rest=f.state.rules.rest;
+    const overlaps=a<b+other.s.minutes&&b<a+slot.minutes;
+    const tooClose=a<b+other.s.minutes+rest&&b<a+slot.minutes+rest;
+    check(!(slot.court===other.s.court&&overlaps)&&!(tooClose&&sideIds(proposed,id).some(p=>sideIds(other.fixture,other.id).includes(p))),409,"Court or player conflict across fixture windows.");
+  }
+  return proposed.state;
+}
+
+export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDigest?:string):PrivateRun{
+  const s=structuredClone(current);
+  const action=cmd.action;
+  const team=s.registration.find(r=>r.name===cmd.team);
+  const own=s.registration.find(r=>r.members.some(p=>p.person===actor.person));
+  if(action==="join"){
+    check(team&&secretDigest&&team.inviteDigest===secretDigest,404,"Team invitation not found.");
+    check(!s.tournament,409,"Registration is locked.");
+    check(actor.passport,422,"A verified Passport with birth date and gender is required.");
+    check(!own,409,"This Passport is already registered.");
+    check(team.members.length<12,409,"This team roster is full.");
+    const age=ageOn(actor.passport.birthDate,s.eventDate);
+    check(age>=19&&age<=110,422,"Players must be 19 or older on the event date for this pilot.");
+    team.checkedIn=false;
+    team.members.push({id:1+Math.max(0,...s.registration.flatMap(t=>t.members.map(p=>p.id))),person:actor.person,name:actor.passport.name,age,gender:actor.passport.gender});
+    return s;
+  }
+  if(action!=="submit-lineup")check(actor.organiser,403,"Only this event’s organiser can do that.");
+  if(action==="stream"){
+    check(validCourt(cmd.court),422,"Choose Court 1, 2 or 3.");
+    if(cmd.url===null)delete s.streams[cmd.court];
+    else{
+      const stream=courtStream(cmd.url);
+      check(stream,422,"Enter an HTTPS stream URL without credentials.");
+      s.streams[cmd.court]=stream;
+    }
+    return s;
+  }
+  if(!s.tournament){
+    if(action==="invite"){
+      check(team&&secretDigest,422,"Choose a team.");
+      team.inviteDigest=secretDigest;
+      return s;
+    }
+    if(action==="captain"){
+      check(team&&team.members.some(p=>p.id===cmd.player),422,"Choose a registered player on that team.");
+      team.captain=team.members.find(p=>p.id===cmd.player)!.person;
+      return s;
+    }
+    if(action==="check-in"){
+      check(team&&team.captain&&team.members.length>=6,422,"A checked-in team needs a captain and at least six players.");
+      team.checkedIn=true;
+      return s;
+    }
+    if(action==="lock-registration"){
+      check(s.registration.every(t=>t.checkedIn&&t.captain&&t.members.length>=6),409,"Check in all six teams before locking registration.");
+      s.tournament=newTournament(freshGroups(s.registration));
+      for(const {state} of s.tournament.fixtures)for(const side of ["a","b"] as const){
+        // Do not lock a roster that cannot form the fixed five-match lineup.
+        check(suggestLineup(state,side),422,state.sides[side].name+" cannot fill every match under the age, gender and appearance rules.");
+      }
+      for(const entry of s.registration)delete entry.inviteDigest;
+      return s;
+    }
+    throw new RunError(409,"Lock registration before running fixtures.");
+  }
+  const t=s.tournament;
+  if(action==="resolve-correction"){
+    const pending=s.pending;
+    check(pending,409,"There is no correction to review.");
+    const note=text(cmd.note);
+    check(note,422,"Record a review note.");
+    if(cmd.accept===false){s.lastCorrection={reason:pending.reason,decision:"dismissed",note};delete s.pending;return s;}
+    check(cmd.accept===true,422,"Choose whether to accept or dismiss the correction.");
+    check(!pending.blocked,409,"Knockout play has started. This correction would change the draw and needs a separate decision.");
+    const match=t.fixtures.find(f=>f.id===pending.fixture)!;
+    const result=poolCorrection(t,match,pending.slot,pending.score,pending.reason);
+    s.tournament=pending.changesDraw?{...result,fixtures:[...result.fixtures.filter(f=>f.stage==="pool"),
+      ...drawFor(result).map(proposed=>t.fixtures.find(existing=>existing.id===proposed.id&&pairKey(existing)===pairKey(proposed))??proposed)]}:result;
+    s.lastCorrection={reason:pending.reason,decision:"accepted",note};delete s.pending;
+    return s;
+  }
+  check(!s.pending,409,"Resolve the pending score correction first.");
+  if(action==="advance"){
+    const next=advanceTournament(t);
+    check(next!==t,409,"Verify every fixture in this stage before advancing.");
+    s.tournament=next;return s;
+  }
+  const f=t.fixtures.find(row=>row.id===cmd.fixture);
+  check(f,404,"Fixture not found.");
+  const side:Team|undefined=own?.name===f.state.sides.a.name?"a":own?.name===f.state.sides.b.name?"b":undefined;
+  if(action==="submit-lineup")check(side&&own?.captain===actor.person,403,"Only the captain of this team can submit its lineup.");
+  const slot=f.state.rules.slots.find(m=>m.id===cmd.match);
+  if(action==="correct-score"&&f.stage==="pool"&&currentStage(t)!=="pool"){
+    check(slot&&f.state.verified,409,"Only a verified pool score can enter this review.");
+    const reason=text(cmd.reason), score=parseOutcome(cmd.outcome,slot.bestOf);
+    check(reason&&score,422,"Provide a valid score and correction reason.");
+    const revised=poolCorrection(t,f,slot.id,score,reason);
+    const previousDraw=t.fixtures.filter(row=>row.stage==="semi").map(pairKey),proposedDraw=drawFor(revised).map(pairKey);
+    const changesDraw=previousDraw.join("|")!==proposedDraw.join("|");
+    s.pending={fixture:f.id,slot:slot.id,score,reason,previousDraw,proposedDraw,changesDraw,
+      blocked:changesDraw&&t.fixtures.some(row=>row.stage!=="pool"&&row.state.started.length>0)};
+    return s;
+  }
+  check(f.stage===currentStage(t),409,"This stage is locked.");
+  let next:FixtureState|undefined;
+  switch(action){
+    case "submit-lineup": {
+      const entries=lineup(cmd.lineup);
+      const issues=lineupIssues(f.state,side!,entries);
+      check(!issues.length,422,issues[0]);
+      next=submitLineup(f.state,side!,entries);break;
+    }
+    case "lock-lineups":next=lockLineups(f.state);break;
+    case "schedule":next=scheduleFixture(t,f);break;
+    case "substitute": {
+      check(slot&&(cmd.side==="a"||cmd.side==="b")&&text(cmd.reason),422,"Choose a match and side, and record a substitution reason.");
+      // Reuse the lineup validator, then keep the reserved court times if still conflict-free.
+      const revised=substitute({...f.state,courts:{}},cmd.side,slot.id,lineup(cmd.lineup),text(cmd.reason)!);
+      if(revised)next=checkBookings(t,f,{...revised,courts:f.state.courts});
+      break;
+    }
+    case "clear-schedule":
+      check(!f.state.started.length,409,"A started fixture cannot be cleared.");
+      next={...f.state,courts:{}};break;
+    case "start":
+      check(slot,422,"Choose a match.");
+      check(!t.fixtures.some(row=>row.id!==f.id&&row.state.started.some(id=>!row.state.scores[id])),409,"Finish the active fixture before starting another.");
+      next=startMatch(f.state,slot.id);break;
+    case "score":
+    case "correct-score": {
+      check(slot,422,"Choose a match.");
+      check(action==="correct-score"?!!f.state.scores[slot.id]:!f.state.scores[slot.id],409,"Use correction when replacing a saved score.");
+      const reason=action==="correct-score"?text(cmd.reason):undefined;
+      check(action!=="correct-score"||reason,422,"Record a correction reason.");
+      const outcome=parseOutcome(cmd.outcome,slot.bestOf);
+      check(outcome,422,"Enter a valid match score.");
+      next=saveScore(f.state,slot.id,outcome,reason);break;
+    }
+    case "verify":next=verifyFixture(f.state);break;
+    default:throw new RunError(400,"Unknown tournament command.");
+  }
+  check(next,409,"This fixture is not ready for that action.");
+  s.tournament=replace(t,f,next);
+  return s;
+}
+
+export function privateView(s:PrivateRun,actor:Actor){
+  const own=s.registration.find(r=>r.members.some(p=>p.person===actor.person));
+  check(actor.organiser||own,404,"Private tournament not found.");
+  const t=s.tournament;
+  const final=t?.fixtures.find(f=>f.stage==="final");
+  return {
+    eventDate:s.eventDate,phase:t?currentStage(t):"registration",champion:final?fixtureWinner(final.state)?.name:undefined,
+    teams:s.registration.map(({name,members,captain,checkedIn})=>({
+      name,registered:members.length,checkedIn,
+      ...(actor.organiser||own?.name===name?{members:members.map(({person,...p})=>({...p,captain:person===captain}))}:{})
+    })),
+    fixtures:t?.fixtures.map(f=>{
+      const {state}=f;
+      const side:Team|undefined=own?.name===state.sides.a.name?"a":own?.name===state.sides.b.name?"b":undefined;
+      const ownLineup=side&&state.submitted[side];
+      return {id:f.id,stage:f.stage,teams:fixturePair(f),slots:state.rules.slots,verified:state.verified,scores:state.scores,
+        courts:state.courts,
+        ...(actor.organiser||state.locked?{lineups:state.submitted}:ownLineup&&side?{lineups:{[side]:ownLineup}}:{}),
+        ...(actor.organiser?{history:state.log}:{})};
+    }),
+    standings:t?Object.fromEntries((["A","B"] as Pool[]).map(p=>[p,standings(t,p).map(({team,...row})=>({team:team.name,...row}))])):undefined,
+    bracket:t?knockoutBracket(t).map(({fixture,...node})=>({...node,fixture:fixture?.id})):undefined,
+    ...(actor.organiser?{streams:s.streams,pending:s.pending,lastCorrection:s.lastCorrection}:{})
+  };
+}
