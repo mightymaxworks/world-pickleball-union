@@ -10,14 +10,17 @@ import { isEventId } from "../events/model.ts";
 import { getPublicEvent } from "../events/service.ts";
 import { calculateProvisionalAwards, markBestTen, pilotDiscipline, PROVISIONAL_POLICY, verifiedPlacements, type AwardEdition, type RankingPolicyInput, type SportingRecord, type SportingResult } from "./sporting-record.ts";
 import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
-import { assignCourts, circleDraw, emptyRun, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type Pair, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
+import { entryParticipantIds, registeredEntrant, type EntrantKind } from "./entrant.ts";
+import { assignCourts, circleDraw, emptyRun, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
 const poolFormat="json_extract(r.division_json,'$.format')='pools'";
-const eligible=`r.kind IN ('doubles','mens-doubles','womens-doubles','mixed') AND (
+const rosterType=(kind:EntrantKind)=>kind==="singles"?"r.kind='singles'":"r.kind IN ('doubles','mens-doubles','womens-doubles','mixed')";
+const entryShape=(kind:EntrantKind)=>kind==="singles"?"t.partner_id IS NULL":"t.partner_id IS NOT NULL";
+const eligible=(kind:EntrantKind)=>`${rosterType(kind)} AND (
   (r.fee_minor=0 AND r.capacity BETWEEN ${MIN_PAIRS} AND ${MAX_PAIRS} AND json_extract(r.division_json,'$.format')='round-robin') OR
   (r.capacity BETWEEN ${MIN_POOL_PAIRS} AND ${MAX_POOL_PAIRS} AND ${poolFormat}))`;
 const fromRegistration="FROM wpu_event_registration r JOIN wpu_studio_events e ON e.id=r.event_id";
-const scoped=`r.event_id=? AND e.published_json IS NOT NULL AND ${eligible} AND ${organiserPredicate("e.organisation_id")}`;
+const runScope=(kind:EntrantKind)=>`r.event_id=? AND e.published_json IS NOT NULL AND ${eligible(kind)} AND ${organiserPredicate("e.organisation_id")}`;
 const activeOffers="EXISTS(SELECT 1 FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id AND t.status='offered' AND t.hold_until>unixepoch())";
 
 export async function tournamentRunReady() {
@@ -25,7 +28,8 @@ export async function tournamentRunReady() {
   return row?.n===2;
 }
 
-export async function runChoices(account:string,event:string) {
+export async function runChoices(account:string,event:string,entrantKind:EntrantKind="doubles") {
+  const scoped=runScope(entrantKind);
   return (await queryD1(`SELECT r.division_id,r.division_name,coalesce(x.revision,0) AS revision,x.public_revision
     ${fromRegistration} LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE ${scoped} ORDER BY r.division_name,r.division_id`,[event,account])).map(r=>({
@@ -33,7 +37,8 @@ export async function runChoices(account:string,event:string) {
   }));
 }
 
-export async function runWorkspace(account:string,event:string,division:string) {
+export async function runWorkspace(account:string,event:string,division:string,entrantKind:EntrantKind="doubles") {
+  const scoped=runScope(entrantKind);
   const [row]=await queryD1(`SELECT r.division_name,r.closes_at,r.event_date,r.time_zone,${activeOffers} AS offers,
     json_array_length(e.published_json,\'$.programme.divisions\') AS event_division_count,e.slug,x.revision,x.state_json,x.public_revision,x.public_json, r.division_json,(SELECT json_extract(d.value,'$.matchFormats') FROM json_each(e.published_json,'$.programme.divisions') d
       WHERE json_extract(d.value,'$.id')=r.division_id LIMIT 1) AS match_formats, (${poolFormat}) AS pools_format
@@ -41,6 +46,7 @@ export async function runWorkspace(account:string,event:string,division:string) 
     WHERE ${scoped} AND r.division_id=?`,[event,account,division]);
   if(!row)return null;
   const state=row.state_json?JSON.parse(String(row.state_json)) as RunState:emptyRun();
+  if(entrantKind==="singles")state.entrantKind="singles";
   const poolFormatEnabled=row.pools_format===1;
   if(!state.pairs.length){
     const rules=JSON.parse(String(row.division_json));
@@ -51,8 +57,8 @@ export async function runWorkspace(account:string,event:string,division:string) 
   const [confirmed,audit,priorLengths,awardAudit]=await Promise.all([
     state.pairs.length?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner
       ${fromRegistration} JOIN wpu_event_entries t ON t.event_id=r.event_id AND t.division_id=r.division_id
-      JOIN wpu_persons l ON l.id=t.lead_id JOIN wpu_persons p ON p.id=t.partner_id
-      WHERE ${scoped} AND r.division_id=? AND t.status='confirmed'
+      JOIN wpu_persons l ON l.id=t.lead_id LEFT JOIN wpu_persons p ON p.id=t.partner_id
+      WHERE ${scoped} AND r.division_id=? AND t.status='confirmed' AND ${entryShape(entrantKind)}
       ORDER BY t.created_at,t.id LIMIT ${maxPairs+1}`,[event,account,division]),
     row.revision?queryD1(`SELECT a.revision,a.detail_json,a.recorded_at
       ${fromRegistration} JOIN wpu_tournament_run_audit a ON a.event_id=r.event_id AND a.division_id=r.division_id
@@ -76,10 +82,10 @@ export async function runWorkspace(account:string,event:string,division:string) 
   }
   const publicState=row.public_json?JSON.parse(String(row.public_json)) as PublicRun:undefined;
   const publicFinal=publicState?.matches.filter(m=>m.stage==="knockout").at(-1);
-  return {publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
+  return {entrantKind,publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
-    candidates:confirmed.map((p):Pair=>({id:String(p.id),label:String(p.lead)+" / "+String(p.partner)})),
+    candidates:confirmed.flatMap(p=>{const entry=registeredEntrant(entrantKind,p);return entry?[entry]:[];}),
     provisionalPublications:awardAudit.map(r=>{
       const item=JSON.parse(String(r.detail_json)) as {replaces:number|null;provisional:AwardEdition};
       return {revision:Number(r.revision),at:String(r.recorded_at),replaces:item.replaces,edition:item.provisional};
@@ -98,7 +104,7 @@ async function otherCourtRuns(event:string,division:string,state:RunState,day:st
     const ids=[...new Set([state,...peers.map(p=>p.state)].flatMap(s=>s.pairs.map(p=>p.id)))];
     for(const row of await queryD1(`SELECT id,lead_id,partner_id FROM wpu_event_entries
       WHERE event_id=? AND id IN (SELECT value FROM json_each(?))`,[event,JSON.stringify(ids)]))
-      players.set(String(row.id),[String(row.lead_id),String(row.partner_id)]);
+      players.set(String(row.id),entryParticipantIds(row.lead_id,row.partner_id));
   }
   return {peers,players,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision]))};
 }
@@ -110,8 +116,8 @@ async function liveCourtContext(account:string,event:string,division:string,stat
   return {peers,players,guard,workspace,check:{day,division,plan:workspace?.revision?workspace.book.plans[0]:undefined,peers,players}};
 }
 
-export async function liveCourtRehearsal(account:string,event:string,division:string):Promise<CourtRehearsalSnapshot|null>{
-  const run=await runWorkspace(account,event,division);
+export async function liveCourtRehearsal(account:string,event:string,division:string,entrantKind:EntrantKind="doubles"):Promise<CourtRehearsalSnapshot|null>{
+  const run=await runWorkspace(account,event,division,entrantKind);
   if(!run?.state.matches.length)return null;
   const {check,peers,players}=await liveCourtContext(account,event,division,run.state,run.eventDate);
   // The browser needs equality across divisions, not permanent person identifiers.
@@ -144,8 +150,10 @@ async function previewRankingInput(event:string,division:string,slug:string,prio
 }
 
 const fail=(status:number,error:string)=>({ok:false as const,status,error});
-export async function changeRun(account:string,event:string,division:string,command:Record<string,unknown>) {
-  const run=await runWorkspace(account,event,division);
+export async function changeRun(account:string,event:string,division:string,command:Record<string,unknown>,entrantKind:EntrantKind="doubles") {
+  const scoped=runScope(entrantKind);
+  const unit=entrantKind==="singles"?"player":"pair";
+  const run=await runWorkspace(account,event,division,entrantKind);
   if(!run)return fail(404,"This division is not available in Run tournament.");
   if(command.revision!==run.revision)return fail(409,"This division changed. Reload before saving.");
   let state=run.state;
@@ -165,15 +173,15 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(state.pairs.length)return fail(409,"The roster is already locked.");
     const ids=command.ids;
     if(!Array.isArray(ids)||ids.length>run.maxPairs||new Set(ids).size!==ids.length||
-      !ids.every(id=>isEventId(id)&&run.candidates.some(p=>p.id===id)))return fail(422,"Choose pairs from the confirmed entries.");
+      !ids.every(id=>isEventId(id)&&run.candidates.some(p=>p.id===id)))return fail(422,"Choose "+unit+"s from the confirmed entries.");
     state.checkedIn=ids;
     detail={checkedIn:ids};
   }else if(action==="lock"){
     if(state.pairs.length)return fail(409,"The roster is already locked.");
     if(!run.registrationClosed||run.activeOffers)return fail(409,"Wait for the entry deadline and any active waitlist offers before locking the roster.");
     const pairs=run.candidates.filter(p=>state.checkedIn.includes(p.id));
-    if(pairs.length!==state.checkedIn.length)return fail(409,"A checked-in pair is no longer confirmed. Review check-in before locking.");
-    if(pairs.length<run.minPairs||pairs.length>run.maxPairs)return fail(422,"Check in between "+run.minPairs+" and "+run.maxPairs+" confirmed pairs.");
+    if(pairs.length!==state.checkedIn.length)return fail(409,"A checked-in "+unit+" is no longer confirmed. Review check-in before locking.");
+    if(pairs.length<run.minPairs||pairs.length>run.maxPairs)return fail(422,"Check in between "+run.minPairs+" and "+run.maxPairs+" confirmed "+unit+"s.");
     if(run.poolFormat&&command.advance!==undefined&&command.advance!==1&&command.advance!==2)return fail(422,"Choose one or two qualifiers per pool.");
     state.pairs=pairs;
     if(run.poolFormat){
@@ -185,7 +193,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else if(action==="move-pool"){
     const {from,to,pair,swap}=command;
     if(typeof from!=="number"||typeof to!=="number"||typeof pair!=="number"||swap!==undefined&&typeof swap!=="number"||
-      ![from,to,pair,...(swap===undefined?[]:[swap])].every(Number.isInteger))return fail(422,"Choose valid pools and a pair.");
+      ![from,to,pair,...(swap===undefined?[]:[swap])].every(Number.isInteger))return fail(422,"Choose valid pools and a "+unit+".");
     const amended=moveLivePool(state,from,to,pair,swap);
     if(!amended)return fail(409,"Pool changes must leave enough entries in each pool and must happen before a score is recorded.");
     if(state.matches.some(m=>m.court)&&command.confirmed!==true)return fail(422,"Confirm that changing groups clears their court schedule.");
@@ -254,7 +262,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(match.startedAt)return {ok:true as const,run};
     const other=state.matches.find(m=>m.id!==match.id&&m.startedAt&&!m.outcome&&
       (m.court?.toLowerCase()===match.court?.toLowerCase()||[m.a,m.b].some(i=>i===match.a||i===match.b)));
-    if(other)return fail(422,"Another match is already in play on that court or for one of these pairs.");
+    if(other)return fail(422,"Another match is already in play on that court or for one of these "+unit+"s.");
     const {peers,players,guard}=await otherCourtRuns(event,division,state,run.eventDate);
     const playing=new Set([match.a,match.b].flatMap(i=>players.get(state.pairs[i].id)??[]));
     for(const peer of peers)if(peer.state.matches.some(m=>m.startedAt&&!m.outcome&&
@@ -267,7 +275,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else if(action==="proposed-court-move"){
     const proposal=readCourtProposal(command.proposal);
     if(!proposal||proposal.division!==division)return fail(422,"Choose a checked proposal for this division.");
-    const [workspace,choices]=await Promise.all([loadSchedule(account,event),runChoices(account,event)]);
+    const [workspace,choices]=await Promise.all([loadSchedule(account,event),runChoices(account,event,entrantKind)]);
     if(run.eventDivisionCount!==1||choices.length!==1||choices[0].id!==division)return fail(422,"Direct rehearsal moves are supported for a single live division only.");
     if(!workspace||workspace.eventRevision!==proposal.eventRevision||workspace.revision!==proposal.scheduleRevision)
       return fail(409,"The court plan changed. Run rehearsal again before using this move.");
@@ -302,7 +310,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(command.confirmed!==true)return fail(422,"Confirm that the organiser has verified the results.");
     const pools:PublicPool[]|undefined=state.pools?livePoolTables(state).map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...r})=>({pair:entry.pair,...r}))})):undefined;
     const result=publicRun(state,pools);
-    const input=await previewRankingInput(event,division,run.slug,run.publishedRevision);
+    const input=entrantKind==="doubles"?await previewRankingInput(event,division,run.slug,run.publishedRevision):undefined;
     publish=JSON.stringify(result);
     // The existing publish trigger appends the edition in the same transaction as the verified result.
     detail={matches:state.matches.length,replaces:run.publishedRevision,...(input?{provisional:calculateProvisionalAwards(result,input)}:{})};
@@ -310,7 +318,7 @@ export async function changeRun(account:string,event:string,division:string,comm
 
   const currentPlan=planGuard?`AND e.revision=? AND coalesce((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=?
     ${planGuard.single?`AND json_array_length(e.published_json,'$.programme.divisions')=1 AND
-      (SELECT count(*) FROM wpu_event_registration r JOIN wpu_studio_events e2 ON e2.id=r.event_id WHERE e2.id=e.id AND ${eligible})=1`:""}`:"";
+      (SELECT count(*) FROM wpu_event_registration r JOIN wpu_studio_events e2 ON e2.id=r.event_id WHERE e2.id=e.id AND ${eligible(entrantKind)})=1`:""}`:"";
   const currentPeers=peerGuard!==null?`AND (SELECT json_group_array(json_array(division_id,revision)) FROM
     (SELECT division_id,revision FROM wpu_tournament_runs WHERE event_id=e.id AND division_id<>r.division_id ORDER BY division_id))=?`:"";
   const rows=await queryD1(`INSERT INTO wpu_tournament_runs(event_id,division_id,revision,state_json,public_json,public_revision,actor_account_id,action,detail_json)
@@ -318,7 +326,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     WHERE ${scoped} AND r.division_id=? ${currentPlan} ${currentPeers} AND
       (? IS NULL OR (r.closes_at<=unixepoch() AND NOT ${activeOffers} AND
         (SELECT count(*) FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id
-          AND t.status='confirmed' AND t.partner_id IS NOT NULL AND t.id IN (SELECT value FROM json_each(?)))=?))
+          AND t.status='confirmed' AND ${entryShape(entrantKind)} AND t.id IN (SELECT value FROM json_each(?)))=?))
     ON CONFLICT(event_id,division_id) DO UPDATE SET revision=excluded.revision,state_json=excluded.state_json,
       public_json=coalesce(excluded.public_json,wpu_tournament_runs.public_json),
       public_revision=coalesce(excluded.public_revision,wpu_tournament_runs.public_revision),
@@ -327,7 +335,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     [nextRevision,JSON.stringify(state),publish,publish?nextRevision:null,account,action,JSON.stringify(detail),event,account,division,...(planGuard?[planGuard.event,planGuard.schedule]:[]),...(peerGuard!==null?[peerGuard]:[]),
       lockIds?1:null,JSON.stringify(lockIds??[]),lockIds?.length??0,run.revision]);
   if(!rows.length)return fail(409,"The roster or workspace changed. Reload before saving.");
-  return {ok:true as const,run:await runWorkspace(account,event,division)};
+  return {ok:true as const,run:await runWorkspace(account,event,division,entrantKind)};
 }
 
 const publicScope="e.slug=? AND e.published_json IS NOT NULL AND o.status='verified' AND x.public_json IS NOT NULL";
@@ -383,14 +391,14 @@ export async function passportSportingRecord(account:string):Promise<SportingRec
       json_extract(e.published_json,'$.programme.title') AS event_title,x.public_json,pos.key AS pair_index,
       partner.display_name AS partner,json_extract(audit.detail_json,'$.provisional') AS edition
     FROM wpu_accounts account JOIN wpu_event_entries t ON (t.lead_id=account.person_id OR t.partner_id=account.person_id)
-    JOIN wpu_persons partner ON partner.id=CASE WHEN t.lead_id=account.person_id THEN t.partner_id ELSE t.lead_id END
+    LEFT JOIN wpu_persons partner ON partner.id=CASE WHEN t.lead_id=account.person_id THEN t.partner_id ELSE t.lead_id END
     JOIN wpu_tournament_runs x ON x.event_id=t.event_id AND x.division_id=t.division_id
     JOIN wpu_event_registration r ON r.event_id=x.event_id AND r.division_id=x.division_id
     JOIN wpu_studio_events e ON e.id=x.event_id JOIN wpu_organisations o ON o.id=e.organisation_id
     JOIN json_each(x.state_json,'$.pairs') pos ON json_extract(pos.value,'$.id')=t.id
     LEFT JOIN wpu_tournament_run_audit audit ON audit.event_id=x.event_id AND audit.division_id=x.division_id
       AND audit.revision=x.public_revision AND audit.action='publish'
-    WHERE account.id=? AND account.status='active' AND x.public_json IS NOT NULL AND e.published_json IS NOT NULL AND o.status='verified'
+    WHERE account.id=? AND account.status='active' AND (r.kind='singles' OR partner.id IS NOT NULL) AND x.public_json IS NOT NULL AND e.published_json IS NOT NULL AND o.status='verified'
     ORDER BY r.event_date DESC,audit.recorded_at DESC,e.slug,x.division_id`,[account]);
   for(const row of rows){
     const index=Number(row.pair_index);
@@ -399,7 +407,7 @@ export async function passportSportingRecord(account:string):Promise<SportingRec
     const edition:AwardEdition|undefined=row.edition?JSON.parse(String(row.edition)):undefined;
     const award=edition?.awards[index];
     records.push({eventSlug:String(row.slug),divisionId:String(row.division_id),event:String(row.event_title),division:String(row.division_name),
-      date:String(row.event_date),partner:String(row.partner),revision:Number(row.public_revision),placement,
+      date:String(row.event_date),...(typeof row.partner==="string"?{partner:row.partner}:{}),revision:Number(row.public_revision),placement,
       ...(award&&edition?.policy===PROVISIONAL_POLICY?{award:{...award,policy:edition.policy,tier:edition.tier,discipline:edition.discipline,season:edition.season,counted:false}}:{})});
   }
   const seasons=markBestTen(records);

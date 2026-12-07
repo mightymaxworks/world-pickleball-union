@@ -59,14 +59,15 @@ export function checkLiveKnockout(state:RunState,mode:LiveDrawMode="random",inpu
   if(!p||ranked.length<2)return {error:"Finish all pool matches before locking the knockout draw."};
   const points:Record<string,number>={};
   if(mode==="seeded"){
+    const unit=state.entrantKind==="singles"?"player":"pair";
     const winners=ranked.filter(q=>q.place===1);
     if(!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).length!==winners.length)
-      return {error:"Enter frozen seeding points for each pool winner (0 for an unranked pair)."};
+      return {error:"Enter frozen seeding points for each pool winner (0 for an unranked "+unit+")."};
     const values=input as Record<string,unknown>;
     for(const q of winners){
       const id=state.pairs[q.pair].id, value=Object.hasOwn(values,id)?values[id]:undefined;
       if(typeof value!=="number"||!Number.isSafeInteger(value)||value<0)
-        return {error:"Enter valid frozen seeding points for each current pool winner (0 for an unranked pair)."};
+        return {error:"Enter valid frozen seeding points for each current pool winner (0 for an unranked "+unit+")."};
       points[qualifierKey(q)]=value;
     }
   }

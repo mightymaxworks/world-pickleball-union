@@ -1,10 +1,16 @@
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
 import { isEventId } from "@/lib/events/model";
 import { getEvent } from "@/lib/events/service";
+import { singlesRunEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
 import { changeRun, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Run tournament is temporarily unavailable.");
+function entrant(value:unknown):EntrantKind|Response {
+  if(value===null||value===undefined||value==="doubles")return "doubles";
+  if(value!=="singles")return controlError(400,"Choose singles or doubles.");
+  return singlesRunEnabled()?"singles":controlError(404,"Division not available in Run tournament.");
+}
 async function scope(event:unknown) {
   const account=await signedInAccount();
   if(!account)return controlError(401,"Sign in to Event Studio.");
@@ -18,14 +24,16 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const ctx=await scope(q.get("event"));
     if(ctx instanceof Response)return ctx;
+    const entrantKind=entrant(q.get("entrantKind"));
+    if(entrantKind instanceof Response)return entrantKind;
     const division=q.get("division");
-    if(division===null)return controlJson({divisions:await runChoices(ctx.account,ctx.event)});
+    if(division===null)return controlJson({divisions:await runChoices(ctx.account,ctx.event,entrantKind)});
     if(!isEventId(division))return controlError(400,"Choose a division.");
     if(q.get("view")==="rehearsal"){
-      const snapshot=await liveCourtRehearsal(ctx.account,ctx.event,division);
+      const snapshot=await liveCourtRehearsal(ctx.account,ctx.event,division,entrantKind);
       return snapshot?controlJson({snapshot}):controlError(422,"Lock the live roster and create matches before starting this rehearsal.");
     }
-    const run=await runWorkspace(ctx.account,ctx.event,division);
+    const run=await runWorkspace(ctx.account,ctx.event,division,entrantKind);
     return run?controlJson({run}):controlError(404,"Division not available in Run tournament.");
   }catch{return unavailable();}
 }
@@ -36,7 +44,9 @@ export async function POST(request:Request) {
     if(!body||!isEventId(body.division))return controlError(400,"Choose a division.");
     const ctx=await scope(body.event);
     if(ctx instanceof Response)return ctx;
-    const result=await changeRun(ctx.account,ctx.event,body.division,body);
+    const entrantKind=entrant(body.entrantKind);
+    if(entrantKind instanceof Response)return entrantKind;
+    const result=await changeRun(ctx.account,ctx.event,body.division,body,entrantKind);
     return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({run:result.run})):controlError(result.status,result.error);
   }catch{return unavailable();}
 }

@@ -19,6 +19,7 @@ jobs:
       - run: node --test tests/sporting-record.test.mjs tests/team-fixture.test.mjs tests/team-tournament.test.mjs
       - run: npm run solo:tournament -- --verify
       - run: npm run solo:tournament -- --verify-private-team
+      - run: npm run solo:tournament -- --verify-singles
       - run: npx playwright install --with-deps chromium
       - name: Run the solo role-switching and publication flow in Chromium
         run: |

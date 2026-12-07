@@ -10,7 +10,7 @@ export const disciplineLabel:Record<PilotDiscipline,string>={"mens-doubles":"Men
 export type Award={points:number;placePoints:number;fieldPercent:number};
 export type AwardEdition=RankingPolicyInput&{policy:typeof PROVISIONAL_POLICY;fieldSize:number;awards:Record<string,Award>};
 export type SportingResult={
-  eventSlug:string;divisionId:string;event:string;division:string;date:string;partner:string;revision:number;
+  eventSlug:string;divisionId:string;event:string;division:string;date:string;partner?:string;revision:number;
   placement:Placement;award?:Award&RankingPolicyInput&{counted:boolean;policy:typeof PROVISIONAL_POLICY};
 };
 
