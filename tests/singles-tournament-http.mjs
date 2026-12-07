@@ -8,7 +8,7 @@ const path=studio+"/run";
 const win=(m,sideIndex)=>({kind:"score",a:m.a===sideIndex?11:7,b:m.b===sideIndex?11:7});
 const reverse=(o)=>({kind:"score",a:o.b,b:o.a});
 
-export async function verifySingles({request,signIn,organiser,organisation,database,reopen}){
+export async function verifySingles({request,signIn,organiser,organisation,query,reopen}){
   const make=(kind,name,format,capacity,age)=>({...newDivision(kind,randomUUID(),[]),name,format,capacity,...(age?{minimumAge:age}:{})});
   const men=make("mens-singles","Men’s Singles 35+", "round-robin",6,35);
   const women=make("womens-singles","Women’s Singles", "pools",8);
@@ -37,7 +37,7 @@ export async function verifySingles({request,signIn,organiser,organisation,datab
     const {data:{entry}}=await enter(player.cookie,division,"enter");
     assert.equal(entry.status,"confirmed");
     assert.equal(entry.invite,undefined);
-    assert.equal(database().prepare("SELECT partner_id FROM wpu_event_entries WHERE id=?").get(entry.id).partner_id,null);
+    assert.equal((await query("SELECT partner_id FROM wpu_event_entries WHERE id=?",entry.id))[0].partner_id,null);
     return {...player,id:entry.id};
   }
   const adults=[];
@@ -82,7 +82,7 @@ export async function verifySingles({request,signIn,organiser,organisation,datab
     assert.ok(run.candidates.every(e=>!e.label.includes(" / ")));
     await act(d,"check-in",{ids:run.candidates.map(e=>e.id)});
     await act(d,"lock",{advance:2},409);
-    database().prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=? AND division_id=?").run(event.id,d.id);
+    await query("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=? AND division_id=?",event.id,d.id);
     await act(d,"lock",{advance:2});
   }
   const menMatches=runs[men.id].state.matches, womensPools=runs[women.id].state.pools;
@@ -106,7 +106,7 @@ export async function verifySingles({request,signIn,organiser,organisation,datab
   }
   const named=({pairs},index)=>pairs[index].label;
   const record=async player=>(await request("/api/passport",{cookie:player.cookie})).data.passport.sportingRecord;
-  const card=async(d)=>database().prepare("SELECT public_json,public_revision FROM wpu_tournament_runs WHERE event_id=? AND division_id=?").get(event.id,d.id);
+  const card=async(d)=>(await query("SELECT public_json,public_revision FROM wpu_tournament_runs WHERE event_id=? AND division_id=?",event.id,d.id))[0];
   async function publishAndCorrect(d,target,newWinner,previousWinner,locate){
     await request(resPath(d),{status:404});
     await act(d,"publish",{},422);
@@ -129,7 +129,7 @@ export async function verifySingles({request,signIn,organiser,organisation,datab
     assert.equal(runs[d.id].corrections[0].reason,"Checked signed singles scorecard");
     assert.deepEqual(await card(d),first,"A private score correction must not republish.");
     assert.deepEqual(await record(player),published);
-    reopen();
+    await reopen();
     await load(d);
     assert.equal(runs[d.id].corrections[0].reason,"Checked signed singles scorecard");
     await act(d,"publish",{confirmed:true});

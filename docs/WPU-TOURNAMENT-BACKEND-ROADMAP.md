@@ -20,6 +20,14 @@ For the isolated test environment, set `WPU_SINGLES_RUN_ENABLED=true`. Authentic
 
 Run `npm run build` then `npm run solo:tournament -- --verify-singles`. The sandbox covers open, men’s and women’s registration, category and age checks, shared court scheduling, both supported formats, corrected standings and finalists, Passport records and result republication. It reopens the saved database before confirming corrections. No schema migration is required.
 
+## Standalone single elimination
+
+Opt in only in the test environment with `WPU_STANDALONE_KNOCKOUT_ENABLED=true`. The Run API requires `format=single-elimination` and the registered division must use that format. Free fields of 2–64 entrants are supported. Singles additionally needs the singles flag and `entrantKind=singles`. Existing Event Studio discovery stays unchanged.
+
+At roster lock supply `confirmed: true` and `seedOrder` with each checked-in entry ID exactly once, ranked strongest first. The server records the draw, distributes byes in seed order, and schedules and scores only real matches. Walkovers advance the winner, corrections to earlier rounds are blocked once a later round starts, and the current public result changes only when the corrected edition is republished. No ranking awards are issued for this pilot.
+
+After building, run `WPU_QA_NATIVE_D1=1 WPU_QA_KNOCKOUT=1 npm run solo:tournament -- --verify-singles`. This uses the local Cloudflare D1 runtime with temporary, reopenable storage, never the production database. Native D1 is also exercised by the private team journey using `WPU_QA_NATIVE_D1=1 npm run solo:tournament -- --verify-private-team`.
+
 ## Private pilot API
 
 No Event Studio UI change. The flag `WPU_PRIVATE_TEAM_PILOT_ENABLED` is off by default. Apply `database/wpu-private-team-tournament-v1.sql` only to the intended test database before enabling it there. The pilot does not require production schema or data changes.
@@ -45,7 +53,7 @@ This exercises real authenticated HTTP handlers with test Passports against a te
 ## Recommended completion sequence
 
 1. **Close the discipline gap.** Introduce a versioned entrant and fixture contract for individuals, pairs and teams. The first shared singles/doubles entrant slice now passes the isolated backend tests. Next, validate singles against a controlled D1 environment and decide when to enable it for organisers. Extend the contract for team rosters without disrupting the established doubles flow.
-2. **Close the format gap.** Take single elimination live next, then double elimination with explicit reset, byes, withdrawals and no phantom losses. Keep match eligibility and scoring independent of the draw. Publish an organiser-facing coverage list showing which combinations are rehearsal-only and which are live.
+2. **Close the format gap.** Validate single elimination with organisers, then implement double elimination with explicit reset, byes, withdrawals and no phantom losses. Keep match eligibility and scoring independent of the draw. Publish an organiser-facing coverage list showing which combinations are rehearsal-only and which are live.
 3. **Unify venue resources.** Give every physical court a stable ID, availability windows and an optional stream assignment. Use one event-wide scheduler across divisions and dates. Preview knock-on changes when moving a match. Enforce player rest, court conflicts and no moves once play starts unless explicitly reviewed.
 4. **Finish live team operations.** Move the private pilot into the shared lifecycle with real team names, per-player check-in, roster changes and explicit late withdrawal, substitution, tie and forfeit policies. Add a clearly separated promotion and publication path. Run real captains on separate accounts after API tests pass.
 5. **Make publication auditable.** Publish verified, versioned standings, brackets and match records together. Make correction impact review visible and protect already-started play. Add operational exports, then separately prove singles, doubles and team ranking ledgers and award reversals.

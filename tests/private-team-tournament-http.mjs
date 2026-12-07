@@ -4,7 +4,7 @@ import { newFixture,suggestLineup } from "../src/lib/team-events/fixture.ts";
 
 const names=["Manshi","Summit","River","Hive","Metro","Horizon"];
 const api="/api/event-studio/private-team";
-export async function verifyPrivateTeam({request,signIn,organiser,organisation,database,reopen}){
+export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen}){
   const date=new Date(Date.now()+86400000*14).toISOString().slice(0,10);
   const {data:{event}}=await request("/api/event-studio",{cookie:organiser,
     body:{action:"create",organisation,draft:{...emptyDraft(),title:"Private Teams QA",date,timezone:"UTC",venue:"Sandbox Courts"}},status:201});
@@ -50,7 +50,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,d
       const alias="team-player-"+n+"-"+i;
       const auth=(await signIn(alias,name+" Player"+(i+1),30+n*8+i)).cookie;
       if(i===0&&n===0)await cmd("join",{team:name,invite},auth,422);
-      database().prepare("UPDATE wpu_persons SET birth_date='1985-01-10' WHERE id=(SELECT a.person_id FROM wpu_accounts a JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized=?)").run(alias+"@solo.wpu.test");
+      await query("UPDATE wpu_persons SET birth_date='1985-01-10' WHERE id=(SELECT a.person_id FROM wpu_accounts a JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized=?)",alias+"@solo.wpu.test");
       await cmd("join",{team:name,invite},auth);
       assert.equal(run.streams,undefined);
       if(i===0)captains[name]=auth;
@@ -120,7 +120,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,d
   await setup("S2");
   const s2Courts=fixture("S2").courts;
   const savedRevision=revision;
-  reopen();
+  await reopen();
   await getRun();
   assert.equal(revision,savedRevision);
   assert.equal(run.streams[1].provider,"YouTube");
@@ -155,13 +155,13 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,d
   await play("F1",standard);
   assert.equal(run.champion,"River");
   assert.equal(run.fixtures.filter(f=>f.verified).length,9);
-  reopen();
+  await reopen();
   await getRun();
   assert.equal(run.champion,"River");
-  assert.equal(database().prepare("SELECT COUNT(*) AS n FROM wpu_private_team_editions WHERE event_id=?").get(id).n,revision);
-  assert.throws(()=>database().prepare("DELETE FROM wpu_private_team_editions WHERE event_id=?").run(id),/append-only/);
-  assert.equal(database().prepare("SELECT published_revision FROM wpu_studio_events WHERE id=?").get(id).published_revision,null);
-  assert.equal(database().prepare("SELECT COUNT(*) AS n FROM wpu_event_registration WHERE event_id=?").get(id).n,0);
+  assert.equal((await query("SELECT COUNT(*) AS n FROM wpu_private_team_editions WHERE event_id=?",id))[0].n,revision);
+  await assert.rejects(()=>query("DELETE FROM wpu_private_team_editions WHERE event_id=?",id),/append-only/);
+  assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",id))[0].published_revision,null);
+  assert.equal((await query("SELECT COUNT(*) AS n FROM wpu_event_registration WHERE event_id=?",id))[0].n,0);
   await get(outsider,404);
   await request("/events/"+event.slug,{status:404});
   console.log("Private six-team HTTP acceptance passed, including 36 Passport registrations, D1-shaped storage reopen, draw-changing correction and verified final.");

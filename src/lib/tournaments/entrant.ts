@@ -14,3 +14,8 @@ export function singlesRunEnabled(){
   const context=(globalThis as unknown as Record<symbol,{env?:{WPU_SINGLES_RUN_ENABLED?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
   return (context?.env?.WPU_SINGLES_RUN_ENABLED??process.env.WPU_SINGLES_RUN_ENABLED)==="true";
 }
+
+export function standaloneKnockoutEnabled(){
+  const context=(globalThis as unknown as Record<symbol,{env?:{WPU_STANDALONE_KNOCKOUT_ENABLED?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
+  return (context?.env?.WPU_STANDALONE_KNOCKOUT_ENABLED??process.env.WPU_STANDALONE_KNOCKOUT_ENABLED)==="true";
+}
