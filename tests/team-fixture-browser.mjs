@@ -57,6 +57,8 @@ try {
   await button("Open courts").click();
   await button("Assign courts").click();
   await page.getByRole("status").filter({hasText:"5 matches assigned without court or player clashes."}).waitFor();
+  await page.getByRole("region",{name:"Court timeline"}).getByRole("button",{name:"Running late?",exact:true}).first().waitFor();
+  await button("Match list").click();
   const match=page.getByRole("listitem",{name:"Men’s Doubles · 35+",exact:true});
   const court=await match.getByText(/^Court /).innerText();
   await button("Start match",match).click();

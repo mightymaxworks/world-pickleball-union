@@ -6,6 +6,8 @@ import { outcomeText, type Match, type RunState } from "@/lib/tournaments/round-
 import { displayDate } from "@/lib/events/model";
 import { poolName } from "@/lib/tournaments/live-pools";
 import CourtTimeline from "./court-timeline";
+import CourtDelayPanel from "./court-delay-panel";
+import {delayEdit,delayReview} from "./court-delay-run";
 import MatchCourtEditor from "./match-court-editor";
 import RehearsalHeading from "./rehearsal-heading";
 import WorkspacePanel from "./workspace-panel";
@@ -25,6 +27,7 @@ export default function LiveCourtRehearsal({snapshot,visible,board,openBoard,onR
   const [state,setState]=useState(snapshot.state);
   const [history,setHistory]=useState<RunState[]>([]);
   const [editing,setEditing]=useState<string>();
+  const [delayFor,setDelayFor]=useState<string>();
   const [feedback,setFeedback]=useState("");
   const check={day:snapshot.day,division:snapshot.division,plan:snapshot.plan,peers:snapshot.peers,
     players:useMemo(()=>new Map(snapshot.players),[snapshot.players])};
@@ -32,6 +35,7 @@ export default function LiveCourtRehearsal({snapshot,visible,board,openBoard,onR
   const reviewed=batch.slots.length?checkCourtBatch(snapshot.state,batch,check):undefined;
   const changes=reviewed?.ok?reviewed.changes:[];
   const current=state.matches.find(m=>m.id===editing);
+  const delayMatch=state.matches.find(m=>m.id===delayFor&&m.court&&m.time&&!courtMatchLocked(state,m));
   const assigned=state.matches.filter(m=>m.court&&m.time);
   const unassigned=state.matches.filter(m=>!m.court||!m.time);
   const locked=state.matches.filter(m=>courtMatchLocked(state,m)).length;
@@ -65,7 +69,27 @@ export default function LiveCourtRehearsal({snapshot,visible,board,openBoard,onR
       {changes.length>0&&<details className="es-connected-surface"><summary>{changes.length} proposed {changes.length===1?"move":"moves"}</summary><CourtChangeList state={state} changes={changes}/></details>}
       {history.length>0&&<button className="es-back" type="button" onClick={()=>{setState(history.at(-1)!);setHistory(history.slice(0,-1));setFeedback("Last rehearsal move undone.");}}>Undo last rehearsal move</button>}
       <CourtTimeline items={assigned.map(m=>({id:m.id,court:m.court!,time:m.time!,title:label(state,m),
-        state:m.outcome?"Finished":m.startedAt?"In play":"Upcoming",action:action(m)}))}/>
+        state:m.outcome?"Finished":m.startedAt?"In play":"Upcoming",action:action(m),
+        delay:courtMatchLocked(state,m)?undefined:()=>setDelayFor(m.id)}))}/>
+      {delayMatch&&<CourtDelayPanel court={delayMatch.court!} time={delayMatch.time!} practice
+        scope="This checks later matches in this division on the same court. Live will not change."
+        onClose={()=>setDelayFor(undefined)}
+        preview={async minutes=>{
+          const edit=delayEdit(state,delayMatch,minutes);
+          if("error" in edit)return edit;
+          const result=preview(edit.value);
+          return result.ok?{value:delayReview(state,result.changes)}:{error:result.error};
+        }}
+        confirm={async(minutes,review)=>{
+          const edit=delayEdit(state,delayMatch,minutes);
+          if("error" in edit)return edit;
+          const result=preview(edit.value);
+          if(!result.ok||delayReview(state,result.changes).receipt!==review.receipt)
+            return {error:"The rehearsal changed. Preview the delay again.",stale:true};
+          setHistory([...history,state]);setState(result.next);
+          setFeedback(result.changes.length+" "+(result.changes.length===1?"match moved":"matches moved")+" in rehearsal. Live is unchanged.");
+          return {value:undefined};
+        }}/>}
       {unassigned.length>0&&<details className="es-connected-surface"><summary>Needs a court · {unassigned.length}</summary><ul className="es-run-matches">
         {unassigned.map(m=><li key={m.id}><strong>{label(state,m)}</strong>{action(m)}</li>)}</ul></details>}
       {current&&!courtMatchLocked(state,current)&&<WorkspacePanel title={current.court?"Move match in rehearsal":"Assign court in rehearsal"} onClose={()=>setEditing(undefined)}>
