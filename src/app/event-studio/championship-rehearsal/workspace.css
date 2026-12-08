@@ -1,0 +1,33 @@
+.champ{max-width:64rem;margin:0 auto;display:grid;gap:.9rem;color:#142d32}
+.champ h1{font-size:clamp(1.75rem,5vw,2.75rem);line-height:1.1;margin:.35rem 0}
+.champ h2{font-size:1.2rem;line-height:1.25;margin:.4rem 0}
+.champ p{margin:.45rem 0;line-height:1.45}
+.champ-intro{padding:.7rem .1rem}
+.champ-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:.8rem}
+.champ-card{background:#fff;border:1px solid #d3dfd7;border-radius:14px;padding:.9rem;min-width:0}
+.champ-card>button,.champ-card>.champ-pickers{margin-top:.65rem}
+.champ button{min-height:44px;max-width:100%}
+.champ-task-header,.champ-pickers{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.champ-task-header{justify-content:space-between}
+.champ-pickers label,.champ-card label{display:grid;gap:.3rem;max-width:100%}
+.champ-pickers select,.champ-card select{min-height:44px;max-width:100%}
+.champ-progress ol{list-style:none;margin:0;display:flex;gap:.3rem .85rem;flex-wrap:wrap;padding:0}
+.champ-progress li{font-size:.86rem;color:#3d5950;display:flex;align-items:center;gap:.32rem;padding:.3rem 0}
+.champ-progress li span{border:1px solid #b9cec5;display:inline-grid;place-items:center;width:1.35rem;height:1.35rem;border-radius:50%}
+.champ-progress li[aria-current]{color:#173c2e;font-weight:750}
+.champ-progress li[aria-current] span{background:#d9edbf;border-color:#90ad7a}
+.champ-note,.champ-feedback,.champ-preview{border-radius:10px;background:#eef5ee;padding:.65rem .75rem}
+.champ-muted{font-size:.9rem;color:#436058}
+.champ-list{display:grid;gap:.35rem;max-height:26rem;overflow:auto;margin:.55rem 0;padding:0 .15rem 0 1.35rem}
+.champ-list li{padding:.45rem .55rem;background:#f4f7f4;border-radius:7px;overflow-wrap:anywhere}
+.champ-list li>strong,.champ-list li>span{margin-right:.5rem}
+.champ-card summary,.champ-preview summary{cursor:pointer;font-weight:700;padding:.3rem 0}
+.champ-preview{margin:.6rem 0}
+.champ-moves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem .75rem;margin:.45rem 0;font-size:.86rem}
+.champ-moves b{display:block}
+.champ-moves ul{padding-left:1rem}
+.champ [aria-pressed=true]{background:#dceebb;border-color:#9caf72}
+@media(max-width:640px){
+  .champ-task>button,.champ-modes button{width:100%}
+  .champ-pickers label{min-width:min(100%,13rem);flex:1}
+}

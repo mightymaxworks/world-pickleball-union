@@ -6,9 +6,9 @@ import type { PoolPlan } from "./pool-plan.ts";
 
 export type Format=DrawFormat;
 export type Entry={id:string;name:string;players:number[];seed:number;points?:number};
-export type Division={id:string;name:string;format:Format;unit:"singles"|"doubles"|"teams";entries:Entry[];groups:Entry[][];requiredDay?:number;poolSize?:number;poolPlan?:PoolPlan;leagueScoring?:LeagueScoring;matchFormats?:MatchFormats};
+export type Division={id:string;name:string;format:Format;unit:"singles"|"doubles"|"teams";entries:Entry[];groups:Entry[][];requiredDay?:number;teamLines?:3|5;poolSize?:number;poolPlan?:PoolPlan;leagueScoring?:LeagueScoring;matchFormats?:MatchFormats};
 export type Source={type:"entry";id:string}|{type:"winner"|"loser";id:string}|{type:"qualifier";id:string;position:number};
-export type Game={id:string;number:number;division:string;stage:string;round:number;a:Source;b:Source;group?:string;onlyIfBWon?:string;team:boolean;pendingDraw?:boolean;poolFeeds?:string[];lateWithdrawal?:string;bestOf?:1|3};
+export type Game={id:string;number:number;division:string;stage:string;round:number;a:Source;b:Source;group?:string;onlyIfBWon?:string;team:boolean;teamLines?:3|5;pendingDraw?:boolean;poolFeeds?:string[];lateWithdrawal?:string;bestOf?:1|3};
 export type Group={id:string;name:string;division:string;entries:Entry[];qualify:number;games:Game[];tieLot?:string;ineligible?:string;scoring?:LeagueScoring;totalPointTieBreak?:boolean};
 export type Draw={divisions:Division[];games:Game[];groups:Group[];byId:Map<string,Game>;groupById:Map<string,Group>;entries:Map<string,Entry>};
 export type Result={a:Entry;b:Entry;winner:Entry;loser:Entry;scores:[number,number][];walkover?:boolean};
@@ -19,7 +19,7 @@ export const formatLabels=drawFormats;
 const source=(entry:Entry):Source=>({type:"entry",id:entry.id});
 const winner=(id:string):Source=>({type:"winner",id});
 const loser=(id:string):Source=>({type:"loser",id});
-export const gameLines=(game:Game)=>game.team?3:1;
+export const gameLines=(game:Game)=>game.team?game.teamLines??3:1;
 export const slotId=(game:Game,line:number)=>game.id+"."+line;
 export function playersOnLine(entry:Entry,line:number,team:boolean) {return team?entry.players.slice(line*2,line*2+2):entry.players;}
 
@@ -53,7 +53,7 @@ export function makeDraw(divisions:Division[]):Draw {
     let number=0;
     function game(stage:string,round:number,a:Source,b:Source,group?:string,onlyIfBWon?:string,fixtureKey?:string):Game {
       number++;
-      const m:Game={bestOf:d.matchFormats?.[group||d.format==="round-robin"?"pool":"knockout"],id:fixtureKey??d.id+"-match-"+number,number,division:d.id,stage,round,a,b,group,onlyIfBWon,team:d.unit==="teams"};
+      const m:Game={bestOf:d.matchFormats?.[group||d.format==="round-robin"?"pool":"knockout"],id:fixtureKey??d.id+"-match-"+number,number,division:d.id,stage,round,a,b,group,onlyIfBWon,team:d.unit==="teams",teamLines:d.teamLines};
       games.push(m);return m;
     }
     function play(stage:string,round:number,a?:Seat,b?:Seat,ifB?:string):{win:Seat;lose:Seat;match?:Game} {
