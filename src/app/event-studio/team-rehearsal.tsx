@@ -63,11 +63,11 @@ export function TeamFixtureWorkspace({state,onChange,view,onView,onExit,fixtureL
   const status=state.verified?"Verified in rehearsal":result.complete?"Ready to verify":result.clinched?teamName[result.clinched]+" clinched · "+(result.total-result.played)+" still to play":
     scheduled?result.played+" of "+result.total+" scored":state.locked?"Lineups locked":submitted+" of 2 lineups submitted";
   return <section className="es-team" aria-label="Team event rehearsal">
-    <header className="es-team-head">
+    {!practiceOnly&&<header className="es-team-head">
       <div><p className="es-kicker">Team event rehearsal</p><h1>{teamName.a} vs {teamName.b}</h1><p>{fixtureLabel??"Single-fixture rehearsal"} · {result.total} matches · Fictional rosters</p></div>
       {!practiceOnly&&<button className="es-secondary" type="button" onClick={onExit}>{fixtureLabel?"Back to tournament":"Division rehearsal"}</button>}
-    </header>
-    <p className="es-team-result" role="status"><strong>{teamName.a} {result.wins.a}–{result.wins.b} {teamName.b}</strong><span>{status}</span></p>
+    </header>}
+    {!practiceOnly&&<p className="es-team-result" role="status"><strong>{teamName.a} {result.wins.a}–{result.wins.b} {teamName.b}</strong><span>{status}</span></p>}
     {notice&&<p className="es-message es-team-notice" role="status">{notice}</p>}
     {view==="home"&&<div className="es-connected-surface">
       <h2>Run the team fixture</h2>{!fixtureLabel&&<p>Rehearse one meeting between two teams. This doesn’t run a pool or knockout tournament.</p>}<p>Practise both captain roles on this device. No accounts, invitations or live results are created.</p>
@@ -112,7 +112,7 @@ export function TeamFixtureWorkspace({state,onChange,view,onView,onExit,fixtureL
       </li>)}</ol>
     </section>}
     {view==="courts"&&<section aria-label="Team courts">
-      <h2>Courts and scoring</h2>
+      {!practiceOnly&&<h2>Courts and scoring</h2>}
       {!state.locked?<><p>Lock both lineups in Draw before assigning courts.</p><button className="es-primary" onClick={()=>onView("draw")}>Open draw</button></>:<>
         <div className="es-reg-actions">{!practiceOnly&&!readOnly&&<button className={scheduled?"es-secondary":"es-primary"} onClick={()=>{
           const plan=assignCourts(state);

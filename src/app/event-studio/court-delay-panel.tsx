@@ -23,8 +23,8 @@ export default function CourtDelayPanel({court,time,scope,practice=false,preview
   useEffect(()=>{if(review)reviewRef.current?.focus();},[review]);
   return <WorkspacePanel title="Running late?" onClose={onClose} busy={busy}>
     <p className="es-delay-context"><strong>{court}</strong> · First affected match at <time>{time}</time></p>
-    <p>{scope}</p>
-    <form className="es-fields" aria-busy={busy} onSubmit={async e=>{
+    {!review&&<p>{scope}</p>}
+    <form className="es-fields es-delay-form" aria-busy={busy} onSubmit={async e=>{
       e.preventDefault();
       if(busy)return;
       setBusy(true);setError("");
@@ -66,7 +66,7 @@ export default function CourtDelayPanel({court,time,scope,practice=false,preview
         <button className="es-secondary" type="button" disabled={busy} onClick={()=>{setError("");setReview(undefined);}}>Change delay</button>
       </div>}
       {error&&<p className="es-error" role="alert">{error}</p>}
-      <button className="es-primary" type="submit" disabled={busy}>{busy?(review?"Confirming…":"Checking…"):review?(practice?"Apply in rehearsal":"Apply to live schedule"):"Preview delay"}</button>
+      <div className="es-delay-footer"><button className="es-primary" type="submit" disabled={busy}>{busy?(review?"Confirming…":"Checking…"):review?(practice?"Apply in rehearsal":"Apply to live schedule"):"Preview delay"}</button></div>
     </form>
   </WorkspacePanel>;
 }

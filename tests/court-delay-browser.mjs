@@ -38,7 +38,12 @@ for(const width of [390,1440]){
     assert.deepEqual(await snapshot(),before);
     await delayed.first().click();
     await pane.getByRole("button",{name:"Preview delay",exact:true}).click();
-    await pane.getByRole("button",{name:"Apply in rehearsal",exact:true}).click();
+    const apply=pane.getByRole("button",{name:"Apply in rehearsal",exact:true});
+    await apply.waitFor();
+    await pane.evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});
+    const bounds=await apply.boundingBox();
+    assert.ok(bounds&&bounds.y+bounds.height<=901,"The apply action should stay within the viewport");
+    await apply.click();
     await page.getByRole("status").filter({hasText:"Rehearsal delay confirmed. 4 matches moved."}).waitFor();
     const after=await snapshot();
     assert.equal(after[0],before[0]);
