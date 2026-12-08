@@ -453,13 +453,12 @@ function MoveLivePair({run,pair,from,busy,onCancel,send,inline=false}:{run:Run;p
   </form>;
 }
 
-export default function RunTournament({event,active=true,division,view,onView,onProgress,proposal,onProposal,onDivisions,onCourtImpact,onReviewCourtImpact,courtFocus=false,onCourtFocus,onSelectDivision,onRehearse,rehearsalProposal,onRehearsalDismiss,onRehearsalApplied,onManagePlayers}:{onManagePlayers?:()=>void;onRehearse?:(snapshot:CourtRehearsalSnapshot)=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;onRehearsalApplied?:()=>void;courtFocus?:boolean;onCourtFocus?:(open:boolean)=>void;event:EventRecord|null;active?:boolean;division?:string;view?:LiveView;onView?:(v:LiveView)=>void;onProgress?:(p:LiveProgress|undefined)=>void;proposal?:CourtProposal;onProposal?:()=>void;onDivisions?:(d:WorkspaceDivision[])=>void;onSelectDivision?:(id:string)=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void}) {
+export default function RunTournament({event,active=true,division,view,onView,onProgress,proposal,onProposal,onDivisions,onCourtImpact,onReviewCourtImpact,courtFocus=false,onCourtFocus,onSelectDivision,onRehearse,rehearsalProposal,onRehearsalDismiss,onRehearsalApplied,onManagePlayers,allCourts=false,onAllCourts}:{allCourts?:boolean;onAllCourts?:(enabled:boolean)=>void;onManagePlayers?:()=>void;onRehearse?:(snapshot:CourtRehearsalSnapshot)=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;onRehearsalApplied?:()=>void;courtFocus?:boolean;onCourtFocus?:(open:boolean)=>void;event:EventRecord|null;active?:boolean;division?:string;view?:LiveView;onView?:(v:LiveView)=>void;onProgress?:(p:LiveProgress|undefined)=>void;proposal?:CourtProposal;onProposal?:()=>void;onDivisions?:(d:WorkspaceDivision[])=>void;onSelectDivision?:(id:string)=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void}) {
   const connected=view!==undefined;
   const [divisions,setDivisions]=useState<Choice[]>();
   const [ownSelected,setSelected]=useState("");
   const selected=connected?workspaceDivisionId(divisions??[],division??""):ownSelected;
   const kind=divisions?.find(d=>d.id===selected)?.entrantKind??"doubles";
-  const [allCourts,setAllCourts]=useState(false);
   const [loaded,setLoaded]=useState<{id:string;run:Run}>();
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
@@ -569,11 +568,11 @@ export default function RunTournament({event,active=true,division,view,onView,on
       run={run} busy={busy} send={send}/>}
     {view==="players"&&onManagePlayers&&<button type="button" className="es-secondary" onClick={onManagePlayers}>Manage registration in Prepare</button>}
     {connected&&view==="courts"&&id&&(divisions?.length??0)>1&&<div className="es-court-board-control" role="group" aria-label="Court board scope">
-      <button className="es-secondary" type="button" aria-pressed={!allCourts} onClick={()=>setAllCourts(false)}>Selected division</button>
-      <button className="es-secondary" type="button" aria-pressed={allCourts} onClick={()=>setAllCourts(true)}>All divisions</button>
+      <button className="es-secondary" type="button" aria-pressed={!allCourts} onClick={()=>onAllCourts?.(false)}>Selected division</button>
+      <button className="es-secondary" type="button" aria-pressed={allCourts} onClick={()=>onAllCourts?.(true)}>All divisions</button>
     </div>}
     {connected&&view==="courts"&&allCourts&&id&&(divisions?.length??0)>1?
-      <EventCourtBoard key={id+":"+reload} event={id} openDivision={division=>{onSelectDivision?.(division);setAllCourts(false);}}/>:
+      <EventCourtBoard key={id+":"+reload} event={id} openDivision={division=>{onSelectDivision?.(division);onAllCourts?.(false);}}/>:
       run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
       <WorkspaceNext title="Check-in complete" detail={run.state.pairs.length+(kind==="singles"?" players":" pairs")+" are locked in this division."}
         action={<button type="button" className="es-primary" onClick={()=>onView?.("pools")}>Open draw</button>}/>

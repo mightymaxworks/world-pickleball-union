@@ -75,11 +75,28 @@ export function EventDetails({draft,change,compact=false}:{draft:EventDraft;chan
     : <aside className="es-fields es-details"><h2>Event details</h2>{basics}{extra}</aside>;
 }
 
+export function divisionFormatPatch(division:Division,format:DrawFormat):Partial<Division> {
+  return {format,leagueScoring:format==="pools"||format==="round-robin"?division.leagueScoring:undefined};
+}
+
+export function DivisionDrawFormat({division,onChange}:{division:Division;onChange:(format:DrawFormat)=>void}) {
+  return <label>Format<select aria-label="Format" value={division.format} onChange={e=>onChange(e.target.value as DrawFormat)}>
+    {Object.entries(drawFormats).map(([value,name])=><option key={value} value={value}>{name}</option>)}
+  </select></label>;
+}
+
 export default function Competition({
-  draft, change, isPublic, preview, event, ready, workspace, updateSanction, refreshSanction, sanctionError,
+  draft, change, isPublic, preview, event, ready, workspace, updateSanction, refreshSanction, sanctionError, selectedDivision, onSelectDivision,
 }: {draft:EventDraft;change:Update;isPublic:boolean;preview:()=>void;event:EventRecord|null;ready:boolean;workspace:SanctionWorkspace|undefined;
-    updateSanction:(value:SanctionWorkspace)=>void;refreshSanction:()=>void;sanctionError:string}) {
-  const [editing,setEditing]=useState<string|null>(null);
+    updateSanction:(value:SanctionWorkspace)=>void;refreshSanction:()=>void;sanctionError:string;selectedDivision?:string;onSelectDivision?:(id:string)=>void}) {
+  const [localEditor,setEditing]=useState<string|null>(null);
+  const [closedDivision,setClosedDivision]=useState<string>();
+  const editing=selectedDivision===undefined?localEditor:selectedDivision!==closedDivision?selectedDivision:null;
+  function editDivision(id:string|null){
+    if(selectedDivision===undefined){setEditing(id);return;}
+    setClosedDivision(id===null?selectedDivision:undefined);
+    if(id)onSelectDivision?.(id);
+  }
   const [announcement,setAnnouncement]=useState("");
   const atLimit=draft.divisions.length>=MAX_DIVISIONS;
   function add(kind:DivisionKind) {
@@ -97,7 +114,7 @@ export default function Competition({
     const clone={...division,id:crypto.randomUUID(),name};
     const index=draft.divisions.findIndex(d=>d.id===division.id);
     change("divisions",[...draft.divisions.slice(0,index+1),clone,...draft.divisions.slice(index+1)]);
-    setEditing(clone.id);
+    editDivision(clone.id);
     setAnnouncement(name+" added.");
   }
   return <div className="es-comp">
@@ -105,21 +122,7 @@ export default function Competition({
       <div><p className="es-kicker">Event Studio</p><h1>Divisions</h1><p>Set up the divisions players can enter. Add schedule highlights in Programme when you’re ready.</p></div>
       <CompetitionStatus isPublic={isPublic} liveCount={Object.keys(workspace?.live??{}).length} hasLocal={draft.divisions.some(d=>d.entry.mode==="open"&&canSanctionDivision(d))}/>
     </header>
-    <EventDetails draft={draft} change={change} compact/>
-    <section className="es-comp-section" aria-labelledby="es-add-division">
-      <div className="es-comp-section-head"><div><h2 id="es-add-division">Add divisions</h2><p>Pick one preset or build several from categories and age brackets.</p></div></div>
-      {!atLimit&&<BulkDivisions existing={draft.divisions} onAdd={divisions=>{
-        change("divisions",[...draft.divisions,...divisions]);setAnnouncement(divisions.length+" divisions added to the draft.");
-      }}/>}
-      <div className="es-comp-presets">
-        {kinds.map(kind=><button key={kind} className="es-comp-preset" disabled={atLimit} onClick={()=>add(kind)}>
-          <span className="es-comp-mark" aria-hidden="true">{isDoublesKind(kind)?"2":isSinglesKind(kind)?"1":"+"}</span><span><strong>{label(kind)}</strong>
-          <small>{kind==="doubles"||kind==="singles"?"No gender category":divisionKinds[kind].description}</small></span>
-        </button>)}
-      </div>
-      {atLimit && <p>This event has reached the limit of {MAX_DIVISIONS} divisions.</p>}
-      <p role="status" className="es-sr-only">{announcement}</p>
-    </section>
+    {selectedDivision===undefined&&<EventDetails draft={draft} change={change} compact/>}
     {!!draft.divisions.length && <section className="es-comp-section es-comp-list" aria-labelledby="es-divisions">
       <div className="es-comp-section-head"><h2 id="es-divisions">Your divisions <span>{draft.divisions.length}</span></h2></div>
       {draft.divisions.map(d=>{
@@ -143,7 +146,7 @@ export default function Competition({
               {!latest && ready && requests.length>0 && !requests.some(r=>r.matchesDraft) &&
                 <p>Previous tier reviews were for different division details.</p>}
             </div>
-            <button className="es-secondary" aria-expanded={isEditing} aria-label={(isEditing?"Close ":"Edit ")+title} onClick={()=>setEditing(isEditing?null:d.id)}>{isEditing?"Done":"Edit"}</button>
+            <button className="es-secondary" aria-expanded={isEditing} aria-label={(isEditing?"Close ":"Edit ")+title} onClick={()=>editDivision(isEditing?null:d.id)}>{isEditing?"Done":"Edit"}</button>
           </div>
           {isEditing && <div className="es-fields es-comp-division-edit">
             {isSinglesKind(d.kind) && <label>Singles category<select value={d.kind} onChange={e=>{
@@ -156,8 +159,7 @@ export default function Competition({
             </select></label>}
             <label>Division name<input maxLength={MAX_DIVISION_NAME} value={d.name} onChange={e=>update(d,{name:e.target.value})}/></label>
             <div className="es-comp-edit-row">
-              <label>Format<select value={d.format} onChange={e=>{const format=e.target.value as DrawFormat;update(d,{format,leagueScoring:format==="pools"||format==="round-robin"?d.leagueScoring:undefined});}}>
-                {Object.entries(drawFormats).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+              <DivisionDrawFormat division={d} onChange={format=>update(d,divisionFormatPatch(d,format))}/>
               <label>Capacity ({meta.units})<input type="number" inputMode="numeric" min={2} max={MAX_DIVISION_CAPACITY} step={1} value={d.capacity??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{capacity:Number.isSafeInteger(n)&&n>=0?n:null});}}/></label>
             </div>
             {d.kind!=="team"&&<fieldset className="es-fields es-league-settings">
@@ -207,7 +209,7 @@ export default function Competition({
             {d.kind==="doubles" && <StartingScoreSettings plan={d.startingScore} change={startingScore=>update(d,{startingScore})}/>}
             <div className="es-comp-edit-actions">
               <button className="es-secondary" disabled={atLimit} onClick={()=>duplicate(d)}>Duplicate division</button>
-              <button className="es-back" onClick={()=>{change("divisions",draft.divisions.filter(other=>other.id!==d.id));setEditing(null);setAnnouncement(title+" removed.");}}>Remove division</button>
+              <button className="es-back" onClick={()=>{change("divisions",draft.divisions.filter(other=>other.id!==d.id));editDivision(null);setAnnouncement(title+" removed.");}}>Remove division</button>
             </div>
           </div>}
         </article>;
@@ -215,6 +217,21 @@ export default function Competition({
     </section>}
     {!!draft.divisions.length && <Sanctions key={event?.id??"new"} draft={draft} event={event} ready={ready} workspace={workspace} update={updateSanction}
       refresh={refreshSanction} loadError={sanctionError}/>}
+    {selectedDivision!==undefined&&<EventDetails draft={draft} change={change} compact/>}
+    <section className="es-comp-section" aria-labelledby="es-add-division">
+      <div className="es-comp-section-head"><div><h2 id="es-add-division">Add divisions</h2><p>Pick one preset or build several from categories and age brackets.</p></div></div>
+      {!atLimit&&<BulkDivisions existing={draft.divisions} onAdd={divisions=>{
+        change("divisions",[...draft.divisions,...divisions]);setAnnouncement(divisions.length+" divisions added to the draft.");
+      }}/>}
+      <div className="es-comp-presets">
+        {kinds.map(kind=><button key={kind} className="es-comp-preset" disabled={atLimit} onClick={()=>add(kind)}>
+          <span className="es-comp-mark" aria-hidden="true">{isDoublesKind(kind)?"2":isSinglesKind(kind)?"1":"+"}</span><span><strong>{label(kind)}</strong>
+          <small>{kind==="doubles"||kind==="singles"?"No gender category":divisionKinds[kind].description}</small></span>
+        </button>)}
+      </div>
+      {atLimit && <p>This event has reached the limit of {MAX_DIVISIONS} divisions.</p>}
+      <p role="status" className="es-sr-only">{announcement}</p>
+    </section>
     <section className="es-comp-next">
       <div><h2>See it as a player</h2><p>Check the event details and entry rules. A preview doesn’t publish the page or open registration.</p></div>
       <button className="es-primary" onClick={preview}>Preview as a player</button>

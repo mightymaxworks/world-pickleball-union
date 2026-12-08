@@ -61,7 +61,7 @@ function clearDrop(e:DragEvent<HTMLElement>){
 function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
 
 type ConnectedPractice={onManagePlayers:()=>void;destination?:View;visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
-  preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
+  allCourts:boolean;onAllCourts:(enabled:boolean)=>void;preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
 export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected}:{draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
   const [lab,setLab]=useState<Rehearsal|null>(null);
@@ -819,7 +819,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         current.poolPlan?.certified?"The bracket stays put. The relevant knockout match becomes a walkover.":"Only this rehearsal is changed. The pool standings and eligible qualifiers are checked again.")}/>}
     {tab==="draws"&&<details open={!connected&&current.format!=="pools"||undefined} className="rh-draw-details"><summary>Match list and draw tools</summary><DrawPanel key={current.id} lab={lab} division={current} played={played} onSeed={entry=>setEdit({kind:"seeds",entry})} onLineup={()=>setEdit({kind:"lineup"})} onSeedDrop={(e,target)=>{const id=readDrag(e,"seed");if(id&&id!==target.id)seedSwap(id,target.id);}}
       onTimes={(games,label)=>{setTab("schedule");openMove(games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),label);}}/></details>}
-    {tab==="schedule"&&<SchedulePanel scoreAction={connected?scoreAction:undefined} connected={!!connected} lab={lab} day={day} division={current} played={played} slots={activeSlots} setDay={setDay} slotCount={slotCount}
+    {tab==="schedule"&&<SchedulePanel scoreAction={connected?scoreAction:undefined} allCourts={connected?.allCourts} onAllCourts={connected?.onAllCourts} connected={!!connected} lab={lab} day={day} division={current} played={played} slots={activeSlots} setDay={setDay} slotCount={slotCount}
       hard={hard} possible={maybe} missing={missing} locksWithIssues={locksWithIssues} onMove={openMove} onKeep={keep} onApplyDelay={commit} onDelay={s=>{
         const settings={...lab.settings,extraMinutes:{...lab.settings.extraMinutes,[s.id]:(lab.settings.extraMinutes?.[s.id]??0)+15}};
         proposeSchedule(replaceSettings(lab,settings),"Rehearse this match finishing 15 minutes late");
@@ -1099,14 +1099,17 @@ function DrawCard({lab,game,played,onTimes}:{lab:Rehearsal;game:Game;played:Map<
 }
 
 type Attention=ReturnType<typeof scanConflicts>;
-function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,possible,missing,locksWithIssues,onMove,onKeep,onDelay,onApplyDelay,onDrop,connected,scoreAction}:{
+function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,possible,missing,locksWithIssues,onMove,onKeep,onDelay,onApplyDelay,onDrop,connected,scoreAction,allCourts,onAllCourts}:{
+ allCourts?:boolean;onAllCourts?:(enabled:boolean)=>void;
  scoreAction?:(game:Game)=>ReactNode;connected?:boolean;lab:Rehearsal;day:number;division:Division;played:Map<string,Result>;slots:Slot[];setDay:(day:number)=>void;slotCount:number;
  hard:Attention;possible:Attention;missing:number;locksWithIssues:number;onMove:(ids:string[],name:string,target?:Picked)=>void;
  onApplyDelay:(next:Rehearsal,message:string)=>void;onKeep:(id:string)=>void;onDelay:(slot:Slot)=>void;onDrop:(id:string,target:{day:number;court:number;start:number},end:number)=>void;
 }){
   const {fixture,draw,settings}=lab;
   const [search,setSearch]=useState("");
-  const [selectedOnly,setSelectedOnly]=useState(true);
+  const [localAllCourts,setLocalAllCourts]=useState(false);
+  const selectedOnly=!(allCourts??localAllCourts);
+  const setAllCourts=onAllCourts??setLocalAllCourts;
   const [court,setCourt]=useState(0);
   const [grid,setGrid]=useState(false);
   const [showTimeline,setShowTimeline]=useState(!!connected);
@@ -1163,6 +1166,7 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
   return <section className="rh-panel">
     <div className="rh-toolbar"><div><h2>{connected?"Court schedule":"Schedule"}</h2><p>{lab.schedule.slots.size.toLocaleString("en-GB")} of {slotCount.toLocaleString("en-GB")} court slots placed in this simulated run.</p></div>
       <label>Day<select value={day} onChange={e=>{setDay(Number(e.target.value));setPage(0);}}>{fixture.days.map((d,i)=><option key={d} value={i}>{dayLabel(d)}</option>)}</select></label></div>
+    <div className="rh-actions"><label>Show<select aria-label="Court scope" value={selectedOnly?"division":"all"} onChange={e=>{setAllCourts(e.target.value==="all");setPage(0);}}><option value="division">Selected division</option><option value="all">All divisions</option></select></label></div>
     <details className="rh-schedule-diagnostics"><summary>Schedule tools</summary>
     <div className="rh-actions"><button className="es-secondary" type="button" aria-expanded={capacity} onClick={()=>setCapacity(x=>!x)}>{capacity?"Hide player capacity":"Check player capacity"}</button></div>
     {capacity&&<PlayerCapacityPanel lab={lab} played={played}/>}
@@ -1174,7 +1178,6 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
     </div>
     <div className="rh-inputs">
       <label>Find a player, division or court<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder="Search this day"/></label>
-      <label>Show<select value={selectedOnly?"division":"all"} onChange={e=>{setSelectedOnly(e.target.value==="division");setPage(0);}}><option value="division">Selected division</option><option value="all">All divisions</option></select></label>
       <label>Court<select value={actualCourt} onChange={e=>{setCourt(Number(e.target.value));setPage(0);}}><option value={0}>All courts</option>{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name} · {c.venue}</option>)}</select></label>
     </div>
     </details>

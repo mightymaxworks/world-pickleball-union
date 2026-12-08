@@ -484,3 +484,9 @@
 .es-delay-form .es-delay-review,.es-delay-form .es-delay-choices{min-height:0;overflow:auto}
 .es-delay-footer{border-top:1px solid var(--es-line,#d7ddce);padding:.6rem 0 max(.25rem,env(safe-area-inset-bottom));flex:none}
 .es-delay-footer button{width:100%;min-height:44px}
+
+.es-draw-format{display:grid;gap:.65rem;padding:.75rem 1rem;border:1px solid var(--es-line);border-radius:.7rem;background:var(--es-pale);min-width:0}
+.es-draw-format-head{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
+.es-draw-format-head h2{font-size:1.12rem;margin:0;overflow-wrap:anywhere}
+.es-draw-format-head p,.es-draw-format .es-fields p,.es-format-save{font-size:.9rem;margin:0}
+.es-draw-format .es-fields select{max-width:100%}
