@@ -133,6 +133,28 @@ try{
  await page.getByRole("button",{name:"Open courts",exact:true}).click();
  await page.getByText("Assign courts",{exact:true}).first().click();
  await button("Generate court schedule").click();
+ await button("Timeline").click();
+ const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
+ const firstDelay=timeline.getByRole("button",{name:"Preview delay",exact:true}).last();
+ await firstDelay.waitFor();
+ const initialTimes=await timeline.locator("tbody tr th").allTextContents();
+ await firstDelay.click();
+ const delayPanel=page.getByRole("dialog",{name:"Preview delay",exact:true});
+ const delayPosts=[];
+ const watchDelay=r=>{if(r.method()==="POST"&&new URL(r.url()).pathname==="/api/event-studio/run")delayPosts.push(r.postDataJSON());};
+ page.on("request",watchDelay);
+ await delayPanel.getByRole("button",{name:"Preview delay",exact:true}).click();
+ await delayPanel.getByRole("region",{name:"Matches that will move"}).getByText("Nothing has changed yet.",{exact:false}).waitFor();
+ assert.equal(delayPosts.length,1);
+ assert.equal(delayPosts[0].preview,true);
+ assert.deepEqual(await timeline.locator("tbody tr th").allTextContents(),initialTimes);
+ await delayPanel.getByRole("button",{name:"Confirm delay",exact:true}).click();
+ await delayPanel.waitFor({state:"hidden"});
+ assert.equal(delayPosts.length,2);
+ assert.equal(delayPosts[1].confirmed,true);
+ page.off("request",watchDelay);
+ await button("All courts").click();
+
  const playerPage=await browser.newPage({viewport:{width,height:950}});
  await role("Captain","Taylor Captain",playerPage);
  await playerPage.goto(base+"/passport/entries");

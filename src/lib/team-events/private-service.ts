@@ -1,3 +1,5 @@
+import { liveBookingsForTeams, liveCourtRevisionGuard, sharedCourtsEnabled } from "../scheduling/shared-court-service.ts";
+import { changedBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { isCalendarDate } from "../events/competition.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
@@ -11,9 +13,10 @@ export function privateTeamPilotEnabled(){
 const verifiedAccount=`a.status='active' AND EXISTS(
   SELECT 1 FROM wpu_auth_emails h WHERE h.account_id=a.id AND h.verified_at IS NOT NULL)`;
 const digest=(code:string)=>createHash("sha256").update(code).digest("hex");
-type Context={actor:Actor;eventDate?:string;published:boolean;revision:number;state?:PrivateRun};
+type Context={actor:Actor;eventDate?:string;published:boolean;timezone:string;eventRevision:number;revision:number;state?:PrivateRun};
 async function load(account:string,event:string):Promise<Context>{
-  const [r]=await queryD1(`SELECT s.revision,s.state_json,e.published_revision,json_extract(e.draft_json,'$.date') AS event_date,
+  const [r]=await queryD1(`SELECT s.revision,s.state_json,e.published_revision,e.revision AS event_revision,json_extract(e.draft_json,'$.date') AS event_date,
+    COALESCE(json_extract(e.published_json,'$.programme.timezone'),json_extract(e.draft_json,'$.timezone')) AS timezone,
     p.id,p.display_name,p.birth_date,p.gender,q.person_id AS passport,(${organiserPredicate("e.organisation_id")}) AS organiser
     FROM wpu_studio_events e JOIN wpu_accounts a ON a.id=? AND ${verifiedAccount}
     JOIN wpu_persons p ON p.id=a.person_id LEFT JOIN wpu_player_profiles q ON q.person_id=p.id
@@ -26,12 +29,18 @@ async function load(account:string,event:string):Promise<Context>{
     actor.passport={name:String(r.display_name),birthDate:r.birth_date,gender:r.gender==="male"?"men":"women"};
   }
   return {actor,eventDate:typeof r.event_date==="string"&&isCalendarDate(r.event_date)?r.event_date:undefined,published:r.published_revision!==null,
-    revision:Number(r.revision??0),state:r.state_json?JSON.parse(String(r.state_json)) as PrivateRun:undefined};
+    timezone:String(r.timezone??"UTC"),eventRevision:Number(r.event_revision),revision:Number(r.revision??0),state:r.state_json?JSON.parse(String(r.state_json)) as PrivateRun:undefined};
+}
+async function runView(account:string,event:string,state:PrivateRun,actor:Actor){
+  const view=privateView(state,actor);
+  if(!actor.organiser||!sharedCourtsEnabled())return view;
+  const {bookings}=await liveBookingsForTeams(account,event);
+  return {...view,courtBoard:organiserCourtBoard([...teamBookings(state),...bookings],state.streams)};
 }
 export async function readPrivateTeamRun(account:string,event:string) {
   const ctx=await load(account,event);
   if(!ctx.state)throw new RunError(404,"Private tournament not found.");
-  return {revision:ctx.revision,run:privateView(ctx.state,ctx.actor)};
+  return {revision:ctx.revision,run:await runView(account,event,ctx.state,ctx.actor)};
 }
 export async function changePrivateTeamRun(account:string,event:string,cmd:Command){
   const ctx=await load(account,event);
@@ -42,6 +51,8 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   if(action!=="create"&&action!=="join"&&action!=="submit-lineup"&&!ctx.actor.organiser)
     throw new RunError(403,"Only the event organiser can do that.");
   if(action!=="join"&&cmd.revision!==ctx.revision)throw new RunError(409,"This tournament has changed. Reload before applying the command.");
+  const clock=sharedCourtsEnabled()?new Date().toISOString():undefined;
+  if((action==="shift-court"||action==="move-match"||action==="schedule"&&(cmd.day!==undefined||cmd.start!==undefined))&&!sharedCourtsEnabled())throw new RunError(400,"Unknown tournament command.");
   let next:PrivateRun, invite:string|undefined;
   if(action==="create"){
     if(!ctx.actor.organiser)throw new RunError(404,"Private tournament not found.");
@@ -54,17 +65,50 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
       if(typeof cmd.invite!=="string"||!(/^[0-9a-f]{48}$/).test(cmd.invite))throw new RunError(404,"Team invitation not found.");
       secret=digest(cmd.invite);
     }
-    next=runCommand(ctx.state!,ctx.actor,cmd,secret);
+    next=runCommand(ctx.state!,ctx.actor,cmd,secret,clock);
   }
+  const before=clock&&ctx.state?teamBookings(ctx.state):[];
+  const after=clock?teamBookings(next):[];
+  const changed=changedBookings(before,after);
+  const shared=changed.length?await liveBookingsForTeams(account,event):null;
+  if(shared){
+    const all=[...after,...shared.bookings];
+    const issue=action==="start"&&clock?
+      changed.map(slot=>startRecoveryIssue(slot,all,clock)).find(Boolean)??sharedCourtIssue(changed,shared.bookings):
+      sharedCourtIssue(changed,shared.bookings)??moveRecoveryIssue(changed,all,ctx.timezone);
+    if(issue)throw new RunError(422,issue);
+    const plan=shared.workspace?.revision?shared.workspace.book.plans[0]:undefined;
+    if(plan)for(const slot of changed){
+      const court=plan.courts.find(c=>c.name.trim().toLowerCase()===slot.court.toLowerCase());
+      const end=slot.start+slot.minutes!;
+      if(!court||!plan.windows.some(w=>w.court===court.id&&w.date===slot.date&&w.start<=slot.start&&end<=w.end)||
+        plan.bookings.some(b=>b.court===court.id&&b.date===slot.date&&slot.start<b.start+b.minutes&&b.start<end))
+        throw new RunError(422,"This team match is outside the saved court hours or overlaps a venue reservation.");
+    }
+  }
+  if(action==="shift-court"&&shared){
+    const changes=changed.map(({id,court,date,start})=>({
+      id,court,date,before:before.find(b=>b.id===id)!.start,after:start,
+    }));
+    const receipt=digest(JSON.stringify([account,event,ctx.eventRevision,ctx.revision,shared.guard,shared.workspace?.revision,changes]));
+    if(cmd.preview===true)return {revision:ctx.revision,preview:{changes,receipt}};
+    if(cmd.confirmed!==true||cmd.receipt!==receipt)
+      throw new RunError(409,"The court plan or tournament changed, or the delay was not confirmed. Review a fresh preview.");
+  }
+  const guard=shared?`AND ${liveCourtRevisionGuard("e.id")}=?`:"";
+  const planGuard=shared?.workspace?`AND e.revision=? AND
+    COALESCE((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=?`:"";
   const organiserOnly=action!=="join"&&action!=="submit-lineup";
   const written=await queryD1(`INSERT INTO wpu_private_team_editions(event_id,revision,actor_account_id,action,state_json)
     SELECT e.id,?,a.id,?,? FROM wpu_studio_events e JOIN wpu_accounts a ON a.id=? AND ${verifiedAccount}
     WHERE e.id=? AND (?=0 OR ${organiserPredicate("e.organisation_id")})
       AND (?<>'create' OR e.published_revision IS NULL)
       AND COALESCE((SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id),0)=?
+    ${guard} ${planGuard}
     ON CONFLICT(event_id,revision) DO NOTHING RETURNING revision`,[
     ctx.revision+1,action,JSON.stringify(next),account,event,Number(organiserOnly),account,action,ctx.revision,
+    ...(shared?[shared.guard]:[]),...(shared?.workspace?[shared.workspace.eventRevision,shared.workspace.revision]:[]),
   ]);
   if(!written.length)throw new RunError(409,"This tournament or your access changed. Reload before continuing.");
-  return {revision:ctx.revision+1,run:privateView(next,ctx.actor),...(invite?{invite}:{})};
+  return {revision:ctx.revision+1,run:await runView(account,event,next,ctx.actor),...(invite?{invite}:{})};
 }

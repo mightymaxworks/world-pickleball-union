@@ -1,0 +1,104 @@
+import { timeMinutes, type Plan } from "./planner.ts";
+import { courtMinutes } from "../tournaments/court-board.ts";
+import type { RunState } from "../tournaments/round-robin.ts";
+import type { PrivateRun } from "../team-events/private-run.ts";
+
+export type CourtBooking={
+  id:string;division:string;date:string;court:string;start:number;minutes?:number;rest:number;
+  players:string[];finishedAt?:string;status:"scheduled"|"playing"|"complete";
+};
+const normalize=(name:string)=>name.trim().toLowerCase().replace(/\s+/g," ");
+const numbered=(name:string)=>/^court [1-9]\d*$/.test(normalize(name));
+const dayOffset=(date:string,days:number)=>new Date(Date.parse(date+"T00:00:00Z")+days*86400000).toISOString().slice(0,10);
+
+export function divisionBookings(division:string,date:string,state:RunState,players:Map<string,string[]>,plan?:Plan):CourtBooking[]{
+  const rest=plan?.rules.find(r=>r.division===division)?.rest??plan?.timing?.rest??0;
+  return state.matches.flatMap(m=>m.court&&m.time?[{
+    id:m.id,division,date,court:m.court,start:timeMinutes(m.time),minutes:courtMinutes(state,m),rest,
+    players:[m.a,m.b].flatMap(i=>players.get(state.pairs[i]?.id)??[]).sort(),
+    finishedAt:m.finishedAt,status:m.outcome?"complete":m.startedAt?"playing":"scheduled",
+  }]:[]);
+}
+
+export function teamBookings(run:PrivateRun):CourtBooking[]{
+  const people=new Map(run.registration.flatMap(team=>team.members.map(p=>[p.id,p.person] as const)));
+  return run.tournament?.fixtures.flatMap(({id,state})=>Object.entries(state.courts).map(([slot,s])=>({
+    id:id+"/"+slot,division:"teams",date:dayOffset(run.eventDate,s.day),court:"Court "+s.court,
+    start:s.start,minutes:s.minutes,rest:state.rules.rest,
+    players:[...(state.submitted.a?.[slot]??[]),...(state.submitted.b?.[slot]??[])].flatMap(id=>{
+      const person=people.get(id);
+      return person?[person]:[];
+    }).sort(),
+    finishedAt:state.finishedAt?.[slot],status:state.scores[slot]?"complete":state.started.includes(slot)?"playing":"scheduled",
+  })))??[];
+}
+
+export function changedBookings(before:CourtBooking[],after:CourtBooking[]){
+  const previous=new Map(before.map(b=>[b.id,b]));
+  // Finalising a result frees an active reservation, but a winner newly assigned
+  // to a later match must still be checked against its already reserved slot.
+  return after.filter(b=>b.status!=="complete"&&JSON.stringify(b)!==JSON.stringify(previous.get(b.id)));
+}
+
+export function sharedCourtIssue(changed:CourtBooking[],peers:CourtBooking[]){
+  for(const a of changed)for(const b of peers){
+    const sameDay=a.date===b.date;
+    const court=normalize(a.court)===normalize(b.court);
+    const shared=a.players.some(p=>b.players.includes(p));
+    if(sameDay&&(!numbered(a.court)||!numbered(b.court)))
+      return "Shared court scheduling needs numbered court names (such as Court 1) across divisions.";
+    const playing=sameDay&&a.status==="playing"&&b.status==="playing";
+    if(playing&&court)return a.court+" already has a match in play.";
+    if(playing&&shared)return "A player is already in play in another division.";
+    if(!shared&&!(sameDay&&court))continue;
+    const offset=(Date.parse(b.date)-Date.parse(a.date))/60000;
+    if(Math.abs(offset)>1440)continue;
+    if(!a.minutes||!b.minutes||!Number.isFinite(a.start)||!Number.isFinite(b.start))
+      return "An existing booking has no reliable time or slot length. Update it before sharing courts.";
+    const bStart=b.start+offset;
+    const overlaps=(rest:number)=>a.start<bStart+b.minutes!+rest&&bStart<a.start+a.minutes!+rest;
+    if(sameDay&&court&&overlaps(0))return a.court+" is already booked by another division.";
+    if(shared&&overlaps(Math.max(a.rest,b.rest)))return "A player is booked in another division or needs more rest.";
+  }
+}
+
+const sameBooking=(a:CourtBooking,b:CourtBooking)=>a.id===b.id&&a.division===b.division;
+export function startRecoveryIssue(target:CourtBooking,bookings:CourtBooking[],now:string){
+  for(const other of bookings){
+    if(sameBooking(target,other))continue;
+    const common=other.players.some(p=>target.players.includes(p));
+    if(other.status==="playing"){
+      if(normalize(other.court)===normalize(target.court))return target.court+" already has a match in play.";
+      if(common)return "A player is already in play in another match.";
+    }
+  }
+  const ready=restReadyAt(target,bookings);
+  if(ready>Date.parse(now))return "A player needs more rest after their last match. Earliest start: "+new Date(ready).toISOString()+".";
+}
+function restReadyAt(target:CourtBooking,bookings:CourtBooking[]){
+  return Math.max(0,...bookings.flatMap(b=>{
+    if(sameBooking(target,b)||b.status!=="complete"||!b.finishedAt||!b.players.some(p=>target.players.includes(p)))return [];
+    const time=Date.parse(b.finishedAt);
+    return Number.isFinite(time)?[time+Math.max(b.rest,target.rest)*60000]:[];
+  }));
+}
+export function moveRecoveryIssue(changed:CourtBooking[],bookings:CourtBooking[],timezone:string){
+  const local=new Intl.DateTimeFormat("en-GB",{timeZone:timezone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  for(const target of changed){
+    if(target.status!=="scheduled")continue;
+    const ready=restReadyAt(target,bookings);
+    if(!ready)continue;
+    // Round up so a start at 10:15 does not appear valid when rest ends at 10:15:30.
+    const parts=Object.fromEntries(local.formatToParts(Math.ceil(ready/60000)*60000).map(({type,value})=>[type,value]));
+    const day=parts.year+"-"+parts.month+"-"+parts.day;
+    if(day>target.date||day===target.date&&Number(parts.hour)*60+Number(parts.minute)>target.start)
+      return "This move would shorten a player’s rest after their last match.";
+  }
+}
+
+export function organiserCourtBoard(bookings:CourtBooking[],streams:PrivateRun["streams"]){
+  return bookings.map(({id,division,date,court,start,minutes,status,finishedAt})=>{
+    const number=/^court ([1-9]\d*)$/.exec(normalize(court))?.[1];
+    return {id,division,date,court,start,minutes,status,...(finishedAt?{finishedAt}:{}),...(number&&streams[number]?{stream:streams[number]}:{})};
+  }).sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start||a.court.localeCompare(b.court)||a.division.localeCompare(b.division)||a.id.localeCompare(b.id));
+}
