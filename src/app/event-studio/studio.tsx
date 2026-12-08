@@ -10,7 +10,6 @@ import { divisionKinds, newDivision, type DivisionKind } from "@/lib/events/comp
 import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
 import Entries from "./entries";
-import PrivateTeamCourts from "./private-team-courts";
 import RunTournament from "./run-tournament";
 import SchedulePlanner from "./schedule-planner";
 import LiveCourtRehearsal from "./live-court-rehearsal";
@@ -21,6 +20,7 @@ import WorkspacePanel from "./workspace-panel";
 import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
 import Competition, { CompetitionStatus, EventDetails } from "./competition";
 
+const PrivateTeamCourts=dynamic(()=>import("./private-team-courts"));
 const TeamRehearsal=dynamic(()=>import("./team-rehearsal-hub"),{loading:()=> <p className="es-message" role="status">Opening team rehearsal…</p>});
 const RehearsalWorkspace=dynamic(()=>import("./rehearsal"),{loading:()=> <p className="es-message" role="status">Opening private rehearsal…</p>});
 
