@@ -27,7 +27,7 @@ export function validateCourtProposal(state:RunState,p:CourtProposal,plan:Plan,e
   {ok:true;target:Match;matches:Match[]}|{ok:false;reason:string} {
   const fail=(reason:string)=>({ok:false as const,reason});
   const duration=state.pools?.minutes;
-  if(!duration||state.pools?.knockout||state.matches.some(m=>m.outcome||m.startedAt||!m.court||!m.time))
+  if(!duration||state.pools?.knockout||state.matches.some(m=>m.outcome||m.startedAt||!m.court||!m.time||m.date&&m.date!==eventDate))
     return fail("Assign pool court times first. This type of move is available before scoring starts.");
   const target=matchForCourtProposal(state,p);
   if(!target)return fail("These two confirmed pairs don’t have a matching live pool fixture.");
@@ -55,6 +55,6 @@ export function validateCourtProposal(state:RunState,p:CourtProposal,plan:Plan,e
       if(p.start<finish+rest&&start<end+rest)return fail("A pair has another match or needs more rest at that time.");
     }
   }
-  const updated={...target,court:p.court,time:String(Math.floor(p.start/60)).padStart(2,"0")+":"+String(p.start%60).padStart(2,"0")};
+  const updated={...target,court:p.court,courtId:court.id,time:String(Math.floor(p.start/60)).padStart(2,"0")+":"+String(p.start%60).padStart(2,"0")};
   return {ok:true,target:updated,matches:state.matches.map(m=>m.id===target.id?updated:m)};
 }

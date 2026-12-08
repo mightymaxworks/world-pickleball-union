@@ -1,10 +1,10 @@
 import { timeMinutes, type Plan } from "./planner.ts";
-import { courtMinutes } from "../tournaments/court-board.ts";
+import { courtMinutes, resolveCourt, sameScheduledCourt } from "../tournaments/court-board.ts";
 import type { RunState } from "../tournaments/round-robin.ts";
 import type { PrivateRun } from "../team-events/private-run.ts";
 
 export type CourtBooking={
-  id:string;division:string;date:string;court:string;start:number;minutes?:number;rest:number;
+  id:string;division:string;date:string;court:string;courtId?:string;start:number;minutes?:number;rest:number;
   players:string[];finishedAt?:string;status:"scheduled"|"playing"|"complete";
 };
 const normalize=(name:string)=>name.trim().toLowerCase().replace(/\s+/g," ");
@@ -14,7 +14,7 @@ const dayOffset=(date:string,days:number)=>new Date(Date.parse(date+"T00:00:00Z"
 export function divisionBookings(division:string,date:string,state:RunState,players:Map<string,string[]>,plan?:Plan):CourtBooking[]{
   const rest=plan?.rules.find(r=>r.division===division)?.rest??plan?.timing?.rest??0;
   return state.matches.flatMap(m=>m.court&&m.time?[{
-    id:m.id,division,date,court:m.court,start:timeMinutes(m.time),minutes:courtMinutes(state,m),rest,
+    id:m.id,division,date:m.date??date,court:resolveCourt(plan,m)?.name??m.court,courtId:m.courtId??resolveCourt(plan,m)?.id,start:timeMinutes(m.time),minutes:courtMinutes(state,m),rest,
     players:[m.a,m.b].flatMap(i=>players.get(state.pairs[i]?.id)??[]).sort(),
     finishedAt:m.finishedAt,status:m.outcome?"complete":m.startedAt?"playing":"scheduled",
   }]:[]);
@@ -43,7 +43,7 @@ export function changedBookings(before:CourtBooking[],after:CourtBooking[]){
 export function sharedCourtIssue(changed:CourtBooking[],peers:CourtBooking[]){
   for(const a of changed)for(const b of peers){
     const sameDay=a.date===b.date;
-    const court=normalize(a.court)===normalize(b.court);
+    const court=sameScheduledCourt(undefined,a,b);
     const shared=a.players.some(p=>b.players.includes(p));
     if(sameDay&&(!numbered(a.court)||!numbered(b.court)))
       return "Shared court scheduling needs numbered court names (such as Court 1) across divisions.";
@@ -68,7 +68,7 @@ export function startRecoveryIssue(target:CourtBooking,bookings:CourtBooking[],n
     if(sameBooking(target,other))continue;
     const common=other.players.some(p=>target.players.includes(p));
     if(other.status==="playing"){
-      if(normalize(other.court)===normalize(target.court))return target.court+" already has a match in play.";
+      if(sameScheduledCourt(undefined,other,target))return target.court+" already has a match in play.";
       if(common)return "A player is already in play in another match.";
     }
   }

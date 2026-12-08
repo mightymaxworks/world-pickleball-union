@@ -204,7 +204,7 @@ test("a checked rehearsal move can apply only to the exact real fixture without 
  assert.equal((await get()).revision,run.revision);
  const result=await act("proposed-court-move",run.revision,{proposal,confirmed:true});
  assert.equal(result.ok,true,result.error);
- assert.deepEqual(result.run.state.matches[0],{...target,court:"Court 2",time:"10:20"});
+ assert.deepEqual(result.run.state.matches[0],{...target,court:"Court 2",courtId:"court-2",time:"10:20"});
  assert.deepEqual(result.run.state.matches[1],other);
  assert.equal(result.run.publishedRevision,null);
  assert.equal((await act("proposed-court-move",run.revision,{proposal,confirmed:true})).status,409);

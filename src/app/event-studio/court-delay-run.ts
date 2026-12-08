@@ -8,7 +8,7 @@ export function delayEdit(state:RunState,match:Match,minutes:number):DelayResult
   if(!match.court||!Number.isInteger(minutes)||minutes<1||minutes>180||!Number.isFinite(time)||time>=1440)
     return {error:"Choose a delay that fits within this event day."};
   const length=courtMinutes(state,match);
-  return {value:{match:match.id,court:match.court,time:timeText(time),shiftLater:true,...(length?{minutes:length}:{})}};
+  return {value:{match:match.id,court:match.court, courtId:match.courtId,date:match.date,time:timeText(time),shiftLater:true,...(length?{minutes:length}:{})}};
 }
 export function delayReview(state:RunState,changes:CourtChange[]):DelayReview{
   const label=(i:number)=>state.pairs[i]?.label??"Earlier match winner";

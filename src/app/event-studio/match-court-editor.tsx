@@ -34,7 +34,7 @@ export default function MatchCourtEditor({match,state,busy,check,apply,practice=
       {canShift&&<label className="es-run-toggle"><input type="checkbox" checked={shift} onChange={e=>setShift(e.target.checked)}/>Also delay the following matches on this court</label>}
     </fieldset>:<div className="es-court-change-review" role="region" aria-label="Matches that will move">
       <p><strong>{review.changes.length===1?"One match will change":review.changes.length+" matches will change"}</strong> {practice?"in this private copy.":"in the live schedule."}</p>
-      <ul>{review.changes.map(change=><li key={change.id}><b>{label(change.a,change.b)}</b><span>{change.before?change.before.time+" · "+change.before.court:"Not assigned"} → {change.after.time} · {change.after.court}</span></li>)}</ul>
+      <ul>{review.changes.map(change=><li key={change.id}><b>{label(change.a,change.b)}</b><span>{change.before?(change.before.date?change.before.date+" · ":"")+change.before.time+" · "+change.before.court:"Not assigned"} → {change.after.date&&change.after.date+" · "}{change.after.time} · {change.after.court}</span></li>)}</ul>
       <button className="es-secondary" type="button" disabled={busy} onClick={()=>setReview(undefined)}>Edit time or court</button>
     </div>}
     {error&&<p className="es-error" role="alert">{error}</p>}
