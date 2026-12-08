@@ -14,6 +14,7 @@ import { newDivision } from "../src/lib/events/competition.ts";
 const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
 const privateTeam=process.argv.includes("--verify-private-team");
+const shared=privateTeam&&process.env.WPU_QA_SHARED_COURTS==="1";
 const singles=process.argv.includes("--verify-singles");
 assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>v==="--verify"||v==="--verify-private-team"||v==="--verify-singles"),"Use --verify, --verify-private-team, --verify-singles or no arguments");
 const host="localhost:"+port, base="http://"+host;
@@ -42,7 +43,7 @@ for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordle
 const query=async(sql,...args)=>nativeD1?(await binding.prepare(sql).bind(...args).all()).results:db.prepare(sql).all(...args);
 async function closeDatabase(){if(nativeD1)await worker.dispose();else db.close();}
 globalThis[Symbol.for("__cloudflare-context__")]={env:{
-  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam?"true":"false",WPU_SINGLES_RUN_ENABLED:singles?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
+  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam?"true":"false",WPU_SHARED_COURTS_ENABLED:shared?"true":"false",WPU_SINGLES_RUN_ENABLED:(singles||shared)?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
   WPU_DB:{prepare:sql=>({bind:(...args)=>({all:async()=>({results:await query(sql,...args)})})})},
 }};
 const app=next({dev:false,hostname:"localhost",port});
@@ -120,7 +121,7 @@ try{
   await query("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')",organisation,"Solo Test Club");
   await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),organisation,mail("organiser"));
   if(privateTeam||singles){
-    const sandbox={request,signIn,organiser,organisation,query,reopen:async()=>{
+    const sandbox={request,signIn,organiser,organisation,query,shared,reopen:async()=>{
       await closeDatabase();if(!nativeD1)db=new DatabaseSync(dbPath);await openDatabase();
     }};
     if(privateTeam){
