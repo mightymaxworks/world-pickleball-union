@@ -8,7 +8,7 @@ import TimeSelect from "./time-select";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import CourtTimeline from "./court-timeline";
-import CourtDelayPanel, {type DelayResult} from "./court-delay-panel";
+import CourtDelayPanel, {type DelayResult, type DelayReview} from "./court-delay-panel";
 import {delayEdit,delayReview} from "./court-delay-run";
 import {courtMatchLocked} from "@/lib/tournaments/court-board";
 import ScoreEditor from "./score-editor";
@@ -553,7 +553,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
     finally{setBusy(false);lock.current=false;}
   }
   return <section className="es-comp es-run-workspace">
-    <header className="es-reg-head"><p className="es-kicker">Event day</p><h1>{connected?view==="matches"?"Overview":view==="players"?"Players":view==="courts"?"Courts":view==="knockout"||view==="pools"?"Draw":"Results":"Live desk"}</h1><p>{connected?"Changes here affect this real division. Publishing is a separate action.":"Check in pairs, schedule matches, score play and publish verified results."}</p></header>
+    <header className="es-reg-head"><p className="es-kicker">Event day</p><h1>{connected?view==="matches"?"Overview":view==="players"?"Players":view==="courts"?"Courts":view==="knockout"||view==="pools"?"Draw":"Results":"Live desk"}</h1><p>{connected?view==="courts"&&allCourts?"Confirmed delays affect the real event schedule.":"Changes here affect this real division. Publishing is a separate action.":"Check in pairs, schedule matches, score play and publish verified results."}</p></header>
     {error&&<p className="es-error" role="alert">{error}</p>}{message&&!(connected&&view==="courts"&&/^(Score saved|Court schedule updated|Match marked in play)/.test(message))&&!(connected&&view==="pools"&&/^(Swap saved|Pair moved)/.test(message))&&<p className="es-message" role="status">{message}</p>}
     {!id||published==null?<p>Publish the event and open registration for an eligible division first.</p>:
       !divisions&&!error?<p role="status">Loading divisions…</p>:
@@ -572,7 +572,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
       <button className="es-secondary" type="button" aria-pressed={allCourts} onClick={()=>onAllCourts?.(true)}>All divisions</button>
     </div>}
     {connected&&view==="courts"&&allCourts&&id&&(divisions?.length??0)>1?
-      <EventCourtBoard key={id+":"+reload} event={id} openDivision={division=>{onSelectDivision?.(division);onAllCourts?.(false);}}/>:
+      <EventCourtBoard key={id} event={id} reload={reload} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);}} openDivision={division=>{onSelectDivision?.(division);onAllCourts?.(false);}}/>:
       run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
       <WorkspaceNext title="Check-in complete" detail={run.state.pairs.length+(kind==="singles"?" players":" pairs")+" are locked in this division."}
         action={<button type="button" className="es-primary" onClick={()=>onView?.("pools")}>Open draw</button>}/>
@@ -584,28 +584,57 @@ export default function RunTournament({event,active=true,division,view,onView,on
   </section>;
 }
 
-function EventCourtBoard({event,openDivision}:{event:string;openDivision:(id:string)=>void}){
-  const [slots,setSlots]=useState<Awaited<ReturnType<typeof eventCourtBoard>>>();
+function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;reload:number;onChanged:()=>void;openDivision:(id:string)=>void}){
+  type Slot=Awaited<ReturnType<typeof eventCourtBoard>>[number];
+  const [slots,setSlots]=useState<Slot[]>();
   const [error,setError]=useState("");
   const [day,setDay]=useState("");
+  const [delay,setDelay]=useState<Slot>();
+  const [notice,setNotice]=useState("");
   useEffect(()=>{
     const abort=new AbortController();
     fetch(endpoint+"?"+new URLSearchParams({event,view:"courts"}),{signal:abort.signal,cache:"no-store"}).then(async response=>{
       const data=await response.json();
-      if(!abort.signal.aborted)response.ok?setSlots(data.slots):setError(data.error??"Could not load courts.");
+      if(!abort.signal.aborted){
+        if(response.ok){setSlots(data.slots);setError("");}
+        else setError(data.error??"Could not load courts.");
+      }
     }).catch(()=>{if(!abort.signal.aborted)setError("Could not load courts.");});
     return ()=>abort.abort();
-  },[event]);
-  const days=[...new Set(slots?.map(s=>s.day))];
+  },[event,reload]);
+  async function sendDelay(minutes:number,review?:DelayReview){
+    const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({event,action:"event-court-delay",anchor:delay?.id,minutes,...(review?{confirmed:true,receipt:review.receipt}:{preview:true})})});
+    const data=await response.json();
+    return {response,data};
+  }
+  const days=[...new Set(slots?.map(s=>s.day))].sort();
   const selected=days.includes(day)?day:days[0];
   return <section className="es-run-card" aria-label="All division courts">
-    <h2>All division courts</h2><p>See the saved bookings together. Open a division to start a match, enter a score, or move a booking.</p>
+    <h2>All division courts</h2><p>Review a delay across divisions here. Open a division to start a match, enter a score, or move an individual booking.</p>
+    {notice&&<p className="es-message" role="status">{notice}</p>}
     {error?<p className="es-error" role="alert">{error}</p>:!slots?<p role="status">Loading court bookings…</p>:<>
-      {selected&&<label>Event day<select value={selected} onChange={e=>setDay(e.target.value)}>
+      {days.length>1&&<label>Event day<select value={selected} onChange={e=>{setDay(e.target.value);setNotice("");}}>
         {days.map(d=><option key={d}>{d}</option>)}</select></label>}
-      <CourtTimeline items={slots.filter(s=>s.day===selected).map(s=>({...s,action:<>
+      <CourtTimeline items={slots.filter(s=>s.day===selected).map(s=>({...s,delay:s.state==="Upcoming"?()=>{setNotice("");setDelay(s);}:undefined,action:<>
         <small>{s.divisionName}</small><button className="es-secondary" type="button" onClick={()=>openDivision(s.division)}>Open division</button>
       </>}))}/>
     </>}
+    {delay&&<CourtDelayPanel key={delay.id} court={delay.court} time={delay.time}
+      scope="Preview a delay to this match and later matches on this court, across divisions. Other courts won’t move."
+      preview={async minutes=>{
+        const {response,data}=await sendDelay(minutes);
+        return response.ok&&data.preview?{value:data.preview}:{error:data.error??"Couldn’t preview this event delay."};
+      }}
+      confirm={async (minutes,review)=>{
+        const {response,data}=await sendDelay(minutes,review);
+        if(!response.ok){
+          if(response.status===409)onChanged();
+          return {error:data.error??"Couldn’t apply this event delay.",stale:response.status===409};
+        }
+        setNotice(data.applied===1?"1 match moved.":data.applied+" matches moved.");
+        onChanged();
+        return {value:undefined};
+      }} onClose={()=>setDelay(undefined)}/>}
   </section>;
 }

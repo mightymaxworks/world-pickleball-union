@@ -1,10 +1,12 @@
-import { divisionBookingPlayers, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
+import { createHash } from "node:crypto";
+import { timeMinutes, timeText } from "../scheduling/planner.ts";
+import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
 import { changedBookings, divisionBookings, moveRecoveryIssue, sharedCourtIssue, startRecoveryIssue } from "../scheduling/shared-courts.ts";
 import { parseMatchFormats } from "../events/competition.ts";
 import { clockMinutes, knockoutMatches, lastSlotEnd, checkLiveKnockout, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
 import { parseLeagueScoring } from "./league.ts";
 import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
-import { checkCourtBatch, checkCourtEdit, checkGeneratedCourtSchedule, readCourtBatch, readCourtEdit, type CourtRehearsalSnapshot } from "./court-board.ts";
+import { MAX_COURT_BATCH, courtMatchLocked, checkCourtBatch, checkCourtEdit, checkGeneratedCourtSchedule, readCourtBatch, readCourtEdit, type CourtRehearsalSnapshot } from "./court-board.ts";
 import { loadSchedule, scheduleReady } from "../scheduling/service.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
@@ -52,18 +54,22 @@ export async function eventRunChoices(account:string,event:string,includeSingles
   ].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
 }
 
-export async function eventCourtBoard(account:string,event:string,includeSingles:boolean) {
-  const condition=includeSingles?`(${eligible("doubles")} OR ${eligible("singles")})`:eligible("doubles");
-  const rows=await queryD1(`SELECT r.division_id,r.division_name,r.event_date,r.time_zone,x.state_json
+const eventCourtEligibility=(includeSingles:boolean)=>includeSingles?`(${eligible("doubles")} OR ${eligible("singles")})`:eligible("doubles");
+const matchTitle=(state:RunState,a:number,b:number)=>(state.pairs[a]?.label??"Earlier match winner")+" vs "+(state.pairs[b]?.label??"Earlier match winner");
+async function eventCourtRows(account:string,event:string,includeSingles:boolean){
+  return queryD1(`SELECT r.division_id,r.division_name,r.event_date,r.time_zone,x.state_json,x.revision,e.revision AS event_revision
     ${fromRegistration} JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
-    WHERE r.event_id=? AND e.published_json IS NOT NULL AND ${condition}
+    WHERE r.event_id=? AND e.published_json IS NOT NULL AND ${eventCourtEligibility(includeSingles)}
     AND ${organiserPredicate("e.organisation_id")} ORDER BY r.event_date,r.division_id`,[event,account]);
+}
+export async function eventCourtBoard(account:string,event:string,includeSingles:boolean) {
+  const rows=await eventCourtRows(account,event,includeSingles);
   return rows.flatMap(row=>{
     const state=JSON.parse(String(row.state_json)) as RunState;
     return state.matches.flatMap(m=>m.time&&m.court?[{
       id:String(row.division_id)+":"+m.id,division:String(row.division_id),divisionName:String(row.division_name),
       day:String(row.event_date),timezone:String(row.time_zone),court:m.court,time:m.time,
-      title:(state.pairs[m.a]?.label??"Earlier match winner")+" vs "+(state.pairs[m.b]?.label??"Earlier match winner"),
+      title:matchTitle(state,m.a,m.b),
       state:m.outcome?"Finished" as const:m.startedAt?"In play" as const:"Upcoming" as const,
     }]:[]);
   });
@@ -183,6 +189,87 @@ async function previewRankingInput(event:string,division:string,slug:string,prio
 }
 
 const fail=(status:number,error:string)=>({ok:false as const,status,error});
+export async function changeEventCourtDelay(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean){
+  const {anchor,minutes,preview,confirmed,receipt}=command;
+  if(typeof anchor!=="string"||anchor.length>117||typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<1||minutes>180)
+    return fail(400,"Choose an upcoming match and a delay of 1 to 180 minutes.");
+  if(preview!==true&&(confirmed!==true||typeof receipt!=="string"||!/^([a-f0-9]{64})$/.test(receipt)))
+    return fail(422,"Preview the event court delay before confirming.");
+  const useTeam=sharedCourtsEnabled();
+  const [rows,live,team]=await Promise.all([
+    eventCourtRows(account,event,includeSingles),liveBookingsForTeams(account,event),
+    useTeam?teamBookingsForLive(event):{revision:0,bookings:[]},
+  ]);
+  const inScope=new Set(rows.map(r=>String(r.division_id)));
+  const origin=rows.find(r=>String(r.division_id)===anchor.split(":")[0]);
+  if(!origin)return fail(404,"That booking is not available on this court board.");
+  const planRevision=live.workspace?.revision??0, eventRevision=Number(origin.event_revision);
+  if(rows.some(r=>!live.rows.some(p=>p.division_id===r.division_id&&p.revision===r.revision))||
+    (live.workspace&&live.workspace.eventRevision!==eventRevision))
+    return fail(409,"The schedule changed while checking this delay. Preview it again.");
+  const plan=planRevision?live.workspace?.book.plans[0]:undefined;
+  const all=live.rows.map(r=>({division:String(r.division_id),name:String(r.division_name),day:String(r.event_date),
+    timezone:String(r.time_zone),revision:Number(r.revision),state:JSON.parse(String(r.state_json)) as RunState}));
+  const originDivision=all.find(r=>r.division===origin.division_id)!;
+  const first=originDivision.state.matches.find(m=>originDivision.division+":"+m.id===anchor);
+  if(!first?.time||!first.court||courtMatchLocked(originDivision.state,first))
+    return fail(preview===true?422:409,"That match is no longer movable. Choose a new starting match.");
+  const day=originDivision.day, court=first.court;
+  const start=timeMinutes(first.time);
+  const sameCourt=(name:string)=>name.trim().toLowerCase()===court.trim().toLowerCase();
+  const affected=all.filter(r=>r.day===day).flatMap(r=>r.state.matches.filter(m=>m.time&&m.court&&sameCourt(m.court)&&timeMinutes(m.time)>=start).map(m=>({r,m})));
+  if(affected.length>MAX_COURT_BATCH)return fail(422,"This delay affects too many matches. Choose a later starting match.");
+  if(affected.some(({r,m})=>!inScope.has(r.division)||courtMatchLocked(r.state,m)))
+    return fail(preview===true?422:409,"A booking in this delay is locked or managed outside this board. No matches were moved.");
+  if(affected.some(({m})=>timeMinutes(m.time!)+minutes>=1440))
+    return fail(422,"The delay would move matches past the end of the event day.");
+  const byDivision=new Map<string,Map<string,string>>();
+  for(const {r,m} of affected){
+    if(!byDivision.has(r.division))byDivision.set(r.division,new Map());
+    byDivision.get(r.division)!.set(m.id,timeText(timeMinutes(m.time!)+minutes));
+  }
+  const revised=all.map(r=>({...r,state:{...r.state,matches:r.state.matches.map(m=>{
+    const time=byDivision.get(r.division)?.get(m.id);
+    return time?{...m,time}:m;
+  })}}));
+  const changes=affected.map(({r,m})=>({id:r.division+":"+m.id,division:r.division,divisionName:r.name,
+    label:r.name+" · "+matchTitle(r.state,m.a,m.b),before:m.time!,after:byDivision.get(r.division)!.get(m.id)!}))
+    .sort((a,b)=>a.before.localeCompare(b.before)||a.id.localeCompare(b.id));
+  const fingerprint=createHash("sha256").update(JSON.stringify([account,event,anchor,minutes,eventRevision,planRevision,live.guard,useTeam,team.revision,changes])).digest("hex");
+  if(preview!==true&&receipt!==fingerprint)return fail(409,"The event schedule changed. Preview the delay again before applying it.");
+  const afterBookings=revised.flatMap(r=>divisionBookings(r.division,r.day,r.state,live.players,plan));
+  const processes=[...byDivision].map(([division,moves])=>{
+    const r=all.find(x=>x.division===division)!;
+    const final=revised.find(x=>x.division===division)!;
+    const peers=revised.filter(x=>x.day===day&&x.division!==division);
+    const checked=checkCourtBatch(r.state,{slots:[...moves].map(([match,time])=>({match,time,court}))},{day,division,plan,peers,players:live.players});
+    const changed=changedBookings(live.bookings.filter(b=>b.division===division),afterBookings.filter(b=>b.division===division));
+    const issue=!checked.ok?checked.error:sharedCourtIssue(changed,team.bookings)??moveRecoveryIssue(changed,[...afterBookings,...team.bookings],r.timezone);
+    return {division,revision:r.revision,state:final.state,issue,
+      detail:{kind:"event-court-delay",day,court,minutes,receipt:fingerprint,changes:changes.filter(c=>c.division===division)}};
+  });
+  const issue=processes.find(p=>p.issue)?.issue;
+  if(issue)return fail(422,issue);
+  if(preview===true)return {ok:true as const,preview:{receipt:fingerprint,changes}};
+  // One SQLite statement takes the event-wide lease before writing any rows.
+  // Existing audit triggers record every division in the same transaction.
+  const updated=await queryD1(`WITH lease AS MATERIALIZED (
+    SELECT e.id FROM wpu_studio_events e WHERE e.id=? AND e.revision=? AND e.published_json IS NOT NULL
+    AND ${organiserPredicate("e.organisation_id")}
+    AND coalesce((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=?
+    AND ${liveCourtRevisionGuard("e.id")}=? ${useTeam?`AND ${teamCourtRevisionGuard("e.id")}=?`:""}
+  ), edits AS MATERIALIZED (
+    SELECT json_extract(value,'$.division') AS division,json_extract(value,'$.revision') AS revision,
+      json_extract(value,'$.state') AS state,json_extract(value,'$.detail') AS detail FROM json_each(?)
+  ) UPDATE wpu_tournament_runs AS target SET revision=target.revision+1,state_json=edits.state,
+    actor_account_id=?,action='schedule',detail_json=edits.detail FROM edits
+    WHERE target.event_id=(SELECT id FROM lease) AND target.division_id=edits.division AND target.revision=edits.revision
+    RETURNING division_id`,[event,eventRevision,account,planRevision,live.guard,...(useTeam?[team.revision]:[]),JSON.stringify(processes),account]);
+  if(!updated.length)return fail(409,"The event schedule changed. Preview the delay again before applying it.");
+  if(updated.length!==processes.length)throw new Error("Unexpected event court delay update count");
+  return {ok:true as const,applied:changes.length};
+}
+
 export async function changeRun(account:string,event:string,division:string,command:Record<string,unknown>,entrantKind:EntrantKind="doubles",standalone=false) {
   const scoped=runScope(entrantKind,standalone);
   const unit=entrantKind==="singles"?"player":"pair";

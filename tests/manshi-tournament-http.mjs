@@ -92,16 +92,51 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   await act(doubles,"match-court",move,422);
   await act(doubles,"match-court",{...move,confirmed:true});
   assert.ok((await board()).some(x=>x.division===doubles.id&&x.time==="13:00"));
+  const orderedCourt=(entries,court)=>entries.filter(x=>x.court===court).sort((a,b)=>a.time.localeCompare(b.time));
+  const firstCourt=orderedCourt(await board(),"Court 1");
+  const inPlay=firstCourt[0], anchor=firstCourt[1];
+  assert.equal(inPlay.division,singles.id);
+  await act(singles,"start-match",{match:inPlay.id.split(":")[1]});
+  const delay={action:"event-court-delay",event:event.id,anchor:anchor.id,minutes:5};
+  await request(runApi,{body:{...delay,preview:true},status:401});
+  await request(runApi,{cookie:captains[0].cookie,body:{...delay,preview:true},status:404});
+  await post(runApi,{...delay,anchor:inPlay.id,preview:true},422);
+  const original=await board();
+  const {data:{preview:impact}}=await post(runApi,{...delay,preview:true});
+  assert.deepEqual(new Set(impact.changes.map(c=>c.division)),new Set(divisions.map(d=>d.id)));
+  assert.deepEqual(impact.changes.map(c=>c.id),orderedCourt(original,"Court 1").slice(1).map(c=>c.id));
+  assert.deepEqual(await board(),original,"An event delay preview must leave every booking unchanged.");
+  await post(runApi,{...delay,receipt:impact.receipt},422);
+  await act(doubles,"match-court",{...move,time:"13:05",confirmed:true});
+  const before=await board();
+  await post(runApi,{...delay,confirmed:true,receipt:impact.receipt},409);
+  assert.deepEqual(await board(),before,"Any intervening division change invalidates the entire preview.");
+  const {data:{preview:fresh}}=await post(runApi,{...delay,preview:true});
+  const confirmation={...delay,confirmed:true,receipt:fresh.receipt};
+  const results=await Promise.all([0,1].map(async()=>{
+    const response=await fetch(base+runApi,{method:"POST",headers:{Origin:base,Cookie:organiser,"Content-Type":"application/json"},body:JSON.stringify(confirmation)});
+    return response.status;
+  }));
+  assert.deepEqual(results.sort(),[200,409],"Only one organiser can apply the same event delay.");
+  const updated=await board(), times=new Map(fresh.changes.map(c=>[c.id,c.after]));
+  assert.deepEqual(updated,before.map(m=>({...m,time:times.get(m.id)??m.time})),
+    "Exactly the reviewed matches moved across both divisions. Other courts and the match in play are untouched.");
+  const audit=await query("SELECT division_id,detail_json FROM wpu_tournament_run_audit WHERE event_id=? AND json_extract(detail_json,'$.receipt')=?",event.id,fresh.receipt);
+  assert.deepEqual(new Set(audit.map(row=>row.division_id)),new Set(divisions.map(d=>d.id)));
+  await reopen();
+  assert.deepEqual(await board(),updated);
+  for(const d of divisions)await load(d);
   if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
     const {verifyManshiBrowser}=await import("./manshi-tournament-browser.mjs");
     await verifyManshiBrowser({base,organiser,title:draft.title});
+    for(const d of divisions)await load(d);
   }
   const finals=new Map();
   for(const d of divisions){
     await act(d,"publish",{confirmed:true},422);
     await act(d,"lock-knockout",{confirmed:true},422);
     for(const m of state(d).matches){
-      await act(d,"start-match",{match:m.id});
+      if(!m.startedAt)await act(d,"start-match",{match:m.id});
       await act(d,"score",{match:m.id,outcome:outcome(m,Math.min(m.a,m.b))});
     }
     if(d===singles){
@@ -154,5 +189,5 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   delete env.WPU_LIVE_SINGLES_EVENT_ID;
   await request(getRun(event.id,options(singles)),{cookie:organiser,status:404});
   await request("/events/"+event.slug+"/results/"+singles.id);
-  console.log("Manshi acceptance passed: event-scoped singles, both pools + knockout divisions, partner confirmation, shared courts and moves, changed qualifier, verified finals, audited republication and Passport records.");
+  console.log("Manshi acceptance passed: event-scoped singles, both pools + knockout divisions, partner confirmation, shared courts, atomic delay and stale preview rejection, changed qualifier, verified finals, audited republication and Passport records.");
 }

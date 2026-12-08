@@ -21,6 +21,18 @@ export async function verifyManshiBrowser({base,organiser,title}){
       const court=board.getByRole("article",{name:"Court 1",exact:true});
       await court.getByText(/^\d+ later matches$/).click();
       await court.getByText("Open Doubles",{exact:true}).first().waitFor();
+      await court.getByRole("button",{name:"Running late?",exact:true}).click();
+      const panel=page.getByRole("dialog",{name:"Running late?"});
+      await panel.getByRole("button",{name:"5 min",exact:true}).click();
+      await panel.getByRole("button",{name:"Preview delay",exact:true}).click();
+      await panel.getByRole("region",{name:"Matches that will move"}).waitFor();
+      assert.ok(await panel.getByText(/Men’s Singles ·/).count());
+      assert.ok(await panel.getByText(/Open Doubles ·/).count());
+      if(width===1440){
+        await panel.getByRole("button",{name:"Apply to live schedule",exact:true}).click();
+        await board.getByRole("status").filter({hasText:/matches moved/}).waitFor();
+        await panel.waitFor({state:"detached"});
+      }else await panel.getByRole("button",{name:"Close",exact:true}).click();
       await board.getByRole("button",{name:"Open division",exact:true}).first().click();
       const select=page.getByRole("combobox",{name:"Division",exact:true});
       await select.selectOption({label:"Men’s Singles"});

@@ -17,7 +17,7 @@ export const teamCourtRevisionGuard=(event:string)=>`COALESCE((SELECT MAX(revisi
 
 export async function liveBookingsForTeams(account:string,event:string){
   const [rows,entries,workspace]=await Promise.all([
-    queryD1(`SELECT x.division_id,x.revision,x.state_json,r.event_date FROM wpu_tournament_runs x
+    queryD1(`SELECT x.division_id,x.revision,x.state_json,r.event_date,r.division_name,r.time_zone FROM wpu_tournament_runs x
       JOIN wpu_event_registration r ON r.event_id=x.event_id AND r.division_id=x.division_id
       WHERE x.event_id=? ORDER BY x.division_id`,[event]),
     queryD1("SELECT id,lead_id,partner_id FROM wpu_event_entries WHERE event_id=?",[event]),
@@ -26,7 +26,7 @@ export async function liveBookingsForTeams(account:string,event:string){
   const players=new Map(entries.map(r=>[String(r.id),entryParticipantIds(r.lead_id,r.partner_id)]));
   const bookings=rows.flatMap(r=>divisionBookings(String(r.division_id),String(r.event_date),JSON.parse(String(r.state_json)) as RunState,
     players,workspace?.revision?workspace.book.plans[0]:undefined));
-  return {bookings,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision])),workspace,
+  return {bookings,rows,players,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision])),workspace,
     peerGuard:(division:string)=>JSON.stringify(rows.filter(r=>r.division_id!==division).map(r=>[r.division_id,r.revision]))};
 }
 
