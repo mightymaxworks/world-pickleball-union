@@ -10,6 +10,7 @@ import { divisionKinds, newDivision, type DivisionKind } from "@/lib/events/comp
 import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
 import Entries from "./entries";
+import PrivateTeamCourts from "./private-team-courts";
 import RunTournament from "./run-tournament";
 import SchedulePlanner from "./schedule-planner";
 import LiveCourtRehearsal from "./live-court-rehearsal";
@@ -34,7 +35,7 @@ function activity(kind: ActivityKind):Activity {
   return {id:crypto.randomUUID(),kind,title:kinds[kind].example,time:"",location:"",description:""};
 }
 
-export default function Studio({organisations,initialEvents,connected=false}:{organisations:Organisation[];initialEvents:EventRecord[];connected?:boolean}) {
+export default function Studio({organisations,initialEvents,connected=false,privateTeamCourts=false}:{organisations:Organisation[];initialEvents:EventRecord[];connected?:boolean;privateTeamCourts?:boolean}) {
   const [events,setEvents]=useState(initialEvents);
   const [eventFilter,setEventFilter]=useState<"all"|"draft"|"public"|"past">("all");
   const [eventSearch,setEventSearch]=useState("");
@@ -461,6 +462,8 @@ export default function Studio({organisations,initialEvents,connected=false}:{or
       action={<button className="es-primary" onClick={()=>chooseMode("live")}>View real results</button>}/>}
     <fieldset className="es-comp-shell" hidden={!connectedEntries} disabled={busy}><Entries key={current.id} event={current} dirty={dirty}
       division={divisionId} onProgress={setEntryProgress} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} reviewEvent={openReview}/></fieldset>
+    {privateTeamCourts&&connectedRun&&workspaceView==="courts"&&
+      <PrivateTeamCourts key={current.id} event={current.id} divisionNames={new Map(draft.divisions.map(d=>[d.id,d.name]))}/>}
     <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current}
       active={connectedRun} division={liveDivision||divisionId} onDivisions={setLiveDivisions} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} onManagePlayers={()=>{chooseMode("prepare");chooseView("entries");}}
       onRehearse={snapshot=>{

@@ -1,5 +1,5 @@
 import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
-import { assignCourts, lineupIssues, lockLineups, saveScore, startMatch, submitLineup, substitute, suggestLineup,
+import { assignCourts, lineupIssues, lockLineups, saveScore, shiftFixtureCourts, startMatch, submitLineup, substitute, suggestLineup,
   verifyFixture, type FixtureState, type Lineup, type Player, type Team } from "./fixture.ts";
 import { advanceTournament, currentStage, fixtureWinner, knockoutBracket, newTournament, standings,
   type Pool, type Tournament, type TournamentFixture } from "./tournament.ts";
@@ -229,18 +229,9 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       break;
     }
     case "shift-court": {
-      const anchor=slot&&f.state.courts[slot.id];
-      const delay=cmd.delay;
-      check(slot&&anchor&&!f.state.started.includes(slot.id)&&!f.state.scores[slot.id],409,"Choose the first upcoming match to delay.");
-      check(typeof delay==="number"&&Number.isInteger(delay)&&delay>=1&&delay<=180,422,"Choose a delay between 1 and 180 minutes.");
-      const courts={...f.state.courts};
-      for(const [id,s] of Object.entries(courts)){
-        if(s.court!==anchor.court||s.day!==anchor.day||s.start<anchor.start)continue;
-        check(!f.state.started.includes(id)&&!f.state.scores[id],409,"A later match on this court is already locked.");
-        check(s.start+delay+s.minutes<=1200,422,"The delayed matches would finish outside team tournament hours.");
-        courts[id]={...s,start:s.start+delay};
-      }
-      next=checkBookings(t,f,{...f.state,courts});
+      const shifted=shiftFixtureCourts(f.state,slot?.id??"",Number.isInteger(cmd.delay)?Number(cmd.delay):NaN);
+      if(!shifted.ok)throw new RunError(shifted.status,shifted.error);
+      next=checkBookings(t,f,{...f.state,courts:shifted.courts});
       break;
     }
     case "clear-schedule":

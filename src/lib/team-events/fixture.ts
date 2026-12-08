@@ -168,6 +168,32 @@ export function substitute(state: FixtureState, team: Team, slotId: string, line
   return {...revised,courts};
 }
 
+// Used by the rehearsal and the saved pilot. The saved service additionally
+// validates other fixtures, other divisions and the venue plan.
+export function shiftFixtureCourts(state:FixtureState,match:string,delay:number){
+  const anchor=state.courts[match];
+  const locked=(id:string)=>state.started.includes(id)||!!state.scores[id];
+  const fail=(status:number,error:string)=>({ok:false as const,status,error});
+  if(!anchor||locked(match))return fail(409,"Choose the first upcoming match to delay.");
+  if(!Number.isInteger(delay)||delay<1||delay>180)return fail(422,"Choose a delay between 1 and 180 minutes.");
+  const courts={...state.courts},changes:string[]=[];
+  for(const [id,s] of Object.entries(courts).sort(([,a],[,b])=>a.start-b.start)){
+    if(s.court!==anchor.court||s.day!==anchor.day||s.start<anchor.start)continue;
+    if(locked(id))return fail(409,"A later match on this court is already locked.");
+    if(s.start+delay+s.minutes>1200)return fail(422,"The delayed matches would finish outside team tournament hours.");
+    courts[id]={...s,start:s.start+delay};changes.push(id);
+  }
+  const players=(id:string)=>teams.flatMap(side=>state.submitted[side]?.[id]??[]);
+  for(const id of changes)for(const [other,b] of Object.entries(courts)){
+    if(id===other)continue;
+    const a=courts[id],as=a.day*1440+a.start,bs=b.day*1440+b.start;
+    const overlap=(rest:number)=>as<bs+b.minutes+rest&&bs<as+a.minutes+rest;
+    if(a.court===b.court&&overlap(0)||players(id).some(p=>players(other).includes(p))&&overlap(state.rules.rest))
+      return fail(409,"Court or player conflict across fixture windows.");
+  }
+  return {ok:true as const,courts,changes};
+}
+
 export function startMatch(state: FixtureState, id: string): FixtureState | undefined {
   if (!state.locked || !state.courts[id] || state.started.includes(id)) return;
   const players = (slot:string) => teams.flatMap(team=>state.submitted[team]?.[slot]??[]);

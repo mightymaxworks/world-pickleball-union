@@ -436,3 +436,6 @@
   .es-draw-ladder[data-stack] .es-ladder-round+.es-ladder-round{margin-top:1rem;padding-top:.6rem;border-top:2px solid #77a693}
   .es-draw-ladder[data-stack] .es-ladder-next{display:none}
 }
+
+.es-delay-time { white-space: nowrap; }
+.es-delay-time time { font-variant-numeric: tabular-nums; font-weight: 700; }

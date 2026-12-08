@@ -120,6 +120,7 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
   const [poolFocus,setPoolFocus]=useState("");
   const [showTimeline,setShowTimeline]=useState(false);
   const [courtEdit,setCourtEdit]=useState<string>();
+  const [delay,setDelay]=useState(false);
   const [scorePool,setScorePool]=useState<number>();
   const [matchFeedback,setMatchFeedback]=useState("");
   const [editing,setEditing]=useState<string|null>(null);
@@ -229,14 +230,17 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
         </div>
         {courtFocus&&<ul className="es-run-matches es-unassigned-matches">{matches.filter(m=>!m.court||!m.time).map(m=><li key={m.id}>
           <strong><PlayerLabel name={pairs[m.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[m.b]??"Earlier match winner"}/></strong>
-          <button className="es-secondary" type="button" onClick={()=>{setScorePool(undefined);setMatchFeedback("");setCourtEdit(m.id);}}>Assign court</button>
+          <button className="es-secondary" type="button" onClick={()=>{setScorePool(undefined);setMatchFeedback("");setDelay(false);setCourtEdit(m.id);}}>Assign court</button>
         </li>)}</ul>}
         {courtFocus&&matches.every(m=>m.court&&m.time)&&<p>All matches have a court and time.</p>}
       </>}
       {connected&&!courtFocus&&showTimeline&&<CourtTimeline items={matches.flatMap(m=>m.time&&m.court?[{id:m.id,time:m.time,court:m.court,
         title:(pairs[m.a]??"Earlier match winner")+" vs "+(pairs[m.b]??"Earlier match winner"),state:m.outcome?"Finished" as const:m.startedAt?"In play" as const:"Upcoming" as const,
         action:<div className="es-court-fixture-actions">
-          {!m.outcome&&!m.startedAt&&(m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" onClick={()=>setCourtEdit(m.id)}>Move</button>}
+          {!m.outcome&&!m.startedAt&&(m.stage==="knockout"||!pools?.knockout)&&<>
+            <button className="es-secondary" type="button" onClick={()=>{setDelay(false);setCourtEdit(m.id);}}>Move</button>
+            <button className="es-secondary" type="button" disabled={busy} onClick={()=>{setDelay(true);setCourtEdit(m.id);}}>Preview delay</button>
+          </>}
           {m.a>=0&&m.b>=0&&(!m.outcome||m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":"Enter score"}</button>}
         </div>}]:[])}/>}
       {(!connected||!courtFocus&&!showTimeline)&&<div className="es-connected-courts">{[...new Set(matches.flatMap(m=>m.court?[m.court]:[]))].sort().map(court=>{
@@ -249,15 +253,15 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
           <p><PlayerLabel name={pairs[m.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[m.b]??"Earlier match winner"}/></p>
           {m.outcome&&<RecordedWinner match={m} pairs={pairs}/>}
           <div className="es-court-fixture-actions">
-            {connected&&!m.outcome&&!m.startedAt&&(m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>{setScorePool(undefined);setMatchFeedback("");setCourtEdit(m.id);}}>Move</button>}
+            {connected&&!m.outcome&&!m.startedAt&&(m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>{setScorePool(undefined);setMatchFeedback("");setDelay(false);setCourtEdit(m.id);}}>Move</button>}
             {connected&&m===next&&m.time&&!fixtures.some(f=>f.startedAt&&!f.outcome)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>send({action:"start-match",match:m.id},()=>{setScorePool(undefined);setMatchFeedback("Match marked in play.");})}>Start match</button>}
             {m.a>=0&&m.b>=0&&(!m.outcome||m.stage==="knockout"||!pools?.knockout)&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":"Enter score"}</button>}
           </div>
         </li>)}</ol></article>;})}</div>}
       {connected&&matches.every(m=>!m.court)&&!courtFocus&&<p>No court times yet. Open <strong>Needs a court</strong> to assign individual matches, or generate the schedule below.</p>}
-      {courtEdit&&matches.find(m=>m.id===courtEdit)&&<WorkspacePanel title={matches.find(m=>m.id===courtEdit)?.court?"Move match":"Assign court"} busy={busy} onClose={()=>setCourtEdit(undefined)}>
+      {courtEdit&&matches.find(m=>m.id===courtEdit)&&<WorkspacePanel title={delay?"Preview delay":matches.find(m=>m.id===courtEdit)?.court?"Move match":"Assign court"} busy={busy} onClose={()=>setCourtEdit(undefined)}>
         {error&&<p className="es-error" role="alert">{error}</p>}
-        <MatchCourtEditor key={courtEdit} match={matches.find(m=>m.id===courtEdit)!} state={run.state} busy={busy} check={checkCourt}
+        <MatchCourtEditor key={courtEdit+":"+run.revision} delayOnly={delay} match={matches.find(m=>m.id===courtEdit)!} state={run.state} busy={busy} check={checkCourt}
           apply={edit=>send({action:"match-court",...edit,confirmed:true},()=>{setCourtEdit(undefined);setMatchFeedback("Court schedule updated · "+edit.time+" on "+edit.court+".");})}/>
       </WorkspacePanel>}
       {!poolMatches.some(m=>m.outcome||m.startedAt)&&!pools?.knockout&&<details open={!connected&&!scheduled||undefined}><summary>{scheduled?"Change court assignments":"Assign courts"}</summary>
