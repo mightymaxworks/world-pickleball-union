@@ -34,7 +34,8 @@ export function Outputs({publication}:{publication:Revision}){
     </div>
     {view==="results"&&<ul className="champ-list">{publication.winners.map(row=><li key={row.division}><strong>{row.division}</strong><span>{row.name}</span></li>)}</ul>}
     {view==="passport"&&record&&<>
-      <label>Mixed doubles player<select value={record.player} onChange={e=>setPlayer(e.target.value)}>{names.map(row=><option key={row.player}>{row.player}</option>)}</select></label>
+      <label htmlFor="champ-passport-player">Mixed doubles player</label>
+      <select id="champ-passport-player" value={record.player} onChange={e=>setPlayer(e.target.value)}>{names.map(row=><option key={row.player}>{row.player}</option>)}</select>
       <p><strong>{record.player}</strong> · Place {record.place} · {record.points} provisional practice points</p>
     </>}
     {view==="rankings"&&<><p>Practice points for mixed doubles only. One entry per player for the current edition.</p>

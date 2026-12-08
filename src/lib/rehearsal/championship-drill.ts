@@ -1,6 +1,6 @@
 import {division,playerName,type Fixture} from "./fixture.ts";
 import {eligibleStandings,playersOnLine,type Result} from "./draw.ts";
-import {absolute,clock,timingIssue,scanConflicts,type Slot} from "./schedule.ts";
+import {absolute,clock,scanConflicts,type Slot} from "./schedule.ts";
 import {createRehearsal,projection,replaceSettings,resultsFor,runAll,scoreRehearsalMatch,startRehearsalMatch,type Rehearsal} from "./session.ts";
 import {lineupIssues,manshiRules,newFixture,suggestLineup,type Player} from "../team-events/fixture.ts";
 import {publicRun,type Match,type RunState,type PublicPool,type Outcome} from "../tournaments/round-robin.ts";

@@ -46,10 +46,13 @@ function CourtContext({state}:{state:Championship}){
 export default function ChampionshipWorkspace(){
   const [run,setRun]=useState<Championship>(),[steps,setSteps]=useState<Step[]>([]),[error,setError]=useState(""),[canSave,setCanSave]=useState(true);
   useEffect(()=>{
-    try{
-      const saved=restore(localStorage.getItem(key));
-      if(saved){setRun(saved.state);setSteps(saved.steps);}
-    }catch{setCanSave(false);}
+    const id=window.setTimeout(()=>{
+      try{
+        const saved=restore(localStorage.getItem(key));
+        if(saved){setRun(saved.state);setSteps(saved.steps);}
+      }catch{setCanSave(false);}
+    },0);
+    return ()=>window.clearTimeout(id);
   },[]);
   function remember(value:Championship,nextSteps:Step[]){
     setRun(value);setSteps(nextSteps);setError("");
