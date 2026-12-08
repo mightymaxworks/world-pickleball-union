@@ -39,7 +39,7 @@ export function TeamFixtureWorkspace({state,onChange,view,onView,onExit,fixtureL
   const teamName={a:state.sides.a.name,b:state.sides.b.name};
   const [panel,setPanel]=useState<Panel>();
   const [notice,setNotice]=useState("");
-  const [timeline,setTimeline]=useState(practiceOnly);
+  const [timeline,setTimeline]=useState(true);
   const [delayFor,setDelayFor]=useState<string>();
   const anchor=delayFor&&state.courts[delayFor];
   function delayReview(id:string,minutes:number){
@@ -63,11 +63,11 @@ export function TeamFixtureWorkspace({state,onChange,view,onView,onExit,fixtureL
   const status=state.verified?"Verified in rehearsal":result.complete?"Ready to verify":result.clinched?teamName[result.clinched]+" clinched · "+(result.total-result.played)+" still to play":
     scheduled?result.played+" of "+result.total+" scored":state.locked?"Lineups locked":submitted+" of 2 lineups submitted";
   return <section className="es-team" aria-label="Team event rehearsal">
-    <header className="es-team-head">
+    {!practiceOnly&&<header className="es-team-head">
       <div><p className="es-kicker">Team event rehearsal</p><h1>{teamName.a} vs {teamName.b}</h1><p>{fixtureLabel??"Single-fixture rehearsal"} · {result.total} matches · Fictional rosters</p></div>
       {!practiceOnly&&<button className="es-secondary" type="button" onClick={onExit}>{fixtureLabel?"Back to tournament":"Division rehearsal"}</button>}
-    </header>
-    <p className="es-team-result" role="status"><strong>{teamName.a} {result.wins.a}–{result.wins.b} {teamName.b}</strong><span>{status}</span></p>
+    </header>}
+    {!practiceOnly&&<p className="es-team-result" role="status"><strong>{teamName.a} {result.wins.a}–{result.wins.b} {teamName.b}</strong><span>{status}</span></p>}
     {notice&&<p className="es-message es-team-notice" role="status">{notice}</p>}
     {view==="home"&&<div className="es-connected-surface">
       <h2>Run the team fixture</h2>{!fixtureLabel&&<p>Rehearse one meeting between two teams. This doesn’t run a pool or knockout tournament.</p>}<p>Practise both captain roles on this device. No accounts, invitations or live results are created.</p>
@@ -112,21 +112,23 @@ export function TeamFixtureWorkspace({state,onChange,view,onView,onExit,fixtureL
       </li>)}</ol>
     </section>}
     {view==="courts"&&<section aria-label="Team courts">
-      <h2>Courts and scoring</h2>
+      {!practiceOnly&&<h2>Courts and scoring</h2>}
       {!state.locked?<><p>Lock both lineups in Draw before assigning courts.</p><button className="es-primary" onClick={()=>onView("draw")}>Open draw</button></>:<>
         <div className="es-reg-actions">{!practiceOnly&&!readOnly&&<button className={scheduled?"es-secondary":"es-primary"} onClick={()=>{
           const plan=assignCourts(state);
           apply({...state,courts:plan.courts},plan.unplaced.length?plan.unplaced.length+" matches need more court time.":result.total+" matches assigned without court or player clashes.");
         }}>{scheduled?"Recalculate upcoming courts":"Assign courts"}</button>}
-        {!practiceOnly&&scheduled>0&&<button type="button" className="es-secondary" aria-pressed={timeline} onClick={()=>setTimeline(v=>!v)}>Timeline</button>}
+        {!practiceOnly&&scheduled>0&&<button type="button" className="es-secondary" aria-pressed={timeline} onClick={()=>setTimeline(v=>!v)}>{timeline?"Match list":"Court timeline"}</button>}
         {!practiceOnly&&!readOnly&&scheduled>0&&!result.complete&&<button className="es-secondary" onClick={simulate}>Simulate remaining scheduled matches</button>}
         {!practiceOnly&&result.complete&&<button className="es-primary" onClick={()=>onView("results")}>Review results</button>}</div>
         {timeline?<CourtTimeline items={state.rules.slots.flatMap(match=>{
           const court=state.courts[match.id];
           return court?[{id:match.id,time:clock(court.start),court:"Court "+court.court,title:slotName(match),
             state:state.scores[match.id]?"Finished":state.started.includes(match.id)?"In play":"Upcoming",
-            action:!readOnly&&!state.started.includes(match.id)&&!state.scores[match.id]?
-              <button type="button" className="es-secondary" onClick={()=>setDelayFor(match.id)}>Preview delay</button>:undefined}]:[];
+            delay:!readOnly&&!state.started.includes(match.id)&&!state.scores[match.id]?()=>setDelayFor(match.id):undefined,
+            action:practiceOnly||readOnly?undefined:state.scores[match.id]?<ScoredMatch state={state} id={match.id}/>:
+              state.started.includes(match.id)?<button className="es-primary" onClick={()=>setPanel({type:"score",slot:match})}>Enter score</button>:
+              <button className="es-secondary" onClick={()=>{if(!apply(startMatch(state,match.id),slotName(match)+" is in play."))setNotice("That court or player is still in use. Finish the active match first.");}}>Start match</button>}]:[];
         })}/>:
         <ol className="es-team-list">{[...state.rules.slots].sort((a,b)=>(state.courts[a.id]?.start??Infinity)-(state.courts[b.id]?.start??Infinity)||(state.courts[a.id]?.court??0)-(state.courts[b.id]?.court??0)).map(slot=>{
           const outcome=state.scores[slot.id],court=state.courts[slot.id], started=state.started.includes(slot.id);

@@ -133,13 +133,24 @@ try{
  await page.getByRole("button",{name:"Open courts",exact:true}).click();
  await page.getByText("Assign courts",{exact:true}).first().click();
  await button("Generate court schedule").click();
- await button("Timeline").click();
  const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
- const firstDelay=timeline.getByRole("button",{name:"Preview delay",exact:true}).last();
+ const courts=timeline.getByRole("combobox",{name:"Court",exact:true});
+ if(width<=640){
+   await courts.waitFor();
+   assert.ok((await courts.getByRole("option").count())>1);
+   assert.equal(await timeline.getByRole("article").count(),1);
+   const first=await courts.inputValue();
+   await courts.selectOption({index:1});
+   await timeline.getByRole("article",{name:await courts.inputValue(),exact:true}).waitFor();
+   await courts.selectOption(first);
+ }
+ const firstDelay=timeline.getByRole("button",{name:"Running late?",exact:true}).first();
  await firstDelay.waitFor();
- const initialTimes=await timeline.locator("tbody tr th").allTextContents();
+ const initialTimes=await timeline.locator(".es-timeline-match").evaluateAll(items=>items.map(el=>el.getAttribute("data-time")));
  await firstDelay.click();
- const delayPanel=page.getByRole("dialog",{name:"Preview delay",exact:true});
+ const delayPanel=page.getByRole("dialog",{name:"Running late?",exact:true});
+ await delayPanel.getByRole("button",{name:"Custom",exact:true}).click();
+ await delayPanel.getByLabel("Delay in minutes").fill("100");
  const delayPosts=[];
  const watchDelay=r=>{if(r.method()==="POST"&&new URL(r.url()).pathname==="/api/event-studio/run")delayPosts.push(r.postDataJSON());};
  page.on("request",watchDelay);
@@ -147,13 +158,12 @@ try{
  await delayPanel.getByRole("region",{name:"Matches that will move"}).getByText("Nothing has changed yet.",{exact:false}).waitFor();
  assert.equal(delayPosts.length,1);
  assert.equal(delayPosts[0].preview,true);
- assert.deepEqual(await timeline.locator("tbody tr th").allTextContents(),initialTimes);
- await delayPanel.getByRole("button",{name:"Confirm delay",exact:true}).click();
+ assert.deepEqual(await timeline.locator(".es-timeline-match").evaluateAll(items=>items.map(el=>el.getAttribute("data-time"))),initialTimes);
+ await delayPanel.getByRole("button",{name:"Apply to live schedule",exact:true}).click();
  await delayPanel.waitFor({state:"hidden"});
  assert.equal(delayPosts.length,2);
  assert.equal(delayPosts[1].confirmed,true);
  page.off("request",watchDelay);
- await button("All courts").click();
 
  const playerPage=await browser.newPage({viewport:{width,height:950}});
  await role("Captain","Taylor Captain",playerPage);
@@ -196,16 +206,25 @@ try{
    assert.equal(await fixture.count(),1);
    assert.equal(await fixture.getByRole("button",{name:"Move",exact:true}).count(),0);
  }
+ const copyDelay=copy.getByRole("button",{name:"Running late?",exact:true}).first();
+ await copyDelay.click();
+ const copyDelayPanel=page.getByRole("dialog",{name:"Running late?",exact:true});
+ await copyDelayPanel.getByRole("button",{name:"Custom",exact:true}).click();
+ await copyDelayPanel.getByLabel("Delay in minutes").fill("120");
+ await copyDelayPanel.getByRole("button",{name:"Preview delay",exact:true}).click();
+ await copyDelayPanel.getByRole("button",{name:"Apply in rehearsal",exact:true}).waitFor();
+ assert.deepEqual(changesDuringRehearsal,[]);
+ await copyDelayPanel.getByRole("button",{name:"Close",exact:true}).click();
  await copy.getByRole("button",{name:"Move",exact:true}).first().click();
  const editor=page.getByRole("dialog",{name:"Move match in rehearsal"});
- await editor.getByLabel("Start time").fill("13:00");
+ await editor.getByLabel("Start time").fill("16:00");
  await button("Check court change").click();
  await button("Move in rehearsal").click();
  await copy.getByText("1 match moved in rehearsal. Live is unchanged.").waitFor();
  assert.deepEqual(changesDuringRehearsal,[]);
  await button("Review changes in Live").click();
  const review=page.getByRole("complementary",{name:"Review rehearsal court changes"});
- await review.getByText(/13:00/).waitFor();
+ await review.getByText(/16:00/).waitFor();
  assert.deepEqual(changesDuringRehearsal,[]);
  await button("Check against Live").click();
  await button("Confirm and apply to Live").waitFor();

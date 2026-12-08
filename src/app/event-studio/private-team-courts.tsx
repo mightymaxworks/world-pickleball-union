@@ -55,11 +55,11 @@ export default function PrivateTeamCourts({event,divisionNames}:{event:string;di
       id:b.division+"/"+b.id,time:clock(b.start),court:b.court,
       title:b.division==="teams"?label(b.id):divisionNames.get(b.division)??"Individual division",
       state:b.status==="playing"?"In play":b.status==="complete"?"Finished":"Upcoming",
-      action:<div className="es-court-fixture-actions">
+      delay:b.division==="teams"&&b.status==="scheduled"&&byId.get(b.id)?.fixture.stage===state.run.phase?
+        ()=>{setNotice("");setSelected(b.id);}:undefined,
+      action:b.stream?<div className="es-court-fixture-actions">
         {b.stream&&<a href={b.stream.url} target="_blank" rel="noreferrer">Watch</a>}
-        {b.division==="teams"&&b.status==="scheduled"&&byId.get(b.id)?.fixture.stage===state.run.phase&&
-          <button type="button" className="es-secondary" onClick={()=>{setNotice("");setSelected(b.id);}}>Preview delay</button>}
-      </div>,
+      </div>:undefined,
     }))}/>
     {active&&destination&&<CourtDelayPanel key={selected+":"+state.revision} court={active.court} time={clock(active.start)}
       scope="This checks the selected match and later matches in the same team fixture on this court. Nothing else moves."

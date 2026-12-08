@@ -8,6 +8,9 @@ import TimeSelect from "./time-select";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import CourtTimeline from "./court-timeline";
+import CourtDelayPanel, {type DelayResult} from "./court-delay-panel";
+import {delayEdit,delayReview} from "./court-delay-run";
+import {courtMatchLocked} from "@/lib/tournaments/court-board";
 import ScoreEditor from "./score-editor";
 import { outcomeText, outcomeWinner, standings, type Match, type MatchFormats } from "@/lib/tournaments/round-robin";
 import type { runWorkspace } from "@/lib/tournaments/service";
@@ -34,7 +37,7 @@ function RecordedWinner({match,pairs}:{match:Match;pairs:string[]}){
   return match.outcome?<MatchWinner name={pairs[match[outcomeWinner(match.outcome)]]} detail={outcomeText(match.outcome)}/>:<small>Not scored</small>;
 }
 type CheckCourt=(edit:CourtEdit)=>Promise<{changes:CourtChange[]}|{error:string}>;
-type Send=(action:Record<string,unknown>,onSaved?:()=>void)=>void;
+type Send=(action:Record<string,unknown>,onSaved?:()=>void)=>Promise<DelayResult<undefined>>;
 
 function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
   const [ids,setIds]=useState(run.state.checkedIn.filter(id=>run.candidates.some(p=>p.id===id)));
@@ -118,9 +121,8 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
   const setView=onView??setOwnView;
   const [pool,setPool]=useState(0);
   const [poolFocus,setPoolFocus]=useState("");
-  const [showTimeline,setShowTimeline]=useState(false);
   const [courtEdit,setCourtEdit]=useState<string>();
-  const [delay,setDelay]=useState(false);
+  const [delayFor,setDelayFor]=useState<string>();
   const [scorePool,setScorePool]=useState<number>();
   const [matchFeedback,setMatchFeedback]=useState("");
   const [editing,setEditing]=useState<string|null>(null);
@@ -166,6 +168,12 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
       setMatchFeedback(roundDone?poolName(m.pool!)+" · Round "+m.round+" complete.":"Score saved · Standings and progress updated.");
       if(!connected&&pools&&!pools.knockout&&poolMatches.filter(x=>!x.outcome).length===1){setView("knockout");setReview(true);}
     });}} onCancel={()=>setEditing(null)}/>;
+  }
+  const delayMatch=matches.find(m=>m.id===delayFor&&m.court&&m.time&&!courtMatchLocked(run.state,m));
+  const firstPlayable=new Map<string,Match>();
+  const busyCourts=new Set(matches.filter(m=>m.startedAt&&!m.outcome).map(m=>m.court));
+  if(connected&&view==="courts")for(const m of [...matches].sort((a,b)=>(a.time??"").localeCompare(b.time??""))){
+    if(m.court&&m.time&&!m.startedAt&&!m.outcome&&m.a>=0&&m.b>=0&&!firstPlayable.has(m.court))firstPlayable.set(m.court,m);
   }
   return <>
     {connected&&matchFeedback&&view!=="pools"&&<div className="es-score-update"><p role="status">{matchFeedback}</p>
@@ -218,50 +226,57 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
           onClick={()=>send({action:"proposed-court-move",proposal,confirmed:true},onProposal)}>Check and apply to live schedule</button>
         <button className="es-back" type="button" onClick={onProposal}>Dismiss proposal</button>
       </aside>}
-      {connected&&<>
-        <div className="es-court-board-control">
-          <div role="group" aria-label="Court board view">
-            <button className="es-secondary" type="button" aria-pressed={!courtFocus&&!showTimeline} onClick={()=>{setShowTimeline(false);onCourtFocus?.(false);}}>All courts</button>
-            <button className="es-secondary" type="button" aria-pressed={!courtFocus&&showTimeline} onClick={()=>{setShowTimeline(true);onCourtFocus?.(false);}}>Timeline</button>
-            <button className="es-secondary" type="button" aria-pressed={courtFocus} onClick={()=>onCourtFocus?.(true)}>Needs a court · {matches.filter(m=>!m.court||!m.time).length}</button>
-          </div>
-
-          {allPoolDone&&!pools?.knockout&&<button className="es-primary" type="button" onClick={()=>{setView("knockout");setReview(true);}}>Review draw</button>}
-        </div>
-        {courtFocus&&<ul className="es-run-matches es-unassigned-matches">{matches.filter(m=>!m.court||!m.time).map(m=><li key={m.id}>
-          <strong><PlayerLabel name={pairs[m.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[m.b]??"Earlier match winner"}/></strong>
-          <button className="es-secondary" type="button" onClick={()=>{setScorePool(undefined);setMatchFeedback("");setDelay(false);setCourtEdit(m.id);}}>Assign court</button>
-        </li>)}</ul>}
-        {courtFocus&&matches.every(m=>m.court&&m.time)&&<p>All matches have a court and time.</p>}
-      </>}
-      {connected&&!courtFocus&&showTimeline&&<CourtTimeline items={matches.flatMap(m=>m.time&&m.court?[{id:m.id,time:m.time,court:m.court,
+      {connected&&<div className="es-court-board-control">
+        {(courtFocus||matches.some(m=>!m.court||!m.time))&&<button className="es-secondary" type="button" onClick={()=>onCourtFocus?.(!courtFocus)}>
+          {courtFocus?"Back to court timeline":"Needs a court · "+matches.filter(m=>!m.court||!m.time).length}
+        </button>}
+        {allPoolDone&&!pools?.knockout&&<button className="es-primary" type="button" onClick={()=>{setView("knockout");setReview(true);}}>Review draw</button>}
+      </div>}
+      {connected&&courtFocus&&<ul className="es-run-matches es-unassigned-matches">{matches.filter(m=>!m.court||!m.time).map(m=><li key={m.id}>
+        <strong><PlayerLabel name={pairs[m.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[m.b]??"Earlier match winner"}/></strong>
+        <button className="es-secondary" type="button" onClick={()=>{setScorePool(undefined);setMatchFeedback("");setCourtEdit(m.id);}}>Assign court</button>
+      </li>)}</ul>}
+      {connected&&courtFocus&&matches.every(m=>m.court&&m.time)&&<p>All matches have a court and time.</p>}
+      {connected&&!courtFocus&&<CourtTimeline items={matches.flatMap(m=>m.time&&m.court?[{id:m.id,time:m.time,court:m.court,
         title:(pairs[m.a]??"Earlier match winner")+" vs "+(pairs[m.b]??"Earlier match winner"),state:m.outcome?"Finished" as const:m.startedAt?"In play" as const:"Upcoming" as const,
+        delay:!busy&&!courtMatchLocked(run.state,m)?()=>{setMatchFeedback("");setDelayFor(m.id);}:undefined,
         action:<div className="es-court-fixture-actions">
-          {!m.outcome&&!m.startedAt&&(m.stage==="knockout"||!pools?.knockout)&&<>
-            <button className="es-secondary" type="button" onClick={()=>{setDelay(false);setCourtEdit(m.id);}}>Move</button>
-            <button className="es-secondary" type="button" disabled={busy} onClick={()=>{setDelay(true);setCourtEdit(m.id);}}>Preview delay</button>
-          </>}
-          {m.a>=0&&m.b>=0&&(!m.outcome||m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":"Enter score"}</button>}
+          {!courtMatchLocked(run.state,m)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>setCourtEdit(m.id)}>Move</button>}
+          {m===firstPlayable.get(m.court)&&!busyCourts.has(m.court)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>send({action:"start-match",match:m.id},()=>{setScorePool(undefined);setMatchFeedback("Match marked in play.");})}>Start match</button>}
+          {m.a>=0&&m.b>=0&&(!m.outcome||m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":"Enter score"}</button>}
+          {m.outcome&&<RecordedWinner match={m} pairs={pairs}/>}
         </div>}]:[])}/>}
-      {(!connected||!courtFocus&&!showTimeline)&&<div className="es-connected-courts">{[...new Set(matches.flatMap(m=>m.court?[m.court]:[]))].sort().map(court=>{
+      {delayMatch&&<CourtDelayPanel key={delayMatch.id+":"+run.revision} court={delayMatch.court!} time={delayMatch.time!}
+        scope="This checks later matches on this court in the selected division. Other divisions stay put."
+        onClose={()=>setDelayFor(undefined)}
+        preview={async minutes=>{
+          const edit=delayEdit(run.state,delayMatch,minutes);
+          if("error" in edit)return edit;
+          const result=await checkCourt(edit.value);
+          return "error" in result?result:{value:delayReview(run.state,result.changes)};
+        }}
+        confirm={async(minutes,review)=>{
+          const edit=delayEdit(run.state,delayMatch,minutes);
+          if("error" in edit)return edit;
+          return send({action:"match-court",...edit.value,confirmed:true},()=>{
+            setDelayFor(undefined);setMatchFeedback("Live schedule updated. "+review.changes.length+" "+(review.changes.length===1?"match moved.":"matches moved."));
+          });
+        }}/>}
+      {!connected&&<div className="es-connected-courts">{[...new Set(matches.flatMap(m=>m.court?[m.court]:[]))].sort().map(court=>{
         const fixtures=matches.filter(m=>m.court===court).sort((a,b)=>(a.time??"").localeCompare(b.time??""));
-        const next=fixtures.find(m=>!m.outcome&&!m.startedAt&&m.a>=0&&m.b>=0);
         return <article className={"es-connected-court"+(proposal?.court===court?" es-connected-picked":"")} key={court}><h3>{court}</h3><ol>
         {fixtures.map(m=><li key={m.id} className="es-court-fixture">
           <strong>{m.time} · {m.pool!==undefined?poolName(m.pool):m.stage==="knockout"?"Knockout":"Round robin"}</strong>
-          {connected&&!m.outcome&&<span className="es-court-fixture-state">{m.startedAt?"In play":m===next?"Up next":m.a<0||m.b<0?"Waiting for earlier results":""}</span>}
           <p><PlayerLabel name={pairs[m.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[m.b]??"Earlier match winner"}/></p>
           {m.outcome&&<RecordedWinner match={m} pairs={pairs}/>}
           <div className="es-court-fixture-actions">
-            {connected&&!m.outcome&&!m.startedAt&&(m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>{setScorePool(undefined);setMatchFeedback("");setDelay(false);setCourtEdit(m.id);}}>Move</button>}
-            {connected&&m===next&&m.time&&!fixtures.some(f=>f.startedAt&&!f.outcome)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>send({action:"start-match",match:m.id},()=>{setScorePool(undefined);setMatchFeedback("Match marked in play.");})}>Start match</button>}
             {m.a>=0&&m.b>=0&&(!m.outcome||m.stage==="knockout"||!pools?.knockout)&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":"Enter score"}</button>}
           </div>
         </li>)}</ol></article>;})}</div>}
       {connected&&matches.every(m=>!m.court)&&!courtFocus&&<p>No court times yet. Open <strong>Needs a court</strong> to assign individual matches, or generate the schedule below.</p>}
-      {courtEdit&&matches.find(m=>m.id===courtEdit)&&<WorkspacePanel title={delay?"Preview delay":matches.find(m=>m.id===courtEdit)?.court?"Move match":"Assign court"} busy={busy} onClose={()=>setCourtEdit(undefined)}>
+      {courtEdit&&matches.find(m=>m.id===courtEdit)&&<WorkspacePanel title={matches.find(m=>m.id===courtEdit)?.court?"Move match":"Assign court"} busy={busy} onClose={()=>setCourtEdit(undefined)}>
         {error&&<p className="es-error" role="alert">{error}</p>}
-        <MatchCourtEditor key={courtEdit+":"+run.revision} delayOnly={delay} match={matches.find(m=>m.id===courtEdit)!} state={run.state} busy={busy} check={checkCourt}
+        <MatchCourtEditor key={courtEdit+":"+run.revision} match={matches.find(m=>m.id===courtEdit)!} state={run.state} busy={busy} check={checkCourt}
           apply={edit=>send({action:"match-court",...edit,confirmed:true},()=>{setCourtEdit(undefined);setMatchFeedback("Court schedule updated · "+edit.time+" on "+edit.court+".");})}/>
       </WorkspacePanel>}
       {!poolMatches.some(m=>m.outcome||m.startedAt)&&!pools?.knockout&&<details open={!connected&&!scheduled||undefined}><summary>{scheduled?"Change court assignments":"Assign courts"}</summary>
@@ -511,21 +526,28 @@ export default function RunTournament({event,active=true,division,view,onView,on
     const data=await result.json();
     return result.ok&&Array.isArray(data.preview)?{changes:data.preview}:{error:data.error??"Couldn’t check this change."};
   };
-  async function send(command:Record<string,unknown>,onSaved?:()=>void){
-    if(lock.current||!id||!run)return;
+  async function send(command:Record<string,unknown>,onSaved?:()=>void):Promise<DelayResult<undefined>>{
+    if(lock.current||!id||!run)return {error:"A change is already in progress."};
     lock.current=true;setBusy(true);setError("");setMessage("");
     try{
       const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({...command,event:id,division:selected,revision:run.revision})});
       const data=await r.json();
-      if(!r.ok){setError(r.status===409?(data.error||"This division changed.")+" Use Refresh division data here without leaving the workspace.":data.error||"Couldn’t save the change.");return;}
+      if(!r.ok){
+        const error=r.status===409?(data.error||"This division changed.")+" Refresh division data before trying again.":data.error||"Couldn’t save the change.";
+        setError(error);return {error,stale:r.status===409};
+      }
       setLoaded({id:selected,run:data.run});
       if(!connected)setDivisions(values=>values?.map(d=>d.id===selected?{...d,started:true,published:data.run.publishedRevision!==null}:d));
       if(command.action==="schedule"||command.action==="proposed-court-move"||command.action==="rehearsal-courts"||command.action==="match-court")onCourtImpact?.(undefined);
       onSaved?.();
       setMessage(command.action==="move-pool"?(command.swap!==undefined?"Swap saved. Pool sizes are unchanged.":"Pair moved. Pool sizes are updated.")+
         (run.state.matches.some(m=>m.court)?" Assign court times again.":""):(command.action==="rehearsal-courts")?"Rehearsal court changes applied to Live.":(command.action==="schedule"||command.action==="proposed-court-move")?"Court times saved. The match list is up to date.":command.action==="publish"?"Verified results published.":command.action==="match-court"?"Court schedule updated.":command.action==="start-match"?"Match marked in play.":command.action==="score"?"Score saved. Standings or the draw have been updated.":command.action==="lock-knockout"?"Knockout draw locked. Schedule the knockout to start play.":"Tournament changes saved.");
-    }catch{setError("Couldn’t confirm the change. Refresh division data here before trying again.");}
+      return {value:undefined};
+    }catch{
+      const error="Couldn’t confirm the change. Refresh division data before trying again.";
+      setError(error);return {error,stale:true};
+    }
     finally{setBusy(false);lock.current=false;}
   }
   return <section className="es-comp es-run-workspace">
@@ -541,14 +563,14 @@ export default function RunTournament({event,active=true,division,view,onView,on
       </div></div>}
     {selected&&!run&&!error&&divisions?.some(d=>d.id===selected)&&<p role="status">Loading division…</p>}
     {run&&(!connected||view==="players")&&<LiveMatchFormat key={selected+":"+run.state.matchFormats?.pool+":"+run.state.matchFormats?.knockout}
-      run={run} busy={busy} send={(command,onSaved)=>void send(command,onSaved)}/>}
+      run={run} busy={busy} send={send}/>}
     {view==="players"&&onManagePlayers&&<button type="button" className="es-secondary" onClick={onManagePlayers}>Manage registration in Prepare</button>}
     {run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
       <WorkspaceNext title="Check-in complete" detail={run.state.pairs.length+" pairs are locked in this division."}
         action={<button type="button" className="es-primary" onClick={()=>onView?.("pools")}>Open draw</button>}/>
       <details><summary>See checked-in pairs</summary><ul>{run.state.pairs.map(pair=><li key={pair.id}>{pair.label}</li>)}</ul></details>
-    </section>:!run.state.pairs.length?connected&&view!=="players"?<WorkspaceNext title="Check in your players" detail="Check in and lock the confirmed roster before assigning pools, courts or draws." action={<button className="es-primary" onClick={()=>onView?.("players")}>Open Players</button>}/>:<CheckIn key={selected+"-"+run.revision} run={run} send={(command,onSaved)=>void send(command,onSaved)} busy={busy}/>:
-      <DrawWorkspace key={selected} controlledView={view} onView={onView} connected={connected} proposal={proposal?.division===selected?proposal:undefined} onProposal={onProposal} onCourtImpact={onCourtImpact} onReviewCourtImpact={onReviewCourtImpact} checkCourt={checkCourt} courtFocus={courtFocus} onCourtFocus={onCourtFocus} error={error} run={run} send={(command,onSaved)=>void send(command,onSaved)} busy={busy||copying}
+    </section>:!run.state.pairs.length?connected&&view!=="players"?<WorkspaceNext title="Check in your players" detail="Check in and lock the confirmed roster before assigning pools, courts or draws." action={<button className="es-primary" onClick={()=>onView?.("players")}>Open Players</button>}/>:<CheckIn key={selected+"-"+run.revision} run={run} send={send} busy={busy}/>:
+      <DrawWorkspace key={selected} controlledView={view} onView={onView} connected={connected} proposal={proposal?.division===selected?proposal:undefined} onProposal={onProposal} onCourtImpact={onCourtImpact} onReviewCourtImpact={onReviewCourtImpact} checkCourt={checkCourt} courtFocus={courtFocus} onCourtFocus={onCourtFocus} error={error} run={run} send={send} busy={busy||copying}
         onRehearse={onRehearse&&run.state.matches.length?()=>void openRehearsal():undefined} rehearsalProposal={rehearsalProposal?.division===selected?rehearsalProposal:undefined}
         checkRehearsal={checkRehearsal} onRehearsalDismiss={onRehearsalDismiss} onRehearsalApplied={onRehearsalApplied}/>)}
   </section>;

@@ -5,6 +5,7 @@ import { buildBracket, openingByes, seededRanks } from "@/lib/rehearsal/pool-dra
 import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
 import CourtTimeline from "./court-timeline";
+import CourtDelayPanel from "./court-delay-panel";
 import RehearsalMatchFormats from "./rehearsal-match-formats";
 import ScoreEditor from "./score-editor";
 import DrawLadder, { type LadderMatch, type LadderSide } from "./draw-ladder";
@@ -819,7 +820,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     {tab==="draws"&&<details open={!connected&&current.format!=="pools"||undefined} className="rh-draw-details"><summary>Match list and draw tools</summary><DrawPanel key={current.id} lab={lab} division={current} played={played} onSeed={entry=>setEdit({kind:"seeds",entry})} onLineup={()=>setEdit({kind:"lineup"})} onSeedDrop={(e,target)=>{const id=readDrag(e,"seed");if(id&&id!==target.id)seedSwap(id,target.id);}}
       onTimes={(games,label)=>{setTab("schedule");openMove(games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),label);}}/></details>}
     {tab==="schedule"&&<SchedulePanel scoreAction={connected?scoreAction:undefined} connected={!!connected} lab={lab} day={day} division={current} played={played} slots={activeSlots} setDay={setDay} slotCount={slotCount}
-      hard={hard} possible={maybe} missing={missing} locksWithIssues={locksWithIssues} onMove={openMove} onKeep={keep} onDelay={s=>{
+      hard={hard} possible={maybe} missing={missing} locksWithIssues={locksWithIssues} onMove={openMove} onKeep={keep} onApplyDelay={commit} onDelay={s=>{
         const settings={...lab.settings,extraMinutes:{...lab.settings.extraMinutes,[s.id]:(lab.settings.extraMinutes?.[s.id]??0)+15}};
         proposeSchedule(replaceSettings(lab,settings),"Rehearse this match finishing 15 minutes late");
       }} onDrop={dropMatch}/>}
@@ -1098,17 +1099,18 @@ function DrawCard({lab,game,played,onTimes}:{lab:Rehearsal;game:Game;played:Map<
 }
 
 type Attention=ReturnType<typeof scanConflicts>;
-function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,possible,missing,locksWithIssues,onMove,onKeep,onDelay,onDrop,connected,scoreAction}:{
+function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,possible,missing,locksWithIssues,onMove,onKeep,onDelay,onApplyDelay,onDrop,connected,scoreAction}:{
  scoreAction?:(game:Game)=>ReactNode;connected?:boolean;lab:Rehearsal;day:number;division:Division;played:Map<string,Result>;slots:Slot[];setDay:(day:number)=>void;slotCount:number;
  hard:Attention;possible:Attention;missing:number;locksWithIssues:number;onMove:(ids:string[],name:string,target?:Picked)=>void;
- onKeep:(id:string)=>void;onDelay:(slot:Slot)=>void;onDrop:(id:string,target:{day:number;court:number;start:number},end:number)=>void;
+ onApplyDelay:(next:Rehearsal,message:string)=>void;onKeep:(id:string)=>void;onDelay:(slot:Slot)=>void;onDrop:(id:string,target:{day:number;court:number;start:number},end:number)=>void;
 }){
   const {fixture,draw,settings}=lab;
   const [search,setSearch]=useState("");
   const [selectedOnly,setSelectedOnly]=useState(true);
   const [court,setCourt]=useState(0);
   const [grid,setGrid]=useState(false);
-  const [showTimeline,setShowTimeline]=useState(false);
+  const [showTimeline,setShowTimeline]=useState(!!connected);
+  const [delayFor,setDelayFor]=useState<string>();
   const [page,setPage]=useState(0);
   const [inspect,setInspect]=useState("");
   const [capacity,setCapacity]=useState(false);
@@ -1123,6 +1125,25 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
   const blocks=settings.blocks.filter(b=>b.day===day&&b.court<=settings.courtCount&&(!actualCourt||b.court===actualCourt));
   const allVisible=filtered.length===0?0:Math.min(page,Math.ceil(filtered.length/showN)-1);
   const isPlayed=(s:Slot)=>played.has(s.game)||!!lab.started?.has(s.game);
+  const delaySlot=slots.find(s=>s.id===delayFor&&!isPlayed(s));
+  function reviewDelay(anchor:Slot,minutes:number){
+    const divisionId=draw.byId.get(anchor.game)?.division;
+    const start=anchor.start+minutes;
+    if(!Number.isInteger(minutes)||minutes<1||minutes>180||start>=1440)return {error:"Choose a delay that fits within this event day."};
+    const group=slots.filter(s=>s.court===anchor.court&&s.day===anchor.day&&s.start>=anchor.start&&draw.byId.get(s.game)?.division===divisionId);
+    if(group.some(s=>s.pinned||isPlayed(s)))return {error:"A later match in this group is locked or has a time you chose to keep. Move only the matches you can change."};
+    const result=moveSlots(fixture,draw,lab.schedule,settings,projection(lab),group.map(s=>s.id),{day:anchor.day,court:anchor.court,start});
+    if("error" in result)return {error:result.error};
+    if(result.changed.some(s=>s.day!==anchor.day))return {error:"This delay would move a match to another day. Choose a shorter delay."};
+    const moved=new Set(group.map(s=>s.id));
+    const clashes=scanConflicts(draw,result.schedule,played,settings.rest).filter(c=>moved.has(c.a.id)||moved.has(c.b.id));
+    const clash=clashes.find(c=>c.kind==="confirmed");
+    if(clash)return {error:playerLabel(fixture,clash.player)+" has another match or needs more rest. Try a different delay."};
+    const changes=[...result.changed].sort((a,b)=>a.start-b.start).map(s=>({
+      id:s.id,label:gameText(draw,draw.byId.get(s.game)!,played),before:clock(lab.schedule.slots.get(s.id)!.start),after:clock(s.start),
+    }));
+    return {value:{changes,receipt:JSON.stringify(changes),note:clashes.length?"Some players could clash depending on who advances. Check the schedule again when results are known.":undefined},schedule:result.schedule};
+  }
   function gameCard(s:Slot,compact=false):ReactNode{
     const g=draw.byId.get(s.game)!, other=draw.divisions.find(d=>d.id===g.division);
     const label=g.team?"Team tie "+g.number+" · Line "+(s.line+1):"Match "+g.number;
@@ -1142,6 +1163,7 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
   return <section className="rh-panel">
     <div className="rh-toolbar"><div><h2>{connected?"Court schedule":"Schedule"}</h2><p>{lab.schedule.slots.size.toLocaleString("en-GB")} of {slotCount.toLocaleString("en-GB")} court slots placed in this simulated run.</p></div>
       <label>Day<select value={day} onChange={e=>{setDay(Number(e.target.value));setPage(0);}}>{fixture.days.map((d,i)=><option key={d} value={i}>{dayLabel(d)}</option>)}</select></label></div>
+    <details className="rh-schedule-diagnostics"><summary>Schedule tools</summary>
     <div className="rh-actions"><button className="es-secondary" type="button" aria-expanded={capacity} onClick={()=>setCapacity(x=>!x)}>{capacity?"Hide player capacity":"Check player capacity"}</button></div>
     {capacity&&<PlayerCapacityPanel lab={lab} played={played}/>}
     <p className="rh-note">Times are based on one repeatable run. Later rounds can change when different players advance.</p>
@@ -1155,17 +1177,27 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
       <label>Show<select value={selectedOnly?"division":"all"} onChange={e=>{setSelectedOnly(e.target.value==="division");setPage(0);}}><option value="division">Selected division</option><option value="all">All divisions</option></select></label>
       <label>Court<select value={actualCourt} onChange={e=>{setCourt(Number(e.target.value));setPage(0);}}><option value={0}>All courts</option>{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name} · {c.venue}</option>)}</select></label>
     </div>
+    </details>
     {!!blocks.length&&<ul className="rh-reservations">{blocks.map((b,i)=><li key={b.name+":"+i}><strong>{b.name}</strong> · {fixture.courts[b.court-1]?.name} · {clock(b.start)}–{clock(b.end)}</li>)}</ul>}
     {showTimeline?<CourtTimeline items={filtered.map(s=>{
       const g=draw.byId.get(s.game)!;
       return {id:s.id,time:clock(s.start),court:fixture.courts[s.court-1]?.name??"Court "+s.court,title:gameText(draw,g,played),
-        state:played.has(g.id)?"Finished":lab.started?.has(g.id)?"In play":"Upcoming",action:<>
+        state:played.has(g.id)?"Finished":lab.started?.has(g.id)?"In play":"Upcoming",delay:isPlayed(s)||s.pinned?undefined:()=>setDelayFor(s.id),action:<>
           {!isPlayed(s)&&<button className="es-secondary" type="button" onClick={()=>onMove([s.id],"match "+g.number)}>Move</button>}
           {scoreAction?.(g)}
         </>};
     })}/>:grid?<CourtBoard lab={lab} day={day} selectedCourt={actualCourt} slots={filtered} card={s=>gameCard(s,true)} onDrop={onDrop}/>:
     <>{filtered.length>0?<ul className="rh-matches">{filtered.slice(allVisible*showN,(allVisible+1)*showN).map(s=>gameCard(s))}</ul>:<p>No matches on this day and selection. Try another day or show all divisions.</p>}
       {filtered.length>showN&&<Pagination page={allVisible} total={filtered.length} per={showN} setPage={setPage}/>}</>}
+    {delaySlot&&<CourtDelayPanel practice court={fixture.courts[delaySlot.court-1]?.name??"Court "+delaySlot.court} time={clock(delaySlot.start)}
+      scope="This checks later matches in the same division on this court. Other divisions stay put."
+      onClose={()=>setDelayFor(undefined)} preview={async minutes=>reviewDelay(delaySlot,minutes)}
+      confirm={async(minutes,review)=>{
+        const next=reviewDelay(delaySlot,minutes);
+        if("error" in next||next.value.receipt!==review.receipt)return {error:"The rehearsal changed. Preview the delay again.",stale:true};
+        onApplyDelay({...lab,schedule:next.schedule},next.value.changes.length+" "+(next.value.changes.length===1?"match moved":"matches moved")+" in rehearsal. Live is unchanged.");
+        return {value:undefined};
+      }}/>}
     <details className="rh-schedule-diagnostics"><summary>{missing+hard.length+locksWithIssues+possible.length?"Schedule issues and checks":"Schedule checks"}</summary>
     <div className={hard.length||missing||locksWithIssues?"rh-attention rh-urgent":"rh-attention"}><h3>Needs attention</h3>
       {missing||hard.length||locksWithIssues||possible.length?<ul>

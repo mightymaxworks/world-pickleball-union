@@ -1,36 +1,67 @@
 "use client";
 
 import PlayerLabel from "./player-label";
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 
-export type TimelineItem={id:string;time:string;court:string;title:string;state:"Upcoming"|"In play"|"Finished";action?:ReactNode};
+export type TimelineItem={id:string;time:string;court:string;title:string;state:"Upcoming"|"In play"|"Finished";action?:ReactNode;delay?:()=>void};
+
+function MatchLine({item,next=false}:{item:TimelineItem;next?:boolean}){
+  return <li className="es-timeline-match" data-state={item.state} data-time={item.time}>
+    <div className="es-court-match-heading">
+      <time dateTime={item.time}>{item.time}</time>
+      <span className="es-court-fixture-state">{next?"Up next":item.state}</span>
+    </div>
+    <strong>{item.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>)}</strong>
+    {item.action&&<div className="es-court-match-tools">{item.action}</div>}
+  </li>;
+}
+
+const compactQuery="(max-width: 640px)";
+function subscribeToWidth(listener:()=>void){
+  const query=window.matchMedia(compactQuery);
+  query.addEventListener("change",listener);
+  return ()=>query.removeEventListener("change",listener);
+}
+const isCompact=()=>window.matchMedia(compactQuery).matches;
+const serverWidth=()=>false;
 
 export default function CourtTimeline({items}:{items:TimelineItem[]}){
   const [court,setCourt]=useState("");
-  const courts=[...new Set(items.map(item=>item.court))].sort();
-  const chosen=courts.includes(court)?court:courts[0]??"";
-  const times=[...new Set(items.map(item=>item.time))].sort();
-  const bySlot=new Map<string,TimelineItem[]>();
-  for(const item of items){
-    const key=item.court+"\0"+item.time;
-    bySlot.set(key,[...bySlot.get(key)??[],item]);
-  }
+  const compact=useSyncExternalStore(subscribeToWidth,isCompact,serverWidth);
+  const courts=[...new Set(items.map(item=>item.court))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const explicit=courts.includes(court);
+  const chosen=explicit?court:courts[0];
   if(!items.length)return <p>No scheduled matches in this view.</p>;
-  const live=items.filter(item=>item.state==="In play");
-  const next=[...items].sort((a,b)=>a.time.localeCompare(b.time)).find(item=>item.state==="Upcoming");
-  return <div className="es-day-timeline">
-    <div className="es-timeline-now"><p><strong>Now</strong> {live.length?live.map(x=>x.court+" · "+x.title).join(" / "):"No matches in play"}</p>
-      <p><strong>Next</strong> {next?next.time+" · "+next.court+" · "+next.title:"No upcoming matches"}</p></div>
-    <label className="es-timeline-court">Court<select value={chosen} onChange={e=>setCourt(e.target.value)}>{courts.map(name=><option key={name}>{name}</option>)}</select></label>
-    <div className="es-timeline-scroll" tabIndex={0} role="region" aria-label="Court timeline">
-      <table><thead><tr><th scope="col">Time</th>{courts.map(name=><th key={name} scope="col" data-current={name===chosen}>{name}</th>)}</tr></thead>
-        <tbody>{times.map(time=><tr key={time} data-current={bySlot.has(chosen+"\0"+time)}>
-          <th scope="row">{time}</th>{courts.map(name=><td key={name} data-current={name===chosen}>{bySlot.get(name+"\0"+time)?.map(item=>
-            <div key={item.id} className="es-timeline-match" data-state={item.state}>
-              <strong>{item.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>)}</strong><small>{item.state}</small>{item.action}
-            </div>)}</td>)}
-        </tr>)}</tbody>
-      </table>
+  const byCourt=new Map<string,TimelineItem[]>();
+  for(const item of items){
+    const list=byCourt.get(item.court);
+    if(list)list.push(item);else byCourt.set(item.court,[item]);
+  }
+  return <section className="es-day-timeline" aria-label="Court timeline">
+    {courts.length>1&&<div className="es-court-timeline-toolbar">
+      <label><span>Court</span><select value={explicit||compact?chosen:""} onChange={e=>setCourt(e.target.value)}>
+        {!compact&&<option value="">All courts</option>}
+        {courts.map(name=><option key={name}>{name}</option>)}
+      </select></label>
+    </div>}
+    <div className="es-court-summary-grid">
+      {courts.filter(name=>!explicit||chosen===name).map(name=>{
+        const ordered=byCourt.get(name)!.sort((a,b)=>a.time.localeCompare(b.time));
+        const inPlay=ordered.filter(item=>item.state==="In play");
+        const [next,...later]=ordered.filter(item=>item.state==="Upcoming");
+        const finished=ordered.filter(item=>item.state==="Finished").reverse();
+        return <article className="es-court-summary-card" key={name} data-selected={chosen===name} aria-label={name}>
+          <header><h3>{name}</h3>{next?.delay&&<button className="es-secondary es-court-delay-trigger" type="button" onClick={next.delay}>Running late?</button>}</header>
+          {inPlay.length>0?<ul className="es-court-match-list">{inPlay.map(item=><MatchLine item={item} key={item.id}/>)}</ul>:<p className="es-court-empty-state">No match in play</p>}
+          {next?<ul className="es-court-match-list"><MatchLine item={next} next/></ul>:<p className="es-court-empty-state">No more matches scheduled</p>}
+          {later.length>0&&<details><summary>{later.length} later {later.length===1?"match":"matches"}</summary><ul className="es-court-match-list">
+            {later.map(item=><MatchLine item={item} key={item.id}/>)}
+          </ul></details>}
+          {finished.length>0&&<details><summary>{finished.length} finished</summary><ul className="es-court-match-list">
+            {finished.map(item=><MatchLine item={item} key={item.id}/>)}
+          </ul></details>}
+        </article>;
+      })}
     </div>
-  </div>;
+  </section>;
 }
