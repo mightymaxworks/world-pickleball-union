@@ -172,6 +172,49 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.deepEqual(await board(),fallbackBefore.map(m=>m.id===last.id?{...m,court:checked.option.court,time:checked.changes[0].after}:m));
   await reopen();
   for(const d of divisions)await load(d);
+  const nextDay=new Date(Date.parse(date+"T00:00:00Z")+86400000).toISOString().slice(0,10);
+  const multiCourt={id:"court-4",name:"Court 4"};
+  const multi={...venue,days:[date,nextDay],courts:[...venue.courts,multiCourt],windows:[
+    ...venue.windows,...[...venue.courts,multiCourt].map(c=>({date:nextDay,court:c.id,start:480,end:1200}))]};
+  await savePlan(4,multi);
+  const schedule=async()=>(await request(getRun(event.id,{view:"schedule"}),{cookie:organiser})).data;
+  const initialSchedule=await schedule();
+  assert.deepEqual(initialSchedule.days,[date,nextDay]);
+  assert.ok(initialSchedule.courts.some(c=>c.id===multiCourt.id));
+  await request(getRun(event.id,{view:"schedule"}),{cookie:captains[0].cookie,status:404});
+  const choices=divisions.map(d=>initialSchedule.matches.filter(m=>m.division===d.id&&m.movable&&m.time).at(-1));
+  const place=(item,extra,status=200)=>post(runApi,{event:event.id,action:"event-court-place",division:item.division,
+    match:item.match,revision:item.revision,courtId:multiCourt.id,date:nextDay,...extra},status);
+  for(const [i,item] of choices.entries()){
+    const time=i===0?"09:00":"10:00";
+    if(i===1)assert.match((await place(item,{time:"09:00",preview:true},422)).data.error,/court is occupied/i);
+    await place(item,{time,courtId:"missing-id",preview:true},422);
+    const input={time,preview:true};
+    const {data:review}=await place(item,input);
+    assert.equal(review.preview[0].after.courtId,multiCourt.id);
+    assert.equal(review.preview[0].after.date,nextDay);
+    assert.equal((await schedule()).matches.find(m=>m.id===item.id).day,date);
+    await place(item,{time,confirmed:true},409);
+    await place(item,{time,receipt:review.receipt,confirmed:true});
+  }
+  const booked=await schedule();
+  assert.deepEqual(booked.matches.filter(m=>m.day===nextDay&&m.courtId===multiCourt.id).map(m=>m.division).sort(),divisions.map(d=>d.id).sort());
+  await post(studio+"/schedule",{event:event.id,eventRevision:event.revision,revision:5,book:{plans:[{...multi,
+    courts:multi.courts.filter(c=>c.id!==multiCourt.id),windows:multi.windows.filter(w=>w.court!==multiCourt.id)}]}},409);
+  const renamed={...multi,courts:multi.courts.map(c=>c.id===multiCourt.id?{...c,name:"Centre Court"}:c)};
+  await savePlan(5,renamed);
+  await reopen();
+  const renamedBoard=await schedule();
+  assert.ok(renamedBoard.matches.filter(m=>m.day===nextDay).every(m=>m.courtId===multiCourt.id&&m.court==="Centre Court"));
+  const movedSlot=renamedBoard.matches.find(m=>m.id===choices[0].id);
+  const {data:{preview:dayImpact}}=await post(runApi,{...delay,anchor:movedSlot.id,preview:true});
+  assert.deepEqual(dayImpact.changes.map(c=>c.id).sort(),choices.map(c=>c.id).sort());
+  assert.deepEqual(await schedule(),renamedBoard,"A day-two delay never writes to day one.");
+  if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
+    const {verifyManshiScheduleBrowser}=await import("./manshi-tournament-browser.mjs");
+    await verifyManshiScheduleBrowser({base,organiser,title:draft.title,nextDay,court:multiCourt.id});
+  }
+  for(const d of divisions)await load(d);
   const finals=new Map();
   for(const d of divisions){
     await act(d,"publish",{confirmed:true},422);
@@ -190,7 +233,7 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
       assert.ok(qualifiers().includes(third)&&!qualifiers().includes(runnerUp));
     }
     await act(d,"lock-knockout",{confirmed:true});
-    await act(d,"schedule",{stage:"knockout",start:d===singles?"15:00":"17:00",minutes:15,courts});
+    await act(d,"schedule",{stage:"knockout",start:d===singles?"15:00":"17:00",date:nextDay,minutes:15,courts});
     const knockout=state(d).matches.filter(m=>m.stage==="knockout");
     assert.equal(knockout.length,3);
     for(const {id} of knockout){
@@ -230,5 +273,5 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   delete env.WPU_LIVE_SINGLES_EVENT_ID;
   await request(getRun(event.id,options(singles)),{cookie:organiser,status:404});
   await request("/events/"+event.slug+"/results/"+singles.id);
-  console.log("Manshi acceptance passed: event-scoped singles, both pools + knockout divisions, partner confirmation, shared courts, atomic delay, checked alternatives and stale preview rejection, changed qualifier, verified finals, audited republication and Passport records.");
+  console.log("Manshi acceptance passed: event-scoped singles, both pools + knockout divisions, partner confirmation, shared courts, atomic delay, checked alternatives, two-day placement, stable court rename and stale preview rejection, changed qualifier, verified finals, audited republication and Passport records.");
 }

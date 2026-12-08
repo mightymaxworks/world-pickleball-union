@@ -306,7 +306,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
   const usesDivision=view==="edit"&&!teamPractice&&!rehearsalCopyOpen&&(settings?section==="competition":
     mode==="prepare"?["entries","groups","draw"].includes(workspaceView):
     mode==="rehearse"?(!rehearsalNeedsSetup&&!(workspaceView==="courts"&&allPracticeCourts)):
-    !(workspaceView==="courts"&&allLiveCourts&&eligibleDivisions.length>1));
+    !(workspaceView==="courts"&&allLiveCourts));
   const toolbarDivisions=usesDivision?(liveOperational?eligibleDivisions:draft.divisions):[];
   const selectedLiveDivision=workspaceDivisionId(eligibleDivisions,liveDivision||divisionId);
   const practiceVisible=view==="edit"&&!settings&&(mode==="rehearse"||

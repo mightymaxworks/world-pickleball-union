@@ -8,7 +8,7 @@ export type MatchFormat=1|3;
 export type MatchFormats={pool:MatchFormat;knockout:MatchFormat};
 export type GameScore=[number,number];
 export type Outcome={kind:"series";games:GameScore[]}|{kind:"score";a:number;b:number}|{kind:"walkover";winner:"a"|"b"};
-export type Match={id:string;round:number;a:number;b:number;court?:string;time?:string;startedAt?:string;finishedAt?:string;outcome?:Outcome;pool?:number;stage?:"knockout"};
+export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;outcome?:Outcome;pool?:number;stage?:"knockout"};
 export type RunState={checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;matchFormats?:MatchFormats;pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
 export const emptyRun=():RunState=>({checkedIn:[],pairs:[],matches:[]});
 
@@ -95,7 +95,7 @@ export function publicRun(state:RunState,pools?:PublicPool[]) {
   const final=draw?state.matches.filter(m=>m.stage==="knockout").at(-1):undefined;
   const winner=final?.outcome&&final[outcomeWinner(final.outcome)];
   const scoring=state.scoring??(pools?DEFAULT_POOL_SCORING:undefined);
-  return {pairs:state.pairs.map(p=>p.label),...(state.entrantKind==="singles"?{entrantKind:state.entrantKind}:{}),matches:state.matches.map(({finishedAt,...match})=>{void finishedAt;return match;}),standings:pools||state.standaloneKnockout?[]:standings(state.pairs.length,state.matches,state.scoring),
+  return {pairs:state.pairs.map(p=>p.label),...(state.entrantKind==="singles"?{entrantKind:state.entrantKind}:{}),matches:state.matches.map(({finishedAt,courtId,...match})=>{void finishedAt;void courtId;return match;}),standings:pools||state.standaloneKnockout?[]:standings(state.pairs.length,state.matches,state.scoring),
     ...(scoring?{scoring}:{}),...(state.matchFormats?{totalPointTieBreak:true}:{}),...(draw?{bracket:{seats:draw.seats,entries:draw.entries,...(draw.seedRanks?{seedRanks:draw.seedRanks}:{})}}:{}),...(pools?{pools}:{}),
     ...(winner!==undefined&&final?{final:{winner,runnerUp:winner===final.a?final.b:final.a}}:{})};
 }

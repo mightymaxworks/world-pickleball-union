@@ -22,3 +22,16 @@ test("an undetermined opponent or court never looks like a confirmed schedule",(
  assert.deepEqual(nextPlayerMatch({pairs,matches:[{...pool,b:-1}]},"home"),{status:"awaiting-match"});
  assert.equal(nextPlayerMatch({pairs,matches:[{...pool,outcome:{kind:"score",a:11,b:3}}]},"home"),undefined);
 });
+
+test("next match uses event-local day before time and keeps later days visible",()=>{
+ const pair={id:"entrant",label:"Player"};
+ const state={pairs:[pair,{id:"opponent",label:"Opponent"}],matches:[
+   {id:"last",a:0,b:1,round:2,date:"2026-12-09",court:"Old label",courtId:"arena",time:"08:30"},
+   {id:"first",a:0,b:1,round:1,court:"Court 1",time:"16:30"},
+ ]};
+ const context={eventDay:"2026-12-08",today:"2026-12-08",plan:{courts:[{id:"arena",name:"Centre Court"}]}};
+ assert.equal(nextPlayerMatch(state,pair.id,context).time,"16:30");
+ const later=nextPlayerMatch(state,pair.id,{...context,today:"2026-12-09"});
+ assert.equal(later.day,"2026-12-09");
+ assert.equal(later.court,"Centre Court");
+});

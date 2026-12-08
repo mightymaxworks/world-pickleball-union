@@ -33,6 +33,7 @@ export async function POST(request:Request) {
     if(!await scheduleReady())return unavailable();
     const result=await saveSchedule(account,body.event,body.revision,book,typeof body.eventRevision==="number"?body.eventRevision:null);
     if(result.status==="ok")return controlJson({revision:result.revision,book});
+    if(result.status==="court-in-use")return controlError(409,"Keep courts with live bookings in the first venue plan. To rename a court with older bookings, re-save those bookings from the shared schedule first.");
     return result.status==="missing"?missing():controlError(409,"The event or its schedule changed after this was opened. Reload the event and review the latest draft before saving.");
   }catch{return unavailable();}
 }

@@ -56,3 +56,42 @@ export async function verifyManshiBrowser({base,organiser,title,expectAlternativ
     console.log(expectAlternatives?"Manshi conflict alternatives passed on phone without applying any move.":"Manshi organiser desk passed at phone and desktop sizes.");
   }finally{await browser.close();}
 }
+
+export async function verifyManshiScheduleBrowser({base,organiser,title,nextDay,court}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    for(const width of [390,1440]){
+      const page=await browser.newPage({viewport:{width,height:900}});
+      page.setDefaultTimeout(12000);
+      const split=organiser.indexOf("=");
+      await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
+      await page.goto(base+"/event-studio");
+      await page.getByRole("button",{name:new RegExp(title)}).click();
+      await page.getByRole("button",{name:"Live",exact:true}).click();
+      if(width===390)await page.getByLabel("View",{exact:true}).selectOption("courts");
+      else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Courts/}).click();
+      await page.getByRole("button",{name:"All divisions",exact:true}).click();
+      const board=page.getByRole("region",{name:"All division courts"});
+      await board.getByLabel("Event day").selectOption(nextDay);
+      const article=board.getByRole("article",{name:"Centre Court"});
+      await article.getByText("Men’s Singles",{exact:true}).waitFor();
+      await article.getByText(/^1 later match$/).click();
+      await article.getByText("Open Doubles",{exact:true}).waitFor();
+      await article.getByRole("button",{name:"Move match",exact:true}).first().click();
+      const panel=page.getByRole("dialog",{name:"Move match"});
+      assert.equal(await panel.getByLabel("Match day").inputValue(),nextDay);
+      assert.equal(await panel.getByLabel("Venue court").inputValue(),court);
+      await panel.getByLabel("Start time").fill("08:45");
+      await panel.getByRole("button",{name:"Preview booking",exact:true}).click();
+      await panel.getByRole("region",{name:"Review booking"}).getByText(/08:45 · Centre Court/).waitFor();
+      if(width===1440){
+        await panel.getByRole("button",{name:"Confirm booking",exact:true}).click();
+        await board.getByText("Booking saved to the shared schedule.",{exact:true}).waitFor();
+        await article.getByText("08:45",{exact:true}).waitFor();
+      }else await panel.getByRole("button",{name:"Close",exact:true}).click();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+      await page.context().close();
+    }
+    console.log("Shared multi-day schedule and stable court selection passed on phone and desktop.");
+  }finally{await browser.close();}
+}

@@ -2,7 +2,7 @@ import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount }
 import { isEventId } from "@/lib/events/model";
 import { getEvent } from "@/lib/events/service";
 import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
-import { changeEventCourtDelay, changeRun, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
+import { changeEventCourtDelay, changeRun, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Run tournament is temporarily unavailable.");
@@ -30,6 +30,7 @@ export async function GET(request:Request) {
     const ctx=await scope(q.get("event"));
     if(ctx instanceof Response)return ctx;
     if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,singlesRunEnabled(ctx.event))});
+    if(q.get("view")==="schedule")return controlJson(await eventScheduleBoard(ctx.account,ctx.event,singlesRunEnabled(ctx.event)));
     if(q.get("view")==="courts")return controlJson({slots:await eventCourtBoard(ctx.account,ctx.event,singlesRunEnabled(ctx.event))});
     const entrantKind=entrant(q.get("entrantKind"),ctx.event);
     if(entrantKind instanceof Response)return entrantKind;
@@ -40,7 +41,7 @@ export async function GET(request:Request) {
     if(!isEventId(division))return controlError(400,"Choose a division.");
     if(q.get("view")==="rehearsal"){
       const snapshot=await liveCourtRehearsal(ctx.account,ctx.event,division,entrantKind,standalone);
-      return snapshot?controlJson({snapshot}):controlError(422,"Lock the live roster and create matches before starting this rehearsal.");
+      return snapshot?controlJson({snapshot}):controlError(422,"This private rehearsal needs a locked division with matches on one event day. Use the shared schedule for multi-day bookings.");
     }
     const run=await runWorkspace(ctx.account,ctx.event,division,entrantKind,standalone);
     return run?controlJson({run}):controlError(404,"Division not available in Run tournament.");
@@ -53,6 +54,10 @@ export async function POST(request:Request) {
     if(!body)return controlError(400,"Choose a division.");
     const ctx=await scope(body.event);
     if(ctx instanceof Response)return ctx;
+    if(body.action==="event-court-place"){
+      const result=await placeEventMatch(ctx.account,ctx.event,body,singlesRunEnabled(ctx.event));
+      return result.ok?("preview" in result?controlJson({preview:result.preview,receipt:"receipt" in result?result.receipt:undefined}):controlJson({saved:true})):controlError(result.status,result.error);
+    }
     if(body.action==="event-court-delay"){
       const result=await changeEventCourtDelay(ctx.account,ctx.event,body,singlesRunEnabled(ctx.event));
       return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({applied:result.applied})):("alternatives" in result?controlJson({error:result.error,alternatives:result.alternatives},result.status):controlError(result.status,result.error));
