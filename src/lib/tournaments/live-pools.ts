@@ -1,6 +1,6 @@
 import { buildBracket, defaultPoolCount, lotOrder, openingByes, poolLabel, qualification, qualifierKey, seededRanks, seedPools, type Seat } from "../rehearsal/pool-draw.ts";
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueRow } from "./league.ts";
-import { circleDraw, outcomeWinner, outcomePoints, type Match, type RunState } from "./round-robin.ts";
+import { circleDraw, lockedKnockout, outcomeWinner, outcomePoints, type Match, type RunState } from "./round-robin.ts";
 
 export const MIN_POOL_PAIRS=4, MAX_POOL_PAIRS=64;
 export type LiveDrawMode="seeded"|"random";
@@ -83,7 +83,7 @@ export function liveKnockoutPreview(state:RunState){
   return checkLiveKnockout(state).draw??null;
 }
 export function knockoutMatches(state:RunState):Match[] {
-  const draw=state.pools?.knockout;if(!draw)return [];
+  const draw=lockedKnockout(state);if(!draw)return [];
   const previous=new Map(state.matches.filter(m=>m.stage==="knockout").map(m=>[m.id,m]));
   let field=draw.seats.map(key=>key?draw.entries[key]:null),round=1;
   const matches:Match[]=[];

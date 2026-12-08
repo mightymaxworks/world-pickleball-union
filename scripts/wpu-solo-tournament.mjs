@@ -18,17 +18,32 @@ const singles=process.argv.includes("--verify-singles");
 assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>v==="--verify"||v==="--verify-private-team"||v==="--verify-singles"),"Use --verify, --verify-private-team, --verify-singles or no arguments");
 const host="localhost:"+port, base="http://"+host;
 const pepper=randomBytes(32).toString("hex");
+const nativeD1=(privateTeam||singles)&&process.env.WPU_QA_NATIVE_D1==="1";
 const dbDir=privateTeam||singles?mkdtempSync(join(tmpdir(),"wpu-tournament-")):undefined;
 const dbPath=dbDir?join(dbDir,"pilot.sqlite"):":memory:";
-let db=new DatabaseSync(dbPath);
-db.exec("PRAGMA foreign_keys=ON");
+let db=nativeD1?undefined:new DatabaseSync(dbPath);
+let worker,binding;
+async function openDatabase(){
+  if(!nativeD1){db.exec("PRAGMA foreign_keys=ON");return;}
+  const {Miniflare,convertV4MiniflareOptions}=await import("miniflare");
+  worker=new Miniflare({...convertV4MiniflareOptions({modules:true,script:"export default {fetch(){return new Response('QA only')}}",compatibilityDate:"2026-11-18",
+    d1Databases:{WPU_DB:"wpu-tournament-qa"}}),resourcePersistencePath:join(dbDir,"d1")});
+  binding=await worker.getD1Database("WPU_DB");
+}
+await openDatabase();
 for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3",
   "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","private-team-tournament-v1"]){
-  db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
+  const sql=readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8");
+  if(nativeD1){
+    const {unstable_splitSqlQuery}=await import("wrangler");
+    for(const statement of unstable_splitSqlQuery(sql))if(statement.trim())await binding.prepare(statement).run();
+  }else db.exec(sql);
 }
+const query=async(sql,...args)=>nativeD1?(await binding.prepare(sql).bind(...args).all()).results:db.prepare(sql).all(...args);
+async function closeDatabase(){if(nativeD1)await worker.dispose();else db.close();}
 globalThis[Symbol.for("__cloudflare-context__")]={env:{
-  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam?"true":"false",WPU_SINGLES_RUN_ENABLED:singles?"true":"false",
-  WPU_DB:{prepare:sql=>({bind:(...args)=>({all:async()=>({results:db.prepare(sql).all(...args)})})})},
+  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam?"true":"false",WPU_SINGLES_RUN_ENABLED:singles?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
+  WPU_DB:{prepare:sql=>({bind:(...args)=>({all:async()=>({results:await query(sql,...args)})})})},
 }};
 const app=next({dev:false,hostname:"localhost",port});
 await app.prepare();
@@ -53,8 +68,7 @@ async function signIn(actor,name,i=0){
   const email=mail(actor), code=generateVerificationCode(), id=randomUUID(), at=new Date(Math.max(Date.now(),(lastChallenge.get(email)??0)+1));
   lastChallenge.set(email,at.getTime());
   const created=new Date(at.getTime()).toISOString(), expires=new Date(at.getTime()+600_000).toISOString();
-  db.prepare("INSERT INTO wpu_auth_challenges(id,email_normalized,secret_hash,purpose,expires_at,created_at,delivered_at) VALUES(?,?,?,'signin',?,?,?)")
-    .run(id,email,digestVerificationCode(email,id,code,pepper),expires,created,created);
+  await query("INSERT INTO wpu_auth_challenges(id,email_normalized,secret_hash,purpose,expires_at,created_at,delivered_at) VALUES(?,?,?,'signin',?,?,?)",id,email,digestVerificationCode(email,id,code,pepper),expires,created,created);
   const [givenName,...last]=name.split(" ");
   const {header}=await request("/api/auth/verify-code",{ip:sandboxIP(i),body:{email,code,givenName,familyName:last.join(" "),
     country:"SG",locality:"Singapore",gender:i%2?"female":"male",adult:true,consent:true}});
@@ -103,21 +117,22 @@ const server=createServer(async (req,res)=>{
 await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,hostname,resolve);});
 try{
   const {cookie:organiser}=await signIn("organiser",roles.organiser,1);
-  db.prepare("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')").run(organisation,"Solo Test Club");
-  db.prepare("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?")
-    .run(randomUUID(),organisation,mail("organiser"));
+  await query("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')",organisation,"Solo Test Club");
+  await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),organisation,mail("organiser"));
   if(privateTeam||singles){
-    const sandbox={request,signIn,organiser,organisation,database:()=>db,reopen:()=>{
-      db.close();db=new DatabaseSync(dbPath);db.exec("PRAGMA foreign_keys=ON");
+    const sandbox={request,signIn,organiser,organisation,query,reopen:async()=>{
+      await closeDatabase();if(!nativeD1)db=new DatabaseSync(dbPath);await openDatabase();
     }};
     if(privateTeam){
       const {verifyPrivateTeam}=await import("../tests/private-team-tournament-http.mjs");
       await verifyPrivateTeam(sandbox);
     }else{
       const {verifySingles}=await import("../tests/singles-tournament-http.mjs");
+      const {verifyStandaloneKnockout}=await import("../tests/standalone-knockout-http.mjs");
+      if(process.env.WPU_QA_KNOCKOUT==="1")await verifyStandaloneKnockout(sandbox);
       await verifySingles(sandbox);
     }
-    db.close();
+    await closeDatabase();
     rmSync(dbDir,{recursive:true,force:true});
     await app.close();
     server.close();
@@ -160,7 +175,7 @@ try{
   }
 }catch(e){
   console.error(e);process.exitCode=1;
-  if(dbDir){try{db.close();}catch{}rmSync(dbDir,{recursive:true,force:true});}
+  if(dbDir){try{await closeDatabase();}catch{}rmSync(dbDir,{recursive:true,force:true});}
   await app.close();
   server.close();
 }

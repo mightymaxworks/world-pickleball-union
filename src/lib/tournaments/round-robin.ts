@@ -1,6 +1,6 @@
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueScoring, type LeagueRow } from "./league.ts";
 import type { Entrant, EntrantKind } from "./entrant.ts";
-import type { LivePools } from "./live-pools.ts";
+import type { LiveKnockout, LivePools } from "./live-pools.ts";
 export const MIN_PAIRS=3, MAX_PAIRS=16;
 export const standingsRule="Match wins, then point difference from played games. Equal records share a place. Walkovers count as wins or losses but add no points.";
 export type Pair=Entrant; // Compatibility name used by the existing Event Studio.
@@ -9,7 +9,7 @@ export type MatchFormats={pool:MatchFormat;knockout:MatchFormat};
 export type GameScore=[number,number];
 export type Outcome={kind:"series";games:GameScore[]}|{kind:"score";a:number;b:number}|{kind:"walkover";winner:"a"|"b"};
 export type Match={id:string;round:number;a:number;b:number;court?:string;time?:string;startedAt?:string;outcome?:Outcome;pool?:number;stage?:"knockout"};
-export type RunState={checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;matchFormats?:MatchFormats;pools?:LivePools;courtMinutes?:{play?:number;knockout?:number}};
+export type RunState={checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;matchFormats?:MatchFormats;pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
 export const emptyRun=():RunState=>({checkedIn:[],pairs:[],matches:[]});
 
 export function circleDraw(count:number,minimum=MIN_PAIRS):Match[] {
@@ -89,11 +89,13 @@ export function standings(pairCount:number,matches:Match[],scoring?:LeagueScorin
 }
 
 export type PublicPool={name:string;advances:number;rows:Standing[]};
+export const lockedKnockout=(state:RunState)=>state.standaloneKnockout??state.pools?.knockout;
 export function publicRun(state:RunState,pools?:PublicPool[]) {
-  const final=state.pools?.knockout?state.matches.filter(m=>m.stage==="knockout").at(-1):undefined;
+  const draw=lockedKnockout(state);
+  const final=draw?state.matches.filter(m=>m.stage==="knockout").at(-1):undefined;
   const winner=final?.outcome&&final[outcomeWinner(final.outcome)];
-  const scoring=state.scoring??(pools?DEFAULT_POOL_SCORING:undefined), draw=state.pools?.knockout;
-  return {pairs:state.pairs.map(p=>p.label),...(state.entrantKind==="singles"?{entrantKind:state.entrantKind}:{}),matches:state.matches,standings:pools?[]:standings(state.pairs.length,state.matches,state.scoring),
+  const scoring=state.scoring??(pools?DEFAULT_POOL_SCORING:undefined);
+  return {pairs:state.pairs.map(p=>p.label),...(state.entrantKind==="singles"?{entrantKind:state.entrantKind}:{}),matches:state.matches,standings:pools||state.standaloneKnockout?[]:standings(state.pairs.length,state.matches,state.scoring),
     ...(scoring?{scoring}:{}),...(state.matchFormats?{totalPointTieBreak:true}:{}),...(draw?{bracket:{seats:draw.seats,entries:draw.entries,...(draw.seedRanks?{seedRanks:draw.seedRanks}:{})}}:{}),...(pools?{pools}:{}),
     ...(winner!==undefined&&final?{final:{winner,runnerUp:winner===final.a?final.b:final.a}}:{})};
 }

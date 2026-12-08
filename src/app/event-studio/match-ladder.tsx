@@ -5,9 +5,9 @@ import type { LadderMatch, LadderSide } from "./draw-ladder";
 
 export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Record<string,number>;seedRanks?:Record<string,number>},fixtures:Match[],official:boolean,action?:(m:Match)=>ReactNode):LadderMatch[]{
   const labels=new Map(fixtures.map((m,i)=>[m.id,"Match "+(i+1)]));
-  const qualifierLabels=new Map(Object.entries(draw.entries).map(([key,pair])=>[pair,"Pool place "+slotLabel(key)]));
+  const qualifierLabels=new Map(Object.entries(draw.entries).map(([key,pair])=>[pair,key.startsWith("seed-")?"Seed "+draw.seedRanks?.[key]:"Pool place "+slotLabel(key)]));
   const byes=openingByes(draw.seats);
-  const seeds=new Map(Object.entries(draw.entries).flatMap(([key,pair])=>key.endsWith(":1")&&draw.seedRanks?.[key]?[[pair,draw.seedRanks[key]] as const]:[]));
+  const seeds=new Map(Object.entries(draw.entries).flatMap(([key,pair])=>(key.endsWith(":1")||key.startsWith("seed-"))&&draw.seedRanks?.[key]?[[pair,draw.seedRanks[key]] as const]:[]));
   const ladder=fixtures.map((m):LadderMatch=>{
     const position=Number(m.id.split("-").at(-1));
     const field=draw.seats.length/2**(m.round-1);
@@ -28,6 +28,6 @@ export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Recor
   if(!byes.length)return ladder;
   const round=ladder.find(m=>m.position!==undefined)?.round??(draw.seats.length===4?"Semifinals":"Round of "+draw.seats.length);
   const opening:LadderMatch[]=byes.map(({index,qualifier})=>({id:"opening-bye-"+index,label:draw.seedRanks?.[qualifier]?"Seed "+draw.seedRanks[qualifier]+" · Bye":"Opening position "+(index+1),round,position:index,status:"Bye",
-    sides:[{name:pairs[draw.entries[qualifier]]??"Pool place pending",source:"Pool place "+slotLabel(qualifier)},{name:"No opponent",source:"Advances automatically"}]}));
+    sides:[{name:pairs[draw.entries[qualifier]]??"Pool place pending",source:qualifierLabels.get(draw.entries[qualifier])},{name:"No opponent",source:"Advances automatically"}]}));
   return [...ladder.filter(m=>m.position!==undefined),...opening].sort((a,b)=>a.position!-b.position!).concat(ladder.filter(m=>m.position===undefined));
 }

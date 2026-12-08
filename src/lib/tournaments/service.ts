@@ -11,16 +11,19 @@ import { getPublicEvent } from "../events/service.ts";
 import { calculateProvisionalAwards, markBestTen, pilotDiscipline, PROVISIONAL_POLICY, verifiedPlacements, type AwardEdition, type RankingPolicyInput, type SportingRecord, type SportingResult } from "./sporting-record.ts";
 import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
 import { entryParticipantIds, registeredEntrant, type EntrantKind } from "./entrant.ts";
-import { assignCourts, circleDraw, emptyRun, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
+import { createStandaloneKnockout, MAX_KNOCKOUT_ENTRANTS, MIN_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
+import { assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
 const poolFormat="json_extract(r.division_json,'$.format')='pools'";
 const rosterType=(kind:EntrantKind)=>kind==="singles"?"r.kind='singles'":"r.kind IN ('doubles','mens-doubles','womens-doubles','mixed')";
 const entryShape=(kind:EntrantKind)=>kind==="singles"?"t.partner_id IS NULL":"t.partner_id IS NOT NULL";
-const eligible=(kind:EntrantKind)=>`${rosterType(kind)} AND (
+const eligible=(kind:EntrantKind,standalone=false)=>standalone?
+  `${rosterType(kind)} AND r.fee_minor=0 AND r.capacity BETWEEN ${MIN_KNOCKOUT_ENTRANTS} AND ${MAX_KNOCKOUT_ENTRANTS} AND json_extract(r.division_json,'$.format')='single-elimination'` :
+  `${rosterType(kind)} AND (
   (r.fee_minor=0 AND r.capacity BETWEEN ${MIN_PAIRS} AND ${MAX_PAIRS} AND json_extract(r.division_json,'$.format')='round-robin') OR
   (r.capacity BETWEEN ${MIN_POOL_PAIRS} AND ${MAX_POOL_PAIRS} AND ${poolFormat}))`;
 const fromRegistration="FROM wpu_event_registration r JOIN wpu_studio_events e ON e.id=r.event_id";
-const runScope=(kind:EntrantKind)=>`r.event_id=? AND e.published_json IS NOT NULL AND ${eligible(kind)} AND ${organiserPredicate("e.organisation_id")}`;
+const runScope=(kind:EntrantKind,standalone=false)=>`r.event_id=? AND e.published_json IS NOT NULL AND ${eligible(kind,standalone)} AND ${organiserPredicate("e.organisation_id")}`;
 const activeOffers="EXISTS(SELECT 1 FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id AND t.status='offered' AND t.hold_until>unixepoch())";
 
 export async function tournamentRunReady() {
@@ -28,8 +31,8 @@ export async function tournamentRunReady() {
   return row?.n===2;
 }
 
-export async function runChoices(account:string,event:string,entrantKind:EntrantKind="doubles") {
-  const scoped=runScope(entrantKind);
+export async function runChoices(account:string,event:string,entrantKind:EntrantKind="doubles",standalone=false) {
+  const scoped=runScope(entrantKind,standalone);
   return (await queryD1(`SELECT r.division_id,r.division_name,coalesce(x.revision,0) AS revision,x.public_revision
     ${fromRegistration} LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE ${scoped} ORDER BY r.division_name,r.division_id`,[event,account])).map(r=>({
@@ -37,8 +40,8 @@ export async function runChoices(account:string,event:string,entrantKind:Entrant
   }));
 }
 
-export async function runWorkspace(account:string,event:string,division:string,entrantKind:EntrantKind="doubles") {
-  const scoped=runScope(entrantKind);
+export async function runWorkspace(account:string,event:string,division:string,entrantKind:EntrantKind="doubles",standalone=false) {
+  const scoped=runScope(entrantKind,standalone);
   const [row]=await queryD1(`SELECT r.division_name,r.closes_at,r.event_date,r.time_zone,${activeOffers} AS offers,
     json_array_length(e.published_json,\'$.programme.divisions\') AS event_division_count,e.slug,x.revision,x.state_json,x.public_revision,x.public_json, r.division_json,(SELECT json_extract(d.value,'$.matchFormats') FROM json_each(e.published_json,'$.programme.divisions') d
       WHERE json_extract(d.value,'$.id')=r.division_id LIMIT 1) AS match_formats, (${poolFormat}) AS pools_format
@@ -53,7 +56,8 @@ export async function runWorkspace(account:string,event:string,division:string,e
     state.scoring=parseLeagueScoring(rules.leagueScoring)??undefined;
     state.matchFormats??=parseMatchFormats(row.match_formats?JSON.parse(String(row.match_formats)):rules.matchFormats)??{pool:1,knockout:1};
   }
-  const maxPairs=poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,minPairs=poolFormatEnabled?MIN_POOL_PAIRS:MIN_PAIRS;
+  const maxPairs=standalone?MAX_KNOCKOUT_ENTRANTS:poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,
+    minPairs=standalone?MIN_KNOCKOUT_ENTRANTS:poolFormatEnabled?MIN_POOL_PAIRS:MIN_PAIRS;
   const [confirmed,audit,priorLengths,awardAudit]=await Promise.all([
     state.pairs.length?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner
       ${fromRegistration} JOIN wpu_event_entries t ON t.event_id=r.event_id AND t.division_id=r.division_id
@@ -82,7 +86,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
   }
   const publicState=row.public_json?JSON.parse(String(row.public_json)) as PublicRun:undefined;
   const publicFinal=publicState?.matches.filter(m=>m.stage==="knockout").at(-1);
-  return {entrantKind,publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
+  return {entrantKind,...(standalone?{format:"single-elimination" as const}:{}),publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
     candidates:confirmed.flatMap(p=>{const entry=registeredEntrant(entrantKind,p);return entry?[entry]:[];}),
@@ -116,8 +120,8 @@ async function liveCourtContext(account:string,event:string,division:string,stat
   return {peers,players,guard,workspace,check:{day,division,plan:workspace?.revision?workspace.book.plans[0]:undefined,peers,players}};
 }
 
-export async function liveCourtRehearsal(account:string,event:string,division:string,entrantKind:EntrantKind="doubles"):Promise<CourtRehearsalSnapshot|null>{
-  const run=await runWorkspace(account,event,division,entrantKind);
+export async function liveCourtRehearsal(account:string,event:string,division:string,entrantKind:EntrantKind="doubles",standalone=false):Promise<CourtRehearsalSnapshot|null>{
+  const run=await runWorkspace(account,event,division,entrantKind,standalone);
   if(!run?.state.matches.length)return null;
   const {check,peers,players}=await liveCourtContext(account,event,division,run.state,run.eventDate);
   // The browser needs equality across divisions, not permanent person identifiers.
@@ -150,10 +154,10 @@ async function previewRankingInput(event:string,division:string,slug:string,prio
 }
 
 const fail=(status:number,error:string)=>({ok:false as const,status,error});
-export async function changeRun(account:string,event:string,division:string,command:Record<string,unknown>,entrantKind:EntrantKind="doubles") {
-  const scoped=runScope(entrantKind);
+export async function changeRun(account:string,event:string,division:string,command:Record<string,unknown>,entrantKind:EntrantKind="doubles",standalone=false) {
+  const scoped=runScope(entrantKind,standalone);
   const unit=entrantKind==="singles"?"player":"pair";
-  const run=await runWorkspace(account,event,division,entrantKind);
+  const run=await runWorkspace(account,event,division,entrantKind,standalone);
   if(!run)return fail(404,"This division is not available in Run tournament.");
   if(command.revision!==run.revision)return fail(409,"This division changed. Reload before saving.");
   let state=run.state;
@@ -165,7 +169,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   if(action==="set-match-formats"){
     if(state.matches.some(m=>m.startedAt||m.outcome)||state.pools?.knockout)return fail(409,"Match formats are locked once play starts.");
     const formats=parseMatchFormats(command.formats);
-    if(!formats||!run.poolFormat&&formats.knockout!==1)return fail(422,"Choose one game or best of three for each available stage.");
+    if(!formats||!standalone&&!run.poolFormat&&formats.knockout!==1)return fail(422,"Choose one game or best of three for each available stage.");
     const previous=state.matchFormats??{pool:1,knockout:1};
     state.matchFormats=formats;
     action="schedule";detail={kind:"match-format",previous,formats};
@@ -184,12 +188,18 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(pairs.length<run.minPairs||pairs.length>run.maxPairs)return fail(422,"Check in between "+run.minPairs+" and "+run.maxPairs+" confirmed "+unit+"s.");
     if(run.poolFormat&&command.advance!==undefined&&command.advance!==1&&command.advance!==2)return fail(422,"Choose one or two qualifiers per pool.");
     state.pairs=pairs;
-    if(run.poolFormat){
+    if(standalone){
+      if(command.confirmed!==true)return fail(422,"Confirm the seeded draw before locking.");
+      const draw=createStandaloneKnockout(pairs,command.seedOrder);
+      if(!draw)return fail(422,"Provide each checked-in entrant exactly once, in seed order.");
+      state.standaloneKnockout=draw;
+      state.matches=knockoutMatches(state);
+    }else if(run.poolFormat){
       state.pools=startLivePools(pairs.length,crypto.randomUUID(),command.advance===1?1:2);
       state.matches=poolMatches(state.pools.groups);
     }else state.matches=circleDraw(pairs.length);
     lockIds=pairs.map(p=>p.id);
-    detail={pairs:lockIds,matches:state.matches.length,...(state.pools?{poolSeed:state.pools.seed,pools:state.pools.groups,advance:state.pools.advance}:{})};
+    detail={pairs:lockIds,matches:state.matches.length,...(state.standaloneKnockout?{draw:state.standaloneKnockout}:{}),...(state.pools?{poolSeed:state.pools.seed,pools:state.pools.groups,advance:state.pools.advance}:{})};
   }else if(action==="move-pool"){
     const {from,to,pair,swap}=command;
     if(typeof from!=="number"||typeof to!=="number"||typeof pair!=="number"||swap!==undefined&&typeof swap!=="number"||
@@ -209,10 +219,10 @@ export async function changeRun(account:string,event:string,division:string,comm
     state.matches.push(...knockoutMatches(state));
     action="lock";detail={kind:"knockout",seed:"knockout:"+state.pools.seed,seats:preview.seats,entries:preview.entries,receipt:preview.receipt};
   }else if(action==="schedule"){
-    const knockout=command.stage==="knockout";
-    if(knockout&&(!state.pools?.knockout||typeof command.start!=="string"||
-      clockMinutes(command.start)<lastSlotEnd(state.matches.filter(m=>m.stage!=="knockout"),state.pools.minutes??20)))
-      return fail(422,"Choose a knockout start after the last scheduled pool match.");
+    const knockout=standalone||command.stage==="knockout";
+    if(knockout&&(!lockedKnockout(state)||typeof command.start!=="string"||
+      clockMinutes(command.start)<lastSlotEnd(state.matches.filter(m=>m.stage!=="knockout"),state.pools?.minutes??20)))
+      return fail(422,standalone?"Lock the draw and choose a valid start time.":"Choose a knockout start after the last scheduled pool match.");
     if(!knockout&&state.pools?.knockout)return fail(409,"Pool times are locked after the knockout draw.");
     const target=state.matches.filter(m=>knockout?m.stage==="knockout":m.stage!=="knockout");
     const {guard,workspace,check}=await liveCourtContext(account,event,division,state,run.eventDate);
@@ -275,7 +285,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else if(action==="proposed-court-move"){
     const proposal=readCourtProposal(command.proposal);
     if(!proposal||proposal.division!==division)return fail(422,"Choose a checked proposal for this division.");
-    const [workspace,choices]=await Promise.all([loadSchedule(account,event),runChoices(account,event,entrantKind)]);
+    const [workspace,choices]=await Promise.all([loadSchedule(account,event),runChoices(account,event,entrantKind,standalone)]);
     if(run.eventDivisionCount!==1||choices.length!==1||choices[0].id!==division)return fail(422,"Direct rehearsal moves are supported for a single live division only.");
     if(!workspace||workspace.eventRevision!==proposal.eventRevision||workspace.revision!==proposal.scheduleRevision)
       return fail(409,"The court plan changed. Run rehearsal again before using this move.");
@@ -310,7 +320,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(command.confirmed!==true)return fail(422,"Confirm that the organiser has verified the results.");
     const pools:PublicPool[]|undefined=state.pools?livePoolTables(state).map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...r})=>({pair:entry.pair,...r}))})):undefined;
     const result=publicRun(state,pools);
-    const input=entrantKind==="doubles"?await previewRankingInput(event,division,run.slug,run.publishedRevision):undefined;
+    const input=entrantKind==="doubles"&&!standalone?await previewRankingInput(event,division,run.slug,run.publishedRevision):undefined;
     publish=JSON.stringify(result);
     // The existing publish trigger appends the edition in the same transaction as the verified result.
     detail={matches:state.matches.length,replaces:run.publishedRevision,...(input?{provisional:calculateProvisionalAwards(result,input)}:{})};
@@ -318,7 +328,7 @@ export async function changeRun(account:string,event:string,division:string,comm
 
   const currentPlan=planGuard?`AND e.revision=? AND coalesce((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=?
     ${planGuard.single?`AND json_array_length(e.published_json,'$.programme.divisions')=1 AND
-      (SELECT count(*) FROM wpu_event_registration r JOIN wpu_studio_events e2 ON e2.id=r.event_id WHERE e2.id=e.id AND ${eligible(entrantKind)})=1`:""}`:"";
+      (SELECT count(*) FROM wpu_event_registration r JOIN wpu_studio_events e2 ON e2.id=r.event_id WHERE e2.id=e.id AND ${eligible(entrantKind,standalone)})=1`:""}`:"";
   const currentPeers=peerGuard!==null?`AND (SELECT json_group_array(json_array(division_id,revision)) FROM
     (SELECT division_id,revision FROM wpu_tournament_runs WHERE event_id=e.id AND division_id<>r.division_id ORDER BY division_id))=?`:"";
   const rows=await queryD1(`INSERT INTO wpu_tournament_runs(event_id,division_id,revision,state_json,public_json,public_revision,actor_account_id,action,detail_json)
@@ -335,7 +345,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     [nextRevision,JSON.stringify(state),publish,publish?nextRevision:null,account,action,JSON.stringify(detail),event,account,division,...(planGuard?[planGuard.event,planGuard.schedule]:[]),...(peerGuard!==null?[peerGuard]:[]),
       lockIds?1:null,JSON.stringify(lockIds??[]),lockIds?.length??0,run.revision]);
   if(!rows.length)return fail(409,"The roster or workspace changed. Reload before saving.");
-  return {ok:true as const,run:await runWorkspace(account,event,division,entrantKind)};
+  return {ok:true as const,run:await runWorkspace(account,event,division,entrantKind,standalone)};
 }
 
 const publicScope="e.slug=? AND e.published_json IS NOT NULL AND o.status='verified' AND x.public_json IS NOT NULL";

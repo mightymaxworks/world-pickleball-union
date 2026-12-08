@@ -25,13 +25,13 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
     <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link><Link className="es-passport" href="/competitions">WPU Competitions</Link></header>
     <div className="es-shell es-run-results">
       <header className="es-reg-head"><p className="es-kicker">Organiser-verified results</p><h1>{published.name}</h1>
-        <p>{published.title} · {displayDate(published.eventDate)} · {pools?"Pools, then knockout":"Round robin"}</p></header>
+        <p>{published.title} · {displayDate(published.eventDate)} · {pools?"Pools, then knockout":bracket?"Single elimination":"Round robin"}</p></header>
       {final&&<section className="es-run-card"><h2>Final placings</h2><MatchWinner name={pairs[final.winner]}/>
         <p><strong>Runner-up</strong> · <PlayerLabel name={pairs[final.runnerUp]}/></p></section>}
       {bracket&&<DrawLadder slots={bracket.seats.length} matches={buildMatchLadder(pairs,bracket,matches.filter(m=>m.stage==="knockout"),true)}/>}
       {pools?<details className="es-run-card"><summary>View pool standings</summary>
         {pools.map(p=><RunStandings key={p.name} title={p.name} rows={p.rows} pairs={pairs} scoring={scoring} advances={p.advances} totalPointTieBreak={totalPointTieBreak}/>)}
-      </details>:<RunStandings rows={standings} pairs={pairs} scoring={scoring}/>}
+      </details>:!bracket&&<RunStandings rows={standings} pairs={pairs} scoring={scoring}/>}
       <section className="es-run-card"><h2>Match outcomes</h2><ul className="es-run-matches">{matches.map(m=><li key={m.id}>
         <p className="es-kicker">{m.stage==="knockout"?"Knockout · ":m.pool===undefined?"":(pools?.[m.pool]?.name??"Pool")+" · "}Round {m.round}{m.court?" · "+m.court:""}</p>
         <strong><PlayerLabel name={pairs[m.a]}/> <span className="es-run-versus">vs</span> <PlayerLabel name={pairs[m.b]}/></strong>

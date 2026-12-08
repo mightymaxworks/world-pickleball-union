@@ -1,7 +1,7 @@
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
 import { isEventId } from "@/lib/events/model";
 import { getEvent } from "@/lib/events/service";
-import { singlesRunEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
+import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
 import { changeRun, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 export const dynamic="force-dynamic";
@@ -10,6 +10,11 @@ function entrant(value:unknown):EntrantKind|Response {
   if(value===null||value===undefined||value==="doubles")return "doubles";
   if(value!=="singles")return controlError(400,"Choose singles or doubles.");
   return singlesRunEnabled()?"singles":controlError(404,"Division not available in Run tournament.");
+}
+function standaloneFormat(value:unknown):boolean|Response {
+  if(value===null||value===undefined)return false;
+  if(value!=="single-elimination")return controlError(400,"Unknown draw format.");
+  return standaloneKnockoutEnabled()||controlError(404,"Division not available in Run tournament.");
 }
 async function scope(event:unknown) {
   const account=await signedInAccount();
@@ -26,14 +31,16 @@ export async function GET(request:Request) {
     if(ctx instanceof Response)return ctx;
     const entrantKind=entrant(q.get("entrantKind"));
     if(entrantKind instanceof Response)return entrantKind;
+    const standalone=standaloneFormat(q.get("format"));
+    if(standalone instanceof Response)return standalone;
     const division=q.get("division");
-    if(division===null)return controlJson({divisions:await runChoices(ctx.account,ctx.event,entrantKind)});
+    if(division===null)return controlJson({divisions:await runChoices(ctx.account,ctx.event,entrantKind,standalone)});
     if(!isEventId(division))return controlError(400,"Choose a division.");
     if(q.get("view")==="rehearsal"){
-      const snapshot=await liveCourtRehearsal(ctx.account,ctx.event,division,entrantKind);
+      const snapshot=await liveCourtRehearsal(ctx.account,ctx.event,division,entrantKind,standalone);
       return snapshot?controlJson({snapshot}):controlError(422,"Lock the live roster and create matches before starting this rehearsal.");
     }
-    const run=await runWorkspace(ctx.account,ctx.event,division,entrantKind);
+    const run=await runWorkspace(ctx.account,ctx.event,division,entrantKind,standalone);
     return run?controlJson({run}):controlError(404,"Division not available in Run tournament.");
   }catch{return unavailable();}
 }
@@ -46,7 +53,9 @@ export async function POST(request:Request) {
     if(ctx instanceof Response)return ctx;
     const entrantKind=entrant(body.entrantKind);
     if(entrantKind instanceof Response)return entrantKind;
-    const result=await changeRun(ctx.account,ctx.event,body.division,body,entrantKind);
+    const standalone=standaloneFormat(body.format);
+    if(standalone instanceof Response)return standalone;
+    const result=await changeRun(ctx.account,ctx.event,body.division,body,entrantKind,standalone);
     return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({run:result.run})):controlError(result.status,result.error);
   }catch{return unavailable();}
 }
