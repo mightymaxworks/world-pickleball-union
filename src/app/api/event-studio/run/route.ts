@@ -2,7 +2,7 @@ import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount }
 import { isEventId } from "@/lib/events/model";
 import { getEvent } from "@/lib/events/service";
 import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
-import { changeRun, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
+import { changeEventCourtDelay, changeRun, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Run tournament is temporarily unavailable.");
@@ -50,9 +50,14 @@ export async function POST(request:Request) {
   if(!isSameOrigin(request))return controlError(403,"This request did not come from Event Studio.");
   try {
     const body=await controlBody(request,20000);
-    if(!body||!isEventId(body.division))return controlError(400,"Choose a division.");
+    if(!body)return controlError(400,"Choose a division.");
     const ctx=await scope(body.event);
     if(ctx instanceof Response)return ctx;
+    if(body.action==="event-court-delay"){
+      const result=await changeEventCourtDelay(ctx.account,ctx.event,body,singlesRunEnabled(ctx.event));
+      return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({applied:result.applied})):controlError(result.status,result.error);
+    }
+    if(!isEventId(body.division))return controlError(400,"Choose a division.");
     const entrantKind=entrant(body.entrantKind,ctx.event);
     if(entrantKind instanceof Response)return entrantKind;
     const standalone=standaloneFormat(body.format);
