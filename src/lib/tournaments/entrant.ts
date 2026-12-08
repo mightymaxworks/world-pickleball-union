@@ -10,9 +10,10 @@ export function registeredEntrant(kind:EntrantKind,row:{id?:unknown;lead?:unknow
 export function entryParticipantIds(lead:unknown,partner:unknown):string[]{
   return [lead,partner].filter((id):id is string=>typeof id==="string"&&id.length>0);
 }
-export function singlesRunEnabled(){
-  const context=(globalThis as unknown as Record<symbol,{env?:{WPU_SINGLES_RUN_ENABLED?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
-  return (context?.env?.WPU_SINGLES_RUN_ENABLED??process.env.WPU_SINGLES_RUN_ENABLED)==="true";
+export function singlesRunEnabled(event?:string){
+  const context=(globalThis as unknown as Record<symbol,{env?:{WPU_SINGLES_RUN_ENABLED?:string;WPU_LIVE_SINGLES_EVENT_ID?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
+  const pilot=context?.env?.WPU_LIVE_SINGLES_EVENT_ID??process.env.WPU_LIVE_SINGLES_EVENT_ID;
+  return (context?.env?.WPU_SINGLES_RUN_ENABLED??process.env.WPU_SINGLES_RUN_ENABLED)==="true"||!!event&&event===pilot;
 }
 
 export function standaloneKnockoutEnabled(){

@@ -2,14 +2,14 @@ import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount }
 import { isEventId } from "@/lib/events/model";
 import { getEvent } from "@/lib/events/service";
 import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
-import { changeRun, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
+import { changeRun, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Run tournament is temporarily unavailable.");
-function entrant(value:unknown):EntrantKind|Response {
+function entrant(value:unknown,event:string):EntrantKind|Response {
   if(value===null||value===undefined||value==="doubles")return "doubles";
   if(value!=="singles")return controlError(400,"Choose singles or doubles.");
-  return singlesRunEnabled()?"singles":controlError(404,"Division not available in Run tournament.");
+  return singlesRunEnabled(event)?"singles":controlError(404,"Division not available in Run tournament.");
 }
 function standaloneFormat(value:unknown):boolean|Response {
   if(value===null||value===undefined)return false;
@@ -29,7 +29,9 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const ctx=await scope(q.get("event"));
     if(ctx instanceof Response)return ctx;
-    const entrantKind=entrant(q.get("entrantKind"));
+    if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,singlesRunEnabled(ctx.event))});
+    if(q.get("view")==="courts")return controlJson({slots:await eventCourtBoard(ctx.account,ctx.event,singlesRunEnabled(ctx.event))});
+    const entrantKind=entrant(q.get("entrantKind"),ctx.event);
     if(entrantKind instanceof Response)return entrantKind;
     const standalone=standaloneFormat(q.get("format"));
     if(standalone instanceof Response)return standalone;
@@ -51,7 +53,7 @@ export async function POST(request:Request) {
     if(!body||!isEventId(body.division))return controlError(400,"Choose a division.");
     const ctx=await scope(body.event);
     if(ctx instanceof Response)return ctx;
-    const entrantKind=entrant(body.entrantKind);
+    const entrantKind=entrant(body.entrantKind,ctx.event);
     if(entrantKind instanceof Response)return entrantKind;
     const standalone=standaloneFormat(body.format);
     if(standalone instanceof Response)return standalone;

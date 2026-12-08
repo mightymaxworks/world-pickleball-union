@@ -12,7 +12,7 @@ import { isEventId } from "../events/model.ts";
 import { getPublicEvent } from "../events/service.ts";
 import { calculateProvisionalAwards, markBestTen, pilotDiscipline, PROVISIONAL_POLICY, verifiedPlacements, type AwardEdition, type RankingPolicyInput, type SportingRecord, type SportingResult } from "./sporting-record.ts";
 import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
-import { entryParticipantIds, registeredEntrant, type EntrantKind } from "./entrant.ts";
+import { entryParticipantIds, registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
 import { createStandaloneKnockout, MAX_KNOCKOUT_ENTRANTS, MIN_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
 import { assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
@@ -40,6 +40,33 @@ export async function runChoices(account:string,event:string,entrantKind:Entrant
     WHERE ${scoped} ORDER BY r.division_name,r.division_id`,[event,account])).map(r=>({
     id:String(r.division_id),name:String(r.division_name),started:Number(r.revision)>0,published:r.public_revision!=null,
   }));
+}
+
+export async function eventRunChoices(account:string,event:string,includeSingles:boolean) {
+  const [doubles,singles]=await Promise.all([
+    runChoices(account,event),includeSingles?runChoices(account,event,"singles"):[],
+  ]);
+  return [
+    ...doubles.map(d=>({...d,entrantKind:"doubles" as const})),
+    ...singles.map(d=>({...d,entrantKind:"singles" as const})),
+  ].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+}
+
+export async function eventCourtBoard(account:string,event:string,includeSingles:boolean) {
+  const condition=includeSingles?`(${eligible("doubles")} OR ${eligible("singles")})`:eligible("doubles");
+  const rows=await queryD1(`SELECT r.division_id,r.division_name,r.event_date,r.time_zone,x.state_json
+    ${fromRegistration} JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
+    WHERE r.event_id=? AND e.published_json IS NOT NULL AND ${condition}
+    AND ${organiserPredicate("e.organisation_id")} ORDER BY r.event_date,r.division_id`,[event,account]);
+  return rows.flatMap(row=>{
+    const state=JSON.parse(String(row.state_json)) as RunState;
+    return state.matches.flatMap(m=>m.time&&m.court?[{
+      id:String(row.division_id)+":"+m.id,division:String(row.division_id),divisionName:String(row.division_name),
+      day:String(row.event_date),timezone:String(row.time_zone),court:m.court,time:m.time,
+      title:(state.pairs[m.a]?.label??"Earlier match winner")+" vs "+(state.pairs[m.b]?.label??"Earlier match winner"),
+      state:m.outcome?"Finished" as const:m.startedAt?"In play" as const:"Upcoming" as const,
+    }]:[]);
+  });
 }
 
 export async function runWorkspace(account:string,event:string,division:string,entrantKind:EntrantKind="doubles",standalone=false) {
@@ -168,14 +195,15 @@ export async function changeRun(account:string,event:string,division:string,comm
   let detail:Record<string,unknown>={}, publish:string|null=null, lockIds:string[]|null=null;
   let planGuard:{event:number;schedule:number;single?:boolean}|null=null;
   let peerGuard:string|null=null, teamGuard:number|null=null;
-  const initial=sharedCourtsEnabled()?structuredClone(state):null;
-  async function checkTeams(next:RunState,operation=command.action){
+  const teamCourts=sharedCourtsEnabled();
+  const initial=teamCourts||singlesRunEnabled(event)?structuredClone(state):null;
+  async function checkEventRecovery(next:RunState,operation=command.action){
     if(!initial||(!initial.matches.some(m=>m.court)&&!next.matches.some(m=>m.court)))return;
     const [team,players,live]=await Promise.all([
-      teamBookingsForLive(event),divisionBookingPlayers(event,next),liveBookingsForTeams(account,event),
+      teamCourts?teamBookingsForLive(event):{revision:0,bookings:[]},divisionBookingPlayers(event,next),liveBookingsForTeams(account,event),
     ]);
     const workspace=live.workspace;
-    teamGuard=team.revision;
+    if(teamCourts)teamGuard=team.revision;
     if(workspace&&!planGuard)planGuard={event:workspace.eventRevision,schedule:workspace.revision};
     const plan=workspace?.revision?workspace.book.plans[0]:undefined;
     const own=divisionBookings(division,run!.eventDate,next,players,plan);
@@ -268,7 +296,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     const checked=checkCourtEdit(state,edit,check);
     if(!checked.ok)return fail(422,checked.error);
     if(command.preview===true){
-      const error=await checkTeams({...state,matches:checked.matches,courtMinutes:{...state.courtMinutes,[checked.stage]:checked.minutes}});
+      const error=await checkEventRecovery({...state,matches:checked.matches,courtMinutes:{...state.courtMinutes,[checked.stage]:checked.minutes}});
       return error?fail(422,error):{ok:true as const,preview:checked.changes};
     }
     if(command.confirmed!==true)return fail(422,"Review and confirm the court changes before saving.");
@@ -286,7 +314,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     const checked=checkCourtBatch(state,batch,check);
     if(!checked.ok)return fail(422,checked.error);
     if(command.preview===true){
-      const error=await checkTeams({...state,matches:checked.matches,courtMinutes:checked.durations});
+      const error=await checkEventRecovery({...state,matches:checked.matches,courtMinutes:checked.durations});
       return error?fail(422,error):{ok:true as const,preview:checked.changes};
     }
     if(command.confirmed!==true)return fail(422,"Review and confirm these court changes in Live before saving.");
@@ -357,7 +385,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else return fail(400,"Unknown tournament action.");
 
   if(["schedule","match-court","rehearsal-courts","start-match","proposed-court-move","score"].includes(String(command.action))){
-    const issue=await checkTeams(state);
+    const issue=await checkEventRecovery(state);
     if(issue)return fail(422,issue);
   }
   const currentTeams=teamGuard!==null?`AND ${teamCourtRevisionGuard("e.id")}=?`:"";

@@ -220,6 +220,8 @@ export async function verifySharedCourts({assert,request,signIn,organiser,organi
   assert.match((await act(1,"schedule",schedule("09:00","Court 2"),422)).error,/player has another match or needs more rest in Morning Doubles/i);
   assert.equal((await get(1)).state.matches.every(m=>!m.time),true);
   await act(1,"schedule",schedule("12:00","Court 1"));
+  const board=async()=> (await request(path+"?"+new URLSearchParams({event:event.id,view:"courts"}),{cookie:organiser})).data.slots;
+  assert.equal((await board()).length,12);
   const cards=async cookie=>[...(await request("/passport/entries",{cookie})).data.matchAll(/<section class="es-player-match".*?<\/section>/gs)]
     .map(([card])=>card.replace(/<!--.*?-->/g,""));
   const original=await cards(captain);
@@ -242,6 +244,7 @@ export async function verifySharedCourts({assert,request,signIn,organiser,organi
   const changed=await cards(captain);
   assert.equal(changed[0],original[0]);
   assert.match(changed[1],/11:00 · Court 2/);
+  assert.ok((await board()).some(s=>s.id===divisions[1].id+":"+late.id&&s.court==="Court 2"&&s.time==="11:00"));
   assert.deepEqual(await cards(partner),changed);
   assert.deepEqual(await get(0),morning);
   console.log("Passed two divisions sharing one court, including court and shared-player collision rejection, mandatory rest, and a Live-confirmed move reflected in both Passports.");
