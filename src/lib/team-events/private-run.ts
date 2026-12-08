@@ -98,7 +98,7 @@ function checkBookings(t:Tournament,f:TournamentFixture,state:FixtureState):Fixt
   return proposed.state;
 }
 
-export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDigest?:string):PrivateRun{
+export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDigest?:string,recordedAt?:string):PrivateRun{
   const s=structuredClone(current);
   const action=cmd.action;
   const team=s.registration.find(r=>r.name===cmd.team);
@@ -228,6 +228,21 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       next=checkBookings(t,f,{...f.state,courts:{...f.state.courts,[slot.id]:{...old,court,day,start}}});
       break;
     }
+    case "shift-court": {
+      const anchor=slot&&f.state.courts[slot.id];
+      const delay=cmd.delay;
+      check(slot&&anchor&&!f.state.started.includes(slot.id)&&!f.state.scores[slot.id],409,"Choose the first upcoming match to delay.");
+      check(typeof delay==="number"&&Number.isInteger(delay)&&delay>=1&&delay<=180,422,"Choose a delay between 1 and 180 minutes.");
+      const courts={...f.state.courts};
+      for(const [id,s] of Object.entries(courts)){
+        if(s.court!==anchor.court||s.day!==anchor.day||s.start<anchor.start)continue;
+        check(!f.state.started.includes(id)&&!f.state.scores[id],409,"A later match on this court is already locked.");
+        check(s.start+delay+s.minutes<=1200,422,"The delayed matches would finish outside team tournament hours.");
+        courts[id]={...s,start:s.start+delay};
+      }
+      next=checkBookings(t,f,{...f.state,courts});
+      break;
+    }
     case "clear-schedule":
       check(!f.state.started.length,409,"A started fixture cannot be cleared.");
       next={...f.state,courts:{}};break;
@@ -243,7 +258,10 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       check(action!=="correct-score"||reason,422,"Record a correction reason.");
       const outcome=parseOutcome(cmd.outcome,slot.bestOf);
       check(outcome,422,"Enter a valid match score.");
-      next=saveScore(f.state,slot.id,outcome,reason);break;
+      next=saveScore(f.state,slot.id,outcome,reason);
+      if(next&&recordedAt&&action==="score"&&outcome.kind!=="walkover")
+        next.finishedAt={...next.finishedAt,[slot.id]:recordedAt};
+      break;
     }
     case "verify":next=verifyFixture(f.state);break;
     default:throw new RunError(400,"Unknown tournament command.");
