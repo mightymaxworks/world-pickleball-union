@@ -55,7 +55,7 @@ export async function POST(request:Request) {
     if(ctx instanceof Response)return ctx;
     if(body.action==="event-court-delay"){
       const result=await changeEventCourtDelay(ctx.account,ctx.event,body,singlesRunEnabled(ctx.event));
-      return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({applied:result.applied})):controlError(result.status,result.error);
+      return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({applied:result.applied})):("alternatives" in result?controlJson({error:result.error,alternatives:result.alternatives},result.status):controlError(result.status,result.error));
     }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
     const entrantKind=entrant(body.entrantKind,ctx.event);

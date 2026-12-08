@@ -604,7 +604,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
   },[event,reload]);
   async function sendDelay(minutes:number,review?:DelayReview){
     const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({event,action:"event-court-delay",anchor:delay?.id,minutes,...(review?{confirmed:true,receipt:review.receipt}:{preview:true})})});
+      body:JSON.stringify({event,action:"event-court-delay",anchor:delay?.id,minutes,...(review?{confirmed:true,receipt:review.receipt,destination:review.option?.court}:{preview:true})})});
     const data=await response.json();
     return {response,data};
   }
@@ -624,7 +624,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
       scope="Preview a delay to this match and later matches on this court, across divisions. Other courts won’t move."
       preview={async minutes=>{
         const {response,data}=await sendDelay(minutes);
-        return response.ok&&data.preview?{value:data.preview}:{error:data.error??"Couldn’t preview this event delay."};
+        return response.ok&&data.preview?{value:data.preview}:{error:data.error??"Couldn’t preview this event delay.",alternatives:data.alternatives};
       }}
       confirm={async (minutes,review)=>{
         const {response,data}=await sendDelay(minutes,review);

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-export async function verifyManshiBrowser({base,organiser,title}){
+export async function verifyManshiBrowser({base,organiser,title,expectAlternatives=false}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
-    for(const width of [390,1440]){
+    for(const width of expectAlternatives?[390]:[390,1440]){
       const page=await browser.newPage({viewport:{width,height:900}});
       page.setDefaultTimeout(12000);
       const split=organiser.indexOf("=");
@@ -25,6 +25,16 @@ export async function verifyManshiBrowser({base,organiser,title}){
       const panel=page.getByRole("dialog",{name:"Running late?"});
       await panel.getByRole("button",{name:"5 min",exact:true}).click();
       await panel.getByRole("button",{name:"Preview delay",exact:true}).click();
+      if(expectAlternatives){
+        const fallback=panel.getByRole("region",{name:"Checked alternatives"});
+        await fallback.getByRole("button",{name:/Review Court [23] at/}).click();
+        const review=panel.getByRole("region",{name:"Matches that will move"});
+        await review.getByText(/Nothing has changed yet/).waitFor();
+        assert.ok(await review.getByText(/After.*Court [23]/).count());
+        await panel.getByRole("button",{name:"Close",exact:true}).click();
+        await page.context().close();
+        continue;
+      }
       await panel.getByRole("region",{name:"Matches that will move"}).waitFor();
       assert.ok(await panel.getByText(/Men’s Singles ·/).count());
       assert.ok(await panel.getByText(/Open Doubles ·/).count());
@@ -43,6 +53,6 @@ export async function verifyManshiBrowser({base,organiser,title}){
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
       await page.context().close();
     }
-    console.log("Manshi organiser desk passed at phone and desktop sizes.");
+    console.log(expectAlternatives?"Manshi conflict alternatives passed on phone without applying any move.":"Manshi organiser desk passed at phone and desktop sizes.");
   }finally{await browser.close();}
 }

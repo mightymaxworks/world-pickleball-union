@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { newDivision } from "../src/lib/events/competition.ts";
 import { emptyDraft } from "../src/lib/events/model.ts";
+import { timeMinutes } from "../src/lib/scheduling/planner.ts";
 import { liveKnockoutQualifiers } from "../src/lib/tournaments/live-pools.ts";
 
 const studio="/api/event-studio", runApi=studio+"/run";
@@ -131,6 +132,46 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
     await verifyManshiBrowser({base,organiser,title:draft.title});
     for(const d of divisions)await load(d);
   }
+  const fallbackBefore=await board(), last=orderedCourt(fallbackBefore,"Court 1").at(-1);
+  const venueCourts=["Court 1","Court 2","Court 3"].map((name,i)=>({id:"court-"+(i+1),name}));
+  const venue={id:"live",name:"Manshi court hours",days:[date],courts:venueCourts,
+    windows:venueCourts.map(c=>({date,court:c.id,start:480,end:1200})),
+    bookings:[{id:"venue-hold",name:"Venue reservation",date,court:"court-1",start:timeMinutes(last.time)+15,minutes:10}],
+    rules:[],placements:[]};
+  const savePlan=(revision,plan=venue)=>post(studio+"/schedule",{event:event.id,eventRevision:event.revision,revision,book:{plans:[plan]}});
+  await savePlan(0);
+  const blockedDelay={...delay,anchor:last.id};
+  const blocked=async()=>(await post(runApi,{...blockedDelay,preview:true},422)).data;
+  const optionsFor=(result,kind)=>result.alternatives.find(a=>a.option.kind===kind);
+  const suggested=await blocked();
+  assert.match(suggested.error,/reserved/i);
+  const later=optionsFor(suggested,"same-court"), swapCourt=optionsFor(suggested,"other-court");
+  assert.ok(later&&swapCourt,"A venue reservation should yield a checked later start and a checked court switch.");
+  assert.ok(later.option.minutes>blockedDelay.minutes);
+  assert.notEqual(swapCourt.option.court,last.court);
+  assert.equal(swapCourt.changes[0].beforeCourt,last.court);
+  assert.equal(swapCourt.changes[0].afterCourt,swapCourt.option.court);
+  assert.deepEqual(await board(),fallbackBefore,"Suggestions are read-only.");
+  const confirmAlternative=(choice,extra={},status=200)=>post(runApi,{...blockedDelay,confirmed:true,
+    destination:choice.option.court,minutes:choice.option.minutes,receipt:choice.receipt,...extra},status);
+  await confirmAlternative(swapCourt,{minutes:swapCourt.option.minutes+1},409);
+  await savePlan(1);
+  await confirmAlternative(swapCourt,{},409);
+  assert.deepEqual(await board(),fallbackBefore,"The entire option expires when the saved venue plan changes.");
+  if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
+    const {verifyManshiBrowser}=await import("./manshi-tournament-browser.mjs");
+    await verifyManshiBrowser({base,organiser,title:draft.title,expectAlternatives:true});
+    assert.deepEqual(await board(),fallbackBefore,"Reviewing an alternative in the browser does not apply it.");
+  }
+  await savePlan(2,{...venue,windows:venue.windows.map(w=>({...w,end:timeMinutes(last.time)+(w.court==="court-1"?25:15)}))});
+  assert.deepEqual((await blocked()).alternatives,[],"Closing times and the reservation can rule out every checked option.");
+  assert.deepEqual(await board(),fallbackBefore);
+  await savePlan(3);
+  const checked=optionsFor(await blocked(),"other-court");
+  await confirmAlternative(checked);
+  assert.deepEqual(await board(),fallbackBefore.map(m=>m.id===last.id?{...m,court:checked.option.court,time:checked.changes[0].after}:m));
+  await reopen();
+  for(const d of divisions)await load(d);
   const finals=new Map();
   for(const d of divisions){
     await act(d,"publish",{confirmed:true},422);
@@ -189,5 +230,5 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   delete env.WPU_LIVE_SINGLES_EVENT_ID;
   await request(getRun(event.id,options(singles)),{cookie:organiser,status:404});
   await request("/events/"+event.slug+"/results/"+singles.id);
-  console.log("Manshi acceptance passed: event-scoped singles, both pools + knockout divisions, partner confirmation, shared courts, atomic delay and stale preview rejection, changed qualifier, verified finals, audited republication and Passport records.");
+  console.log("Manshi acceptance passed: event-scoped singles, both pools + knockout divisions, partner confirmation, shared courts, atomic delay, checked alternatives and stale preview rejection, changed qualifier, verified finals, audited republication and Passport records.");
 }
