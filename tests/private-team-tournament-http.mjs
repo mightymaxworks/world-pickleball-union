@@ -6,8 +6,8 @@ import { newFixture,suggestLineup } from "../src/lib/team-events/fixture.ts";
 
 const names=["Manshi","Summit","River","Hive","Metro","Horizon"];
 const api="/api/event-studio/private-team";
-export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen,shared=false}){
-  const date=new Date(Date.now()+86400000*14).toISOString().slice(0,10);
+export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen,shared=false,clockControl}){
+  const date=new Date(Date.now()+86400000*(shared?2:14)).toISOString().slice(0,10);
   const singles={...newDivision("singles",randomUUID(),[]),name:"Shared Singles",format:"round-robin",capacity:8};
   const doubles={...newDivision("doubles",randomUUID(),[]),name:"Shared Doubles",format:"round-robin",capacity:8};
   const {data:{event}}=await request("/api/event-studio",{cookie:organiser,
@@ -15,6 +15,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   const id=event.id;
   let revision=0, run;
   async function cmd(action,focus={},cookie=organiser,status=200){
+    if(shared&&action==="start"&&status===200&&!(focus.fixture==="A1"&&focus.match==="m1"))clockControl.advance(16);
     const {data}=await request(api,{cookie,status,body:{action,event:id,revision,...focus}});
     if(status===200){({revision,run}=data);}
     return data;
@@ -135,7 +136,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     await cmd("schedule",{fixture:"A1",day:0,start:630});
     const first=fixture("A1").courts.m1;
     const start=runs.get(singles.id).state.matches[0];
-    const active=runs.get(singles.id).state.matches.find(m=>m.court==="Court "+first.court);
+    const active=runs.get(singles.id).state.matches.find(m=>m.id===sharedSingleMatch&&m.court==="Court "+first.court);
     assert.ok(active,"A team court is shared by the singles division.");
     const double=runs.get(doubles.id).state.matches[0];
     const move={match:double.id,court:"Court "+first.court,time:clock(first.start),shiftLater:false};
@@ -143,9 +144,6 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     assert.match((await live(doubles,"match-court",{...move,confirmed:true},422)).error,/already booked/);
     assert.match((await live(singles,"match-court",{match:sharedSingleMatch,court:"Court 6",time:clock(first.start-10),
       shiftLater:false,confirmed:true},422)).error,/rest/);
-    await live(singles,"start-match",{match:active.id});
-    assert.match((await cmd("start",{fixture:"A1",match:"m1"},organiser,422)).error,/match in play/);
-    await live(singles,"score",{match:active.id,outcome:outcome(11,8)});
     await cmd("stream",{court:first.court,url:"https://youtu.be/first"});
     const target=first.court===3?2:3;
     await cmd("stream",{court:target,url:"https://vimeo.com/314"});
@@ -172,6 +170,40 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
       await live(doubles,"match-court",{match:double.id,court:double.court,time:double.time,shiftLater:false,confirmed:true});
     }
     await cmd("stream",{court:target,url:null});
+    const at=n=>date+"T"+clock(n)+":00.000Z";
+    clockControl.set(at(first.start-10));
+    await live(singles,"start-match",{match:active.id});
+    clockControl.set(at(first.start));
+    assert.match((await cmd("start",{fixture:"A1",match:"m1"},organiser,422)).error,/match in play/);
+    clockControl.set(at(first.start+5));
+    await live(singles,"score",{match:active.id,outcome:outcome(11,8)});
+    assert.equal(runs.get(singles.id).state.matches.find(m=>m.id===active.id).finishedAt,at(first.start+5));
+    assert.match((await cmd("start",{fixture:"A1",match:"m1"},organiser,422)).error,/needs more rest/);
+    assert.match((await cmd("shift-court",{fixture:"A1",match:"m1",delay:5,preview:true},organiser,409)).error,/rest|conflict/);
+    const shift={fixture:"A1",match:"m1",delay:120};
+    const preview=async()=>{
+      const {data}=await request(api,{cookie:organiser,body:{action:"shift-court",event:id,revision,...shift,preview:true}});
+      assert.equal(data.revision,revision);
+      return data.preview;
+    };
+    const original=await preview();
+    assert.ok(original.changes.length>0);
+    assert.equal(original.changes[0].before,first.start);
+    assert.equal(original.changes[0].after,first.start+120);
+    await getRun();
+    assert.equal(slot().start,first.start,"A preview does not save moves.");
+    await live(singles,"score",{match:active.id,outcome:outcome(11,9),reason:"Correct the losing score"});
+    assert.equal(runs.get(singles.id).state.matches.find(m=>m.id===active.id).finishedAt,at(first.start+5));
+    await cmd("shift-court",{...shift,confirmed:true,receipt:original.receipt},organiser,409);
+    const fresh=await preview();
+    await cmd("shift-court",{...shift,confirmed:true,receipt:fresh.receipt});
+    assert.equal(slot().start,first.start+120);
+    assert.equal(slot().stream.provider,"YouTube");
+    clockControl.set(at(first.start+20));
+    await cmd("start",{fixture:"A1",match:"m1"});
+    await cmd("shift-court",{...shift,preview:true},organiser,409);
+    await cmd("score",{fixture:"A1",match:"m1",outcome:outcome(11,8)});
+
     assert.equal((await get(captains.Manshi)).data.run.courtBoard,undefined);
   }
   async function setup(fId){
@@ -197,6 +229,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   async function play(fId,scores){
     for(let i=0;i<scores.length;i++){
       const match="m"+(i+1);
+      if(shared&&fId==="A1"&&match==="m1")continue;
       await cmd("start",{fixture:fId,match});
       await cmd("score",{fixture:fId,match,outcome:outcome(...scores[i])});
     }
@@ -266,6 +299,6 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   assert.equal((await query("SELECT COUNT(*) AS n FROM wpu_event_registration WHERE event_id=?",id))[0].n,shared?2:0);
   await get(outsider,404);
   await request("/events/"+event.slug,{status:shared?200:404});
-  if(shared)console.log("Shared court HTTP acceptance passed for team fixtures, singles and doubles.");
+  if(shared)console.log("Shared court HTTP acceptance passed, including live overrun, actual player rest, and stale and confirmed delay previews.");
   console.log("Private six-team HTTP acceptance passed, including 36 Passport registrations, D1-shaped storage reopen, draw-changing correction and verified final.");
 }

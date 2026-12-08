@@ -16,7 +16,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: node --test tests/sporting-record.test.mjs tests/team-fixture.test.mjs tests/team-tournament.test.mjs tests/standalone-knockout.test.mjs
+      - run: node --test tests/sporting-record.test.mjs tests/team-fixture.test.mjs tests/team-tournament.test.mjs tests/standalone-knockout.test.mjs tests/court-recovery.test.mjs
       - run: npm run solo:tournament -- --verify
       - run: WPU_QA_NATIVE_D1=1 npm run solo:tournament -- --verify-private-team
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_SHARED_COURTS=1 npm run solo:tournament -- --verify-private-team

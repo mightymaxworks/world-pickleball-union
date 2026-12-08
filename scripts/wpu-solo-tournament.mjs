@@ -126,7 +126,18 @@ try{
     }};
     if(privateTeam){
       const {verifyPrivateTeam}=await import("../tests/private-team-tournament-http.mjs");
-      await verifyPrivateTeam(sandbox);
+      // Local harness only. Shift the timestamp of no-argument Date calls
+      // during this scenario, without adding any deployable clock override.
+      const SystemDate=globalThis.Date;
+      let virtual;
+      const clockControl={set:value=>{virtual=SystemDate.parse(value);},advance:minutes=>{virtual+=minutes*60000;}};
+      class AcceptanceDate extends SystemDate {
+        constructor(...args){super(...(args.length?args:[virtual??SystemDate.now()]));}
+      }
+      try{
+        if(shared)globalThis.Date=AcceptanceDate;
+        await verifyPrivateTeam({...sandbox,clockControl});
+      }finally{globalThis.Date=SystemDate;}
     }else{
       const {verifySingles}=await import("../tests/singles-tournament-http.mjs");
       const {verifyStandaloneKnockout}=await import("../tests/standalone-knockout-http.mjs");

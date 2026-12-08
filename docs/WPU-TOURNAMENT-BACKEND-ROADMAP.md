@@ -55,7 +55,7 @@ This exercises real authenticated HTTP handlers with test Passports against a te
 Opt in only in the intended test environment with both `WPU_SHARED_COURTS_ENABLED=true` and `WPU_PRIVATE_TEAM_PILOT_ENABLED=true`. This uses existing tournament, schedule and private team storage. No new migration or visible Event Studio changes are included. The shared read model is `run.courtBoard` on the private team endpoint for the organiser. It lists reservations in event-local date/time order, with the current watch link inherited from the assigned court. It does not expose Passport IDs or stream links to captains, players or public pages.
 
 - The same event ID is required. For this pilot, use numbered court names such as Court 1 in singles and doubles. Team courts are Court 1–3. If a division uses a non-numbered label on a day with bookings in both modes, checks fail closed until the courts can be identified. Match court occupancy also includes booked knockout slots before their players are known.
-- New bookings, moves, lineup substitutions, match starts and newly resolved knockout entrants are checked against other divisions for court occupancy and shared-player rest. A start also checks for another match still in play. Actual player rest measured from the time a match finishes is not calculated.
+- New bookings, moves, lineup substitutions, match starts and newly resolved knockout entrants are checked against other divisions for court occupancy and shared-player rest. A start also checks for another match still in play. Recorded finishes are handled by the recovery flow below.
 - Live schedule, team edition and saved plan revisions protect writes against stale checks. When an organiser sees a conflict, choose a different slot and retry. A team organiser can send an optional `day` (offset) and `start` (local minute) on `schedule`, or send `move-match` with `fixture`, `match`, `court`, `day` and `start` for an upcoming team match. This validates and records moves, but does not automatically reshuffle the day.
 - The private team run must first be created on an unpublished event. Normal publication and entry setup may then open the individual divisions on the same event. Team fixtures and streams remain private even then.
 
@@ -66,6 +66,14 @@ WPU_QA_NATIVE_D1=1 WPU_QA_SHARED_COURTS=1 npm run solo:tournament -- --verify-pr
 ```
 
 This extends the private team journey with real local singles and doubles entries in the same event. It checks court and player conflicts across formats, a concurrent slot claim, running-match locks, stream assignment on move, and visibility boundaries.
+
+### Late-court recovery
+
+With shared courts enabled, the first played score for a started match records the server time as its finish. A later correction does not reset the rest clock. Walkovers and older results without a finish are not assigned invented timestamps. When a match is still in play, its court and players remain unavailable even after its scheduled end. The next match checks elapsed rest against the greater of the two divisions’ configured requirements.
+
+For a private team fixture, send `action: "shift-court"` with the first upcoming match, fixture, current team revision and a delay of 1–180 minutes. Set `preview: true` to return the before/after schedule without saving. The preview shifts only that fixture’s upcoming matches on the selected court and day, and validates them against all bookings and actual rest. To apply the same move, send `confirmed: true` and the returned `receipt`. A changed division or venue plan invalidates the receipt. Started and scored matches are never moved. The preview does not automatically rearrange other divisions or notify players.
+
+This is backend only. Finishing is recorded when the score is first saved, so late score entry extends the apparent rest period. Public results do not include the new operational timestamps. The shared native-D1 acceptance command above uses an isolated clock to run through the overrun, rest, and confirmation without a real waiting period.
 
 ## Recommended completion sequence
 

@@ -26,7 +26,8 @@ export async function liveBookingsForTeams(account:string,event:string){
   const players=new Map(entries.map(r=>[String(r.id),entryParticipantIds(r.lead_id,r.partner_id)]));
   const bookings=rows.flatMap(r=>divisionBookings(String(r.division_id),String(r.event_date),JSON.parse(String(r.state_json)) as RunState,
     players,workspace?.revision?workspace.book.plans[0]:undefined));
-  return {bookings,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision])),workspace};
+  return {bookings,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision])),workspace,
+    peerGuard:(division:string)=>JSON.stringify(rows.filter(r=>r.division_id!==division).map(r=>[r.division_id,r.revision]))};
 }
 
 export async function teamBookingsForLive(event:string){

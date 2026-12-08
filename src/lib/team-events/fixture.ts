@@ -29,6 +29,7 @@ export type FixtureState = {
   locked: boolean;
   courts: Record<string, Slot>;
   started: string[];
+  finishedAt?: Record<string,string>;
   scores: Record<string, Outcome>;
   verified: boolean;
   log: string[];
