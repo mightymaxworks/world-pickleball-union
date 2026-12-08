@@ -13,7 +13,7 @@ import {delayEdit,delayReview} from "./court-delay-run";
 import {courtMatchLocked} from "@/lib/tournaments/court-board";
 import ScoreEditor from "./score-editor";
 import { outcomeText, outcomeWinner, standings, type Match, type MatchFormats } from "@/lib/tournaments/round-robin";
-import type { runWorkspace } from "@/lib/tournaments/service";
+import type { eventCourtBoard, runWorkspace } from "@/lib/tournaments/service";
 import type { EventRecord } from "@/lib/events/model";
 import DrawLadder from "./draw-ladder";
 import { buildMatchLadder } from "./match-ladder";
@@ -30,9 +30,9 @@ import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { formatClock, lastSlotEnd, knockoutMatches, checkLiveKnockout, liveKnockoutQualifiers, livePoolTables, poolName, type LiveDrawMode } from "@/lib/tournaments/live-pools";
 
 type Run=NonNullable<Awaited<ReturnType<typeof runWorkspace>>>;
-type Choice={id:string;name:string;started:boolean;published:boolean};
+type Choice={id:string;name:string;started:boolean;published:boolean;entrantKind:"doubles"|"singles"};
 const endpoint="/api/event-studio/run";
-const describe=(m:Match)=>!m.outcome?"Not scored":m.outcome.kind!=="walkover"?outcomeText(m.outcome):"Walkover to "+(m.outcome.winner==="a"?"pair A":"pair B");
+const describe=(m:Match)=>!m.outcome?"Not scored":m.outcome.kind!=="walkover"?outcomeText(m.outcome):"Walkover to "+(m.outcome.winner==="a"?"side A":"side B");
 function RecordedWinner({match,pairs}:{match:Match;pairs:string[]}){
   return match.outcome?<MatchWinner name={pairs[match[outcomeWinner(match.outcome)]]} detail={outcomeText(match.outcome)}/>:<small>Not scored</small>;
 }
@@ -40,16 +40,17 @@ type CheckCourt=(edit:CourtEdit)=>Promise<{changes:CourtChange[]}|{error:string}
 type Send=(action:Record<string,unknown>,onSaved?:()=>void)=>Promise<DelayResult<undefined>>;
 
 function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
+  const entrants=run.entrantKind==="singles"?"players":"pairs";
   const [ids,setIds]=useState(run.state.checkedIn.filter(id=>run.candidates.some(p=>p.id===id)));
   const [advance,setAdvance]=useState<1|2>(2);
   const dirty=JSON.stringify(ids)!==JSON.stringify(run.state.checkedIn);
   const ready=!dirty&&ids.length>=run.minPairs&&ids.length<=run.maxPairs&&run.registrationClosed&&!run.activeOffers;
   return <section className="es-run-card">
-    <div className="es-run-section-head"><div><p className="es-kicker">01 · Check-in</p><h2>Check in your pairs</h2></div>
+    <div className="es-run-section-head"><div><p className="es-kicker">01 · Check-in</p><h2>Check in your {entrants}</h2></div>
       <span className="es-pill">{ids.length} of {run.candidates.length} selected</span></div>
-    <p>Only confirmed pairs are listed. Select those who are present and save before locking the draw.</p>
-    {!run.candidates.length?<p>No confirmed pairs yet.</p>:<fieldset className="es-choice-set" disabled={busy}>
-      <legend>Confirmed pairs</legend><div className="es-choice-grid">{run.candidates.map(p=><label key={p.id}>
+    <p>Only confirmed {entrants} are listed. Select those who are present and save before locking the draw.</p>
+    {!run.candidates.length?<p>No confirmed {entrants} yet.</p>:<fieldset className="es-choice-set" disabled={busy}>
+      <legend>{run.entrantKind==="singles"?"Confirmed players":"Confirmed pairs"}</legend><div className="es-choice-grid">{run.candidates.map(p=><label key={p.id}>
         <input type="checkbox" checked={ids.includes(p.id)} onChange={e=>setIds(e.target.checked?[...ids,p.id]:ids.filter(id=>id!==p.id))}/>{p.label}
       </label>)}</div>
     </fieldset>}
@@ -57,11 +58,11 @@ function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
     <div className="es-reg-actions">
       <button className="es-secondary" type="button" disabled={busy||!dirty} onClick={()=>send({action:"check-in",ids})}>Save check-in</button>
       <button className="es-primary" type="button" disabled={busy||!ready} onClick={()=>{
-        if(window.confirm("Lock these "+ids.length+" pairs and create the "+(run.poolFormat?"pools":"draw")+"? The roster can’t be edited afterwards."))send({action:"lock",...(run.poolFormat?{advance}:{})});
+        if(window.confirm("Lock these "+ids.length+" "+entrants+" and create the "+(run.poolFormat?"pools":"draw")+"? The roster can’t be edited afterwards."))send({action:"lock",...(run.poolFormat?{advance}:{})});
       }}>{run.poolFormat?"Lock roster and create pools":"Lock roster and generate draw"}</button>
     </div>
-    <p className="es-comp-help">{dirty?"Save your check-in changes first.":ids.length<run.minPairs?"At least "+run.minPairs+" checked-in pairs are needed.":
-      !run.registrationClosed?"The roster can be locked after the entry deadline.":run.activeOffers?"Wait for active waitlist offers to be claimed or expire.":run.poolFormat?"Pairs are placed in balanced pools. You can move them before scoring starts.":"The draw is a single round robin, with no ranking-based seeding."}</p>
+    <p className="es-comp-help">{dirty?"Save your check-in changes first.":ids.length<run.minPairs?"At least "+run.minPairs+" checked-in "+entrants+" are needed.":
+      !run.registrationClosed?"The roster can be locked after the entry deadline.":run.activeOffers?"Wait for active waitlist offers to be claimed or expire.":run.poolFormat?"Entrants are placed in balanced pools. You can move them before scoring starts.":"The draw is a single round robin, with no ranking-based seeding."}</p>
   </section>;
 }
 
@@ -298,7 +299,7 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
       </article>)}</div>
       {poolReceipt&&onReviewCourtImpact&&!move&&<PoolChangeReceipt change={poolReceipt} onReview={onReviewCourtImpact} onDismiss={()=>setPoolReceipt(undefined)}/>}
       {focusedPool&&!move&&<WorkspacePanel title={focusedPool.name} onClose={()=>setPoolFocus("")}>
-        <p>{focusedPool.rows.length} pairs · {focusedPool.advances} advance</p>
+        <p>{focusedPool.rows.length} {run.entrantKind==="singles"?"players":"pairs"} · {focusedPool.advances} advance</p>
         <LeagueTable rows={focusedPool.rows} title={focusedPool.name+" standings"} scoring={run.state.scoring??DEFAULT_POOL_SCORING} complete={focusedPool.complete}
           advances={new Set(focusedPool.rows.slice(0,focusedPool.advances).map(r=>r.entry.id))}
           action={!complete&&!matches.some(m=>m.startedAt)&&tables.length>1?row=><button type="button" className="es-secondary" onClick={()=>setMove({pair:row.entry.pair,from:Number(poolFocus)})}>Move</button>:undefined}/>
@@ -422,7 +423,7 @@ function RunSchedule({busy,scheduled,send,stage,initial=540}:{busy:boolean;sched
       <label>Court names <small>Separate up to eight names with commas</small><input required value={courts} onChange={e=>setCourts(e.target.value)} maxLength={280}/></label>
       <div className="es-comp-edit-row"><label>First start time<TimeSelect required value={start} onChange={setStart}/></label>
         <label>Minutes per match slot<input type="number" required min={5} max={120} value={Number.isNaN(minutes)?"":minutes} onChange={e=>setMinutes(e.target.valueAsNumber)}/></label></div>
-    </fieldset><p className="es-comp-help">Use courts reserved for this division. This single-day live schedule doesn’t check other divisions.</p>
+    </fieldset><p className="es-comp-help">Use courts reserved for this division. Other live divisions are checked for court clashes and shared players.</p>
     <button className="es-primary" type="submit" disabled={busy}>{scheduled?"Update court schedule":stage?"Schedule knockout":"Generate court schedule"}</button>
   </form>;
 }
@@ -443,20 +444,22 @@ function MoveLivePair({run,pair,from,busy,onCancel,send,inline=false}:{run:Run;p
     <h3>{swap?"Swap":"Move"} {run.state.pairs[pair].label}</h3>
     <label>Destination<select value={to} onChange={e=>{setTo(Number(e.target.value));setSwap("");}}>{groups.map((_,i)=>i!==from&&<option key={i} value={i}>{poolName(i)}</option>)}</select></label>
     <label>Swap with<select value={swap} onChange={e=>setSwap(e.target.value)}><option value="">Move without swapping</option>{groups[to].map(i=><option value={i} key={i}>{run.state.pairs[i].label}</option>)}</select></label>
-    <p>{invalid?"Choose a swap to keep the pools within their size limits.":swap?"Both pools keep the same number of pairs.":"The pools will have "+(groups[from].length-1)+" and "+(groups[to].length+1)+" pairs."}</p>
+    <p>{invalid?"Choose a swap to keep the pools within their size limits.":swap?"Both pools keep the same number of pairs.":"The pools will have "+(groups[from].length-1)+" and "+(groups[to].length+1)+(run.entrantKind==="singles"?" players.":" pairs.")}</p>
     {clears&&(inline?<div className="es-live-move-impact">
       <p><strong>{assigned} court {assigned===1?"assignment":"assignments"} will be cleared.</strong> You’ll need to assign court times again.</p>
       <label className="es-run-toggle"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>
       Clear the current court schedule for this division. I’ll assign court times again.</label></div>:<p>You’ll need to generate court times again.</p>)}
-    <div className="es-reg-actions"><button type="submit" className="es-primary" disabled={busy||invalid||inline&&clears&&!accepted}>{swap?"Swap pairs":"Move pair"}</button><button type="button" className="es-secondary" onClick={onCancel}>Cancel</button></div>
+    <div className="es-reg-actions"><button type="submit" className="es-primary" disabled={busy||invalid||inline&&clears&&!accepted}>{swap?(run.entrantKind==="singles"?"Swap players":"Swap pairs"):(run.entrantKind==="singles"?"Move player":"Move pair")}</button><button type="button" className="es-secondary" onClick={onCancel}>Cancel</button></div>
   </form>;
 }
 
-export default function RunTournament({event,active=true,division,view,onView,onProgress,proposal,onProposal,onDivisions,onCourtImpact,onReviewCourtImpact,courtFocus=false,onCourtFocus,onRehearse,rehearsalProposal,onRehearsalDismiss,onRehearsalApplied,onManagePlayers}:{onManagePlayers?:()=>void;onRehearse?:(snapshot:CourtRehearsalSnapshot)=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;onRehearsalApplied?:()=>void;courtFocus?:boolean;onCourtFocus?:(open:boolean)=>void;event:EventRecord|null;active?:boolean;division?:string;view?:LiveView;onView?:(v:LiveView)=>void;onProgress?:(p:LiveProgress|undefined)=>void;proposal?:CourtProposal;onProposal?:()=>void;onDivisions?:(d:WorkspaceDivision[])=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void}) {
+export default function RunTournament({event,active=true,division,view,onView,onProgress,proposal,onProposal,onDivisions,onCourtImpact,onReviewCourtImpact,courtFocus=false,onCourtFocus,onSelectDivision,onRehearse,rehearsalProposal,onRehearsalDismiss,onRehearsalApplied,onManagePlayers}:{onManagePlayers?:()=>void;onRehearse?:(snapshot:CourtRehearsalSnapshot)=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;onRehearsalApplied?:()=>void;courtFocus?:boolean;onCourtFocus?:(open:boolean)=>void;event:EventRecord|null;active?:boolean;division?:string;view?:LiveView;onView?:(v:LiveView)=>void;onProgress?:(p:LiveProgress|undefined)=>void;proposal?:CourtProposal;onProposal?:()=>void;onDivisions?:(d:WorkspaceDivision[])=>void;onSelectDivision?:(id:string)=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void}) {
   const connected=view!==undefined;
   const [divisions,setDivisions]=useState<Choice[]>();
   const [ownSelected,setSelected]=useState("");
   const selected=connected?workspaceDivisionId(divisions??[],division??""):ownSelected;
+  const kind=divisions?.find(d=>d.id===selected)?.entrantKind??"doubles";
+  const [allCourts,setAllCourts]=useState(false);
   const [loaded,setLoaded]=useState<{id:string;run:Run}>();
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
@@ -470,7 +473,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
     if(!active||!id)return;
     if(published==null){onDivisions?.([]);return;}
     const abort=new AbortController();
-    fetch(endpoint+"?event="+encodeURIComponent(id),{signal:abort.signal}).then(async r=>{
+    fetch(endpoint+"?"+new URLSearchParams({event:id,view:"desk"}),{signal:abort.signal}).then(async r=>{
       const data=await r.json();if(abort.signal.aborted)return;
       if(!r.ok){setError(data.error||"Couldn’t load divisions.");return;}
       setDivisions(data.divisions);onDivisions?.(data.divisions);setSelected(current=>current||data.divisions[0]?.id||"");
@@ -480,13 +483,13 @@ export default function RunTournament({event,active=true,division,view,onView,on
   useEffect(()=>{
     if(!active||!id||!selected||published==null||(connected&&!divisions?.some(d=>d.id===selected)))return;
     const abort=new AbortController();
-    fetch(endpoint+"?"+new URLSearchParams({event:id,division:selected}),{signal:abort.signal}).then(async r=>{
+    fetch(endpoint+"?"+new URLSearchParams({event:id,division:selected,entrantKind:kind}),{signal:abort.signal}).then(async r=>{
       const data=await r.json();if(abort.signal.aborted)return;
       if(!r.ok){setError(data.error||"Couldn’t load the division.");return;}
       setLoaded({id:selected,run:data.run});
     }).catch(()=>{if(!abort.signal.aborted)setError("Couldn’t load the division.");});
     return ()=>abort.abort();
-  },[active,id,selected,reload,connected,divisions,published]);
+  },[active,id,selected,reload,connected,divisions,published,kind]);
   const run=published!=null&&loaded?.id===selected&&(!connected||!!divisions?.some(d=>d.id===selected))?loaded.run:undefined;
   useEffect(()=>{
     if(!active||!onProgress)return;
@@ -503,7 +506,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
     const abort=new AbortController();
     snapshotRequest.current=abort;setCopying(true);setError("");
     try{
-      const response=await fetch(endpoint+"?"+new URLSearchParams({event:id,division:selected,view:"rehearsal"}),{cache:"no-store",signal:abort.signal});
+      const response=await fetch(endpoint+"?"+new URLSearchParams({event:id,division:selected,entrantKind:kind,view:"rehearsal"}),{cache:"no-store",signal:abort.signal});
       const data=await response.json();
       if(abort.signal.aborted)return;
       if(!response.ok||!data.snapshot){setError(data.error??"Couldn’t copy the live division.");return;}
@@ -515,14 +518,14 @@ export default function RunTournament({event,active=true,division,view,onView,on
   const checkRehearsal:CheckRehearsal=async p=>{
     if(!run||!id||p.revision!==run.revision)return {error:"Start a new rehearsal from the latest live schedule."};
     const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({action:"rehearsal-courts",event:id,division:selected,revision:run.revision,sourceRevision:p.revision,batch:p.batch,preview:true})});
+      body:JSON.stringify({action:"rehearsal-courts",event:id,division:selected,entrantKind:kind,revision:run.revision,sourceRevision:p.revision,batch:p.batch,preview:true})});
     const data=await response.json();
     return response.ok&&Array.isArray(data.preview)?{changes:data.preview}:{error:data.error??"Couldn’t check this change against Live."};
   };
   const checkCourt:CheckCourt=async edit=>{
     if(!run||!id)return {error:"This division isn’t ready."};
     const result=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({action:"match-court",...edit,preview:true,event:id,division:selected,revision:run.revision})});
+      body:JSON.stringify({action:"match-court",...edit,preview:true,event:id,division:selected,entrantKind:kind,revision:run.revision})});
     const data=await result.json();
     return result.ok&&Array.isArray(data.preview)?{changes:data.preview}:{error:data.error??"Couldn’t check this change."};
   };
@@ -531,7 +534,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
     lock.current=true;setBusy(true);setError("");setMessage("");
     try{
       const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({...command,event:id,division:selected,revision:run.revision})});
+        body:JSON.stringify({...command,event:id,division:selected,entrantKind:kind,revision:run.revision})});
       const data=await r.json();
       if(!r.ok){
         const error=r.status===409?(data.error||"This division changed.")+" Refresh division data before trying again.":data.error||"Couldn’t save the change.";
@@ -555,7 +558,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
     {error&&<p className="es-error" role="alert">{error}</p>}{message&&!(connected&&view==="courts"&&/^(Score saved|Court schedule updated|Match marked in play)/.test(message))&&!(connected&&view==="pools"&&/^(Swap saved|Pair moved)/.test(message))&&<p className="es-message" role="status">{message}</p>}
     {!id||published==null?<p>Publish the event and open registration for an eligible division first.</p>:
       !divisions&&!error?<p role="status">Loading divisions…</p>:
-      !divisions?.length&&!error?<p>No eligible divisions yet. Open registration for standard doubles using Round robin (free, 3–16 pairs) or Pools, then knockout (4–64 pairs).</p>:
+      !divisions?.length&&!error?<p>No eligible divisions yet. Open registration for a supported division. Doubles supports round robin and pools into knockout. Singles appears when enabled for Live.</p>:
       <div className="es-run-card"><div className="es-run-section-head">
         {!connected&&!!divisions?.length&&<label>Division<select value={selected} disabled={busy} onChange={e=>{setError("");setMessage("");setSelected(e.target.value);}}>
           {divisions.map(d=><option key={d.id} value={d.id}>{d.name}{d.published?" · Results published":d.started?" · In progress":""}</option>)}</select></label>}
@@ -565,13 +568,45 @@ export default function RunTournament({event,active=true,division,view,onView,on
     {run&&(!connected||view==="players")&&<LiveMatchFormat key={selected+":"+run.state.matchFormats?.pool+":"+run.state.matchFormats?.knockout}
       run={run} busy={busy} send={send}/>}
     {view==="players"&&onManagePlayers&&<button type="button" className="es-secondary" onClick={onManagePlayers}>Manage registration in Prepare</button>}
-    {run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
-      <WorkspaceNext title="Check-in complete" detail={run.state.pairs.length+" pairs are locked in this division."}
+    {connected&&view==="courts"&&id&&(divisions?.length??0)>1&&<div className="es-court-board-control" role="group" aria-label="Court board scope">
+      <button className="es-secondary" type="button" aria-pressed={!allCourts} onClick={()=>setAllCourts(false)}>Selected division</button>
+      <button className="es-secondary" type="button" aria-pressed={allCourts} onClick={()=>setAllCourts(true)}>All divisions</button>
+    </div>}
+    {connected&&view==="courts"&&allCourts&&id&&(divisions?.length??0)>1?
+      <EventCourtBoard key={id+":"+reload} event={id} openDivision={division=>{onSelectDivision?.(division);setAllCourts(false);}}/>:
+      run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
+      <WorkspaceNext title="Check-in complete" detail={run.state.pairs.length+(kind==="singles"?" players":" pairs")+" are locked in this division."}
         action={<button type="button" className="es-primary" onClick={()=>onView?.("pools")}>Open draw</button>}/>
-      <details><summary>See checked-in pairs</summary><ul>{run.state.pairs.map(pair=><li key={pair.id}>{pair.label}</li>)}</ul></details>
+      <details><summary>See checked-in {kind==="singles"?"players":"pairs"}</summary><ul>{run.state.pairs.map(pair=><li key={pair.id}>{pair.label}</li>)}</ul></details>
     </section>:!run.state.pairs.length?connected&&view!=="players"?<WorkspaceNext title="Check in your players" detail="Check in and lock the confirmed roster before assigning pools, courts or draws." action={<button className="es-primary" onClick={()=>onView?.("players")}>Open Players</button>}/>:<CheckIn key={selected+"-"+run.revision} run={run} send={send} busy={busy}/>:
       <DrawWorkspace key={selected} controlledView={view} onView={onView} connected={connected} proposal={proposal?.division===selected?proposal:undefined} onProposal={onProposal} onCourtImpact={onCourtImpact} onReviewCourtImpact={onReviewCourtImpact} checkCourt={checkCourt} courtFocus={courtFocus} onCourtFocus={onCourtFocus} error={error} run={run} send={send} busy={busy||copying}
         onRehearse={onRehearse&&run.state.matches.length?()=>void openRehearsal():undefined} rehearsalProposal={rehearsalProposal?.division===selected?rehearsalProposal:undefined}
         checkRehearsal={checkRehearsal} onRehearsalDismiss={onRehearsalDismiss} onRehearsalApplied={onRehearsalApplied}/>)}
+  </section>;
+}
+
+function EventCourtBoard({event,openDivision}:{event:string;openDivision:(id:string)=>void}){
+  const [slots,setSlots]=useState<Awaited<ReturnType<typeof eventCourtBoard>>>();
+  const [error,setError]=useState("");
+  const [day,setDay]=useState("");
+  useEffect(()=>{
+    const abort=new AbortController();
+    fetch(endpoint+"?"+new URLSearchParams({event,view:"courts"}),{signal:abort.signal,cache:"no-store"}).then(async response=>{
+      const data=await response.json();
+      if(!abort.signal.aborted)response.ok?setSlots(data.slots):setError(data.error??"Could not load courts.");
+    }).catch(()=>{if(!abort.signal.aborted)setError("Could not load courts.");});
+    return ()=>abort.abort();
+  },[event]);
+  const days=[...new Set(slots?.map(s=>s.day))];
+  const selected=days.includes(day)?day:days[0];
+  return <section className="es-run-card" aria-label="All division courts">
+    <h2>All division courts</h2><p>See the saved bookings together. Open a division to start a match, enter a score, or move a booking.</p>
+    {error?<p className="es-error" role="alert">{error}</p>:!slots?<p role="status">Loading court bookings…</p>:<>
+      {selected&&<label>Event day<select value={selected} onChange={e=>setDay(e.target.value)}>
+        {days.map(d=><option key={d}>{d}</option>)}</select></label>}
+      <CourtTimeline items={slots.filter(s=>s.day===selected).map(s=>({...s,action:<>
+        <small>{s.divisionName}</small><button className="es-secondary" type="button" onClick={()=>openDivision(s.division)}>Open division</button>
+      </>}))}/>
+    </>}
   </section>;
 }

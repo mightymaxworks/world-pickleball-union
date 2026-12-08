@@ -6,7 +6,7 @@ Discipline and draw format are separate dimensions. Registration and a visible r
 
 | Discipline | Setup and entries | Verified live run coverage |
 | --- | --- | --- |
-| Open, men’s and women’s singles | Setup and Passport entries for supported open entry rules | Round robin and pools + knockout tested end to end through the default-off singles API. Event Studio has not enabled singles scoring. |
+| Open, men’s and women’s singles | Setup and Passport entries for supported open entry rules | Round robin and pools + knockout tested end to end through the default-off singles API. The Live desk uses the singles API on enabled events. |
 | Open, men’s, women’s and mixed doubles | Setup, Passport entry and partner confirmation | Live run service supports eligible pools + knockout and free round robin. Straight single and double elimination are not live paths. |
 | Team | Setup and fictional rehearsal. Private pilot API adds Passport rosters, captain submissions and organiser operations for one six-team format | No public team entry, team result publication, or ranking awards yet. |
 
@@ -19,6 +19,14 @@ The same tournament run, fixtures, standings, qualification, court and publicati
 For the isolated test environment, set `WPU_SINGLES_RUN_ENABLED=true`. Authenticated organiser reads and commands use `entrantKind=singles` on the existing Run API (query string for GET, JSON for POST). Requests without the selector behave exactly as the existing doubles workspace. Public result verification and explicit republication use the existing workflow. Singles results produce no provisional ranking points. Disabling the organiser pilot does not retract results that were already published.
 
 Run `npm run build` then `npm run solo:tournament -- --verify-singles`. The sandbox covers open, men’s and women’s registration, category and age checks, shared court scheduling, both supported formats, corrected standings and finalists, Passport records and result republication. It reopens the saved database before confirming corrections. No schema migration is required.
+
+## First organiser rollout
+
+The existing Event Studio desk now discovers both singles and doubles when singles is enabled. For the first real pilot, set the Worker variable `WPU_LIVE_SINGLES_EVENT_ID` to the approved event ID. This enables one event, without requiring the global QA flag. Standalone knockout and the private team pilot remain separate. Free pools into knockout is the recommended first live format.
+
+In **Live → Courts**, **All divisions** is the authenticated event-wide booking overview. Choose **Open division** from a booking to reach that division’s court, timing and scoring controls. The overview does not move matches. Generate and confirm schedules per division. The backend checks other divisions and rejects conflicting courts, participants and configured rest before saving. Use the same physical court names in each division and save the event’s court hours and rest in Prepare.
+
+The pilot does not create or publish a real event on deployment. Choose a WPU organiser and real event before setting the variable or opening entries.
 
 ## Standalone single elimination
 

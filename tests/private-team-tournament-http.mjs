@@ -131,6 +131,20 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   const clock=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
   async function verifySharing(picks){
     await setUpLive(memberCookies.get(picks.a.m1[0]));
+    const desk=livePath+"?"+new URLSearchParams({event:id,view:"desk"});
+    const board=livePath+"?"+new URLSearchParams({event:id,view:"courts"});
+    const {data:{divisions}}=await request(desk,{cookie:organiser});
+    assert.deepEqual(divisions.map(d=>[d.id,d.entrantKind]),[[doubles.id,"doubles"],[singles.id,"singles"]]);
+    const {data:{slots}}=await request(board,{cookie:organiser});
+    assert.equal(slots.length,6);
+    assert.ok(slots.every(s=>s.day===date&&s.state==="Upcoming"&&s.title.includes(" vs ")));
+    assert.deepEqual(new Set(slots.map(s=>s.division)),new Set([singles.id,doubles.id]));
+    await request(board,{cookie:outsider,status:404});
+    await request(desk,{status:401});
+    if(process.env.WPU_QA_LIVE_DESK_BROWSER==="1"){
+      const {verifyLiveDesk}=await import("./live-desk-browser.mjs");
+      await verifyLiveDesk({cookie:organiser});
+    }
     await getRun();
     assert.match((await cmd("schedule",{fixture:"A1"},organiser,422)).error,/already booked/);
     await cmd("schedule",{fixture:"A1",day:0,start:630});
