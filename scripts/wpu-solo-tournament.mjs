@@ -16,11 +16,14 @@ assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT
 const privateTeam=process.argv.includes("--verify-private-team");
 const shared=privateTeam&&process.env.WPU_QA_SHARED_COURTS==="1";
 const singles=process.argv.includes("--verify-singles");
-assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>v==="--verify"||v==="--verify-private-team"||v==="--verify-singles"),"Use --verify, --verify-private-team, --verify-singles or no arguments");
+const manshi=process.argv.includes("--verify-manshi");
+assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>["--verify","--verify-private-team","--verify-singles","--verify-manshi"].includes(v)),
+  "Use --verify, --verify-private-team, --verify-singles, --verify-manshi or no arguments");
 const host="localhost:"+port, base="http://"+host;
 const pepper=randomBytes(32).toString("hex");
-const nativeD1=(privateTeam||singles)&&process.env.WPU_QA_NATIVE_D1==="1";
-const dbDir=privateTeam||singles?mkdtempSync(join(tmpdir(),"wpu-tournament-")):undefined;
+const isolatedDisk=privateTeam||singles||manshi;
+const nativeD1=isolatedDisk&&process.env.WPU_QA_NATIVE_D1==="1";
+const dbDir=isolatedDisk?mkdtempSync(join(tmpdir(),"wpu-tournament-")):undefined;
 const dbPath=dbDir?join(dbDir,"pilot.sqlite"):":memory:";
 let db=nativeD1?undefined:new DatabaseSync(dbPath);
 let worker,binding;
@@ -120,11 +123,14 @@ try{
   const {cookie:organiser}=await signIn("organiser",roles.organiser,1);
   await query("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')",organisation,"Solo Test Club");
   await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),organisation,mail("organiser"));
-  if(privateTeam||singles){
+  if(isolatedDisk){
     const sandbox={request,signIn,organiser,organisation,query,shared,reopen:async()=>{
       await closeDatabase();if(!nativeD1)db=new DatabaseSync(dbPath);await openDatabase();
     }};
-    if(privateTeam){
+    if(manshi){
+      const {verifyManshi}=await import("../tests/manshi-tournament-http.mjs");
+      await verifyManshi({...sandbox,base});
+    }else if(privateTeam){
       const {verifyPrivateTeam}=await import("../tests/private-team-tournament-http.mjs");
       // Local harness only. Shift the timestamp of no-argument Date calls
       // during this scenario, without adding any deployable clock override.

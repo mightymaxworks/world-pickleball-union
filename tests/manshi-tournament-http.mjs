@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { newDivision } from "../src/lib/events/competition.ts";
+import { emptyDraft } from "../src/lib/events/model.ts";
+import { liveKnockoutQualifiers } from "../src/lib/tournaments/live-pools.ts";
+
+const studio="/api/event-studio", runApi=studio+"/run";
+const outcome=(match,winner)=>({kind:"score",a:match.a===winner?11:7,b:match.b===winner?11:7});
+
+export async function verifyManshi({request,signIn,organiser,organisation,query,reopen,base}) {
+  const singles={...newDivision("mens-singles",randomUUID(),[]),name:"Men’s Singles",format:"pools",capacity:8};
+  const doubles={...newDivision("doubles",randomUUID(),[singles]),name:"Open Doubles",format:"pools",capacity:8};
+  const divisions=[singles,doubles];
+  const date=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
+  const draft={...emptyDraft(),title:"Manshi Pilot QA",date,timezone:"Asia/Shanghai",venue:"Test Pavilion",divisions};
+  const post=(path,body,status=200)=>request(path,{cookie:organiser,body,status});
+  const {data:{event:created}}=await post(studio,{action:"create",organisation,draft},201);
+  const {data:{event:control}}=await post(studio,{action:"create",organisation,draft:{...draft,title:"Out of scope QA"}},201);
+  const env=globalThis[Symbol.for("__cloudflare-context__")].env;
+  assert.notEqual(env.WPU_SINGLES_RUN_ENABLED,"true");
+  env.WPU_LIVE_SINGLES_EVENT_ID=created.id;
+  const getRun=(event,options)=>runApi+"?"+new URLSearchParams({event,...options});
+  await request(getRun(control.id,{entrantKind:"singles"}),{cookie:organiser,status:404});
+  await request("/events/"+created.slug,{status:404});
+  assert.deepEqual((await request(getRun(created.id,{view:"desk"}),{cookie:organiser})).data.divisions,[]);
+  const {data:{event}}=await post(studio,{action:"publish",id:created.id,revision:created.revision});
+  await request("/events/"+event.slug);
+  const registration={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:"organiser@solo.wpu.test",terms:"Fictional pilot only."};
+  for(const d of divisions){
+    const ids={event:event.id,division:d.id};
+    const {data:{setup}}=await post(studio+"/entries",{...ids,action:"save-setup",settings:registration,setupRevision:0,eventRevision:event.revision});
+    await post(studio+"/entries",{...ids,action:"open",setupRevision:setup.revision});
+  }
+  const enter=(who,d,action,extra={},status=200)=>request("/api/events/entries",{cookie:who.cookie,status,
+    body:{event:event.slug,division:d.id,action,...extra}});
+  const captains=[], partners=[];
+  for(let i=0;i<8;i++){
+    const captain={...await signIn("manshi-lead-"+i,"Pilot Lead"+i,20+i*2),name:"Pilot Lead"+i};
+    const partner={...await signIn("manshi-partner-"+i,"Pilot Partner"+i,21+i*2),name:"Pilot Partner"+i};
+    captains.push(captain);partners.push(partner);
+    await enter(captain,singles,"birthDate",{birthDate:"1990-01-01"});
+    await enter(partner,doubles,"birthDate",{birthDate:"1990-01-01"});
+    const {data:{entry:single}}=await enter(captain,singles,"enter");
+    assert.equal(single.status,"confirmed");
+    const {data:{entry:pair}}=await enter(captain,doubles,"enter");
+    assert.ok(pair.invite);
+    await enter(partner,doubles,"accept",{invite:pair.invite});
+  }
+  const options=d=>({division:d.id,entrantKind:d===singles?"singles":"doubles"});
+  const desk=await request(getRun(event.id,{view:"desk"}),{cookie:organiser});
+  assert.deepEqual(new Set(desk.data.divisions.map(d=>d.entrantKind)),new Set(["singles","doubles"]));
+  await request(getRun(event.id,{view:"desk"}),{cookie:captains[0].cookie,status:404});
+  const runs=new Map();
+  const state=d=>runs.get(d.id).state;
+  const board=async()=>(await request(getRun(event.id,{view:"courts"}),{cookie:organiser})).data.slots;
+  const load=async d=>runs.set(d.id,(await request(getRun(event.id,options(d)),{cookie:organiser})).data.run);
+  async function act(d,action,extra={},status=200){
+    const {data}=await post(runApi,{event:event.id,...options(d),revision:runs.get(d.id).revision,action,...extra},status);
+    if(data.run)runs.set(d.id,data.run);
+    return data;
+  }
+  for(const d of divisions){
+    await load(d);
+    const {candidates}=runs.get(d.id);
+    assert.equal(candidates.length,8);
+    assert.ok(candidates.every(p=>p.label.includes(" / ")===(d===doubles)));
+    await act(d,"check-in",{ids:candidates.map(x=>x.id)});
+    assert.match((await act(d,"lock",{advance:2},409)).error,/deadline/i);
+    // Advance only this fixture's registration deadline, never production data.
+    await query("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=? AND division_id=?",event.id,d.id);
+    await act(d,"lock",{advance:2});
+    assert.deepEqual(state(d).pools.groups.map(g=>g.length),[4,4]);
+    assert.equal(state(d).matches.length,12);
+  }
+  const courts=["Court 1","Court 2"];
+  await act(singles,"schedule",{start:"09:00",minutes:15,courts});
+  assert.match((await act(doubles,"schedule",{start:"09:00",minutes:15,courts},422)).error,/overlap|court|player/i);
+  await act(doubles,"schedule",{start:"11:00",minutes:15,courts});
+  const both=await board();
+  assert.equal(both.length,24);
+  for(const court of courts)assert.equal(new Set(both.filter(s=>s.court===court).map(x=>x.division)).size,2);
+  const sharedSingles=state(singles).pairs.findIndex(p=>p.label===captains[0].name);
+  const sharedDoubles=state(doubles).pairs.findIndex(p=>p.label.startsWith(captains[0].name+" / "));
+  const samePlayer=(d,i)=>state(d).matches.find(m=>[m.a,m.b].includes(i));
+  const singleMatch=samePlayer(singles,sharedSingles), pairMatch=samePlayer(doubles,sharedDoubles);
+  assert.ok(singleMatch&&pairMatch);
+  const move={match:pairMatch.id,court:"Court 2",time:"13:00",minutes:15,shiftLater:false};
+  assert.match((await act(doubles,"match-court",{...move,court:"Court 3",time:singleMatch.time,preview:true},422)).error,/player/i);
+  const {preview}=await act(doubles,"match-court",{...move,preview:true});
+  assert.ok(preview.length);
+  assert.deepEqual(await board(),both,"Preview must not write to the booking board.");
+  await act(doubles,"match-court",move,422);
+  await act(doubles,"match-court",{...move,confirmed:true});
+  assert.ok((await board()).some(x=>x.division===doubles.id&&x.time==="13:00"));
+  if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
+    const {verifyManshiBrowser}=await import("./manshi-tournament-browser.mjs");
+    await verifyManshiBrowser({base,organiser,title:draft.title});
+  }
+  const finals=new Map();
+  for(const d of divisions){
+    await act(d,"publish",{confirmed:true},422);
+    await act(d,"lock-knockout",{confirmed:true},422);
+    for(const m of state(d).matches){
+      await act(d,"start-match",{match:m.id});
+      await act(d,"score",{match:m.id,outcome:outcome(m,Math.min(m.a,m.b))});
+    }
+    if(d===singles){
+      const sorted=[...state(d).pools.groups[0]].sort((a,b)=>a-b);
+      const [runnerUp,third]=sorted.slice(1,3);
+      const deciding=state(d).matches.find(m=>[m.a,m.b].includes(runnerUp)&&[m.a,m.b].includes(third));
+      const qualifiers=()=>liveKnockoutQualifiers(state(d)).map(q=>q.pair);
+      assert.ok(qualifiers().includes(runnerUp)&&!qualifiers().includes(third));
+      await act(d,"score",{match:deciding.id,outcome:outcome(deciding,third),reason:"Verified pool score slip"});
+      assert.ok(qualifiers().includes(third)&&!qualifiers().includes(runnerUp));
+    }
+    await act(d,"lock-knockout",{confirmed:true});
+    await act(d,"schedule",{stage:"knockout",start:d===singles?"15:00":"17:00",minutes:15,courts});
+    const knockout=state(d).matches.filter(m=>m.stage==="knockout");
+    assert.equal(knockout.length,3);
+    for(const {id} of knockout){
+      const m=state(d).matches.find(x=>x.id===id);
+      await act(d,"start-match",{match:id});
+      await act(d,"score",{match:id,outcome:outcome(m,m.a)});
+    }
+    finals.set(d.id,state(d).matches.at(-1));
+    await request("/events/"+event.slug+"/results/"+d.id,{status:404});
+    await act(d,"publish",{},422);
+    await act(d,"publish",{confirmed:true});
+    const {data:result}=await request("/events/"+event.slug+"/results/"+d.id);
+    assert.match(result,/Organiser-verified results/);
+    assert.match(result,new RegExp(state(d).pairs[finals.get(d.id).a].label.split(" / ")[0]));
+  }
+  const edition=async d=>(await query("SELECT public_json,public_revision FROM wpu_tournament_runs WHERE event_id=? AND division_id=?",event.id,d.id))[0];
+  const publicSingles=await edition(singles), publicDoubles=await edition(doubles), final=finals.get(singles.id);
+  const oldChampion=captains.find(x=>x.name===state(singles).pairs[final.a].label);
+  assert.ok(oldChampion);
+  const records=async who=>(await request("/api/passport",{cookie:who.cookie})).data.passport.sportingRecord.records;
+  const originalRecords=await records(oldChampion);
+  assert.equal(originalRecords.length,2,"A player who enters both divisions gets two results.");
+  assert.equal(originalRecords.find(r=>r.revision===publicSingles.public_revision&&!r.partner).placement.place,1);
+  assert.ok((await records(partners[captains.indexOf(oldChampion)])).some(r=>r.partner===oldChampion.name));
+  await act(singles,"score",{match:final.id,outcome:outcome(final,final.b)},422);
+  await act(singles,"score",{match:final.id,outcome:outcome(final,final.b),reason:"Verified final score slip"});
+  assert.deepEqual(await edition(singles),publicSingles);
+  assert.deepEqual(await records(oldChampion),originalRecords);
+  await reopen();
+  await load(singles);
+  assert.equal(runs.get(singles.id).corrections[0].reason,"Verified final score slip");
+  await act(singles,"publish",{confirmed:true});
+  const newEdition=await edition(singles);
+  assert.equal(JSON.parse(newEdition.public_json).final.winner,final.b);
+  assert.equal((await records(oldChampion)).find(r=>!r.partner).placement.place,2);
+  assert.deepEqual(await edition(doubles),publicDoubles);
+  delete env.WPU_LIVE_SINGLES_EVENT_ID;
+  await request(getRun(event.id,options(singles)),{cookie:organiser,status:404});
+  await request("/events/"+event.slug+"/results/"+singles.id);
+  console.log("Manshi acceptance passed: event-scoped singles, both pools + knockout divisions, partner confirmation, shared courts and moves, changed qualifier, verified finals, audited republication and Passport records.");
+}

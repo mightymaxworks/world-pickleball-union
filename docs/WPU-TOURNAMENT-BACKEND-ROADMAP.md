@@ -83,13 +83,28 @@ For a private team fixture, send `action: "shift-court"` with the first upcoming
 
 This is backend only. Finishing is recorded when the score is first saved, so late score entry extends the apparent rest period. Public results do not include the new operational timestamps. The shared native-D1 acceptance command above uses an isolated clock to run through the overrun, rest, and confirmation without a real waiting period.
 
-## Recommended completion sequence
+## Release milestones
 
-1. **Close the discipline gap.** Introduce a versioned entrant and fixture contract for individuals, pairs and teams. The first shared singles/doubles entrant slice now passes the isolated backend tests. Next, validate singles against a controlled D1 environment and decide when to enable it for organisers. Extend the contract for team rosters without disrupting the established doubles flow.
-2. **Close the format gap.** Validate single elimination with organisers, then implement double elimination with explicit reset, byes, withdrawals and no phantom losses. Keep match eligibility and scoring independent of the draw. Publish an organiser-facing coverage list showing which combinations are rehearsal-only and which are live.
-3. **Unify venue resources.** Give every physical court a stable ID, availability windows and an optional stream assignment. Use one event-wide scheduler across divisions and dates. Preview knock-on changes when moving a match. Enforce player rest, court conflicts and no moves once play starts unless explicitly reviewed.
-4. **Finish live team operations.** Move the private pilot into the shared lifecycle with real team names, per-player check-in, roster changes and explicit late withdrawal, substitution, tie and forfeit policies. Add a clearly separated promotion and publication path. Run real captains on separate accounts after API tests pass.
-5. **Make publication auditable.** Publish verified, versioned standings, brackets and match records together. Make correction impact review visible and protect already-started play. Add operational exports, then separately prove singles, doubles and team ranking ledgers and award reversals.
+Advance on acceptance, not calendar dates. Keep the real Manshi Cup private unless its organiser explicitly chooses to publish or open entries.
+
+1. **Run one complete event.** The Manshi regression uses a fictional event, eight singles entrants, eight doubles pairs and two shared courts. Both divisions use pools into knockout, with the global singles flag off. It opens entries only in the loopback sandbox, exercises Passport and partner confirmation, blocks early roster lock, checks cross-division court and shared-player conflicts, and finishes both divisions through verified results. The singles path changes a qualifier before the knockout is locked, then corrects a final after publication and verifies the old edition remains public until republished. Browser coverage checks both divisions on the organiser’s court board at phone and desktop widths.
+2. **Run tournament day reliably.** Keep the event-wide booking overview, then build stable court identifiers, venue-wide and multi-day scheduling, cross-division delay impact, staff permissions, and safe retries for simultaneous work or unreliable connectivity. One division’s schedule is currently generated and edited at a time.
+3. **Expand live formats.** Promote standalone single elimination after organiser acceptance. Add double elimination with explicit reset, byes and walkovers. Bring team rosters, captains, substitutions and fixture verification into the live lifecycle. Rehearsal support is not a claim of live support.
+4. **Close and audit events.** Align verified results, correction history, operational exports, Passport records, and ranking awards and reversals. Keep payments and public team entry gated until their own full journeys pass.
+5. **Redesign Event Studio coherently.** Use one settings editor, a shared Prepare/Rehearse/Live structure, an operations board, mobile scoring and player next-match views. Verify with an uncoached organiser and scorer. Fix confusing locks, save states, and other errors that could affect operations before this redesign.
+6. **Expand beyond the pilot.** Prove a different organiser can run and close an event at a different venue before expanding the supported size, payments or disciplines.
+
+### Manshi regression command
+
+Run after building. The browser option uses Playwright Chromium. The fixture writes only to temporary local storage and never calls a production WPU endpoint.
+
+```sh
+npm run build
+npx playwright install chromium
+WPU_QA_NATIVE_D1=1 WPU_QA_MANSHI_BROWSER=1 npm run solo:tournament -- --verify-manshi
+```
+
+Two setup rules matter for the real pilot. A private event is rehearsable, but the Live desk requires an explicitly published event page and eligible registration setup. Pausing new entries does not move the entry deadline or release active waitlist offers. To lock the live roster, the deadline must have passed and any outstanding offers must be resolved. Schedule the registration deadline with enough lead time for check-in and draw lock.
 
 ## Backend capabilities that improve the eventual experience
 
