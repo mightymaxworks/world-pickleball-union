@@ -1,3 +1,5 @@
+import { liveBookingsForTeams, liveCourtRevisionGuard, sharedCourtsEnabled } from "../scheduling/shared-court-service.ts";
+import { changedBookings, organiserCourtBoard, sharedCourtIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { isCalendarDate } from "../events/competition.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
@@ -28,10 +30,16 @@ async function load(account:string,event:string):Promise<Context>{
   return {actor,eventDate:typeof r.event_date==="string"&&isCalendarDate(r.event_date)?r.event_date:undefined,published:r.published_revision!==null,
     revision:Number(r.revision??0),state:r.state_json?JSON.parse(String(r.state_json)) as PrivateRun:undefined};
 }
+async function runView(account:string,event:string,state:PrivateRun,actor:Actor){
+  const view=privateView(state,actor);
+  if(!actor.organiser||!sharedCourtsEnabled())return view;
+  const {bookings}=await liveBookingsForTeams(account,event);
+  return {...view,courtBoard:organiserCourtBoard([...teamBookings(state),...bookings],state.streams)};
+}
 export async function readPrivateTeamRun(account:string,event:string) {
   const ctx=await load(account,event);
   if(!ctx.state)throw new RunError(404,"Private tournament not found.");
-  return {revision:ctx.revision,run:privateView(ctx.state,ctx.actor)};
+  return {revision:ctx.revision,run:await runView(account,event,ctx.state,ctx.actor)};
 }
 export async function changePrivateTeamRun(account:string,event:string,cmd:Command){
   const ctx=await load(account,event);
@@ -42,6 +50,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   if(action!=="create"&&action!=="join"&&action!=="submit-lineup"&&!ctx.actor.organiser)
     throw new RunError(403,"Only the event organiser can do that.");
   if(action!=="join"&&cmd.revision!==ctx.revision)throw new RunError(409,"This tournament has changed. Reload before applying the command.");
+  if((action==="move-match"||action==="schedule"&&(cmd.day!==undefined||cmd.start!==undefined))&&!sharedCourtsEnabled())throw new RunError(400,"Unknown tournament command.");
   let next:PrivateRun, invite:string|undefined;
   if(action==="create"){
     if(!ctx.actor.organiser)throw new RunError(404,"Private tournament not found.");
@@ -56,15 +65,34 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     }
     next=runCommand(ctx.state!,ctx.actor,cmd,secret);
   }
+  const changed=sharedCourtsEnabled()&&ctx.state?changedBookings(teamBookings(ctx.state),teamBookings(next)):[];
+  const shared=changed.length?await liveBookingsForTeams(account,event):null;
+  if(shared){
+    const issue=sharedCourtIssue(changed,shared.bookings);
+    if(issue)throw new RunError(422,issue);
+    const plan=shared.workspace?.revision?shared.workspace.book.plans[0]:undefined;
+    if(plan)for(const slot of changed){
+      const court=plan.courts.find(c=>c.name.trim().toLowerCase()===slot.court.toLowerCase());
+      const end=slot.start+slot.minutes!;
+      if(!court||!plan.windows.some(w=>w.court===court.id&&w.date===slot.date&&w.start<=slot.start&&end<=w.end)||
+        plan.bookings.some(b=>b.court===court.id&&b.date===slot.date&&slot.start<b.start+b.minutes&&b.start<end))
+        throw new RunError(422,"This team match is outside the saved court hours or overlaps a venue reservation.");
+    }
+  }
+  const guard=shared?`AND ${liveCourtRevisionGuard("e.id")}=?`:"";
+  const planGuard=shared?.workspace?`AND e.revision=? AND
+    COALESCE((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=?`:"";
   const organiserOnly=action!=="join"&&action!=="submit-lineup";
   const written=await queryD1(`INSERT INTO wpu_private_team_editions(event_id,revision,actor_account_id,action,state_json)
     SELECT e.id,?,a.id,?,? FROM wpu_studio_events e JOIN wpu_accounts a ON a.id=? AND ${verifiedAccount}
     WHERE e.id=? AND (?=0 OR ${organiserPredicate("e.organisation_id")})
       AND (?<>'create' OR e.published_revision IS NULL)
       AND COALESCE((SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id),0)=?
+    ${guard} ${planGuard}
     ON CONFLICT(event_id,revision) DO NOTHING RETURNING revision`,[
     ctx.revision+1,action,JSON.stringify(next),account,event,Number(organiserOnly),account,action,ctx.revision,
+    ...(shared?[shared.guard]:[]),...(shared?.workspace?[shared.workspace.eventRevision,shared.workspace.revision]:[]),
   ]);
   if(!written.length)throw new RunError(409,"This tournament or your access changed. Reload before continuing.");
-  return {revision:ctx.revision+1,run:privateView(next,ctx.actor),...(invite?{invite}:{})};
+  return {revision:ctx.revision+1,run:await runView(account,event,next,ctx.actor),...(invite?{invite}:{})};
 }

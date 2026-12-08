@@ -50,6 +50,23 @@ npm run solo:tournament -- --verify-private-team
 
 This exercises real authenticated HTTP handlers with test Passports against a temporary, disk-backed SQLite database using the application's D1 query shape. It reopens the database mid-run and after the final. Tests cover role boundaries, private visibility, concurrent edits, court reservations, correction that changes qualification, the downstream lock, stream metadata and a verified final.
 
+## Shared courts pilot
+
+Opt in only in the intended test environment with both `WPU_SHARED_COURTS_ENABLED=true` and `WPU_PRIVATE_TEAM_PILOT_ENABLED=true`. This uses existing tournament, schedule and private team storage. No new migration or visible Event Studio changes are included. The shared read model is `run.courtBoard` on the private team endpoint for the organiser. It lists reservations in event-local date/time order, with the current watch link inherited from the assigned court. It does not expose Passport IDs or stream links to captains, players or public pages.
+
+- The same event ID is required. For this pilot, use numbered court names such as Court 1 in singles and doubles. Team courts are Court 1–3. If a division uses a non-numbered label on a day with bookings in both modes, checks fail closed until the courts can be identified. Match court occupancy also includes booked knockout slots before their players are known.
+- New bookings, moves, lineup substitutions, match starts and newly resolved knockout entrants are checked against other divisions for court occupancy and shared-player rest. A start also checks for another match still in play. Actual player rest measured from the time a match finishes is not calculated.
+- Live schedule, team edition and saved plan revisions protect writes against stale checks. When an organiser sees a conflict, choose a different slot and retry. A team organiser can send an optional `day` (offset) and `start` (local minute) on `schedule`, or send `move-match` with `fixture`, `match`, `court`, `day` and `start` for an upcoming team match. This validates and records moves, but does not automatically reshuffle the day.
+- The private team run must first be created on an unpublished event. Normal publication and entry setup may then open the individual divisions on the same event. Team fixtures and streams remain private even then.
+
+Run after building:
+
+```sh
+WPU_QA_NATIVE_D1=1 WPU_QA_SHARED_COURTS=1 npm run solo:tournament -- --verify-private-team
+```
+
+This extends the private team journey with real local singles and doubles entries in the same event. It checks court and player conflicts across formats, a concurrent slot claim, running-match locks, stream assignment on move, and visibility boundaries.
+
 ## Recommended completion sequence
 
 1. **Close the discipline gap.** Introduce a versioned entrant and fixture contract for individuals, pairs and teams. The first shared singles/doubles entrant slice now passes the isolated backend tests. Next, validate singles against a controlled D1 environment and decide when to enable it for organisers. Extend the contract for team rosters without disrupting the established doubles flow.

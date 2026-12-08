@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { newDivision } from "../src/lib/events/competition.ts";
 import { emptyDraft } from "../src/lib/events/model.ts";
 import { newFixture,suggestLineup } from "../src/lib/team-events/fixture.ts";
 
 const names=["Manshi","Summit","River","Hive","Metro","Horizon"];
 const api="/api/event-studio/private-team";
-export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen}){
+export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen,shared=false}){
   const date=new Date(Date.now()+86400000*14).toISOString().slice(0,10);
+  const singles={...newDivision("singles",randomUUID(),[]),name:"Shared Singles",format:"round-robin",capacity:8};
+  const doubles={...newDivision("doubles",randomUUID(),[]),name:"Shared Doubles",format:"round-robin",capacity:8};
   const {data:{event}}=await request("/api/event-studio",{cookie:organiser,
-    body:{action:"create",organisation,draft:{...emptyDraft(),title:"Private Teams QA",date,timezone:"UTC",venue:"Sandbox Courts"}},status:201});
+    body:{action:"create",organisation,draft:{...emptyDraft(),title:"Private Teams QA",date,timezone:"UTC",venue:"Sandbox Courts",divisions:shared?[singles,doubles]:[]}},status:201});
   const id=event.id;
   let revision=0, run;
   async function cmd(action,focus={},cookie=organiser,status=200){
@@ -40,7 +44,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   await cmd("join",{team:"Manshi",invite:"0".repeat(48)},outsider,404);
 
   // Make the role handoffs using real, signed-in test Passport sessions.
-  const captains={};
+  const captains={},memberCookies=new Map();
   let member;
   for(const [n,name] of names.entries()){
     const {invite}=await cmd("invite",{team:name});
@@ -53,6 +57,8 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
       await query("UPDATE wpu_persons SET birth_date='1985-01-10' WHERE id=(SELECT a.person_id FROM wpu_accounts a JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized=?)",alias+"@solo.wpu.test");
       await cmd("join",{team:name,invite},auth);
       assert.equal(run.streams,undefined);
+      assert.equal(run.courtBoard,undefined);
+      memberCookies.set(run.teams.find(t=>t.name===name).members.at(-1).id,auth);
       if(i===0)captains[name]=auth;
       if(i===1&&n===0)member=auth;
       if(i===0&&n===0)await cmd("join",{team:name,invite},auth,409);
@@ -73,6 +79,101 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     const state=newFixture(undefined,sidesFor(f));
     return {a:suggestLineup(state,"a"),b:suggestLineup(state,"b")};
   }
+  const runs=new Map();
+  const livePath="/api/event-studio/run";
+  const liveBody=(d,action,extra)=>({event:id,division:d.id,entrantKind:d===singles?"singles":"doubles",action,...extra});
+  async function live(d,action,extra={},status=200){
+    const {data}=await request(livePath,{cookie:organiser,status,body:liveBody(d,action,{revision:runs.get(d.id).revision,...extra})});
+    if(data.run)runs.set(d.id,data.run);
+    return data;
+  }
+  async function setUpLive(sharedMember){
+    const {data:{event:published}}=await request("/api/event-studio",{cookie:organiser,
+      body:{action:"publish",id,revision:event.revision}});
+    const settings={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:"organiser@solo.wpu.test",terms:"Synthetic test entries."};
+    for(const d of [singles,doubles]){
+      const meta={event:id,division:d.id};
+      const {data}=await request("/api/event-studio/entries",{cookie:organiser,body:{...meta,action:"save-setup",
+        setupRevision:0,eventRevision:published.revision,settings}});
+      await request("/api/event-studio/entries",{cookie:organiser,body:{...meta,action:"open",setupRevision:data.setup.revision}});
+      const entry=(cookie,action,extra)=>request("/api/events/entries",{cookie,body:{event:event.slug,division:d.id,action,...extra}});
+      const people=[];
+      for(let i=0;i<(d===singles?2:6);i++){
+        const alias="court-"+(d===singles?"single":"double")+"-"+i;
+        const {cookie}=await signIn(alias,"Court Entrant"+i,90+i);
+        await entry(cookie,"birthDate",{birthDate:"1985-01-01"});
+        people.push(cookie);
+      }
+      if(d===singles)people.unshift(sharedMember);
+      let sharedId;
+      for(let i=0;i<people.length;i+=d===singles?1:2){
+        const {data:{entry:result}}=await entry(people[i],"enter");
+        if(d===doubles)await entry(people[i+1],"accept",{invite:result.invite});
+        if(d===singles&&i===0)sharedId=result.id;
+      }
+      const {data:{run:current}}=await request(livePath+"?"+new URLSearchParams(liveBody(d,"",{})),{cookie:organiser});
+      runs.set(d.id,current);
+      await live(d,"check-in",{ids:current.candidates.map(c=>c.id)});
+      await query("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=? AND division_id=?",id,d.id);
+      await live(d,"lock");
+      const options=d===singles?{start:"09:00",courts:["Court 1"]}:{start:"09:00",courts:["Court 4"]};
+      await live(d,"schedule",{...options,minutes:10});
+      if(d===singles){
+        const state=runs.get(d.id).state;
+        const i=state.pairs.findIndex(p=>p.id===sharedId);
+        assert.ok(i>=0);
+        sharedSingleMatch=state.matches.find(m=>m.a===i||m.b===i).id;
+      }
+    }
+  }
+  let sharedSingleMatch;
+  const clock=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+  async function verifySharing(picks){
+    await setUpLive(memberCookies.get(picks.a.m1[0]));
+    await getRun();
+    assert.match((await cmd("schedule",{fixture:"A1"},organiser,422)).error,/already booked/);
+    await cmd("schedule",{fixture:"A1",day:0,start:630});
+    const first=fixture("A1").courts.m1;
+    const start=runs.get(singles.id).state.matches[0];
+    const active=runs.get(singles.id).state.matches.find(m=>m.court==="Court "+first.court);
+    assert.ok(active,"A team court is shared by the singles division.");
+    const double=runs.get(doubles.id).state.matches[0];
+    const move={match:double.id,court:"Court "+first.court,time:clock(first.start),shiftLater:false};
+    assert.match((await live(doubles,"match-court",{...move,preview:true},422)).error,/already booked/);
+    assert.match((await live(doubles,"match-court",{...move,confirmed:true},422)).error,/already booked/);
+    assert.match((await live(singles,"match-court",{match:sharedSingleMatch,court:"Court 6",time:clock(first.start-10),
+      shiftLater:false,confirmed:true},422)).error,/rest/);
+    await live(singles,"start-match",{match:active.id});
+    assert.match((await cmd("start",{fixture:"A1",match:"m1"},organiser,422)).error,/match in play/);
+    await live(singles,"score",{match:active.id,outcome:outcome(11,8)});
+    await cmd("stream",{court:first.court,url:"https://youtu.be/first"});
+    const target=first.court===3?2:3;
+    await cmd("stream",{court:target,url:"https://vimeo.com/314"});
+    const slot=()=>run.courtBoard.find(s=>s.division==="teams"&&s.id==="A1/m1");
+    assert.equal(slot().stream.provider,"YouTube");
+    assert.equal(run.courtBoard.find(s=>s.id===start.id&&s.division===singles.id).stream?.provider,"YouTube");
+    assert.ok(run.courtBoard.some(s=>s.division===doubles.id));
+    const latest=Math.max(...Object.values(fixture("A1").courts).map(s=>s.start+s.minutes))+15;
+    await cmd("move-match",{fixture:"A1",match:"m1",court:target,day:0,start:latest});
+    assert.equal(slot().court,"Court "+target);
+    assert.equal(slot().stream.provider,"Vimeo");
+    await cmd("move-match",{fixture:"A1",match:"m1",court:first.court,day:first.day,start:first.start});
+    assert.equal(slot().stream.provider,"YouTube");
+    // Two writers race for the same free slot. Regardless of read order, only one can commit.
+    const claims=await Promise.allSettled([
+      cmd("move-match",{fixture:"A1",match:"m1",court:target,day:0,start:latest}),
+      live(doubles,"match-court",{match:double.id,court:"Court "+target,time:clock(latest),shiftLater:false,confirmed:true}),
+    ]);
+    assert.equal(claims.filter(c=>c.status==="fulfilled").length,1);
+    assert.match(claims.find(c=>c.status==="rejected").reason.message,/409|422/);
+    if(claims[0].status==="fulfilled"){
+      await cmd("move-match",{fixture:"A1",match:"m1",court:first.court,day:first.day,start:first.start});
+    }else{
+      await live(doubles,"match-court",{match:double.id,court:double.court,time:double.time,shiftLater:false,confirmed:true});
+    }
+    await cmd("stream",{court:target,url:null});
+    assert.equal((await get(captains.Manshi)).data.run.courtBoard,undefined);
+  }
   async function setup(fId){
     await getRun();
     const f=fixture(fId), [a,b]=f.teams, picks=getLineups(f);
@@ -89,7 +190,8 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     }
     await cmd("submit-lineup",{fixture:fId,lineup:picks.b},captains[b]);
     await cmd("lock-lineups",{fixture:fId});
-    await cmd("schedule",{fixture:fId});
+    if(shared&&fId==="A1")await verifySharing(picks);
+    else await cmd("schedule",{fixture:fId});
     return picks;
   }
   async function play(fId,scores){
@@ -160,9 +262,10 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   assert.equal(run.champion,"River");
   assert.equal((await query("SELECT COUNT(*) AS n FROM wpu_private_team_editions WHERE event_id=?",id))[0].n,revision);
   await assert.rejects(()=>query("DELETE FROM wpu_private_team_editions WHERE event_id=?",id),/append-only/);
-  assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",id))[0].published_revision,null);
-  assert.equal((await query("SELECT COUNT(*) AS n FROM wpu_event_registration WHERE event_id=?",id))[0].n,0);
+  if(!shared)assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",id))[0].published_revision,null);
+  assert.equal((await query("SELECT COUNT(*) AS n FROM wpu_event_registration WHERE event_id=?",id))[0].n,shared?2:0);
   await get(outsider,404);
-  await request("/events/"+event.slug,{status:404});
+  await request("/events/"+event.slug,{status:shared?200:404});
+  if(shared)console.log("Shared court HTTP acceptance passed for team fixtures, singles and doubles.");
   console.log("Private six-team HTTP acceptance passed, including 36 Passport registrations, D1-shaped storage reopen, draw-changing correction and verified final.");
 }

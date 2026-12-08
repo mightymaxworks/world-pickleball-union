@@ -66,7 +66,7 @@ function poolCorrection(t:Tournament,f:TournamentFixture,slot:string,score:Outco
 const pairKey=(f:TournamentFixture)=>fixturePair(f).join(" vs ");
 const sideIds=(f:TournamentFixture,slot:string)=>["a","b"].flatMap(side=>f.state.submitted[side as Team]?.[slot]??[]);
 const minute=(slot:FixtureState["courts"][string])=>slot.day*1440+slot.start;
-function scheduleFixture(t:Tournament,f:TournamentFixture):FixtureState {
+function scheduleFixture(t:Tournament,f:TournamentFixture,preferred?:number):FixtureState {
   check(f.state.locked,409,"Lock both lineups first.");
   check(!f.state.started.length,409,"A started fixture already has its court times.");
   // This pilot reserves whole fixture windows in sequence. Matches inside a fixture can use several courts.
@@ -76,7 +76,8 @@ function scheduleFixture(t:Tournament,f:TournamentFixture):FixtureState {
   const first=Math.max(540,...bookings.map(s=>minute(s)+s.minutes+f.state.rules.rest));
   const duration=Math.max(...Object.values(allocation.courts).map(slot=>slot.start+slot.minutes))-540;
   const day=Math.floor(first/1440), localStart=Math.max(540,first%1440);
-  const anchor=localStart+duration<=1200?day*1440+localStart:(day+1)*1440+540;
+  const anchor=preferred??(localStart+duration<=1200?day*1440+localStart:(day+1)*1440+540);
+  check(anchor%1440+duration<=1200,422,"This fixture does not fit within the team tournament hours.");
   const courts=Object.fromEntries(Object.entries(allocation.courts).map(([id,s])=>[id,{
     ...s,day:Math.floor(anchor/1440),start:anchor%1440+s.start-540,
   }]));
@@ -201,12 +202,30 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       next=submitLineup(f.state,side!,entries);break;
     }
     case "lock-lineups":next=lockLineups(f.state);break;
-    case "schedule":next=scheduleFixture(t,f);break;
+    case "schedule": {
+      let preferred:number|undefined;
+      if(cmd.day!==undefined||cmd.start!==undefined){
+        const {day,start}=cmd;
+        check(typeof day==="number"&&Number.isInteger(day)&&day>=0&&day<=30&&
+          typeof start==="number"&&Number.isInteger(start)&&start>=540&&start<1200,422,"Choose a day and a start within the team tournament hours.");
+        preferred=day*1440+start;
+      }
+      next=scheduleFixture(t,f,preferred);break;
+    }
     case "substitute": {
       check(slot&&(cmd.side==="a"||cmd.side==="b")&&text(cmd.reason),422,"Choose a match and side, and record a substitution reason.");
       // Reuse the lineup validator, then keep the reserved court times if still conflict-free.
       const revised=substitute({...f.state,courts:{}},cmd.side,slot.id,lineup(cmd.lineup),text(cmd.reason)!);
       if(revised)next=checkBookings(t,f,{...revised,courts:f.state.courts});
+      break;
+    }
+    case "move-match": {
+      const old=slot&&f.state.courts[slot.id];
+      check(slot&&old&&!f.state.started.includes(slot.id)&&!f.state.scores[slot.id],409,"Only a scheduled match that has not started can move.");
+      const {court,day,start}=cmd;
+      check(validCourt(court)&&typeof day==="number"&&Number.isInteger(day)&&day>=0&&day<=30&&
+        typeof start==="number"&&Number.isInteger(start)&&start>=540&&start+old.minutes<=1200,422,"Choose a court and a time within the team tournament hours.");
+      next=checkBookings(t,f,{...f.state,courts:{...f.state.courts,[slot.id]:{...old,court,day,start}}});
       break;
     }
     case "clear-schedule":
