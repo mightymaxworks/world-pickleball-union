@@ -17,10 +17,12 @@ export async function verifyLiveDesk({cookie}){
    await page.getByRole("button",{name:"All divisions",exact:true}).click();
    const board=page.getByRole("region",{name:"All division courts"});
    await board.getByText("Shared Singles",{exact:true}).first().waitFor();
+   await page.getByRole("combobox",{name:"Division",exact:true}).waitFor({state:"detached"});
    await board.getByRole("combobox",{name:"Court",exact:true}).selectOption("Court 4");
    await board.getByText("Shared Doubles",{exact:true}).first().waitFor();
    await board.getByRole("combobox",{name:"Court",exact:true}).selectOption("Court 1");
    await board.getByRole("button",{name:"Open division",exact:true}).first().click();
+   await page.getByRole("combobox",{name:"Division",exact:true}).waitFor();
    await page.getByLabel("View",{exact:true}).selectOption("entries");
    await page.getByText("3 players are locked in this division.",{exact:true}).waitFor();
    await page.getByLabel("View",{exact:true}).selectOption("courts");
