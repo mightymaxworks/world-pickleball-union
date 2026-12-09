@@ -7,6 +7,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } 
 import { divisionKinds, drawFormats, type Division } from "@/lib/events/competition";
 import { displayDate, type EventDraft } from "@/lib/events/model";
 import { bookingIssue, defaultPlan, defaultRule, drawForPlan, generatePlan, MAX_COURTS, MAX_DAYS, MAX_MATCHES, MAX_SCENARIOS, parseScheduleBook, placementIssue, placementOptions, supported, timeMinutes, timeText, type Booking, type DrawMatch, type Placement, type Plan, type Rule, type ScheduleBook } from "@/lib/scheduling/planner";
+import { keepRehearsalPreferences, readRehearsalPreferences, type RehearsalPreferences } from "@/lib/rehearsal/preferences";
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 
 type View="estimate"|"courts"|"divisions"|"board";
@@ -20,6 +21,7 @@ function nextDay(day:string) {
 type BoardItem={kind:"match";at:Placement;match:DrawMatch|undefined}|{kind:"booking";at:Booking};
 
 export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
+  const [remembered,setRemembered]=useState<RehearsalPreferences>();
   const [workspace,setWorkspace]=useState<ScheduleWorkspace>();
   const [book,setBook]=useState<ScheduleBook>();
   const [planId,setPlanId]=useState("baseline");
@@ -47,7 +49,9 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"Couldn’t load the schedule.");
       if(!controller.signal.aborted){
-        setWorkspace(data);setBook(data.book);setPlanId(data.book.plans[0].id);setLoadError("");
+        const saved=readRehearsalPreferences(eventId);
+        setRemembered(saved);setWorkspace(data);setBook(data.book);
+        setPlanId(data.book.plans.find((p:Plan)=>p.id===saved.plan)?.id??data.book.plans[0].id);setLoadError("");
       }
     }).catch((err:unknown)=>{if(!controller.signal.aborted)setLoadError(err instanceof Error?err.message:"Couldn’t load the schedule.");});
     return ()=>controller.abort();
@@ -163,7 +167,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         <button type="button" className="es-secondary" onClick={saveEvent}>Create private draft</button></div></>:
     !plan||!draw||!book?loadError?<div className="es-schedule-panel"><p role="alert">{loadError}</p><button type="button" className="es-secondary" onClick={()=>{setLoadError("");setLoadAttempt(n=>n+1);}}>Try again</button></div>:<p role="status">Loading private schedule…</p>:<>
       <details className="es-schedule-scenario"><summary>Schedule plans · {plan.name}</summary>
-        <label>Scenario<select value={plan.id} onChange={e=>{setPlanId(e.target.value);setMove(null);setRenaming(false);setRemoving(false);setError("");setMessage("");setPreviewError("");}}>{book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>Scenario<select value={plan.id} onChange={e=>{setPlanId(e.target.value);if(eventId)keepRehearsalPreferences(eventId,{plan:e.target.value,minutes:undefined,rest:undefined,divisionTiming:undefined});setMove(null);setRenaming(false);setRemoving(false);setError("");setMessage("");setPreviewError("");}}>{book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <div className="es-schedule-actions">
           <button type="button" className="es-secondary" onClick={duplicate} disabled={book.plans.length>=MAX_SCENARIOS}>Duplicate</button>
           <button type="button" className="es-back" onClick={()=>setRenaming(v=>!v)} aria-expanded={renaming}>Rename</button>
@@ -179,18 +183,30 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
       <section className="es-schedule-panel" aria-label="Whole-event schedule">
         <div><h2>Plan your schedule</h2>
           <p>Check whether all divisions fit on your courts. Uses expected entries. Nothing goes live.</p></div>
-        <form className="es-court-preview-form" key={plan.id+JSON.stringify(plan.timing)} onSubmit={e=>{
+        <form className="es-court-preview-form" key={plan.id+JSON.stringify(plan.timing)} onChange={e=>{
+          if(!eventId)return;
+          const form=new FormData(e.currentTarget),minutes=Number(form.get("matchMinutes")),rest=Number(form.get("restMinutes"));
+          if(form.get("matchMinutes")&&form.get("restMinutes")&&Number.isInteger(minutes)&&minutes>=5&&minutes<=120&&Number.isInteger(rest)&&rest>=0&&rest<=240){
+            keepRehearsalPreferences(eventId,{plan:plan.id,minutes,rest,divisionTiming:form.has("divisionTiming")});
+          }
+        }} onSubmit={e=>{
           e.preventDefault();
           const data=new FormData(e.currentTarget);
-          if(workspace&&!dirty)setPreviewError(onPreview(plan.id,workspace,{minutes:Number(data.get("matchMinutes")),rest:Number(data.get("restMinutes"))},data.has("divisionTiming"))??"");
+          if(workspace&&!dirty){
+            if(eventId){
+              const prefs={plan:plan.id,mode:"expected" as const,minutes:Number(data.get("matchMinutes")),rest:Number(data.get("restMinutes")),divisionTiming:data.has("divisionTiming"),overlap:false};
+              keepRehearsalPreferences(eventId,prefs);setRemembered(prefs);
+            }
+            setPreviewError(onPreview(plan.id,workspace,{minutes:Number(data.get("matchMinutes")),rest:Number(data.get("restMinutes"))},data.has("divisionTiming"))??"");
+          }
         }}>
           <div className="es-court-preview-fields">
-            <label>Minutes per match<input name="matchMinutes" type="number" inputMode="numeric" min={5} max={120} step={1} required defaultValue={plan.timing?.minutes??20}/></label>
-            <label>Rest between matches (minutes)<input name="restMinutes" type="number" inputMode="numeric" min={0} max={240} step={1} required defaultValue={plan.timing?.rest??15}/></label>
+            <label>Minutes per match<input name="matchMinutes" type="number" inputMode="numeric" min={5} max={120} step={1} required defaultValue={(remembered?.plan===plan.id?remembered.minutes:undefined)??plan.timing?.minutes??20}/></label>
+            <label>Rest between matches (minutes)<input name="restMinutes" type="number" inputMode="numeric" min={0} max={240} step={1} required defaultValue={(remembered?.plan===plan.id?remembered.rest:undefined)??plan.timing?.rest??15}/></label>
           </div>
           <button type="submit" className="es-primary" disabled={dirty||!draft.divisions.length||!plan.windows.length}>Preview schedule</button>
           {plan.rules.length>0&&<details><summary>Division timing</summary>
-            <label className="rh-check"><input type="checkbox" name="divisionTiming"/> Use saved timing overrides</label>
+            <label className="rh-check"><input type="checkbox" name="divisionTiming" defaultChecked={remembered?.plan===plan.id&&remembered.divisionTiming===true}/> Use saved timing overrides</label>
             <p>By default, the times above apply to every division in this preview. Division day and court limits still apply.</p>
           </details>}
         </form>
