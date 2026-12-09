@@ -1,3 +1,4 @@
+import {beginChampionship,commandChampionship} from "../src/lib/rehearsal/championship-drill.ts";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import { dependencies, gameLines, makeDraw, playDraw, resolve, slotId, standings } from "../src/lib/rehearsal/draw.ts";
@@ -158,4 +159,30 @@ test("Newton can only propose a bounded, checked rehearsal operation",()=>{
   assert.deepEqual(modelAction({response:'{"type":"reserve","court":0,"day":1,"start":960,"minutes":60,"label":"Final"}'},context),
     {type:"reserve",court:0,day:1,start:960,minutes:60,label:"Final"});
   assert.equal(modelAction({response:'{"type":"reserve","court":0,"day":1,"start":1410,"minutes":60,"label":"Final"}'},context),null);
+});
+
+test("phone match-day drill uses two days, preserves the in-play slot and replaces the practice edition",()=>{
+  let state=beginChampionship("disrupted","match-day");
+  function advance(){const result=commandChampionship(state,{type:state.step});assert.ok(!("error" in result),result.error);state=result.value;}
+  assert.equal(state.step,"checkIn");
+  advance();advance();
+  assert.equal(state.lab.fixture.participants,16);
+  assert.equal(state.lab.draw.divisions.length,2);
+  assert.equal(state.lab.fixture.courts.length,2);
+  assert.deepEqual([...new Set([...state.lab.schedule.slots.values()].map(s=>s.day))].sort(),[0,1]);
+  advance();
+  const inPlay=state.incident.slot;
+  const before=state.lab.schedule;
+  advance();
+  assert.equal(state.lab.schedule,before);
+  assert.ok(state.delay.moves.length>0);
+  advance();
+  const held=state.lab.schedule.slots.get(inPlay.id);
+  assert.equal(held.court,inPlay.court);assert.equal(held.start,inPlay.start);
+  while(state.step!=="correct")advance();
+  const old=state.published;
+  assert.equal(old.number,1);assert.equal(old.awards.length,0);assert.equal(old.records.length,24);
+  advance();assert.equal(state.published,old);
+  advance();assert.equal(state.published.number,2);assert.deepEqual(state.published.awards,[]);
+  assert.notEqual(old.winners.find(w=>w.division==="Open doubles").name,state.published.winners.find(w=>w.division==="Open doubles").name);
 });

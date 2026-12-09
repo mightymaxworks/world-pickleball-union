@@ -8,13 +8,14 @@ import {calculateProvisionalAwards,verifiedPlacements} from "../tournaments/spor
 import {startRecoveryIssue,type CourtBooking} from "../scheduling/shared-courts.ts";
 
 export type Mode="clean"|"disrupted";
+export type Drill="championship"|"match-day";
 export type Step="register"|"partner"|"waitlist"|"captain"|"checkIn"|"courts"|"overrun"|"prepareDelay"|"applyDelay"|
   "poolScores"|"reviewQualifiers"|"lockDraw"|"startKnockout"|"blockCorrection"|"scoreConflict"|"finish"|"verify"|"publish"|"correct"|"republish"|"complete";
 type Role="Player"|"Partner"|"Captain"|"Organiser"|"Official";
 export type Command={type:Exclude<Step,"complete">};
-export type Revision={number:number;winners:{division:string;name:string}[];awards:{entry:string;player:string;points:number;place:number}[]};
+export type Revision={number:number;winners:{division:string;name:string}[];awards:{entry:string;player:string;points:number;place:number}[];records?:{division:string;player:string;place:number}[]};
 type Move={id:string;label:string;before:Slot;after:Slot};
-type DelayPlan={lab:Rehearsal;moves:Move[];played:Slot;closedCourt:number;restCheck:string;player:{name:string;move:Move};streamMove?:Move};
+type DelayPlan={lab:Rehearsal;moves:Move[];played:Slot;closedCourt?:number;restCheck:string;player:{name:string;move:Move};streamMove?:Move};
 type QualifierReview={lab:Rehearsal;match:string;before:string[];after:string[]};
 const people=(n:number,count:number)=>Array.from({length:count},(_,i)=>i+n);
 const substituteId=121;
@@ -76,10 +77,32 @@ export function championshipFixture(promoted=false):Fixture{
   };
 }
 
-export type Championship={mode:Mode;step:Step;log:string[];promoted:boolean;pending:boolean;lab?:Rehearsal;
+export function matchDayFixture():Fixture{
+  return {name:"Match Day Test Cup",participants:16,days:["2027-05-08","2027-05-09"],
+    courts:people(1,2).map(id=>({id,name:courtName(id),venue:"Practice courts"})),notes:[],
+    settings:{courtCount:2,opening:480,closing:1080,minutes:15,rest:10,blocks:[],
+      windows:people(1,2).flatMap(court=>[{court,day:0,start:480,end:725},{court,day:1,start:480,end:1080}])},
+    divisions:[
+      division({id:"singles",name:"Open singles",size:8,format:"pools",unit:"singles",poolSize:4,people:people(1,8)}),
+      division({id:"doubles",name:"Open doubles",size:8,format:"pools",unit:"doubles",poolSize:4,people:people(1,8).flatMap(id=>[id,id+8])}),
+    ],
+  };
+}
+
+const matchDayControls:Partial<typeof controls>={
+  checkIn:{label:"Lock practice entries",task:"Check in eight singles entrants and eight doubles pairs. Some players are entered in both divisions.",role:"Organiser",section:"Entries"},
+  courts:{label:"Generate two-day schedule",task:"Use both courts across the two days without double-booking players.",role:"Organiser",section:"Courts"},
+  overrun:{label:"Start a match and log a 15-minute overrun",task:"A match is running late. Keep the match already in play in place and check what needs to move.",role:"Organiser",section:"Courts"},
+  correct:{label:"Correct the doubles final",task:"The final score was entered the wrong way round. Check that the earlier published record stays unchanged until you republish.",role:"Official",section:"Results"},
+  complete:{label:"Complete",task:"Check both divisions and the player records, then export the practice results and audit.",role:"Organiser",section:"Results"},
+};
+
+export const drillControl=(step:Step,drill:Drill)=>drill==="match-day"?matchDayControls[step]??controls[step]:controls[step];
+
+export type Championship={drill:Drill;mode:Mode;step:Step;log:string[];promoted:boolean;pending:boolean;lab?:Rehearsal;
   incident?:{match:string;slot:Slot};delay?:DelayPlan;qualifiers?:QualifierReview;knockout?:string;
   scoring?:{accepted:Outcome;staleWasBlocked:boolean;retryWasIgnored:boolean};published?:Revision;pendingCorrection?:boolean};
-const initial=(mode:Mode):Championship=>({mode,step:"register",log:[],promoted:false,pending:false});
+const initial=(mode:Mode,drill:Drill="championship"):Championship=>({drill,mode,step:drill==="match-day"?"checkIn":"register",log:[],promoted:false,pending:false});
 export const beginChampionship=initial;
 const fail=(error:string)=>({error});
 const done=(s:Championship,step:Step,message:string,patch:Partial<Championship>={})=>({value:{...s,...patch,step,log:[...s.log,message]}});
@@ -94,11 +117,11 @@ function title(lab:Rehearsal,slot:Slot,results:Map<string,Result>){
     +(g.team?" · Line "+(slot.line+1):"");
 }
 
-function prepareRecovery(lab:Rehearsal,incident:{match:string;slot:Slot}):DelayPlan|null{
-  const active=incident.slot,closedCourt=5;
+function prepareRecovery(lab:Rehearsal,incident:{match:string;slot:Slot},drill:Drill):DelayPlan|null{
+  const active=incident.slot,closedCourt=drill==="championship"?5:undefined;
   const revised=replaceSettings(lab,{...lab.settings,
     extraMinutes:{...lab.settings.extraMinutes,[active.id]:15},
-    blocks:[...lab.settings.blocks,{day:active.day,court:closedCourt,start:active.start,end:lab.settings.closing,name:"Court closure"}]});
+    blocks:closedCourt?[...lab.settings.blocks,{day:active.day,court:closedCourt,start:active.start,end:lab.settings.closing,name:"Court closure"}]:lab.settings.blocks});
   const held=revised.schedule.slots.get(active.id);
   if(errorInSchedule(revised)||!held||held.start!==active.start||held.court!==active.court||held.minutes!==active.minutes+15)return null;
   const projected=projection(lab);
@@ -117,7 +140,7 @@ function prepareRecovery(lab:Rehearsal,incident:{match:string;slot:Slot}):DelayP
   const affected=moves.flatMap(move=>{
     const g=lab.draw.byId.get(move.before.game)!;
     const result=revisedResults.get(g.id);
-    if(!result||g.division===lab.draw.byId.get(active.game)?.division)return [];
+    if(!result||(drill==="championship"&&g.division===lab.draw.byId.get(active.game)?.division))return [];
     const lineup=[...playersOnLine(result.a,move.after.line,g.team),...playersOnLine(result.b,move.after.line,g.team)];
     const id=participants.find(p=>lineup.includes(p));
     return id?[{id,move,g,lineup}]:[];
@@ -127,7 +150,7 @@ function prepareRecovery(lab:Rehearsal,incident:{match:string;slot:Slot}):DelayP
   const target:CourtBooking={id:affected.g.id,division:affected.g.division,date:lab.fixture.days[slot.day],court:courtName(slot.court),
     start:slot.start,minutes:slot.minutes,rest:lab.settings.rest,players:affected.lineup.map(String),status:"scheduled"};
   const result=startRecoveryIssue(target,[booking],new Date(localFinish+5*60000).toISOString());
-  return result?{lab:revised,moves,played:held,closedCourt,streamMove:moves.find(m=>m.before.court===1&&m.after.court!==1)??moves.find(m=>m.before.court!==1&&m.after.court===1),player:{name:playerName(affected.id),move:affected.move},
+  return result?{lab:revised,moves,played:held,closedCourt,streamMove:closedCourt?(moves.find(m=>m.before.court===1&&m.after.court!==1)??moves.find(m=>m.before.court!==1&&m.after.court===1)):undefined,player:{name:playerName(affected.id),move:affected.move},
     restCheck:playerName(affected.id)+" could not start another match five minutes after finishing. The rehearsal requires "+lab.settings.rest+" minutes of rest."}:null;
 }
 
@@ -152,14 +175,14 @@ function reviewQualifiers(lab:Rehearsal):QualifierReview|null{
   return null;
 }
 
-export function practicePublication(lab:Rehearsal,number:number):Revision{
-  const played=resultsFor(lab),winners:Revision["winners"]=[],awards:Revision["awards"]=[];
+export function practicePublication(lab:Rehearsal,number:number,drill:Drill="championship"):Revision{
+  const played=resultsFor(lab),winners:Revision["winners"]=[],awards:Revision["awards"]=[],records:NonNullable<Revision["records"]>=[];
   for(const division of lab.draw.divisions){
     const games=lab.draw.games.filter(g=>g.division===division.id);
     const final=played.get(games.at(-1)!.id);
     if(!final||games.some(g=>!played.has(g.id)))throw new Error("Every match needs a result before publication.");
     winners.push({division:division.name,name:final.winner.name});
-    if(division.id!=="mixed")continue;
+    if(drill==="championship"&&division.id!=="mixed")continue;
     const index=new Map(division.entries.map((e,i)=>[e.id,i]));
     const pairs=division.entries.map(e=>({id:e.id,label:e.name}));
     const groups=lab.draw.groups.filter(g=>g.division===division.id);
@@ -172,13 +195,16 @@ export function practicePublication(lab:Rehearsal,number:number):Revision{
     // Only bracket size and played results are used by the practice award calculator.
     const bracket={seats:Array.from({length:seatCount},()=>null),entries:{}};
     const run:RunState={matches,pairs,checkedIn:[],standaloneKnockout:bracket};
-    const verified=publicRun(run,pools),edition=calculateProvisionalAwards(verified,{tier:"T3",discipline:"mixed-doubles",season:2027});
+    const verified=publicRun(run,pools),edition=drill==="championship"?calculateProvisionalAwards(verified,{tier:"T3",discipline:"mixed-doubles",season:2027}):undefined;
     for(const [i,place] of verifiedPlacements(verified)){
-      const entry=division.entries[i],points=edition.awards[i]?.points??0;
-      for(const player of entry.players)awards.push({entry:entry.id,player:playerName(player),points,place:place.place});
+      const entry=division.entries[i],points=edition?.awards[i]?.points??0;
+      for(const player of entry.players){
+        if(drill==="match-day")records.push({division:division.name,player:playerName(player),place:place.place});
+        else awards.push({entry:entry.id,player:playerName(player),points,place:place.place});
+      }
     }
   }
-  return {number,winners,awards};
+  return {number,winners,awards,...(drill==="match-day"?{records}:{})};
 }
 
 type ScoreState={revision:number;outcome?:Outcome};
@@ -190,7 +216,7 @@ function submitScore(state:ScoreState,revision:number,outcome:Outcome){
 
 export function commandChampionship(s:Championship,cmd:Command):{value:Championship}|{error:string}{
   if(cmd.type!==s.step)return fail("Finish the current task first.");
-  const lab=s.lab!;
+  const lab=s.lab!,matchDay=s.drill==="match-day";
   switch(cmd.type){
     case "register":return done(s,"partner","Practice Passport entered the singles draw and opened a doubles invitation.",{pending:true});
     case "partner":return done(s,later(s,"waitlist","captain"),"Partner accepted. Doubles registration confirmed.",{pending:false});
@@ -201,38 +227,38 @@ export function commandChampionship(s:Championship,cmd:Command):{value:Champions
       if(!lineupIssues(model,"a",invalid).length||lineupIssues(model,"a",valid).length)return fail("Lineup validation did not pass.");
       return done(s,"checkIn",s.mode==="disrupted"?"Ineligible men’s 35+ lineup refused. Eligible replacement accepted.":"Five eligible team lines accepted.");
     }
-    case "checkIn":return s.pending?fail("The doubles partner has not accepted."):done(s,"courts","120 fictional players checked in. Entries locked.");
+    case "checkIn":return s.pending?fail("The doubles partner has not accepted."):done(s,"courts",(matchDay?"Singles and doubles checked in. Entries locked.":"120 fictional players checked in. Entries locked."));
     case "courts":{
-      const scheduled=createRehearsal(championshipFixture(s.promoted));
+      const scheduled=createRehearsal(matchDay?matchDayFixture():championshipFixture(s.promoted));
       if(errorInSchedule(scheduled))return fail("The original fixture did not produce a conflict-free schedule.");
-      return done(s,later(s,"overrun","poolScores"),scheduled.schedule.slots.size+" playing slots scheduled across seven courts.",{lab:scheduled});
+      return done(s,later(s,"overrun","poolScores"),scheduled.schedule.slots.size+" slots scheduled across "+(matchDay?"two":"seven")+" courts.",{lab:scheduled});
     }
     case "overrun":{
       const results=projection(lab);
-      const slots=[...lab.schedule.slots.values()].filter(s=>s.court===2&&s.day===0&&s.start<650&&lab.draw.byId.get(s.game)?.division==="singles");
+      const slots=[...lab.schedule.slots.values()].filter(s=>(matchDay||s.court===2)&&s.day===0&&s.start<650&&lab.draw.byId.get(s.game)?.division==="singles");
       for(const slot of slots.sort((a,b)=>absolute(a)-absolute(b))){
         const start=startRehearsalMatch(lab,slot.game);
         if("error" in start||!results.has(slot.game))continue;
         const incident={match:slot.game,slot};
-        if(prepareRecovery(start.state,incident))return done(s,"prepareDelay","Court 2 match is in play and running 15 minutes late. A Court 5 closure was reported.",{lab:start.state,incident});
+        if(prepareRecovery(start.state,incident,s.drill))return done(s,"prepareDelay",courtName(slot.court)+" match is in play and running 15 minutes late."+(matchDay?"":" A Court 5 closure was reported."),{lab:start.state,incident});
       }
       return fail("Could not find a safe recovery candidate.");
     }
     case "prepareDelay":{
-      const delay=prepareRecovery(lab,s.incident!);
+      const delay=prepareRecovery(lab,s.incident!,s.drill);
       return delay?done(s,"applyDelay",delay.moves.length+" slot moves reviewed. The original schedule still stands.",{delay}):fail("No safe revision found.");
     }
     case "applyDelay":return done(s,"poolScores","Recovery approved. In-play match stayed on its original court and start time.",{lab:s.delay!.lab});
     case "poolScores":{
       if(s.incident&&!s.delay)return fail("Approve a safe schedule before recording results.");
       const pooled={...lab,played:new Set(lab.draw.games.filter(g=>g.group).map(g=>g.id))};
-      return done(s,later(s,"reviewQualifiers","lockDraw"),"All pool matches scored. Qualifiers are ready for review.",{lab:pooled});
+      return done(s,matchDay?"lockDraw":later(s,"reviewQualifiers","lockDraw"),"All pool matches scored. Qualifiers are ready for review.",{lab:pooled});
     }
     case "reviewQualifiers":{
       const qualified=reviewQualifiers(lab);
       return qualified?done(s,"lockDraw","Before and after qualification lists compared. Correction has not been applied yet.",{qualifiers:qualified}):fail("No safe qualification-changing correction found.");
     }
-    case "lockDraw":return done(s,later(s,"startKnockout","finish"),"Qualifiers confirmed and seeded knockout locked.",{lab:s.qualifiers?.lab??lab});
+    case "lockDraw":return done(s,matchDay?"finish":later(s,"startKnockout","finish"),"Qualifiers confirmed and seeded knockout locked.",{lab:s.qualifiers?.lab??lab});
     case "startKnockout":{
       const source=lab.draw.byId.get(s.qualifiers!.match)!;
       const knockout=lab.draw.games.find(g=>g.division===source.division&&!g.group&&(g.a.type==="qualifier"&&g.a.id===source.group||g.b.type==="qualifier"&&g.b.id===source.group));
@@ -261,25 +287,27 @@ export function commandChampionship(s:Championship,cmd:Command):{value:Champions
       const scheduled=replaceSettings({...lab,manual:played.manual},lab.settings);
       if(errorInSchedule(scheduled))return fail("A match still has a court or rest conflict.");
       if(resultsFor(played).size!==lab.draw.games.length)return fail("One or more matches still need results.");
-      return done(s,"verify","All draws and team ties completed.",{lab:{...played,schedule:scheduled.schedule}});
+      return done(s,"verify",matchDay?"Both draws completed.":"All draws and team ties completed.",{lab:{...played,schedule:scheduled.schedule}});
     }
     case "verify":{
       if(resultsFor(lab).size!==lab.draw.games.length)return fail("Not all matches are scored.");
-      return done(s,"publish","All five divisions verified by the rehearsal organiser.");
+      return done(s,"publish",matchDay?"Both divisions verified by the rehearsal organiser.":"All five divisions verified by the rehearsal organiser.");
     }
-    case "publish":return done(s,later(s,"correct","complete"),"Edition 1 published to the practice results, Passport and rankings.",{published:practicePublication(lab,1)});
+    case "publish":return done(s,later(s,"correct","complete"),matchDay?"Edition 1 published to practice results and the practice Passport only.":"Edition 1 published to the practice results, Passport and rankings.",{published:practicePublication(lab,1,s.drill)});
     case "correct":{
-      const final=lab.draw.games.filter(g=>g.division==="mixed").at(-1)!;
+      const final=lab.draw.games.filter(g=>g.division===(matchDay?"doubles":"mixed")).at(-1)!;
       const previous=resultsFor(lab).get(final.id)!;
       const checked=scoreRehearsalMatch(lab,final.id,scoreFor(previous.winner.id===previous.a.id),"Corrected final scorecard");
       return "error" in checked?fail(checked.error):done(s,"republish","Final corrected. Published edition 1 remains unchanged until approval.",{lab:checked.state,pendingCorrection:true});
     }
-    case "republish":return done(s,"complete","Edition 2 replaced edition 1 across all practice outputs. No duplicate points.",{published:practicePublication(lab,2),pendingCorrection:false});
+    case "republish":return done(s,"complete",matchDay?"Edition 2 replaced edition 1 in practice results and the practice Passport.":"Edition 2 replaced edition 1 across all practice outputs. No duplicate points.",{published:practicePublication(lab,2,s.drill),pendingCorrection:false});
   }
 }
 
 export function championshipCSV(publication:Revision){
   const csv=(values:(string|number)[])=>values.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(",");
+  if(publication.records)return [csv(["Edition","Division","Winner"]),...publication.winners.map(row=>csv([publication.number,row.division,row.name])),"",
+    csv(["Edition","Division","Player","Place"]),...publication.records.map(row=>csv([publication.number,row.division,row.player,row.place]))].join("\r\n");
   return [csv(["Edition","Division","Winner"]),...publication.winners.map(row=>csv([publication.number,row.division,row.name])),"",
     csv(["Edition","Player","Place","Practice points"]),...publication.awards.map(row=>csv([publication.number,row.player,row.place,row.points]))].join("\r\n");
 }
