@@ -582,3 +582,7 @@
   .es-kit-poster {max-height:min(430px,78vw)}
   .es-kit-actions>* {justify-content:center;flex:1 1 auto;text-align:center}
 }
+
+.es-run-closeout {margin-top:1rem;padding-top:.8rem;border-top:1px solid #d8e5df}
+.es-run-closeout h3 {margin:0}
+.es-run-closeout .es-reg-actions {display:flex;gap:.5rem;flex-wrap:wrap}

@@ -118,7 +118,7 @@ function LiveRehearsalReview({proposal,run,busy,check,apply,dismiss}:{proposal:C
   </aside>;
 }
 
-function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,proposal,onProposal,onCourtImpact,onReviewCourtImpact,error,checkCourt,courtFocus,onCourtFocus,onRehearse,rehearsalProposal,onRehearsalDismiss,checkRehearsal,onRehearsalApplied}:{onRehearse?:()=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;checkRehearsal:CheckRehearsal;onRehearsalApplied?:()=>void;checkCourt:CheckCourt;courtFocus:boolean;onCourtFocus?:(open:boolean)=>void;run:Run;busy:boolean;send:Send;controlledView?:LiveView;onView?:(v:LiveView)=>void;connected?:boolean;proposal?:CourtProposal;onProposal?:()=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;error?:string}) {
+function DrawWorkspace({run,eventId,busy,send,controlledView,onView,connected=false,proposal,onProposal,onCourtImpact,onReviewCourtImpact,error,checkCourt,courtFocus,onCourtFocus,onRehearse,rehearsalProposal,onRehearsalDismiss,checkRehearsal,onRehearsalApplied}:{eventId?:string;onRehearse?:()=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;checkRehearsal:CheckRehearsal;onRehearsalApplied?:()=>void;checkCourt:CheckCourt;courtFocus:boolean;onCourtFocus?:(open:boolean)=>void;run:Run;busy:boolean;send:Send;controlledView?:LiveView;onView?:(v:LiveView)=>void;connected?:boolean;proposal?:CourtProposal;onProposal?:()=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;error?:string}) {
   const [ownView,setOwnView]=useState<LiveView>("matches");
   const view=controlledView??ownView;
   const setView=onView??setOwnView;
@@ -145,6 +145,8 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
   const knockout=matches.filter(m=>m.stage==="knockout");
   const complete=matches.filter(m=>m.outcome).length;
   const scheduled=poolMatches.every(m=>m.time&&m.court);
+  const closeoutLink=(file:"csv"|"json")=>eventId?endpoint+"?"+new URLSearchParams({event:eventId,division:run.divisionId,entrantKind:run.entrantKind,
+    view:"export",file,...(run.format?{format:run.format}:{})}):undefined;
   const correctionMode=run.publishedRevision!==null&&run.publishedRevision!==run.revision;
   const canPublish=complete===matches.length&&(!pools||!!pools.knockout)&&run.publishedRevision!==run.revision;
   const tables=livePoolTables(run.state),table=tables[pool]??tables[0];
@@ -422,7 +424,19 @@ function DrawWorkspace({run,busy,send,controlledView,onView,connected=false,prop
           </ul></details>:<p>No provisional estimates for this edition.</p>}
         </li>)}</ul>
       </details>}
-      {!!run.corrections.length&&<details><summary>Recent corrections</summary><ul>{run.corrections.map(c=><li key={c.revision}>Match {c.match} · {c.reason}</li>)}</ul></details>}
+      {!!run.corrections.length&&<details><summary>Recent corrections</summary><ul>{run.corrections.map(c=><li key={c.revision}>
+        <strong>Match {c.match}</strong> · {run.publishedRevision!==null&&c.revision<=run.publishedRevision?"Recorded before latest publication":"Not published yet"}
+        {c.previous&&c.outcome&&<p>{c.previous.kind==="walkover"?"Walkover · side "+c.previous.winner.toUpperCase():outcomeText(c.previous)} → {c.outcome.kind==="walkover"?"Walkover · side "+c.outcome.winner.toUpperCase():outcomeText(c.outcome)}</p>}
+        <p>{c.reason} · Revision {c.revision}</p>
+      </li>)}</ul></details>}
+      {run.publishedRevision!==null&&eventId&&<section className="es-run-closeout" aria-label="Division closeout">
+        <h3>Division closeout</h3><p>CSV contains the verified matches. The private organiser audit includes corrections and publication history.</p>
+        {correctionMode&&<p>The CSV still contains the last verified results. Unpublished changes appear only in the organiser audit.</p>}
+        <div className="es-reg-actions">
+          <a className="es-secondary" href={closeoutLink("csv")} download>Download verified matches (CSV)</a>
+          <a className="es-secondary" href={closeoutLink("json")} download>Download organiser audit (JSON)</a>
+        </div>
+      </section>}
     </section>}
   </>;
 }
@@ -597,7 +611,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
         action={<button type="button" className="es-primary" onClick={()=>onView?.("pools")}>Open draw</button>}/>
       <details><summary>See checked-in {kind==="singles"?"players":"pairs"}</summary><ul>{run.state.pairs.map(pair=><li key={pair.id}>{pair.label}</li>)}</ul></details>
     </section>:!run.state.pairs.length?connected&&view!=="players"?<WorkspaceNext title="Check in your players" detail={run.registrationClosed?"Check in and lock the confirmed roster before assigning pools, courts or draws.":"You can check in confirmed entrants now. Lock the roster after registration closes."} action={<button className="es-primary" onClick={()=>onView?.("players")}>Open Players</button>}/>:<CheckIn key={selected+"-"+run.revision} run={run} send={send} busy={busy}/>:
-      <DrawWorkspace key={selected} controlledView={view} onView={onView} connected={connected} proposal={proposal?.division===selected?proposal:undefined} onProposal={onProposal} onCourtImpact={onCourtImpact} onReviewCourtImpact={onReviewCourtImpact} checkCourt={checkCourt} courtFocus={courtFocus} onCourtFocus={onCourtFocus} error={error} run={run} send={send} busy={busy||copying}
+      <DrawWorkspace key={selected} eventId={id} controlledView={view} onView={onView} connected={connected} proposal={proposal?.division===selected?proposal:undefined} onProposal={onProposal} onCourtImpact={onCourtImpact} onReviewCourtImpact={onReviewCourtImpact} checkCourt={checkCourt} courtFocus={courtFocus} onCourtFocus={onCourtFocus} error={error} run={run} send={send} busy={busy||copying}
         onRehearse={onRehearse&&run.state.matches.length?()=>void openRehearsal():undefined} rehearsalProposal={rehearsalProposal?.division===selected?rehearsalProposal:undefined}
         checkRehearsal={checkRehearsal} onRehearsalDismiss={onRehearsalDismiss} onRehearsalApplied={onRehearsalApplied}/>)}
   </section>;

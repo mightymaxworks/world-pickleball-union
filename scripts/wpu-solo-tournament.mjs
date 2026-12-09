@@ -17,8 +17,9 @@ const privateTeam=process.argv.includes("--verify-private-team");
 const shared=privateTeam&&process.env.WPU_QA_SHARED_COURTS==="1";
 const singles=process.argv.includes("--verify-singles");
 const manshi=process.argv.includes("--verify-manshi");
-assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>["--verify","--verify-private-team","--verify-singles","--verify-manshi"].includes(v)),
-  "Use --verify, --verify-private-team, --verify-singles, --verify-manshi or no arguments");
+const matchDay=process.argv.includes("--match-day");
+assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>["--verify","--verify-private-team","--verify-singles","--verify-manshi","--match-day"].includes(v)),
+  "Use --verify, --verify-private-team, --verify-singles, --verify-manshi, --match-day or no arguments");
 const host="localhost:"+port, base="http://"+host;
 const pepper=randomBytes(32).toString("hex");
 const isolatedDisk=privateTeam||singles||manshi;
@@ -101,6 +102,25 @@ const server=createServer(async (req,res)=>{
     if(route.startsWith("/_solo")){
       if(req.method==="GET"&&route==="/_solo"){
         if(!event||!closeEntries){res.writeHead(503).end("Starting the sandbox.");return;}
+        if(matchDay){
+          const [{ready}]=await query("SELECT max(closes_at) <= unixepoch() AS ready FROM wpu_event_registration WHERE event_id=?",event.id);
+          res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"});
+          res.end(`<!DOCTYPE html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WPU Match Day Test Cup</title><style>
+            body{margin:2rem auto;padding:0 1rem;max-width:42rem;font:1rem/1.55 system-ui;color:#153831} button{font:inherit;padding:.55rem .9rem;margin:.2rem;border:1px solid #347067;border-radius:.5rem;background:#e5f6ee;color:#153831}
+            li{margin:.45rem 0} a{color:#035f51}</style><main><h1>Match Day Test Cup</h1>
+            <p>Local sandbox. The event is already announced with eight fictional singles players and eight doubles pairs. Two courts are available across two days. No production data is used.</p>
+            <p><strong>Registration ${ready?"closed":"open"}</strong></p>
+            ${ready?"":button("close","End the test entry window")}
+            ${button("organiser","Switch to Organiser Passport")}${button("pilot-player","Switch to a player in both divisions")}
+            <p><a href="/event-studio">Open Event Studio</a> · <a href="/passport/entries">See the test player’s entries</a></p>
+            <h2>Match-day tasks</h2><ol>
+              <li>Check in both divisions, lock the rosters and confirm a conflict-free schedule spanning both days.</li>
+              <li>Start one match. A court is now running late. Move the upcoming matches without moving the one already in play. Check the player view.</li>
+              <li>Finish and publish both divisions. Then correct one final, check what players see before republication, and publish the amendment.</li>
+              <li>Download the verified matches and the organiser audit from Results. Check the public page and the player’s sporting record.</li>
+            </ol><p>Restart the launcher to reset this test. The test uses no real players or outbound messages.</p></main></html>`);
+          return;
+        }
         const reg=db.prepare("SELECT closes_at FROM wpu_event_registration WHERE event_id=? AND division_id=?").get(event.id,division.id);
         const count=db.prepare("SELECT count(*) AS n FROM wpu_event_entries WHERE event_id=? AND division_id=? AND status='confirmed'").get(event.id,division.id).n;
         res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"});
@@ -118,7 +138,11 @@ const server=createServer(async (req,res)=>{
       }
       if(req.method!=="POST"||req.headers.origin!==base||!closeEntries){res.writeHead(403).end();return;}
       const actor=route.slice("/_solo/".length);
-      if(actor==="close"){closeEntries();res.writeHead(303,{Location:"/_solo","Cache-Control":"no-store"}).end();return;}
+      if(actor==="close"){await closeEntries();res.writeHead(303,{Location:"/_solo","Cache-Control":"no-store"}).end();return;}
+      if(matchDay&&actor==="pilot-player"){
+        const {header}=await signIn("manshi-lead-0","Pilot Lead0",20);
+        res.writeHead(303,{Location:"/passport/entries","Set-Cookie":header,"Cache-Control":"no-store"}).end();return;
+      }
       if(!Object.hasOwn(roles,actor)&&actor!=="withdraw"){res.writeHead(404).end();return;}
       const {header}=await signIn(actor,roles[actor]??"Spare Player",actor==="organiser"?1:actor==="captain"?2:actor==="partner"?3:4);
       res.writeHead(303,{Location:"/passport","Set-Cookie":header,"Cache-Control":"no-store"}).end();return;
@@ -131,7 +155,12 @@ try{
   const {cookie:organiser}=await signIn("organiser",roles.organiser,1);
   await query("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')",organisation,"Solo Test Club");
   await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),organisation,mail("organiser"));
-  if(isolatedDisk){
+  if(matchDay){
+    const {verifyManshi}=await import("../tests/manshi-tournament-http.mjs");
+    const seeded=await verifyManshi({request,signIn,organiser,organisation,query,base,stageOnly:true});
+    ({event,closeEntries}=seeded);
+    console.log("Match Day Test Cup is ready at "+base+"/_solo");
+  }else if(isolatedDisk){
     const sandbox={request,signIn,organiser,organisation,query,shared,reopen:async()=>{
       await closeDatabase();if(!nativeD1)db=new DatabaseSync(dbPath);await openDatabase();
     }};

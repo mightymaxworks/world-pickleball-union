@@ -1,3 +1,4 @@
+import type { DivisionCloseout } from "./closeout.ts";
 import { createHash } from "node:crypto";
 import { readEventCourtMoves, type EventCourtChange } from "./event-court-plan.ts";
 import { timeMinutes, timeText, parseScheduleBook } from "../scheduling/planner.ts";
@@ -17,7 +18,7 @@ import { calculateProvisionalAwards, markBestTen, pilotDiscipline, PROVISIONAL_P
 import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
 import { entryParticipantIds, registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
 import { createStandaloneKnockout, MAX_KNOCKOUT_ENTRANTS, MIN_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
-import { assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
+import { assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
 const poolFormat="json_extract(r.division_json,'$.format')='pools'";
 const rosterType=(kind:EntrantKind)=>kind==="singles"?"r.kind='singles'":"r.kind IN ('doubles','mens-doubles','womens-doubles','mixed')";
@@ -164,7 +165,32 @@ export async function runWorkspace(account:string,event:string,division:string,e
       const item=JSON.parse(String(r.detail_json)) as {replaces:number|null;provisional:AwardEdition};
       return {revision:Number(r.revision),at:String(r.recorded_at),replaces:item.replaces,edition:item.provisional};
     }),
-    corrections:audit.map(r=>({revision:Number(r.revision),at:String(r.recorded_at),...JSON.parse(String(r.detail_json)) as {match:string;reason:string}})),
+    corrections:audit.map(r=>({revision:Number(r.revision),at:String(r.recorded_at),...JSON.parse(String(r.detail_json)) as {match:string;reason:string;previous?:Outcome;outcome?:Outcome}})),
+  };
+}
+
+// Export only the last verified result. Corrections after that edition remain private
+// and are distinguished by their revision in the separate organiser audit.
+export async function divisionCloseout(account:string,event:string,division:string,entrantKind:EntrantKind,standalone=false):Promise<DivisionCloseout|null>{
+  const scoped=runScope(entrantKind,standalone);
+  const [row]=await queryD1(`SELECT r.division_name,r.event_date,r.time_zone,e.slug,
+    x.revision,x.public_revision,x.public_json,
+    (SELECT json_group_array(json_object('revision',a.revision,'recordedAt',a.recorded_at,'action',a.action,'detail',json(a.detail_json)))
+      FROM (SELECT revision,recorded_at,action,detail_json FROM wpu_tournament_run_audit
+        WHERE event_id=r.event_id AND division_id=r.division_id AND revision<=x.revision
+        AND action IN ('correct','publish') ORDER BY revision) a) AS audit
+    ${fromRegistration} JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
+    WHERE ${scoped} AND r.division_id=? AND x.public_revision IS NOT NULL AND x.public_json IS NOT NULL`,[event,account,division]);
+  if(!row)return null;
+  const audit=JSON.parse(String(row.audit)) as {revision:number;recordedAt:string;action:"correct"|"publish";
+    detail:{match?:string;reason?:string;previous?:Outcome;outcome?:Outcome;replaces?:number|null;provisional?:AwardEdition}}[];
+  return {schemaVersion:1,division:String(row.division_name),eventSlug:String(row.slug),eventDate:String(row.event_date),
+    timezone:String(row.time_zone),entrantKind,liveRevision:Number(row.revision),verifiedRevision:Number(row.public_revision),
+    verifiedResults:JSON.parse(String(row.public_json)) as PublicRun,
+    corrections:audit.flatMap(({revision,recordedAt,action,detail})=>action==="correct"&&detail.match&&detail.previous&&detail.outcome?
+      [{revision,recordedAt,match:detail.match,reason:detail.reason??"",previous:detail.previous,outcome:detail.outcome}]:[]),
+    publications:audit.filter(x=>x.action==="publish").map(({revision,recordedAt,detail})=>
+      ({revision,recordedAt,replaces:detail.replaces??null,...(detail.provisional?{provisional:detail.provisional}:{})})),
   };
 }
 

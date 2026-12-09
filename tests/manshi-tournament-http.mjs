@@ -8,12 +8,12 @@ import { liveKnockoutQualifiers } from "../src/lib/tournaments/live-pools.ts";
 const studio="/api/event-studio", runApi=studio+"/run";
 const outcome=(match,winner)=>({kind:"score",a:match.a===winner?11:7,b:match.b===winner?11:7});
 
-export async function verifyManshi({request,signIn,organiser,organisation,query,reopen,base}) {
+export async function verifyManshi({request,signIn,organiser,organisation,query,reopen,base,stageOnly=false}) {
   const singles={...newDivision("mens-singles",randomUUID(),[]),name:"Men’s Singles",format:"pools",capacity:8};
   const doubles={...newDivision("doubles",randomUUID(),[singles]),name:"Open Doubles",format:"pools",capacity:8};
   const divisions=[singles,doubles];
   const date=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
-  const draft={...emptyDraft(),title:"Manshi Pilot QA",date,timezone:"Asia/Shanghai",venue:"Test Pavilion",divisions};
+  const draft={...emptyDraft(),title:stageOnly?"Match Day Test Cup":"Manshi Pilot QA",date,timezone:"Asia/Shanghai",venue:"Test Pavilion",divisions};
   const post=(path,body,status=200)=>request(path,{cookie:organiser,body,status});
   const {data:{event:created}}=await post(studio,{action:"create",organisation,draft},201);
   const {data:{event:control}}=await post(studio,{action:"create",organisation,draft:{...draft,title:"Out of scope QA"}},201);
@@ -24,7 +24,7 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   await request(getRun(control.id,{entrantKind:"singles"}),{cookie:organiser,status:404});
   await request("/events/"+created.slug,{status:404});
   assert.deepEqual((await request(getRun(created.id,{view:"desk"}),{cookie:organiser})).data.divisions,[]);
-  if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
+  if(!stageOnly&&process.env.WPU_QA_MANSHI_BROWSER==="1"){
     const scheduleRoute=studio+"/schedule";
     const {data:{book,revision}}=await request(scheduleRoute+"?event="+control.id,{cookie:organiser});
     const tomorrow=new Date(Date.parse(date+"T00:00:00Z")+86400000).toISOString().slice(0,10);
@@ -60,6 +60,16 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
     const {data:{entry:pair}}=await enter(captain,doubles,"enter");
     assert.ok(pair.invite);
     await enter(partner,doubles,"accept",{invite:pair.invite});
+  }
+  if(stageOnly){
+    const schedule=studio+"/schedule";
+    const {data:{book,revision}}=await request(schedule+"?event="+event.id,{cookie:organiser});
+    const dayTwo=new Date(Date.parse(date+"T00:00:00Z")+86400000).toISOString().slice(0,10);
+    const courts=[{id:"court-1",name:"Court 1"},{id:"court-2",name:"Court 2"}];
+    const plan={...book.plans[0],days:[date,dayTwo],courts,
+      windows:[date,dayTwo].flatMap(day=>courts.map(c=>({date:day,court:c.id,start:480,end:1200})))};
+    await post(schedule,{event:event.id,revision,book:{plans:[plan,...book.plans.slice(1)]}});
+    return {event,divisions,closeEntries:()=>query("UPDATE wpu_event_registration SET closes_at=min(closes_at,unixepoch()-1) WHERE event_id=?",event.id)};
   }
   const options=d=>({division:d.id,entrantKind:d===singles?"singles":"doubles"});
   const desk=await request(getRun(event.id,{view:"desk"}),{cookie:organiser});
@@ -313,6 +323,18 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
     assert.match(result,new RegExp(state(d).pairs[finals.get(d.id).a].label.split(" / ")[0]));
   }
   const edition=async d=>(await query("SELECT public_json,public_revision FROM wpu_tournament_runs WHERE event_id=? AND division_id=?",event.id,d.id))[0];
+  const exportPath=(d,file)=>getRun(event.id,{...options(d),view:"export",file});
+  await request(exportPath(singles,"json"),{status:401});
+  await request(exportPath(singles,"json"),{cookie:captains[0].cookie,status:404});
+  const {data:firstCsv}=await request(exportPath(singles,"csv"),{cookie:organiser});
+  assert.match(firstCsv,/Men’s Singles/);
+  assert.match(firstCsv,new RegExp(nextDay));
+  const {data:initialAudit}=await request(exportPath(singles,"json"),{cookie:organiser});
+  assert.equal(initialAudit.verifiedRevision,runs.get(singles.id).publishedRevision);
+  assert.equal(initialAudit.verifiedResults.matches.length,15);
+  assert.equal(initialAudit.publications.length,1);
+  assert.ok(initialAudit.corrections.some(c=>c.reason==="Verified pool score slip"));
+  assert.doesNotMatch(JSON.stringify(initialAudit),/actor_account|organiser@solo|birthDate/);
   const publicSingles=await edition(singles), publicDoubles=await edition(doubles), final=finals.get(singles.id);
   const oldChampion=captains.find(x=>x.name===state(singles).pairs[final.a].label);
   assert.ok(oldChampion);
@@ -324,6 +346,13 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   await act(singles,"score",{match:final.id,outcome:outcome(final,final.b)},422);
   await act(singles,"score",{match:final.id,outcome:outcome(final,final.b),reason:"Verified final score slip"});
   assert.deepEqual(await edition(singles),publicSingles);
+  assert.equal((await request(exportPath(singles,"csv"),{cookie:organiser})).data,firstCsv);
+  const {data:draftAudit}=await request(exportPath(singles,"json"),{cookie:organiser});
+  assert.equal(draftAudit.verifiedRevision,initialAudit.verifiedRevision);
+  assert.equal(draftAudit.verifiedResults.final.winner,final.a);
+  assert.equal(draftAudit.corrections.at(-1).revision,draftAudit.liveRevision);
+  assert.ok(draftAudit.liveRevision>draftAudit.verifiedRevision);
+
   assert.deepEqual(await records(oldChampion),originalRecords);
   await reopen();
   await load(singles);
@@ -331,6 +360,16 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   await act(singles,"publish",{confirmed:true});
   const newEdition=await edition(singles);
   assert.equal(JSON.parse(newEdition.public_json).final.winner,final.b);
+  const {data:finalAudit}=await request(exportPath(singles,"json"),{cookie:organiser});
+  assert.equal(finalAudit.verifiedResults.final.winner,final.b);
+  assert.equal(finalAudit.publications.at(-1).replaces,initialAudit.verifiedRevision);
+  assert.notEqual((await request(exportPath(singles,"csv"),{cookie:organiser})).data,firstCsv);
+  assert.doesNotMatch((await request(exportPath(singles,"csv"),{cookie:organiser})).data,/score slip/);
+  if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
+    const {verifyManshiCloseout}=await import("./manshi-tournament-browser.mjs");
+    await verifyManshiCloseout({base,organiser,title:draft.title});
+  }
+
   assert.equal((await records(oldChampion)).find(r=>!r.partner).placement.place,2);
   assert.deepEqual(await edition(doubles),publicDoubles);
   delete env.WPU_LIVE_SINGLES_EVENT_ID;

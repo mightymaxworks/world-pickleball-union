@@ -2,7 +2,8 @@ import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount }
 import { isEventId } from "@/lib/events/model";
 import { getEvent } from "@/lib/events/service";
 import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
-import { applyEventCourtPlan, changeEventCourtDelay, changeRun, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
+import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
+import { applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Run tournament is temporarily unavailable.");
@@ -39,6 +40,20 @@ export async function GET(request:Request) {
     const division=q.get("division");
     if(division===null)return controlJson({divisions:await runChoices(ctx.account,ctx.event,entrantKind,standalone)});
     if(!isEventId(division))return controlError(400,"Choose a division.");
+    if(q.get("view")==="export"){
+      const file=q.get("file");
+      if(file!=="csv"&&file!=="json")return controlError(400,"Choose CSV or JSON.");
+      const data=await divisionCloseout(ctx.account,ctx.event,division,entrantKind,standalone);
+      if(!data)return controlError(404,"Publish verified results before downloading this division’s closeout.");
+      const stem=data.eventSlug.replace(/[^a-z0-9-]/g,"").slice(0,80)||"tournament";
+      const label=file==="csv"?"verified-matches":"organiser-audit";
+      return new Response(file==="csv"?verifiedMatchesCsv(data):JSON.stringify(data,null,2),{headers:{
+        "Content-Type":file==="csv"?"text/csv; charset=utf-8":"application/json; charset=utf-8",
+        "Content-Disposition":'attachment; filename="'+stem+"-"+division+"-"+label+"."+file+'"',
+        "Cache-Control":"private, no-store",
+        "X-Content-Type-Options":"nosniff",
+      }});
+    }
     if(q.get("view")==="rehearsal"){
       const snapshot=await liveCourtRehearsal(ctx.account,ctx.event,division,entrantKind,standalone);
       return snapshot?controlJson({snapshot}):controlError(422,"This private rehearsal needs a locked division with matches on one event day. Use the shared schedule for multi-day bookings.");

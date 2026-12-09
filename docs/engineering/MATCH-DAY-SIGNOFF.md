@@ -1,0 +1,37 @@
+# Match Day Test Cup
+
+The assisted regression and the human sign-off are separate. Run the regression before handing the test to an organiser. The human pass requires no step-by-step coaching.
+
+## Launch the fictional event
+
+From the WPU repository with Node.js 24:
+
+```sh
+npm ci
+npm run build
+npm run solo:tournament -- --match-day
+```
+
+Open [the local Match Day Test Cup](http://localhost:3100/_solo). The launcher is loopback only. For a phone-sized human test on this workstation, use the browser’s device toolbar in portrait. Start at 390 px. A separate physical-device test should use an approved isolated environment, not the real Manshi Cup.
+
+Eight singles players and eight doubles pairs are already confirmed. They share two courts across two days and several fictional players appear in both divisions. The local deadline control and role switcher affect this sandbox only. There are no outbound emails. Restart the command to reset it.
+
+## Give the organiser these jobs
+
+1. End the test entry window. Switch to Organiser Passport, enter Event Studio and find **Match Day Test Cup**. Check in both divisions and confirm a schedule that uses both days.
+2. Start a match, then simulate an overrun on its court. Move an upcoming match, check for overlaps and rest conflicts, and verify the current match never moved. Switch to the test player and check their schedule. Use a separate browser profile if keeping both roles open.
+3. Finish and publish both divisions. Correct one final. Check that the public and Passport results stay on the first edition until republication, then confirm they both show the corrected result.
+4. In Results, download the verified matches CSV and the private organiser audit JSON. Find the match, both publication revisions, and the reason for the correction. Check that the reason never shows on the public page.
+
+If a participant can’t continue, record the last screen, the action they expected, and any workaround before helping. A test observer should use **pass**, **needed a hint**, or **blocked** for each job. The release gate is all four jobs passing without hints. Check the physical phone and venue connectivity separately. This pilot does not cover a referee desk, payments or public team entry.
+
+## Verification notes
+
+- The CSV is per division and contains match rows from the last verified edition, not unpublished scores. The JSON is a private review record. It includes the verified results, correction history, and publication editions with provisional points where applicable.
+- This singles and Open Doubles fixture proves scheduling and competition records, not ranking eligibility. The separate eligible Mixed Doubles regression checks that correction replaces 150 provisional points with 105, with only one counted result.
+- The technical regression runs both divisions end to end against native local D1. It also checks actor scopes, stale schedule protection, the browser closeout downloads at mobile and desktop widths and that the database reopens correctly.
+
+```sh
+WPU_QA_NATIVE_D1=1 WPU_QA_MANSHI_BROWSER=1 npm run solo:tournament -- --verify-manshi
+npm run solo:tournament -- --verify
+```
