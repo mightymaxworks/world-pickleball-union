@@ -16,6 +16,7 @@ import { outcomeText, outcomeWinner, standings, type Match, type MatchFormats } 
 import type { eventScheduleBoard, runWorkspace } from "@/lib/tournaments/service";
 import { displayDate, type EventRecord } from "@/lib/events/model";
 import SharedCourtPlacement from "./shared-court-placement";
+import EventCourtRehearsal from "./event-court-rehearsal";
 import DrawLadder from "./draw-ladder";
 import { buildMatchLadder } from "./match-ladder";
 import MatchWinner from "./match-winner";
@@ -602,6 +603,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
   type Board=Awaited<ReturnType<typeof eventScheduleBoard>>;
   type Slot=Board["matches"][number];
   const [board,setBoard]=useState<Board>();
+  const [rehearsal,setRehearsal]=useState<Board>();
   const [placing,setPlacing]=useState<string>();
   const booking=board?.matches.find(m=>m.id===placing);
   const [error,setError]=useState("");
@@ -634,6 +636,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
     {notice&&<p className="es-message" role="status">{notice}</p>}
     {error?<p className="es-error" role="alert">{error}</p>:!board?<p role="status">Loading court bookings…</p>:<>
       {!canPlace&&<p>Save court names and opening hours in Prepare → Courts to assign matches here or move them between days.</p>}
+      {board.basis&&canPlace&&board.matches.some(m=>m.movable)&&<button className="es-secondary" type="button" onClick={()=>setRehearsal(board)}>Rehearse across divisions</button>}
       {days.length>0&&<label htmlFor="es-shared-event-day">Event day</label>}
       {days.length>0&&<select id="es-shared-event-day" value={selected} onChange={e=>{setDay(e.target.value);setNotice("");}}>
         {days.map(d=><option key={d} value={d}>{displayDate(d)}</option>)}</select>}
@@ -648,6 +651,9 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
           {canPlace&&<button className="es-secondary" type="button" onClick={()=>setPlacing(s.id)}>Assign court</button>}</li>)}
       </ul></details>}
     </>}
+    {rehearsal&&<EventCourtRehearsal event={event} board={rehearsal} close={()=>{setRehearsal(undefined);onChanged();}} applied={count=>{
+      setRehearsal(undefined);setNotice(count+(count===1?" booking applied to Live.":" bookings applied to Live."));onChanged();
+    }}/> }
     {booking&&board&&<SharedCourtPlacement key={booking.id} booking={booking} board={board} activeDay={selected}
       close={()=>setPlacing(undefined)} refresh={onChanged} saved={date=>{setPlacing(undefined);setDay(date);setNotice("Booking saved to the shared schedule.");onChanged();}}
       send={async input=>{

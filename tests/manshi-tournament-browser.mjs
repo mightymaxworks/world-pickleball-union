@@ -193,3 +193,36 @@ export async function verifyKnockoutTiming({base,organiser,title,match,timezone}
     console.log("Live knockout ladder shows planned date and time, court and recorded start on mobile.");
   }finally{await browser.close();}
 }
+
+export async function verifyEventCourtHandoff({base,organiser,title,moves}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:900},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(12000);
+    const split=organiser.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio");
+    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await page.getByRole("button",{name:"Live",exact:true}).click();
+    await page.getByLabel("View",{exact:true}).selectOption("courts");
+    await page.getByRole("button",{name:"All divisions",exact:true}).click();
+    await page.getByRole("button",{name:"Rehearse across divisions",exact:true}).click();
+    const panel=page.getByRole("dialog",{name:"Rehearse the live schedule"});
+    for(const move of moves){
+      await panel.getByLabel("Match to move or assign").selectOption(move.id);
+      await panel.getByLabel("Booking day").selectOption(move.date);
+      await panel.getByLabel("Court",{exact:true}).selectOption(move.courtId);
+      await panel.getByLabel("New start time").fill(move.time);
+      await panel.getByRole("button",{name:"Save in rehearsal",exact:true}).click();
+    }
+    await panel.getByRole("button",{name:"Review changes in Live",exact:true}).click();
+    const confirmation=page.getByRole("dialog",{name:"Review changes in Live"});
+    await confirmation.getByRole("button",{name:"Apply to Live (2)",exact:true}).waitFor();
+    await confirmation.getByText(/Men’s Singles ·/).waitFor();
+    await confirmation.getByText(/Open Doubles ·/).waitFor();
+    assert.equal(await confirmation.getByText(/^Before ·/).count(),2);
+    assert.equal(await confirmation.getByText(/^After ·/).count(),2);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+    console.log("The private two-division schedule and single Live review work on mobile.");
+  }finally{await browser.close();}
+}

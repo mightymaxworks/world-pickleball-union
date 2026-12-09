@@ -2,7 +2,7 @@ import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount }
 import { isEventId } from "@/lib/events/model";
 import { getEvent } from "@/lib/events/service";
 import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
-import { changeEventCourtDelay, changeRun, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
+import { applyEventCourtPlan, changeEventCourtDelay, changeRun, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Run tournament is temporarily unavailable.");
@@ -54,6 +54,10 @@ export async function POST(request:Request) {
     if(!body)return controlError(400,"Choose a division.");
     const ctx=await scope(body.event);
     if(ctx instanceof Response)return ctx;
+    if(body.action==="event-court-plan"){
+      const result=await applyEventCourtPlan(ctx.account,ctx.event,body,singlesRunEnabled(ctx.event));
+      return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({applied:result.applied})):controlError(result.status,result.error);
+    }
     if(body.action==="event-court-place"){
       const result=await placeEventMatch(ctx.account,ctx.event,body,singlesRunEnabled(ctx.event));
       return result.ok?("preview" in result?controlJson({preview:result.preview,receipt:"receipt" in result?result.receipt:undefined}):controlJson({saved:true})):controlError(result.status,result.error);
