@@ -490,3 +490,9 @@
 .es-draw-format-head h2{font-size:1.12rem;margin:0;overflow-wrap:anywhere}
 .es-draw-format-head p,.es-draw-format .es-fields p,.es-format-save{font-size:.9rem;margin:0}
 .es-draw-format .es-fields select{max-width:100%}
+
+.es-ladder-timing{padding:.43rem .55rem;margin:0;background:#f5f8f6;border-top:1px solid #e5eeea;font-size:.75rem}
+.es-ladder-timing>div{display:grid;grid-template-columns:minmax(5rem,.8fr) minmax(0,1.35fr);gap:.25rem .45rem}
+.es-ladder-timing>div+div{margin-top:.15rem}
+.es-ladder-timing dt{color:#35595b}
+.es-ladder-timing dd{margin:0;overflow-wrap:anywhere;font-weight:600}

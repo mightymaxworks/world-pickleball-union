@@ -145,11 +145,51 @@ export async function verifyWholeEventPreview({base,organiser,title}){
       await page.getByRole("checkbox",{name:/Stress-test fictional players/}).check();
       await page.getByRole("button",{name:"Start rehearsal",exact:true}).click();
       await preview.getByText(/30 of 30 court slots placed/).waitFor();
+      const workspaceView=(value,label)=>width===390?page.getByLabel("View",{exact:true}).selectOption(value):
+        page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:new RegExp("^"+label)}).click();
+      await workspaceView("draw","Draw");
+      await page.getByRole("navigation",{name:"Pool draw builder views"}).getByRole("button",{name:"Knockout",exact:true}).click();
+      const bracket=page.getByRole("region",{name:"Knockout ladder"});
+      const card=bracket.locator(".es-ladder-match:not([data-bye])").first();
+      await card.getByText("Proposed start",{exact:true}).waitFor();
+      assert.ok(await card.locator("time").first().getAttribute("datetime"));
+      await card.getByText("Not recorded",{exact:true}).waitFor();
+      await workspaceView("courts","Courts");
       await page.getByRole("button",{name:"Edit court hours or timing",exact:true}).click();
       await page.getByRole("button",{name:"Preview schedule",exact:true}).waitFor();
       assert.deepEqual(unexpectedWrites,[]);
       await page.context().close();
     }
     console.log("Private 12-minute match and 7-minute rest preview passed on phone and desktop without writes.");
+  }finally{await browser.close();}
+}
+
+export async function verifyKnockoutTiming({base,organiser,title,match,timezone}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:900},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(12000);
+    const split=organiser.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio");
+    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await page.getByRole("button",{name:"Live",exact:true}).click();
+    await page.getByLabel("View",{exact:true}).selectOption("draw");
+    await page.getByRole("combobox",{name:"Division",exact:true}).selectOption({label:"Men’s Singles"});
+    const nav=page.getByRole("navigation",{name:"Draw stage"});
+    await nav.getByRole("button",{name:"Knockout",exact:true}).click();
+    const ladder=page.getByRole("region",{name:"Knockout ladder"});
+    const opener=ladder.locator(".es-ladder-match").filter({has:page.getByText("Match 1",{exact:true})});
+    const times=opener.locator("time");
+    await times.first().waitFor();
+    assert.equal(await times.nth(0).getAttribute("datetime"),match.date+"T"+match.time);
+    assert.equal(await times.nth(1).getAttribute("datetime"),match.startedAt);
+    const expected=new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:timezone}).format(new Date(match.startedAt));
+    await opener.getByText(expected,{exact:true}).waitFor();
+    await opener.getByText(match.court,{exact:true}).waitFor();
+    const next=ladder.locator(".es-ladder-match").filter({has:page.getByText("Match 2",{exact:true})});
+    await next.getByText("Not recorded",{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+    console.log("Live knockout ladder shows planned date and time, court and recorded start on mobile.");
   }finally{await browser.close();}
 }

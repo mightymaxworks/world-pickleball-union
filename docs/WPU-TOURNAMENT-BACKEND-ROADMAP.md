@@ -100,6 +100,14 @@ Advance on acceptance, not calendar dates. Keep the real Manshi Cup private unle
 5. **Redesign Event Studio coherently.** Use one settings editor, a shared Prepare/Rehearse/Live structure, an operations board, mobile scoring and player next-match views. Verify with an uncoached organiser and scorer. Fix confusing locks, save states, and other errors that could affect operations before this redesign.
 6. **Expand beyond the pilot.** Prove a different organiser can run and close an event at a different venue before expanding the supported size, payments or disciplines.
 
+### Next release gate: from rehearsal to staffed match day
+
+The organiser’s knockout ladder shows the proposed venue-local date and time, the allocated court, and the recorded start separately. Rehearsal never supplies an actual start. Live displays the server’s existing match-start record in venue time; the future referee interface should use that same authenticated action.
+
+1. **Review and apply one live schedule.** Compare the private proposal with today’s confirmed entrants and latest court bookings. Keep unresolved knockout places provisional, protect in-play and completed fixtures, and recheck court, rest and scheduling conflicts server-side before confirmation. A stale or conflicting batch must not partially apply.
+2. **Add a mobile referee desk.** Give each assigned referee a short list of matches, a clear Start match action, score entry, and a retry receipt. The organiser keeps allocation, schedule override and correction authority. Test two staff members acting at once, an interrupted connection and a late court.
+3. **Prove the whole day.** Run singles and doubles across shared courts and more than one venue day with an organiser and referee. Verify the start displayed in the ladder, publication, score correction and the resulting Passport history before claiming broader live-format support.
+
 ### Manshi regression command
 
 Run after building. The browser option uses Playwright Chromium. The fixture writes only to temporary local storage and never calls a production WPU endpoint.
