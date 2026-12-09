@@ -95,3 +95,24 @@ fi
 [[ "$(scalar "$schedule_registry")" == "$schedule_sha" && "$(scalar "$schedule_expected")" == 1 ]]
 d1 --command 'PRAGMA foreign_key_check(wpu_event_schedule_drafts);' | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
 echo 'Private scheduling schema verified. No public event or live draw was changed.'
+
+readonly external_file=wpu-event-external-rosters-v1.sql
+external_sha=$(sha256sum "database/$external_file" | cut -d' ' -f1)
+external_expected="SELECT count(*) AS n FROM sqlite_master WHERE
+  (type='table' AND name='wpu_event_external_rosters')
+  OR (type='trigger' AND name IN ('wpu_external_roster_attach','wpu_external_roster_no_mixed_registration','wpu_external_roster_keep_published'));"
+external_registry="SELECT coalesce((SELECT sha256 FROM wpu_schema_migrations WHERE filename='$external_file'),'missing') AS n;"
+external_logged=$(scalar "$external_registry")
+if [[ "$external_logged" == missing ]]; then
+  [[ "$(scalar "$external_expected")" == 0 ]]
+  if [[ "$1" == inspect ]]; then echo 'External roster schema is pending.'; exit 0; fi
+  "$wrangler" d1 time-travel info "$database"
+  external_batch=$(mktemp)
+  trap 'rm -f "${batch:-}" "${setup_batch:-}" "${run_batch:-}" "${schedule_batch:-}" "$external_batch"' EXIT
+  cat "database/$external_file" > "$external_batch"
+  printf "\nINSERT INTO wpu_schema_migrations(filename,sha256) VALUES('%s','%s');\n" "$external_file" "$external_sha" >> "$external_batch"
+  d1 --yes --file "$external_batch" >/dev/null
+fi
+[[ "$(scalar "$external_registry")" == "$external_sha" && "$(scalar "$external_expected")" == 4 ]]
+d1 --command 'PRAGMA foreign_key_check(wpu_event_external_rosters);' | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
+echo 'External roster schema verified. No event was enabled, no roster was imported, and no registration or publication changed.'
