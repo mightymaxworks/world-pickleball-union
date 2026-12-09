@@ -137,3 +137,21 @@ fi
 [[ "$(scalar "$archive_registry")" == "$archive_sha" && "$(scalar "$archive_expected")" == 3 ]]
 d1 --command 'PRAGMA foreign_key_check(wpu_studio_event_archives);' | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
 echo 'Event archive schema verified. No event was archived.'
+
+readonly organiser_file=wpu-event-organiser-roster-v1.sql
+organiser_sha=$(sha256sum "database/$organiser_file" | cut -d' ' -f1)
+organiser_expected="SELECT count(*) AS n FROM sqlite_master WHERE type='trigger' AND name='wpu_external_roster_edit_before_lock';"
+organiser_registry="SELECT coalesce((SELECT sha256 FROM wpu_schema_migrations WHERE filename='$organiser_file'),'missing') AS n;"
+organiser_logged=$(scalar "$organiser_registry")
+if [[ "$organiser_logged" == missing ]]; then
+  [[ "$(scalar "$organiser_expected")" == 0 ]]
+  if [[ "$1" == inspect ]]; then echo 'Organiser roster editing schema is pending.'; exit 0; fi
+  "$wrangler" d1 time-travel info "$database"
+  organiser_batch=$(mktemp)
+  trap 'rm -f "${batch:-}" "${setup_batch:-}" "${run_batch:-}" "${schedule_batch:-}" "${external_batch:-}" "${archive_batch:-}" "$organiser_batch"' EXIT
+  cat "database/$organiser_file" > "$organiser_batch"
+  printf "\nINSERT INTO wpu_schema_migrations(filename,sha256) VALUES('%s','%s');\n" "$organiser_file" "$organiser_sha" >> "$organiser_batch"
+  d1 --yes --file "$organiser_batch" >/dev/null
+fi
+[[ "$(scalar "$organiser_registry")" == "$organiser_sha" && "$(scalar "$organiser_expected")" == 1 ]]
+echo 'Organiser roster editing schema verified. No event roster was changed.'

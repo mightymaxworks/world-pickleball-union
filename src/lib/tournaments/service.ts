@@ -675,6 +675,11 @@ export async function changeRun(account:string,event:string,division:string,comm
       (SELECT count(*) FROM wpu_event_registration r JOIN wpu_studio_events e2 ON e2.id=r.event_id WHERE e2.id=e.id AND ${eligible(entrantKind,standalone)})=1`:""}`:"";
   const currentPeers=peerGuard!==null?`AND (SELECT json_group_array(json_array(division_id,revision)) FROM
     (SELECT division_id,revision FROM wpu_tournament_runs WHERE event_id=e.id AND division_id<>r.division_id ORDER BY division_id))=?`:"";
+  const externalReceipt=run.externalRoster&&lockIds?(await readExternalRoster(account,event,division))[0]:undefined;
+  if(run.externalRoster&&lockIds&&(!externalReceipt||externalReceipt.entries.filter(e=>lockIds!.includes(e.id)).some(e=>{
+    const candidate=run.candidates.find(p=>p.id===e.id);
+    return !candidate||candidate.label!==e.label||JSON.stringify(candidate.externalPlayers)!==JSON.stringify(e.players.map(p=>p.key));
+  })))return fail(409,"The roster changed. Reload before locking.");
   const lockedEntries=run.externalRoster?`SELECT count(*) FROM wpu_event_external_rosters x, json_each(x.entries_json) item
       WHERE x.event_id=r.event_id AND x.division_id=r.division_id AND json_extract(item.value,'$.id') IN (SELECT value FROM json_each(?))`:
     `SELECT count(*) FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id
@@ -683,14 +688,15 @@ export async function changeRun(account:string,event:string,division:string,comm
     SELECT r.event_id,r.division_id,?,?,?,?,?,?,? ${fromRegistration}
     WHERE ${scoped} AND r.division_id=? ${currentPlan} ${currentPeers} ${currentTeams} AND
       (? IS NULL OR (r.closes_at<=unixepoch() AND NOT ${activeOffers} AND
-        (${lockedEntries})=?))
+        (${lockedEntries})=?
+        ${run.externalRoster?"AND (? IS NULL OR (SELECT receipt FROM wpu_event_external_rosters WHERE event_id=r.event_id AND division_id=r.division_id)=?)":""}))
     ON CONFLICT(event_id,division_id) DO UPDATE SET revision=excluded.revision,state_json=excluded.state_json,
       public_json=coalesce(excluded.public_json,wpu_tournament_runs.public_json),
       public_revision=coalesce(excluded.public_revision,wpu_tournament_runs.public_revision),
       actor_account_id=excluded.actor_account_id,action=excluded.action,detail_json=excluded.detail_json
     WHERE wpu_tournament_runs.revision=? RETURNING revision`,
     [nextRevision,JSON.stringify(state),publish,publish?nextRevision:null,account,action,JSON.stringify(detail),event,account,division,...(planGuard?[planGuard.event,planGuard.schedule]:[]),...(peerGuard!==null?[peerGuard]:[]),...(teamGuard!==null?[teamGuard]:[]),
-      lockIds?1:null,JSON.stringify(lockIds??[]),lockIds?.length??0,run.revision]);
+      lockIds?1:null,JSON.stringify(lockIds??[]),lockIds?.length??0,...(run.externalRoster?[externalReceipt?.receipt??null,externalReceipt?.receipt??null]:[]),run.revision]);
   if(!rows.length)return fail(409,"The roster or workspace changed. Reload before saving.");
   return {ok:true as const,run:await runWorkspace(account,event,division,entrantKind,standalone)};
 }

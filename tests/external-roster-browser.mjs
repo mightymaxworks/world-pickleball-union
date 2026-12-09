@@ -24,3 +24,43 @@ export async function verifyExternalBrowser({base,organiser,title,csv}){
     console.log("Phone: typed CSV, reviewed four players, committed, and reached Live check-in.");
   }finally{await browser.close();}
 }
+
+export async function verifyOrganiserRosterBrowser({base,organiser,title,workbook}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const eq=organiser.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,eq),value:organiser.slice(eq+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio");
+    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await page.getByLabel("View",{exact:true}).selectOption("entries");
+    await page.getByRole("button",{name:"Add player to External Men",exact:true}).click();
+    await page.getByLabel("First Name",{exact:true}).fill("Mobile");
+    await page.getByLabel("Last Name",{exact:true}).fill("Player");
+    await page.getByLabel("Gender",{exact:true}).selectOption("male");
+    await page.getByRole("button",{name:"Save player",exact:true}).click();
+    await page.getByText("Player added.",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Import external roster for External Men",exact:true}).click();
+    for(const [title,suffix] of [["Excel","xlsx"],["CSV","csv"]]){
+      const path=await page.getByRole("link",{name:"Download "+title+" template",exact:true}).getAttribute("href");
+      assert.equal(path,"/templates/wpu-singles-roster."+suffix);
+      const asset=await page.request.get(base+path);
+      assert.equal(asset.status(),200);
+    }
+    await page.getByLabel("Upload Excel or CSV",{exact:true}).setInputFiles(workbook);
+    await page.getByRole("textbox",{name:"Roster CSV",exact:true}).filter({visible:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('textarea')?.value?.includes("Excel"));
+    await page.getByRole("button",{name:"Preview roster",exact:true}).click();
+    await page.getByRole("heading",{name:"Review 1 player",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Confirm roster import",exact:true}).click();
+    await page.getByText("1 player imported into External Men.",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Manage entries for External Men",exact:true}).click();
+    await page.getByRole("button",{name:"Edit event roster",exact:true}).click();
+    await page.getByRole("button",{name:"Edit Excel Player",exact:true}).click();
+    await page.getByLabel("Last Name",{exact:true}).fill("Corrected");
+    await page.getByRole("button",{name:"Save changes",exact:true}).click();
+    await page.getByText("Excel Corrected",{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+    console.log("Phone: added a player manually, imported Excel into the same roster and corrected a player.");
+  }finally{await browser.close();}
+}

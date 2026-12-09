@@ -16,3 +16,13 @@ test("external roster rejects contact columns, malformed CSV and over-capacity i
   assert.match(parseExternalCsv(header+"p1,One,\np2,Two,","singles",1,1).error,/capacity/);
   assert.match(parseExternalCsv(header+'p1,"nope,',"singles",4,1).error,/not closed/);
 });
+
+test("the organiser template accepts optional ID and DOB, but rejects invalid dates and accidental extra columns",()=>{
+  const header="first_name,last_name,gender,date_of_birth,player_id,team_id\n";
+  const singles=parseExternalCsv(header+"Kai,Wong,Male,,,","singles",4,1);
+  assert.deepEqual(singles.groups[0].players[0],{reference:"~row-1",name:"Kai Wong",details:{firstName:"Kai",lastName:"Wong",gender:"male",birthDate:null}});
+  assert.match(parseExternalCsv(header+"Kai,Wong,Male,2001-02-29,,,","singles",4,1).error,/date of birth/);
+  const doubles=parseExternalCsv(header+'Kai,Wong,Male,1991-02-28,,pair1\n"Lin, Mei",Wong,Female,,,pair1',"doubles",4,1);
+  assert.equal(doubles.groups[0].players[0].details.birthDate,"1991-02-28");
+  assert.equal(doubles.groups[0].players[1].name,"Lin, Mei Wong");
+});

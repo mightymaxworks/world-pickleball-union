@@ -426,7 +426,7 @@ test("a handicapped Open Doubles snapshot is participation-only while ordinary O
 
 test("unused registrations can switch atomically and imported test events can go offline and restore",async t=>{
  const db=fixture();t.after(()=>{db.close();delete globalThis[binding];});
- for(const file of ["studio","entries","registration-setup","external-rosters","archive"])db.exec(schema("wpu-event-"+file+"-v1.sql"));
+ for(const file of ["studio","entries","registration-setup","external-rosters","archive","organiser-roster"])db.exec(schema("wpu-event-"+file+"-v1.sql"));
  db.exec(schema("wpu-tournament-run-v1.sql"));
  const division={...newDivision("doubles",crypto.randomUUID(),[]),format:"round-robin"};
  const event=await createEvent("one","a",{...rally(),divisions:[division]});
