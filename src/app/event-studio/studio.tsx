@@ -62,7 +62,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
   const [liveDivision,setLiveDivision]=useState("");
   const [allLiveCourts,setAllLiveCourts]=useState(false);
   const [allPracticeCourts,setAllPracticeCourts]=useState(false);
-  const [schedulePreview,setSchedulePreview]=useState<{plan:string;version:number;initial?:{fixture:Fixture;source:DraftSource}}>();
+  const [schedulePreview,setSchedulePreview]=useState<{plan:string;version:number;initial?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean}}>();
   const [editingDrawFormat,setEditingDrawFormat]=useState(false);
   const [liveDivisions,setLiveDivisions]=useState<WorkspaceDivision[]>();
   const [practiceStarted,setPracticeStarted]=useState(false);
@@ -224,7 +224,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
     setReview(false);setConfirmation(null);
     toolbar.current?.querySelector<HTMLButtonElement>(".es-review-trigger")?.focus({preventScroll:true});
   }
-  function openRehearsal(plan?:string,initial?:{fixture:Fixture;source:DraftSource}){
+  function openRehearsal(plan?:string,initial?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean}){
     if(connected&&view==="edit"){
       if(scheduleDirty){setError("Save your court plan before starting rehearsal. Your changes are still here.");return;}
       if(plan&&(practiceProgress||liveCourtCopy)&&!window.confirm("Start a new preview? It replaces the current private rehearsal."))return;
@@ -240,15 +240,14 @@ export default function Studio({organisations,initialEvents,connected=false,priv
     if(scheduleDirty&&!window.confirm("The schedule still has unsaved changes. Open rehearsal with the last saved version?"))return;
     setScheduleDirty(false);setSchedulePreview(plan?{plan,initial,version:0}:undefined);setRehearsal(true);
   }
-  function previewSchedule(planId:string,workspace:ScheduleWorkspace){
+  function previewSchedule(planId:string,workspace:ScheduleWorkspace,timing:NonNullable<DraftSource["plan"]["timing"]>,useDivisionTiming:boolean){
     const plan=workspace.book.plans.find(p=>p.id===planId);
     if(!current||!plan)return "Save the event and try again.";
     if(dirty||savingDraft||busy)return "Your event changes must finish saving first. Try again when the draft is saved.";
     if(current.revision<workspace.eventRevision)return "This event was updated in another tab. Reload Event Studio to preview the latest draft.";
     const source={event:current,plan,revision:workspace.revision,book:workspace.book};
-    const timing=plan.timing??{minutes:20,rest:15};
     const counts=Object.fromEntries(current.draft.divisions.map(d=>[d.id,Math.min(d.capacity??8,MAX_EXPECTED_ENTRIES)]));
-    try{openRehearsal(planId,{source,fixture:draftFixture(source,timing,counts)});}
+    try{openRehearsal(planId,{source,useDivisionTiming,fixture:draftFixture(source,timing,counts,undefined,false,useDivisionTiming)});}
     catch(err){return err instanceof Error?err.message:"Couldn’t prepare the preview. Try adjusting the preview inputs.";}
   }
   function leave(closePreview:boolean) {

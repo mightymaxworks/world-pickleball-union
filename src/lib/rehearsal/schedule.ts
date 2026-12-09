@@ -48,8 +48,8 @@ class Calendar {
   }
   private mark(map:Map<number,Uint16Array>,id:number,a:number,b:number,amount:number) {
     let grid=map.get(id);
-    if(!grid) {grid=new Uint16Array(this.days*dayMinutes/step);map.set(id,grid);}
-    for(let n=Math.max(0,Math.floor(a/step));n<Math.min(grid.length,Math.ceil(b/step));n++)grid[n]+=amount;
+    if(!grid) {grid=new Uint16Array(this.days*dayMinutes);map.set(id,grid);}
+    for(let n=Math.max(0,Math.floor(a));n<Math.min(grid.length,Math.ceil(b));n++)grid[n]+=amount;
   }
   add(s:Slot,members:number[],amount=1) {
     this.mark(this.courts,s.court,begins(s),ends(s),amount);
@@ -61,10 +61,10 @@ class Calendar {
   }
   private busyUntil(grid:Uint16Array|undefined,start:number,end:number) {
     if(!grid)return start;
-    const to=Math.ceil(end/step);
-    for(let i=Math.floor(start/step);i<to;i++)if(grid[i]) {
+    const to=Math.ceil(end);
+    for(let i=Math.max(0,Math.floor(start));i<to;i++)if(grid[i]) {
       while(i<grid.length&&grid[i])i++;
-      return i*step;
+      return i;
     }
     return start;
   }

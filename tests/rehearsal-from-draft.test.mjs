@@ -6,6 +6,7 @@ import {scanConflicts,timingIssue} from "../src/lib/rehearsal/schedule.ts";
 import {playerCapacity} from "../src/lib/rehearsal/player-capacity.ts";
 import {absolute} from "../src/lib/rehearsal/schedule.ts";
 import {dependencies, resolve, slotId, standings} from "../src/lib/rehearsal/draw.ts";
+import { parseScheduleBook } from "../src/lib/scheduling/planner.ts";
 import {newDivision} from "../src/lib/events/competition.ts";
 
 const day="2027-06-03",open="10000000-0000-4000-8000-000000000001",mixed="10000000-0000-4000-8000-000000000002";
@@ -178,4 +179,17 @@ test("matching round-robin draft pins stay put and other field sizes retain the 
   assert.ok(fixture.settings.blocks.some(b=>b.previewOnly&&b.start===575&&b.end===600));
   const restaged=mergeRehearsalSettings(draft,fixture,fixture.settings,{courts:true,timing:false,windows:false});
   assert.deepEqual(restaged.plans[0].bookings,draft.plan.bookings);
+});
+
+test("whole-minute defaults can override individual timing without losing division windows or altering the plan",()=>{
+  const draft=source(), timing={minutes:12,rest:7};
+  draft.plan.timing=timing;
+  assert.deepEqual(parseScheduleBook(draft.book)?.plans[0].timing,timing);
+  const lab=createRehearsal(draftFixture(draft,timing,all,undefined,true,false));
+  assert.equal(lab.schedule.unplaced.length,0);
+  assert.deepEqual(lab.settings.divisionWindows[open],{days:[0],preferred:0,start:570,end:720,minutes:12,rest:7,split:false});
+  assert.equal(draft.plan.rules[0].minutes,25);
+  assert.ok([...lab.schedule.slots.values()].every(slot=>slot.minutes===12));
+  assert.equal(scanConflicts(lab.draw,lab.schedule,projection(lab),7).filter(c=>c.kind==="confirmed").length,0);
+  assert.equal(mergeRehearsalSettings(draft,lab.fixture,lab.settings,{timing:true,windows:false,courts:false})?.plans[0].timing.rest,7);
 });

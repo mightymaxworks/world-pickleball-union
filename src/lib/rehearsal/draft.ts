@@ -11,13 +11,13 @@ export type ConfirmedRoster={entries:ConfirmedEntry[];pending:number};
 export type DraftSource={event:EventRecord;plan:Plan;revision:number;book:ScheduleBook};
 export type KeepSettings={courts:boolean;windows:boolean;timing:boolean};
 
-export function draftFixture(source:DraftSource,timing:{minutes:number;rest:number},counts:Record<string,number>,roster?:ConfirmedRoster,stressOverlap=false):Fixture {
+export function draftFixture(source:DraftSource,timing:{minutes:number;rest:number},counts:Record<string,number>,roster?:ConfirmedRoster,stressOverlap=false,useDivisionTiming=true):Fixture {
   const {event,plan}=source,draft=event.draft;
   if(!isCalendarDate(draft.date)||plan.days[0]!==draft.date)throw new Error("The schedule must start on the event date. Update the event or Schedule first.");
   if(!draft.venue.trim())throw new Error("Add the tournament venue first.");
   if(!plan.courts.length||!plan.windows.length)throw new Error("Add courts and their opening hours in Schedule first.");
-  if(!Number.isInteger(timing.minutes)||timing.minutes<5||timing.minutes>120||timing.minutes%5||
-    !Number.isInteger(timing.rest)||timing.rest<0||timing.rest>240)throw new Error("Enter a match length in five-minute steps and a valid rest time.");
+  if(!Number.isInteger(timing.minutes)||timing.minutes<5||timing.minutes>120||
+    !Number.isInteger(timing.rest)||timing.rest<0||timing.rest>240)throw new Error("Enter a match length of 5–120 whole minutes and a rest time of 0–240 whole minutes.");
   if(!draft.divisions.length)throw new Error("Add at least one division before rehearsing your tournament.");
   const days=[...plan.days],courts=plan.courts.map((court,i)=>({id:i+1,name:court.name,venue:draft.venue}));
   const courtNumber=(id:string)=>plan.courts.findIndex(c=>c.id===id)+1;
@@ -31,7 +31,7 @@ export function draftFixture(source:DraftSource,timing:{minutes:number;rest:numb
     const unit=d.kind==="team"?"teams":isSinglesKind(d.kind)?"singles":"doubles";
     const calendar=plan.rules.find(rule=>rule.division===d.id);
     if(calendar)divisionWindows[d.id]={days:calendar.days.map(day=>days.indexOf(day)),preferred:calendar.preferred?days.indexOf(calendar.preferred):undefined,
-      start:calendar.start,end:calendar.end,minutes:calendar.minutes,rest:calendar.rest,split:calendar.split};
+      start:calendar.start,end:calendar.end,minutes:useDivisionTiming?calendar.minutes:timing.minutes,rest:useDivisionTiming?calendar.rest:timing.rest,split:calendar.split};
     if(roster) {
       const existing=roster.entries.filter(row=>row.division===d.id&&row.players.length===(unit==="singles"?1:unit==="doubles"?2:8));
       if(existing.length<2)notes.push(d.name+" has fewer than two confirmed entries. It has no matches to check.");

@@ -11,8 +11,8 @@ import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 import RehearsalHeading from "./rehearsal-heading";
 import RehearsalProgress from "./rehearsal-progress";
 
-export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending,runError,destination,initialPlan,embedded=false}:{draft:EventDraft;event?:EventRecord;
-  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onClose:()=>void;onOpenSchedule:()=>void;onStart:(fixture:Fixture,source:DraftSource)=>void;pending:boolean;runError?:string;destination?:View;initialPlan?:string;embedded?:boolean}){
+export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending,runError,destination,initialPlan,previewTiming,useDivisionTiming,embedded=false}:{draft:EventDraft;event?:EventRecord;
+  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onClose:()=>void;onOpenSchedule:()=>void;onStart:(fixture:Fixture,source:DraftSource)=>void;pending:boolean;runError?:string;destination?:View;initialPlan?:string;previewTiming?:{minutes:number;rest:number};useDivisionTiming?:boolean;embedded?:boolean}){
   const [state,setState]=useState<{workspace?:ScheduleWorkspace;error?:string}>({});
   const [planId,setPlanId]=useState(initialPlan??"");
   const [mode,setMode]=useState<"expected"|"confirmed">("expected");
@@ -32,7 +32,7 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
     return ()=>controller.abort();
   },[eventId,event?.revision,retry]);
   const ws=state.workspace,plan=ws?.book.plans.find(p=>p.id===planId)??ws?.book.plans[0];
-  const defaultTiming=plan?.timing??(draft.divisions.every(d=>plan?.rules.some(r=>r.division===d.id))?plan?.rules[0]:undefined);
+  const defaultTiming=previewTiming??plan?.timing??(draft.divisions.every(d=>plan?.rules.some(r=>r.division===d.id))?plan?.rules[0]:undefined);
   const ready=!!event&&!!ws&&!!plan?.windows.length&&!!draft.venue.trim()&&!!draft.date&&plan.days[0]===draft.date&&!!draft.divisions.length;
   async function run(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
@@ -51,7 +51,7 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
         if(item.revision!==event.revision)throw new Error("This draft changed. Reload the event before running rehearsal.");
         roster=item.roster;
       }
-      onStart(draftFixture(source,timing,counts,roster,mode==="expected"&&form.has("overlap")),source);
+      onStart(draftFixture(source,timing,counts,roster,mode==="expected"&&form.has("overlap"),form.has("divisionTiming")),source);
     }catch(err){setError(err instanceof Error?err.message:"Couldn’t prepare the rehearsal.");}
     finally{setLoadingRoster(false);}
   }
@@ -87,9 +87,10 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
         <details key={String(!!defaultTiming)}>
           <summary>Match length and rest time</summary>
           <div className="rh-inputs">
-            <label>Minutes per match if not set for a division<input name="minutes" type="number" min={5} max={120} step={5} required defaultValue={defaultTiming?.minutes??20}/></label>
+            <label>Minutes per match if not set for a division<input name="minutes" type="number" min={5} max={120} step={1} required defaultValue={defaultTiming?.minutes??20}/></label>
             <label>Minimum rest in minutes if not set for a division<input name="rest" type="number" min={0} max={240} required defaultValue={defaultTiming?.rest??15}/></label>
-            <p>Existing division windows, match lengths and rest rules take priority.</p>
+            <label className="rh-check"><input type="checkbox" name="divisionTiming" defaultChecked={useDivisionTiming??true}/> Use saved division timing overrides</label>
+            <p>Division day and court limits apply either way.</p>
           </div>
         </details>
         {error&&<p className="es-error" role="alert">{error}</p>}

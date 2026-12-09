@@ -3,12 +3,12 @@
 import PlayerLabel from "./player-label";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 
-export type TimelineItem={id:string;time:string;court:string;courtId?:string;title:string;division?:string;note?:string;state:"Upcoming"|"In play"|"Finished";action?:ReactNode;delay?:()=>void};
+export type TimelineItem={id:string;time:string;end?:string;court:string;courtId?:string;title:string;division?:string;note?:string;state:"Upcoming"|"In play"|"Finished";action?:ReactNode;delay?:()=>void};
 
 function MatchLine({item,next=false}:{item:TimelineItem;next?:boolean}){
   return <li className="es-timeline-match" data-state={item.state} data-time={item.time}>
     <div className="es-court-match-heading">
-      <time dateTime={item.time}>{item.time}</time>
+      <time dateTime={item.time}>{item.time}</time>{item.end&&<span>–{item.end}</span>}
       <span className="es-court-fixture-state">{next?"Up next":item.state}</span>
     </div>
     {item.division&&<small>{item.division}{item.note?" · "+item.note:""}</small>}

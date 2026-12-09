@@ -10,7 +10,7 @@ import { bookingIssue, defaultPlan, defaultRule, drawForPlan, generatePlan, MAX_
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 
 type View="estimate"|"courts"|"divisions"|"board";
-const views:readonly [View,string][]=[["estimate","Estimate timing"],["courts","Days & courts"],["divisions","Division windows"],["board","Court board"]];
+const views:readonly [View,string][]=[["estimate","Estimate extra days"],["courts","Days & courts"],["divisions","Division windows"],["board","Court board"]];
 
 const effectiveRule=(plan:Plan,d:Division)=>plan.rules.find(r=>r.division===d.id)??{...defaultRule(d),...plan.timing};
 const updateRules=(plan:Plan,rules:Rule[])=>({...plan,rules:[...plan.rules.filter(r=>!rules.some(x=>x.division===r.division)),...rules]});
@@ -19,13 +19,13 @@ function nextDay(day:string) {
 }
 type BoardItem={kind:"match";at:Placement;match:DrawMatch|undefined}|{kind:"booking";at:Booking};
 
-export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
+export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
   const [workspace,setWorkspace]=useState<ScheduleWorkspace>();
   const [book,setBook]=useState<ScheduleBook>();
   const [planId,setPlanId]=useState("baseline");
   const [loadAttempt,setLoadAttempt]=useState(0);
   const [loadError,setLoadError]=useState("");
-  const [view,setView]=useState<View>("estimate");
+  const [view,setView]=useState<View>("courts");
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const [previewError,setPreviewError]=useState("");
@@ -176,15 +176,24 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         </form>}
       </details>
       {comparing&&book.plans.length>1&&<ScenarioCompare plans={book.plans} divisions={draft.divisions}/>}
-      <nav className="es-schedule-steps" aria-label="Schedule setup">{views.map(([key,title],index)=><button type="button" key={key} className="es-section-tab" aria-pressed={view===key} onClick={()=>{setView(key);setMove(null);}}><span>{index+1}</span> {title}</button>)}</nav>
       <section className="es-schedule-panel" aria-label="Whole-event schedule">
-        <div className="es-schedule-title"><div><h2>Whole-event schedule</h2>
-          <p>Preview all divisions using expected entries and the saved court hours. Nothing goes live.</p>
-        </div>
-        {draft.divisions.length>0&&plan.windows.length>0&&<button type="button" className="es-primary" disabled={dirty} onClick={()=>{
-          if(workspace)setPreviewError(onPreview(plan.id,workspace)??"");
-        }}>Preview schedule</button>}
-        </div>
+        <div><h2>Plan your schedule</h2>
+          <p>Check whether all divisions fit on your courts. Uses expected entries. Nothing goes live.</p></div>
+        <form className="es-court-preview-form" key={plan.id+JSON.stringify(plan.timing)} onSubmit={e=>{
+          e.preventDefault();
+          const data=new FormData(e.currentTarget);
+          if(workspace&&!dirty)setPreviewError(onPreview(plan.id,workspace,{minutes:Number(data.get("matchMinutes")),rest:Number(data.get("restMinutes"))},data.has("divisionTiming"))??"");
+        }}>
+          <div className="es-court-preview-fields">
+            <label>Minutes per match<input name="matchMinutes" type="number" inputMode="numeric" min={5} max={120} step={1} required defaultValue={plan.timing?.minutes??20}/></label>
+            <label>Rest between matches (minutes)<input name="restMinutes" type="number" inputMode="numeric" min={0} max={240} step={1} required defaultValue={plan.timing?.rest??15}/></label>
+          </div>
+          <button type="submit" className="es-primary" disabled={dirty||!draft.divisions.length||!plan.windows.length}>Preview schedule</button>
+          {plan.rules.length>0&&<details><summary>Division timing</summary>
+            <label className="rh-check"><input type="checkbox" name="divisionTiming"/> Use saved timing overrides</label>
+            <p>By default, the times above apply to every division in this preview. Division day and court limits still apply.</p>
+          </details>}
+        </form>
         {!draft.divisions.length?<p>Add a division before previewing matches. <button type="button" className="es-back" onClick={goCompetition}>Open event settings</button></p>:
         !plan.windows.length?<p>Open at least one court before previewing matches. {view!=="courts"&&<button type="button" className="es-back" onClick={()=>setView("courts")}>Set court hours</button>}</p>:null}
         {dirty&&!saveError&&<p role="status">Saving court changes. The preview will use the saved plan.</p>}
@@ -196,6 +205,10 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
       {error&&<p className="es-error" role="alert" tabIndex={-1} ref={boardFeedback}>{error}</p>}
       {message&&<div className="es-schedule-move-result"><p className="es-message" role="status" tabIndex={-1} ref={error?undefined:boardFeedback}>{message}</p>
         {lastMove?.plan===plan.id&&<button type="button" className="es-secondary" onClick={undoMove}>Undo last move</button>}</div>}
+      <details className="es-schedule-scenario">
+        <summary>More court settings</summary>
+        <nav className="es-schedule-steps" aria-label="Schedule setup">{views.map(([key,title])=><button type="button" key={key} className="es-section-tab" aria-pressed={view===key} onClick={()=>{setView(key);setMove(null);}}>{title}</button>)}</nav>
+      </details>
       {view==="estimate"&&<EventTiming key={JSON.stringify([plan,draft.date,draft.divisions,draft.timezone])} draft={draft} plan={plan} eventId={eventId} published={published}
         onApply={next=>{update(()=>next);setMessage("Suggested days and timing added. Existing match pins and reservations are unchanged.");}}/>}
       {view==="courts"&&<CourtSetup key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}

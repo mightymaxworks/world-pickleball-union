@@ -29,7 +29,7 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
     const {data:{book,revision}}=await request(scheduleRoute+"?event="+control.id,{cookie:organiser});
     const tomorrow=new Date(Date.parse(date+"T00:00:00Z")+86400000).toISOString().slice(0,10);
     const sample={...book.plans[0],id:"two-day-qa",name:"Two-day clash check",days:[date,tomorrow],
-      windows:[date,tomorrow].flatMap(day=>book.plans[0].courts.map(c=>({date:day,court:c.id,start:540,end:day===date?720:1020}))),
+      windows:[date,tomorrow].flatMap(day=>book.plans[0].courts.map(c=>({date:day,court:c.id,start:540,end:day===date?600:1020}))),
       bookings:[{id:"club-clinic",date,court:"court-1",name:"Club clinic",start:540,minutes:30}]};
     await post(scheduleRoute,{event:control.id,revision,book:{plans:[...book.plans,sample]}});
     const before=(await request(scheduleRoute+"?event="+control.id,{cookie:organiser})).data;
