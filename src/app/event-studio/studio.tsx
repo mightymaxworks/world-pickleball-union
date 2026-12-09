@@ -42,7 +42,7 @@ function activity(kind: ActivityKind):Activity {
 
 export default function Studio({organisations,initialEvents,connected=false,privateTeamCourts=false}:{organisations:Organisation[];initialEvents:EventRecord[];connected?:boolean;privateTeamCourts?:boolean}) {
   const [events,setEvents]=useState(initialEvents);
-  const [eventFilter,setEventFilter]=useState<"all"|"draft"|"public"|"past">("all");
+  const [eventFilter,setEventFilter]=useState<"all"|"draft"|"public"|"past"|"archived">("all");
   const [eventSearch,setEventSearch]=useState("");
   const [occasionTemplates,setOccasionTemplates]=useState(false);
   const [organisation,setOrganisation]=useState(organisations[0].id);
@@ -91,6 +91,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
   const [error,setError]=useState("");
   const [confirmation,setConfirmation]=useState<"publish"|"unpublish"|null>(null);
   const [review,setReview]=useState(false);
+  const [confirmDelete,setConfirmDelete]=useState(false);
   const reviewHeading=useRef<HTMLHeadingElement>(null);
   const toolbar=useRef<HTMLDivElement>(null);
   const confirmPrompt=useRef<HTMLParagraphElement>(null);
@@ -222,6 +223,20 @@ export default function Studio({organisations,initialEvents,connected=false,priv
     }
     finally { mutation.current=false;if(background)setSavingDraft(false);else setBusy(false); }
   }
+  async function archiveEvent(event:EventRecord,restore=false){
+    if(mutation.current)return;
+    mutation.current=true;setBusy(true);setMessage("");setError("");
+    try{
+      const response=await fetch("/api/event-studio",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:restore?"restore":"archive",id:event.id,revision:event.revision})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Couldn’t update the event.");
+      setEvents(data.events);setConfirmDelete(false);setCurrent(null);setView("list");
+      setEventFilter(restore?"draft":"archived");setEventSearch("");
+      setMessage(restore?"Event restored as a private draft. Registration stays paused.":"Event deleted from active events and taken offline. You can restore it from Deleted.");
+    }catch(err){setError(err instanceof Error?err.message:"Couldn’t update the event.");}
+    finally{mutation.current=false;setBusy(false);}
+  }
   function preview() {
     setAudience("player");setView("preview");setConfirmation(null);setReview(false);
     if(!connected)window.scrollTo({top:0});
@@ -277,7 +292,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
   if(view==="list"){
     const hosted=events.filter(e=>e.organisation.id===organisation);
     const localDate=new Intl.DateTimeFormat("sv-SE").format(new Date());
-    const visible=hosted.filter(e=>(eventFilter==="all"||
+    const visible=hosted.filter(e=>(e.archived?eventFilter==="archived":eventFilter==="all"||
       eventFilter==="draft"&&e.publishedRevision!==e.revision||
       eventFilter==="public"&&e.publishedRevision!==null||
       eventFilter==="past"&&e.publishedRevision!==null&&!!e.draft.date&&e.draft.date<localDate)&&
@@ -285,6 +300,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
     return <div className={"es-start es-workspace-home"+(connected?" es-connected-lobby":"")}>
       <section className="es-start-top"><div><p className="es-kicker">Event Studio · <strong>{organiser.name}</strong></p><h1>Your events</h1>
         <p>Pick up where you left off, or start a new event.</p>
+        {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
         <div className="es-actions"><button className="es-primary" onClick={()=>start([],true)}>Create a tournament</button>
         <button className="es-secondary" aria-expanded={occasionTemplates} onClick={()=>setOccasionTemplates(v=>!v)}>Other event types</button></div></div>
         {organisations.length>1&&<div className="es-org-switch"><label htmlFor="es-organisation">Hosting organisation</label>
@@ -296,10 +312,13 @@ export default function Studio({organisations,initialEvents,connected=false,priv
         <strong>{t.title}</strong><span>{t.description}</span></button>)}</div></section>}
       <section className="es-saved" aria-label="Your event list">
         <div className="es-home-filters"><nav className="es-studio-sections" aria-label="Filter events">
-          {([["all","All events"],["draft","Drafts"],["public","Published"],["past","Past"]] as const).map(([key,label])=><button key={key} type="button" className="es-section-tab" aria-pressed={eventFilter===key} onClick={()=>setEventFilter(key)}>{label}</button>)}
+          {([["all","All events"],["draft","Drafts"],["public","Published"],["past","Past"],["archived","Deleted"]] as const).map(([key,label])=><button key={key} type="button" className="es-section-tab" aria-pressed={eventFilter===key} onClick={()=>setEventFilter(key)}>{label}</button>)}
         </nav><label>Find an event<input type="search" value={eventSearch} onChange={e=>setEventSearch(e.target.value)} placeholder="Event name"/></label></div>
         {!visible.length&&<p className="es-blank">{hosted.length?"No events match this view.":"No events yet. Create a tournament or choose another event type."}</p>}
-        {visible.map(e=><button className="es-existing" key={e.id} onClick={()=>open(e)}>
+        {visible.map(e=>e.archived?<article className="es-existing" key={e.id}>
+          <span><strong>{e.draft.title||"Untitled event"}</strong><small>Offline · no new entries</small></span>
+          <button className="es-secondary" type="button" disabled={busy} onClick={()=>void archiveEvent(e,true)}>Restore as draft</button>
+        </article>:<button className="es-existing" key={e.id} onClick={()=>open(e)}>
           <span><strong>{e.draft.title||"Untitled event"}</strong><small>{displayDate(e.draft.date)}{e.draft.venue?" · "+e.draft.venue:""}</small></span>
           <WorkspaceStatus tone={e.publishedRevision===e.revision?"ready":"neutral"}>{e.publishedRevision===null?"Continue draft":e.publishedRevision===e.revision?"Published · Open event":"Unpublished edits"}</WorkspaceStatus>
         </button>)}
@@ -481,6 +500,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
     view={workspaceView} rehearsalNeedsSetup={rehearsalNeedsSetup} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
     milestones={summary} showNewton={!teamPractice}
     canEditPage={mode==="prepare"} onPreview={preview} onReview={openReview}
+    onDelete={()=>{setError("");setConfirmDelete(true);}}
     onSettings={()=>{setView("edit");chooseMode("prepare");eventSetup("competition");}}
     onMode={m=>{if(view==="preview")setView("edit");setReview(false);setConfirmation(null);chooseMode(m);}}
     onView={v=>{if(view==="preview")setView("edit");setReview(false);setConfirmation(null);chooseView(v);}}
@@ -508,6 +528,13 @@ export default function Studio({organisations,initialEvents,connected=false,priv
       })}</div>
       {!editingDrawFormat&&(dirty||savingDraft||draftSaveError)&&<p className="es-format-save" role="status">{draftFeedback}</p>}
     </section>}
+    {confirmDelete&&<WorkspacePanel title="Delete event?" onClose={()=>{if(!busy)setConfirmDelete(false);}}>
+      <p><strong>{current.draft.title||"Untitled event"}</strong> will go offline, including any public results. It will move to Deleted, where you can restore it as a private draft.</p>
+      {(dirty||scheduleDirty)&&<p>Save or discard your current edits before deleting the event.</p>}
+      {error&&<p role="alert">{error}</p>}
+      <div className="es-actions"><button type="button" className="es-secondary" disabled={busy} onClick={()=>setConfirmDelete(false)}>Cancel</button>
+        <button type="button" className="es-primary" disabled={busy||savingDraft||dirty||scheduleDirty} onClick={()=>void archiveEvent(current)}>Delete event</button></div>
+    </WorkspacePanel>}
     {showCourtImpact&&courtImpact&&<WorkspacePanel title="Court impact" onClose={()=>setShowCourtImpact(false)}>
       <p>{courtImpact.summary}</p>
       {courtImpact.changes.length>0&&<ul>{courtImpact.changes.map((change,i)=><li key={i}>{change}</li>)}</ul>}

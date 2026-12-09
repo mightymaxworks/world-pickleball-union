@@ -116,3 +116,24 @@ fi
 [[ "$(scalar "$external_registry")" == "$external_sha" && "$(scalar "$external_expected")" == 4 ]]
 d1 --command 'PRAGMA foreign_key_check(wpu_event_external_rosters);' | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
 echo 'External roster schema verified. No event was enabled, no roster was imported, and no registration or publication changed.'
+
+readonly archive_file=wpu-event-archive-v1.sql
+archive_sha=$(sha256sum "database/$archive_file" | cut -d' ' -f1)
+archive_expected="SELECT count(*) AS n FROM sqlite_master WHERE
+  (type='table' AND name='wpu_studio_event_archives')
+  OR (type='trigger' AND name IN ('wpu_event_archive_apply','wpu_event_archive_no_publish'));"
+archive_registry="SELECT coalesce((SELECT sha256 FROM wpu_schema_migrations WHERE filename='$archive_file'),'missing') AS n;"
+archive_logged=$(scalar "$archive_registry")
+if [[ "$archive_logged" == missing ]]; then
+  [[ "$(scalar "$archive_expected")" == 0 ]]
+  if [[ "$1" == inspect ]]; then echo 'Event archive schema is pending.'; exit 0; fi
+  "$wrangler" d1 time-travel info "$database"
+  archive_batch=$(mktemp)
+  trap 'rm -f "${batch:-}" "${setup_batch:-}" "${run_batch:-}" "${schedule_batch:-}" "${external_batch:-}" "$archive_batch"' EXIT
+  cat "database/$archive_file" > "$archive_batch"
+  printf "\nINSERT INTO wpu_schema_migrations(filename,sha256) VALUES('%s','%s');\n" "$archive_file" "$archive_sha" >> "$archive_batch"
+  d1 --yes --file "$archive_batch" >/dev/null
+fi
+[[ "$(scalar "$archive_registry")" == "$archive_sha" && "$(scalar "$archive_expected")" == 3 ]]
+d1 --command 'PRAGMA foreign_key_check(wpu_studio_event_archives);' | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
+echo 'Event archive schema verified. No event was archived.'

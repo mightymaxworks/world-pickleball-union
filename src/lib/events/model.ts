@@ -14,7 +14,7 @@ export type EventDraft = { title: string; date: string; timezone: string; venue:
 export type Organisation = { id: string; name: string };
 export type EventRecord = {
   id: string; organisation: Organisation; slug: string; revision: number; publishedRevision: number | null;
-  draft: EventDraft; updatedAt: string;
+  draft: EventDraft; updatedAt: string; archived?: boolean;
 };
 export type PublicEvent = { organiser: string; programme: EventDraft; tiers?: TiersByDivision };
 export const MAX_ACTIVITIES = 16;

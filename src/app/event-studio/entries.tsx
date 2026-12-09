@@ -9,7 +9,7 @@ import type { Division } from "@/lib/events/competition";
 
 type Choice={id:string;name:string;kind:PilotKind};
 type Roster={more:boolean;items:{id:string;status:EntryStatus;lead:string;partner:string|null}[]};
-export type EntryWorkspace={externalImport?:boolean;payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
+export type EntryWorkspace={externalImport?:boolean;externalDivisions?:string[];payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
   live?:{id:string;name:string;started:boolean;published:boolean}[]|null;singlesLive?:boolean;
   share?:{title:string;date:string;venue:string;divisions:string[];results:string[]}|null};
 export type EntryTarget={id?:string;nonce:number};
@@ -231,6 +231,10 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     });
   }
   function backToDivisions(){setSelecting(false);setSelection([]);show({kind:"overview"});}
+  function switchToImports(){
+    if(!window.confirm("Close and remove this event’s unused WPU sign-ups so you can import a roster? Saved setup details are kept. No player entries will be deleted."))return;
+    void mutate({action:"prepare-external"},()=>done("Unused WPU sign-ups removed. Choose Import external roster for an eligible division."));
+  }
   const title=panel.kind==="edit"?editing.length===1?editing[0].name:"Edit selected divisions":
     panel.kind==="import"?"Import external roster":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":"Registration & payments";
   return <section className="es-comp es-registration" aria-labelledby="es-registration-title">
@@ -265,6 +269,8 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
             <button className="es-primary" type="button" disabled={!chosen.length||!canConfigure} onClick={()=>show({kind:"edit",ids:chosen})}>Edit selected{chosen.length?" ("+chosen.length+")":""}</button>
           </>:configurable.length>1&&<button className="es-secondary" type="button" disabled={!canConfigure} onClick={()=>setSelecting(true)}>Set up multiple divisions</button>}</div>
         </div>
+        {workspace.externalImport&&page.publishedCurrent&&!!workspace.externalDivisions?.length&&[...live.values()].some(r=>!r.external)&&
+          <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy||!fresh} onClick={switchToImports}>Switch to external roster</button></div>}
         {!rows.length?<div className="es-reg-empty"><p>No divisions yet. Add them in Competition before setting up entries.</p>
           <button type="button" className="es-secondary" onClick={goCompetition}>Go to Competition</button></div>:
           <ul className="es-reg-divisions" aria-label="Divisions">{rows.map(d=>{
@@ -284,7 +290,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
               {!selecting&&<div className="es-reg-actions es-reg-row-actions">
                 {registration?<button type="button" className="es-secondary" aria-label={"Manage entries for "+d.name} onClick={()=>show({kind:"manage",id:d.id})}>Manage entries</button>:canEdit&&<>
                   {workspace.externalImport&&page.publishedCurrent&&[...live.values()].every(r=>r.external)?
-                    (choice.kind==="singles"||choice.kind==="doubles")&&<button className="es-secondary" type="button"
+                    workspace.externalDivisions?.includes(d.id)&&<button className="es-secondary" type="button"
                       aria-label={"Import external roster for "+d.name} onClick={()=>show({kind:"import",id:d.id})}>Import external roster</button>:null}
                   {!externalOnly&&stage==="ready"&&<button type="button" className="es-primary" aria-label={"Open registration for "+d.name} onClick={()=>show({kind:"open",id:d.id})}>Open registration</button>}
                   {!externalOnly&&<button type="button" className={stage==="ready"?"es-back":"es-secondary"} aria-label={(setup?"Edit settings for ":"Set up ")+d.name}

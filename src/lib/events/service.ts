@@ -21,21 +21,31 @@ function toRecord(row: Record<string,unknown>): EventRecord {
   if (!draft) throw new Error("Invalid stored event draft");
   return { id:String(row.id), organisation:{id:String(row.organisation_id),name:String(row.organiser)},
     slug:String(row.slug), revision:Number(row.revision), publishedRevision:row.published_revision===null ? null : Number(row.published_revision),
-    draft, updatedAt:String(row.updated_at) };
+    draft, updatedAt:String(row.updated_at),...(row.archived===1?{archived:true}:{}) };
 }
 
 const eventFields = `SELECT e.id,e.organisation_id,o.name AS organiser,e.slug,e.revision,
  e.draft_json,e.published_revision,e.updated_at FROM wpu_studio_events e
  JOIN wpu_organisations o ON o.id=e.organisation_id`;
 
+export async function eventArchiveReady() {
+  const [row]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='wpu_studio_event_archives'");
+  return row?.n===1;
+}
+
 export async function listEvents(account: string) {
   // Empty result is also the response for accounts which lost their scope.
-  return (await queryD1(`${eventFields} WHERE ${eligible("e.organisation_id")}
-    ORDER BY e.updated_at DESC,e.id LIMIT 100`,[account])).map(toRecord);
+  const fields=await eventArchiveReady()
+    ? eventFields.replace("FROM wpu_studio_events",",EXISTS(SELECT 1 FROM wpu_studio_event_archives a WHERE a.event_id=e.id) AS archived FROM wpu_studio_events")
+    : eventFields;
+  return (await queryD1(`${fields} WHERE ${eligible("e.organisation_id")}
+    ORDER BY ${fields===eventFields?"":"archived,"}e.updated_at DESC,e.id LIMIT 100`,[account])).map(toRecord);
 }
 
 export async function getEvent(account: string, id: string) {
-  const [row] = await queryD1(`${eventFields} WHERE e.id=? AND ${eligible("e.organisation_id")}`,[id,account]);
+  const available=await eventArchiveReady();
+  const [row] = await queryD1(`${eventFields} WHERE e.id=? AND ${eligible("e.organisation_id")}
+    ${available?"AND NOT EXISTS(SELECT 1 FROM wpu_studio_event_archives a WHERE a.event_id=e.id)":""}`,[id,account]);
   return row ? toRecord(row) : null;
 }
 
@@ -68,13 +78,33 @@ export async function changeEvent(account: string, id: string, revision: number,
   const result=await queryD1(`UPDATE wpu_studio_events SET ${mutation}, actor_account_id=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
     WHERE id=? AND revision=? AND published_revision IS ? AND ${eligible("wpu_studio_events.organisation_id")} RETURNING id`,
     [...params,account,id,revision,current.publishedRevision,account]).catch((error:unknown)=>{
-      if (error instanceof Error && error.message.includes("registration locks published division rules")) return null;
+      if (error instanceof Error && (error.message.includes("locks published division rules")||error.message.includes("archived event cannot be published"))) return null;
       throw error;
     });
   if (!result) return {status:"invalid" as const,issues:["Registration locks the published division, date and venue. An event with active entries cannot be taken offline."]};
   const event=await getEvent(account,id);
   if (!event) return { status:"missing" as const };
   return result.length ? {status:"ok" as const,event} : {status:"stale" as const};
+}
+
+export async function setEventArchived(account:string,id:string,revision:number,archive:boolean) {
+  if(!await eventArchiveReady())return "unavailable";
+  const params=[id,revision,account];
+  if(!archive){
+    const rows=await queryD1(`DELETE FROM wpu_studio_event_archives WHERE event_id IN (
+      SELECT e.id FROM wpu_studio_events e WHERE e.id=? AND e.revision=? AND ${eligible("e.organisation_id")}
+    ) RETURNING event_id`,params);
+    return rows.length?"ok":"conflict";
+  }
+  try{
+    const rows=await queryD1(`INSERT INTO wpu_studio_event_archives(event_id,actor_account_id)
+      SELECT e.id,? FROM wpu_studio_events e WHERE e.id=? AND e.revision=? AND ${eligible("e.organisation_id")}
+      ON CONFLICT(event_id) DO NOTHING RETURNING event_id`,[account,...params]);
+    return rows.length?"ok":"conflict";
+  }catch(error){
+    if(error instanceof Error&&error.message.includes("event has WPU entry history"))return "entries";
+    throw error;
+  }
 }
 
 export async function getPublicEvent(slug: string): Promise<PublicEvent | null> {

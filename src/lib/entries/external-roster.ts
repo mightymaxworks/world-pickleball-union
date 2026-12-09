@@ -1,5 +1,6 @@
 import { createHash,randomUUID } from "node:crypto";
 import { organiserPredicate } from "../events/organiser-scope.ts";
+import { type Division } from "../events/competition.ts";
 import { type EventRecord } from "../events/model.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { externalRosterEnabled, type Entrant } from "../tournaments/entrant.ts";
@@ -16,6 +17,18 @@ export async function externalRosterReady(event:string) {
   const [schema]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('wpu_event_external_rosters','wpu_external_roster_attach','wpu_external_roster_no_mixed_registration','wpu_external_roster_keep_published')");
   return schema?.n===4;
 }
+export async function prepareExternalRoster(account:string,event:EventRecord){
+  if(!await externalRosterReady(event.id))return bad(404,"External roster import is not enabled here.");
+  if(event.publishedRevision!==event.revision)return bad(409,"Publish the current division setup before switching to imported entries.");
+  if(!event.draft.divisions.some(canImportExternalDivision))return bad(422,"Set up an eligible Open Singles or Open Doubles division first.");
+  const rows=await queryD1(`DELETE FROM wpu_event_registration AS r WHERE r.event_id=? AND r.closes_at>0
+    AND EXISTS(SELECT 1 FROM wpu_studio_events e WHERE e.id=r.event_id AND e.revision=? AND e.published_revision=e.revision AND ${organiserPredicate("e.organisation_id")})
+    AND NOT EXISTS(SELECT 1 FROM wpu_event_entries t WHERE t.event_id=r.event_id)
+    AND NOT EXISTS(SELECT 1 FROM wpu_tournament_runs x WHERE x.event_id=r.event_id)
+    RETURNING division_id`,[event.id,event.revision,account]);
+  if(!rows.length)return bad(409,"No unused WPU registration could be removed. An event with entry history or a saved live draw cannot switch to imported entries.");
+  return {ok:true as const,removed:rows.length};
+}
 export async function externalSinglesInUse(event:string) {
   const [row]=await queryD1("SELECT 1 AS enabled FROM wpu_event_registration WHERE event_id=? AND kind='singles' AND closes_at=0 LIMIT 1",[event]);
   return !!row;
@@ -25,12 +38,15 @@ export async function readExternalRoster(account:string,event:string,division?:s
     WHERE e.id=? AND ${organiserPredicate("e.organisation_id")} ${division?"AND x.division_id=?":""} ORDER BY x.division_id`,[event,account,...(division?[division]:[])]);
   return rows.map(r=>({divisionId:String(r.division_id),receipt:String(r.receipt),entries:JSON.parse(String(r.entries_json)) as ExternalEntrant[]}));
 }
+export function canImportExternalDivision(division:Division){
+  return (division.kind==="singles"||division.kind==="doubles")&&!division.minimumAge&&canRegisterDivision(division)&&
+    (division.format==="pools"||division.format==="round-robin")&&!!division.capacity;
+}
 export async function importExternalRoster(account:string,event:EventRecord,divisionId:string,csv:unknown,receipt:unknown,preview:boolean){
   if(!await externalRosterReady(event.id))return bad(404,"External roster import is not enabled here.");
   if(event.publishedRevision===null||event.publishedRevision!==event.revision)return bad(409,"Publish the current division setup before importing. This does not open WPU registration.");
   const division=event.draft.divisions.find(d=>d.id===divisionId);
-  if(!division||(division.kind!=="singles"&&division.kind!=="doubles")||division.minimumAge||!canRegisterDivision(division)||
-    (division.format!=="pools"&&division.format!=="round-robin")||!division.capacity)
+  if(!division||!canImportExternalDivision(division)||(division.kind!=="singles"&&division.kind!=="doubles")||!division.capacity)
     return bad(422,"Use Open Singles or Open Doubles, without eligibility restrictions, in Round Robin or Pools + Knockout.");
   const max=division.format==="pools"?MAX_POOL_PAIRS:MAX_PAIRS;
   const min=division.format==="pools"?MIN_POOL_PAIRS:MIN_PAIRS;

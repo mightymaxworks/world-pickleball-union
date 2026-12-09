@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "world-pickleball-union",
   "keep_vars": true,
+  "vars": {"WPU_EXTERNAL_ROSTER_EVENT_ID": "6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7"},
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-11-18",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],

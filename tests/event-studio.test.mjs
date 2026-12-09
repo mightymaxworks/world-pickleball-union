@@ -7,7 +7,9 @@ import { canReviewSanctions, decideSanction, organiserSanctions, sanctionQueue, 
 import { evenStartingScores, startingScoreFor } from "../src/lib/events/starting-score.ts";
 import { readEvidence } from "../src/lib/events/sanction.ts";
 import { changeDoublesCategory, changeSinglesCategory, describeEntry, newDivision, nextDivisionName, planDivisions, MAX_DIVISIONS } from "../src/lib/events/competition.ts";
-import { changeEvent, createEvent, eventStudioReady, getEvent, getPublicEvent, listEvents, listOrganisations } from "../src/lib/events/service.ts";
+import { changeEvent, createEvent, eventStudioReady, getEvent, getPublicEvent, listEvents, listOrganisations, setEventArchived } from "../src/lib/events/service.ts";
+
+import { importExternalRoster,prepareExternalRoster } from "../src/lib/entries/external-roster.ts";
 
 const schema=filename=>readFileSync(new URL("../database/"+filename,import.meta.url),"utf8");
 const activity=(time,title="Beginner clinic")=>({id:crypto.randomUUID(),kind:"clinic",title,time,location:"Court 1",description:"A coached warm-up."});
@@ -420,4 +422,44 @@ test("a handicapped Open Doubles snapshot is participation-only while ordinary O
  const page=await getPublicEvent(event.slug);
  assert.deepEqual(page.tiers,{[regular.id]:"T5"});
  assert.deepEqual(page.programme.divisions[0].startingScore,handicapPlan());
+});
+
+test("unused registrations can switch atomically and imported test events can go offline and restore",async t=>{
+ const db=fixture();t.after(()=>{db.close();delete globalThis[binding];});
+ for(const file of ["studio","entries","registration-setup","external-rosters","archive"])db.exec(schema("wpu-event-"+file+"-v1.sql"));
+ db.exec(schema("wpu-tournament-run-v1.sql"));
+ const division={...newDivision("doubles",crypto.randomUUID(),[]),format:"round-robin"};
+ const event=await createEvent("one","a",{...rally(),divisions:[division]});
+ globalThis[binding].env.WPU_EXTERNAL_ROSTER_EVENT_ID=event.id;
+ const {event:published}=await changeEvent("one",event.id,1,"publish");
+ function register(){
+  db.prepare(`INSERT INTO wpu_event_registration VALUES(?,?,?,?,?, ?,0,'SGD','','',?,?,'Eastside Courts','Asia/Singapore',0)`)
+    .run(event.id,division.id,division.name,"doubles",division.capacity,Math.floor(Date.now()/1000)+3600,JSON.stringify(division),event.draft.date);
+ }
+ register();
+ db.prepare(`INSERT INTO wpu_event_entries(id,event_id,division_id,lead_id,status,reserved,created_at)
+   VALUES('held',?,?,'p2','invited',1,0)`).run(event.id,division.id);
+ assert.equal((await prepareExternalRoster("one",published)).status,409);
+ assert.equal(await setEventArchived("one",event.id,1,true),"entries");
+ assert.equal(db.prepare("SELECT paused FROM wpu_event_registration").get().paused,0);
+ db.exec("DELETE FROM wpu_event_entries WHERE id='held'");
+ assert.equal((await prepareExternalRoster("two",published)).status,409);
+ assert.equal((await prepareExternalRoster("one",published)).removed,1);
+ const csv="player_id,player_name,team_id\na,Ada,one\nb,Bea,one\nc,Chen,two\nd,Dee,two\ne,Elle,three\nf,Fox,three\ng,Gray,four\nh,Hana,four";
+ const preview=await importExternalRoster("one",published,division.id,csv,undefined,true);
+ assert.ok(preview.ok,JSON.stringify(preview));
+ assert.equal((await importExternalRoster("one",published,division.id,csv,preview.receipt,false)).imported,4);
+ assert.equal((await changeEvent("one",event.id,1,"unpublish")).status,"invalid");
+ assert.equal(await setEventArchived("two",event.id,1,true),"conflict");
+ assert.equal(await setEventArchived("one",event.id,1,true),"ok");
+ assert.equal(await getPublicEvent(event.slug),null);
+ assert.equal(await getEvent("one",event.id),null);
+ const [archived]=await listEvents("one");
+ assert.equal(archived.archived,true);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM wpu_event_external_rosters").get().n,1);
+ assert.equal(await setEventArchived("one",event.id,1,false),"conflict");
+ assert.equal(await setEventArchived("one",event.id,archived.revision,false),"ok");
+ assert.equal((await getEvent("one",event.id)).publishedRevision,null);
+ assert.equal(await getPublicEvent(event.slug),null);
+ assert.equal((await changeEvent("one",event.id,archived.revision,"publish")).status,"ok");
 });
