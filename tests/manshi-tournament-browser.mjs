@@ -237,3 +237,36 @@ export async function verifyEventCourtHandoff({base,organiser,title,moves}){
     console.log("The private two-division schedule and single Live review work on mobile.");
   }finally{await browser.close();}
 }
+
+export async function verifyManshiCloseout({base,organiser,title}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    for(const width of [390,1440]){
+      const page=await browser.newPage({viewport:{width,height:900},isMobile:width===390,hasTouch:width===390});
+      page.setDefaultTimeout(12000);
+      const split=organiser.indexOf("=");
+      await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
+      await page.goto(base+"/event-studio");
+      await page.getByRole("button",{name:new RegExp(title)}).click();
+      await page.getByRole("button",{name:"Live",exact:true}).click();
+      if(width===390)await page.getByLabel("View",{exact:true}).selectOption("results");
+      else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Results/}).click();
+      await page.getByRole("combobox",{name:"Division",exact:true}).selectOption({label:"Men’s Singles"});
+      await page.getByText("Recent corrections",{exact:true}).click();
+      await page.getByText("Verified final score slip",{exact:false}).waitFor();
+      await page.getByText("Recorded before latest publication",{exact:false}).first().waitFor();
+      const closeout=page.getByRole("region",{name:"Division closeout"});
+      for(const [name,extension] of [["Download verified matches (CSV)","csv"],["Download organiser audit (JSON)","json"]]){
+        const link=closeout.getByRole("link",{name,exact:true});
+        const pending=page.waitForEvent("download");
+        await link.click();
+        const download=await pending;
+        assert.equal(await download.failure(),null);
+        assert.ok(download.suggestedFilename().endsWith("."+extension));
+      }
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+      await page.close();
+    }
+    console.log("Division closeout files and correction history passed on phone and desktop.");
+  }finally{await browser.close();}
+}

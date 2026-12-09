@@ -164,6 +164,9 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   assert.equal(current.seasons[0].points,105);
   assert.equal(current.seasons[0].counted,1);
   assert.ok(current.records[0].revision>originalRevision);
+  const {data:exported}=await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,division:division.id,view:"export",file:"json"}),{cookie:organiser});
+  assert.deepEqual(exported.publications.map(p=>p.provisional.awards[champion].points),[150,105]);
+  assert.equal(exported.publications[1].replaces,originalRevision);
   const audit=editions();
   assert.equal(audit.length,2);
   assert.deepEqual(run.provisionalPublications.map(row=>row.edition.awards[champion].points),[105,150]);

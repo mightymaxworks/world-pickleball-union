@@ -110,6 +110,8 @@ The organiser’s knockout ladder shows the proposed venue-local date and time, 
 2. **Prove the organiser workflow before adding modules.** The organiser runs check-in, draw locks, court delays, scoring, publication and corrections from the existing workspace. Verify exports, Passport records and awarded points, then expand live formats. The referee desk is a later module, not a dependency for this release.
 3. **Prove the whole day.** Run singles and doubles across shared courts and more than one venue day using only the organiser workspace. Verify the start displayed in the ladder, publication, score correction and the resulting Passport history before claiming broader live-format support.
 
+For the independent organiser pass, use the fictional [Match Day Test Cup](engineering/MATCH-DAY-SIGNOFF.md). Verified matches CSV and the private organiser audit are available by division after publication. They do not change the public result or rankings.
+
 ### Manshi regression command
 
 Run after building. The browser option uses Playwright Chromium. The fixture writes only to temporary local storage and never calls a production WPU endpoint.
