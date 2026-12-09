@@ -28,7 +28,7 @@ try{
     assert.equal(create.status(),201,await create.text());
     const {event}=await create.json(), publicURL=base+"/events/"+event.slug;
     const writes=[];
-    page.on("request",r=>{if(r.method()==="POST"&&new URL(r.url()).pathname.startsWith("/api/event-studio"))writes.push(r.postDataJSON().action);});
+    page.on("request",r=>{if(r.method()==="POST"&&["/api/event-studio","/api/event-studio/entries","/api/event-studio/run"].includes(new URL(r.url()).pathname))writes.push(r.postDataJSON().action);});
     await page.goto(base+"/event-studio");
     await page.getByRole("button",{name:new RegExp(title)}).click();
     assert.equal((await visitor.request.get(publicURL)).status(),404);
@@ -40,27 +40,83 @@ try{
     await share.getByRole("button",{name:"Copy link",exact:true}).click();
     await share.getByRole("status").filter({hasText:"Event link copied."}).waitFor();
     assert.equal(await clipboard(),publicURL);
-    await share.getByRole("button",{name:"Copy announcement"}).click();
-    await share.getByRole("status").filter({hasText:"Announcement copied."}).waitFor();
+    const kit=page.getByRole("dialog",{name:"Share kit"});
+    const openKit=()=>share.getByRole("button",{name:"Create share kit"}).click();
+    await openKit();
+    const message=kit.getByLabel("Your message",{exact:true});
+    const caption=kit.locator("[data-share-caption]");
+    const copyAnnouncement=async()=>{
+      await kit.getByRole("button",{name:"Copy announcement",exact:true}).click();
+      await kit.getByRole("status").filter({hasText:"Announcement copied."}).waitFor();
+    };
+    await message.fill("Register now and bring a friend.");
+    await kit.getByRole("alert").filter({hasText:"Registration isn’t open."}).waitFor();
+    assert.equal(await kit.getByRole("button",{name:"Copy announcement"}).isDisabled(),true);
+    await message.fill("Bring a friend and enjoy a day at the courts.");
+    await copyAnnouncement();
     assert.match(await clipboard(),new RegExp(title));
+    assert.match(await clipboard(),/Bring a friend/);
     assert.match(await clipboard(),/Registration is not open/);
     assert.equal(await share.getByText("Division links").count(),0);
     assert.deepEqual(writes,["publish"]);
-    await share.getByRole("button",{name:"Show QR code"}).click();
-    const download=share.getByRole("link",{name:"Download QR code"});
-    const qr=share.getByRole("img",{name:"QR code for the public event page"});
-    await qr.waitFor();
-    assert.match(await download.getAttribute("href"),/^data:image\/png;base64,/);
-    const png=await qr.evaluate(async img=>{
-      await img.decode();
-      const size=256, canvas=document.createElement("canvas");
-      canvas.width=size;canvas.height=size;
-      const ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;
-      ctx.drawImage(img,0,0,size,size);
-      return Array.from(ctx.getImageData(0,0,size,size).data);
+
+    const unauth=await visitor.request.post(base+"/api/event-studio/share-kit",{headers:{Origin:base},data:{event:event.id,tone:"bilingual",message:"",language:"english"}});
+    assert.equal(unauth.status(),401);
+    await kit.getByRole("button",{name:"Draft for WeChat"}).click();
+    if(process.env.WPU_QA_SHARE_AI==="1"){
+      await kit.getByText("AI suggestion",{exact:true}).waitFor();
+      assert.match(await message.inputValue(),/Bring a friend/);
+      await kit.getByRole("button",{name:"Use suggestion"}).click();
+      assert.match(await message.inputValue(),/球场见/);
+      assert.match(await caption.innerText(),/目前未开放报名/);
+    }else{
+      await kit.getByRole("status").filter({hasText:"AI suggestions are unavailable"}).waitFor();
+    }
+    await message.fill("Bring a friend and enjoy a day at the courts.");
+    const download=kit.getByRole("link",{name:"Download poster",exact:true});
+    const poster=kit.getByRole("img",{name:"Poster preview for "+title});
+    await poster.waitFor();
+    const original=await download.getAttribute("href");
+    assert.match(original,/^data:image\/png;base64,/);
+    const photo=await page.evaluate(()=>{
+      const c=document.createElement("canvas");c.width=320;c.height=200;
+      const g=c.getContext("2d");g.fillStyle="#526dec";g.fillRect(0,0,320,200);
+      return c.toDataURL("image/png").split(",")[1];
     });
-    const decoded=jsQR(new Uint8ClampedArray(png),256,256);
-    assert.equal(decoded?.data,publicURL);
+    await kit.getByLabel("Event photo or logo").setInputFiles({name:"venue.png",mimeType:"image/png",buffer:Buffer.from(photo,"base64")});
+    await kit.getByRole("button",{name:"Remove photo"}).waitFor();
+    await kit.getByLabel("Format",{exact:true}).selectOption("portrait");
+    await poster.waitFor();
+    assert.match(await download.getAttribute("download"),/-portrait\.png$/);
+    assert.notEqual(await download.getAttribute("href"),original);
+    await kit.getByRole("button",{name:"Save draft on this device"}).click();
+    await kit.getByText("Draft saved on this device.",{exact:true}).waitFor();
+    await kit.getByRole("button",{name:"Close",exact:true}).click();
+    await page.reload();
+    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await openKit();
+    assert.equal(await message.inputValue(),"Bring a friend and enjoy a day at the courts.");
+    assert.equal(await kit.getByLabel("Format",{exact:true}).inputValue(),"portrait");
+    await kit.getByRole("button",{name:"Remove photo"}).waitFor();
+    assert.match(await kit.getByRole("link",{name:"Download plain QR"}).getAttribute("href"),/^data:image\/png;base64,/);
+    let decoded;
+    for(const format of ["portrait","square"]){
+      await kit.getByLabel("Format",{exact:true}).selectOption(format);
+      await poster.waitFor();
+      const png=await poster.evaluate(async img=>{
+        await img.decode();
+        const c=document.createElement("canvas");c.width=390;c.height=Math.round(390*img.naturalHeight/img.naturalWidth);
+        const g=c.getContext("2d");g.drawImage(img,0,0,c.width,c.height);
+        const packed=new Image();packed.src=c.toDataURL("image/jpeg",.65);await packed.decode();
+        g.drawImage(packed,0,0);
+        return {width:c.width,height:c.height,data:Array.from(g.getImageData(0,0,c.width,c.height).data)};
+      });
+      decoded=jsQR(new Uint8ClampedArray(png.data),png.width,png.height);
+      assert.equal(decoded?.data,publicURL);
+    }
+    assert.equal(await kit.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+    if(process.env.WPU_QA_SHARE_SCREENSHOT)await kit.screenshot({path:"/tmp/wpu-share-kit-"+width+".png"});
+    await kit.getByRole("button",{name:"Close",exact:true}).click();
     assert.equal((await publicPage.goto(decoded.data)).status(),200);
     await publicPage.getByRole("heading",{name:title,exact:true}).waitFor();
     await publicPage.getByText("Registration not open",{exact:true}).waitFor();
@@ -77,9 +133,11 @@ try{
     await button("Confirm and open registration").click();
     await button("Share event").click();
     await share.getByText("Registration open for 1 division.").waitFor();
-    await share.getByRole("button",{name:"Copy announcement"}).click();
-    await share.getByRole("status").filter({hasText:"Announcement copied."}).waitFor();
+    await openKit();
+    await copyAnnouncement();
     assert.match(await clipboard(),/Registration is open for Club doubles/);
+    assert.match(await clipboard(),/Bring a friend/);
+    await kit.getByRole("button",{name:"Close",exact:true}).click();
     await share.getByText("Division links",{exact:true}).click();
     const register=await share.getByRole("link",{name:"Register for Club doubles"}).getAttribute("href");
     await share.getByRole("button",{name:"Copy registration link"}).click();
@@ -92,7 +150,7 @@ try{
     assert.equal(await page.getByRole("combobox",{name:"Division",exact:true}).count(),0);
     assert.deepEqual(writes,["publish","save-setups","open"]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
-    console.log(width+"px · Publish → signed-out public page and decoded QR → division setup and explicit opening → working signup link → live check-in.");
+    console.log(width+"px · Publish → saved share kit and decoded compressed posters → signed-out public page → division setup and explicit opening → working signup link → live check-in.");
     await visitor.close();await ctx.close();
   }
 }finally{await browser.close();}

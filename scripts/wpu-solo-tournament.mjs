@@ -47,6 +47,14 @@ const query=async(sql,...args)=>nativeD1?(await binding.prepare(sql).bind(...arg
 async function closeDatabase(){if(nativeD1)await worker.dispose();else db.close();}
 globalThis[Symbol.for("__cloudflare-context__")]={env:{
   AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam?"true":"false",WPU_SHARED_COURTS_ENABLED:shared?"true":"false",WPU_SINGLES_RUN_ENABLED:(singles||shared)?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
+  ...(process.env.WPU_QA_SHARE_AI==="1"?{
+    WPU_REHEARSAL_AI:{run:async(_model,prompt)=>{
+      const context=JSON.parse(prompt.messages[1].content);
+      assert.match(context.title,/^First match /);
+      return {response:JSON.stringify({message:context.bilingual?"See you on court!\n球场见！":"See you on court!"})};
+    }},
+    WPU_REHEARSAL_RATE:{limit:async()=>({success:true})},
+  }:{}),
   WPU_DB:{prepare:sql=>({bind:(...args)=>({all:async()=>({results:await query(sql,...args)})})})},
 }};
 const app=next({dev:false,hostname:"localhost",port});
