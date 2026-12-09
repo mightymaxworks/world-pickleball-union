@@ -1,5 +1,5 @@
 import { parseOutcome, outcomeWinner, type MatchFormats, type Outcome } from "../tournaments/round-robin.ts";
-import { dependencies, isActive, resolve, eligibleStandings, editGroup, makeDraw, playDraw, readyWave, swapSeeds, type Draw, type GroupEdit, type SeedEdit, type Division } from "./draw.ts";
+import { dependencies, isActive, resolve, slotId, eligibleStandings, editGroup, makeDraw, playDraw, readyWave, swapSeeds, type Draw, type GroupEdit, type SeedEdit, type Division } from "./draw.ts";
 import { buildBracket, validateBracket, type Qualifier, type Seat } from "./pool-draw.ts";
 import { pointsOf, poolDefaults, previewPlan, seedDivision, type PoolPlan, type PoolSettings } from "./pool-plan.ts";
 import { type Fixture, type Settings } from "./fixture.ts";
@@ -8,7 +8,17 @@ import { allocate, moveSlots, scanConflicts, suggestTimes, type Conflict, type S
 export type Rehearsal={fixture:Fixture;draw:Draw;settings:Settings;schedule:Schedule;played:Set<string>;manual?:Map<string,Outcome>;started?:Set<string>;keptGroups:Set<string>;upset?:string;withdrawn?:string};
 export function createRehearsal(fixture:Fixture):Rehearsal {
   const draw=makeDraw(fixture.divisions);
-  return {fixture,draw,schedule:allocate(fixture,draw,playDraw(draw,null)),settings:fixture.settings,played:new Set(),keptGroups:new Set()};
+  const matchKey=(division:string,a:number,b:number)=>division+":"+Math.min(a,b)+":"+Math.max(a,b);
+  const kept=new Map(fixture.keptDraftTimes?.map(t=>[matchKey(t.division,t.seedA,t.seedB),t]));
+  const prior:Schedule={slots:new Map(),unplaced:[]};
+  if(kept.size)for(const g of draw.games){
+    if(!g.group||g.a.type!=="entry"||g.b.type!=="entry")continue;
+    const time=kept.get(matchKey(g.division,draw.entries.get(g.a.id)!.seed,draw.entries.get(g.b.id)!.seed));
+    if(!time)continue;
+    const id=slotId(g,0);
+    prior.slots.set(id,{...time,id,game:g.id,line:0,pinned:true});
+  }
+  return {fixture,draw,schedule:allocate(fixture,draw,playDraw(draw,null),fixture.settings,prior),settings:fixture.settings,played:new Set(),keptGroups:new Set()};
 }
 export const resultsFor=(r:Rehearsal)=>playDraw(r.draw,r.played,716,r.upset,r.withdrawn,r.manual);
 export const projection=(r:Rehearsal)=>playDraw(r.draw,null,716,r.upset,r.withdrawn,r.manual);

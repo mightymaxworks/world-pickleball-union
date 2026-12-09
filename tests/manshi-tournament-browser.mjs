@@ -95,3 +95,50 @@ export async function verifyManshiScheduleBrowser({base,organiser,title,nextDay,
     console.log("Shared multi-day schedule and stable court selection passed on phone and desktop.");
   }finally{await browser.close();}
 }
+
+export async function verifyWholeEventPreview({base,organiser,title}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    for(const width of [390,1440]){
+      const page=await browser.newPage({viewport:{width,height:900}});
+      page.setDefaultTimeout(12000);
+      const split=organiser.indexOf("=");
+      await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
+      const unexpectedWrites=[];
+      await page.route("**/api/**",route=>{
+        if(route.request().method()!=="POST")return route.continue();
+        unexpectedWrites.push(route.request().url());
+        return route.abort();
+      });
+      await page.goto(base+"/event-studio");
+      await page.getByRole("button",{name:new RegExp(title)}).click();
+      if(width===390)await page.getByLabel("View",{exact:true}).selectOption("courts");
+      else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Courts/}).click();
+      await page.getByRole("button",{name:/Days & courts/}).click();
+      assert.equal(await page.getByRole("button",{name:"Generate schedule",exact:true}).count(),0);
+      const plans=page.locator("details.es-schedule-scenario");
+      await plans.locator("summary").click();
+      await plans.locator("select").selectOption("two-day-qa");
+      await page.getByRole("button",{name:"open the court board",exact:true}).click();
+      await page.getByRole("button",{name:"Preview schedule",exact:true}).click();
+      assert.equal(await page.getByLabel(/Saved schedule/).inputValue(),"two-day-qa");
+      await page.getByRole("checkbox",{name:/Stress-test fictional players/}).check();
+      await page.getByRole("button",{name:"Start rehearsal",exact:true}).click();
+      const preview=page.getByRole("region",{name:"Schedule preview",exact:true});
+      await preview.getByText(/30 of 30 court slots placed across 2 divisions and 2 days/).waitFor();
+      await preview.getByText(/6 provisional knockout slots/).waitFor();
+      await preview.getByText("Club clinic",{exact:true}).waitFor();
+      assert.equal(await preview.getByLabel("Court scope").inputValue(),"all");
+      await preview.getByRole("combobox",{name:/^Day/}).selectOption("1");
+      const timeline=preview.getByRole("region",{name:"Court timeline"});
+      await timeline.waitFor();
+      const rounds=timeline.locator("details > summary").filter({hasText:/later match/});
+      for(const summary of await rounds.all())if(await summary.isVisible())await summary.click();
+      assert.ok(await timeline.getByText("Open Doubles · Provisional knockout",{exact:true}).count());
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+      assert.deepEqual(unexpectedWrites,[]);
+      await page.context().close();
+    }
+    console.log("Private whole-event schedule preview passed on phone and desktop without writes.");
+  }finally{await browser.close();}
+}

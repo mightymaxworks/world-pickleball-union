@@ -133,3 +133,49 @@ test("suggest a first slot only in existing hours, and do not move kept slots",(
   assert.equal(fix.state.schedule.unplaced.length,0);
   assert.equal(checkedFix({...r,schedule:{...r.schedule,slots:new Map(r.schedule.slots).set(slot.id,{...slot,pinned:true})}},{unplaced}),null);
 });
+
+test("whole-event preview shares two days and courts, preserves holds and reports provisional slots",()=>{
+  const draft=source(), next="2027-06-04";
+  draft.event.draft.divisions=draft.event.draft.divisions.map((d,i)=>({...d,kind:i?"doubles":"mens-singles",format:"pools",capacity:8}));
+  const plan=draft.plan;
+  plan.days.push(next);
+  plan.windows=plan.days.flatMap(date=>plan.courts.map(c=>({date,court:c.id,start:540,end:date===day?720:1020})));
+  plan.rules=draft.event.draft.divisions.map(d=>({division:d.id,size:8,minutes:20,rest:15,days:[],preferred:"",start:0,end:1440,split:true}));
+  const before=structuredClone(plan);
+  const lab=createRehearsal(draftFixture(draft,timing,{[open]:8,[mixed]:8},undefined,true));
+  assert.deepEqual(plan,before);
+  assert.equal(lab.schedule.unplaced.length,0);
+  assert.equal(lab.schedule.slots.size,30);
+  const slots=[...lab.schedule.slots.values()],results=projection(lab);
+  assert.deepEqual(new Set(slots.map(s=>s.day)),new Set([0,1]));
+  assert.ok(slots.some(s=>lab.draw.byId.get(s.game).pendingDraw));
+  for(const match of lab.draw.games.filter(g=>g.pendingDraw)){
+    const slot=lab.schedule.slots.get(slotId(match,0));
+    for(const id of dependencies(lab.draw,match)){
+      const earlier=lab.schedule.slots.get(slotId(lab.draw.byId.get(id),0));
+      assert.ok(absolute(earlier)+earlier.minutes+15<=absolute(slot));
+    }
+  }
+  for(const s of slots){
+    assert.equal(timingIssue(s,lab.settings,2,undefined,lab.draw.byId.get(s.game).division),null);
+    assert.ok(!slots.some(t=>s!==t&&s.day===t.day&&s.court===t.court&&s.start<t.start+t.minutes&&t.start<s.start+s.minutes));
+  }
+  assert.equal(scanConflicts(lab.draw,lab.schedule,results,15).filter(c=>c.kind==="confirmed").length,0);
+  const tight=createRehearsal(draftFixture({...draft,plan:{...plan,windows:[{date:day,court:"court-1",start:570,end:595}]}},
+    timing,{[open]:8,[mixed]:8},undefined,true));
+  assert.ok(tight.schedule.unplaced.some(s=>/No court time/.test(s.reason)));
+  assert.ok(tight.schedule.unplaced.some(s=>/earlier match/.test(s.reason)));
+});
+
+test("matching round-robin draft pins stay put and other field sizes retain the court hold",()=>{
+  const draft=source();
+  draft.plan.rules[0].size=4;
+  draft.plan.placements=[{match:open+":4-1-1",date:day,court:"court-1",start:575,pinned:true}];
+  const lab=createRehearsal(draftFixture(draft,timing,all));
+  const kept=[...lab.schedule.slots.values()].find(s=>s.pinned);
+  assert.deepEqual([kept.day,kept.court,kept.start],[0,1,575]);
+  const fixture=draftFixture(draft,timing,{...all,[open]:3});
+  assert.ok(fixture.settings.blocks.some(b=>b.previewOnly&&b.start===575&&b.end===600));
+  const restaged=mergeRehearsalSettings(draft,fixture,fixture.settings,{courts:true,timing:false,windows:false});
+  assert.deepEqual(restaged.plans[0].bookings,draft.plan.bookings);
+});

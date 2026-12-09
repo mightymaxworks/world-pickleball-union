@@ -289,8 +289,7 @@
 .es-schedule-steps button{border:1px solid var(--es-border);border-radius:.55rem}
 .es-schedule-steps button[aria-pressed=true]{background:#e3edda;border-color:#a9be9e}
 .es-schedule-steps span{display:inline-grid;place-items:center;background:#fff;border-radius:50%;width:1.35rem;height:1.35rem;margin-right:.2rem}
-.es-schedule-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.55rem;padding:.8rem 1rem;background:#e6eddf;border:1px solid #cfddc6;border-radius:.65rem}
-.es-schedule-bar p{font-size:.84rem;color:#354a38}
+.es-schedule-next{font-size:.9rem;color:#354a38}
 .es-schedule-panel{min-width:0;display:grid;gap:.95rem;padding:clamp(.7rem,2vw,1.4rem);background:#fffdf8;border:1px solid var(--es-border);border-radius:.75rem;justify-items:start}
 .es-schedule-panel>:is(.es-schedule-title,.es-schedule-rule,.es-schedule-compare,.es-schedule-board,.es-schedule-unplaced,.es-schedule-hours,.es-schedule-move,.es-blank){width:100%}
 .es-schedule-inline{gap:1rem}
@@ -324,7 +323,7 @@
 .es-schedule-compare table{border-collapse:collapse;text-align:left;width:100%;min-width:32rem;font-size:.86rem}
 .es-schedule-compare caption{text-align:left;font-weight:750;padding:.4rem 0}
 .es-schedule-compare :is(th,td){padding:.45rem .55rem;border-bottom:1px solid var(--es-border)}
-@media(max-width:600px){.es-schedule-bar>.es-primary{width:100%}.es-schedule-slot{grid-template-columns:auto minmax(0,1fr) auto}.es-schedule-hours label:first-child{flex-basis:100%;max-width:none}}
+@media(max-width:600px){.es-schedule-slot{grid-template-columns:auto minmax(0,1fr) auto}.es-schedule-hours label:first-child{flex-basis:100%;max-width:none}}
 
 /* Rehearsal keeps the day list comfortable on a phone. The court board is optional. */
 .rh-studio-entry,.es-rehearsal{background:#fbfcf6;border:1px solid var(--es-border);border-radius:1rem;padding:clamp(1rem,3vw,2.4rem)}

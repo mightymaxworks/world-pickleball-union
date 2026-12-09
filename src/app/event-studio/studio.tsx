@@ -59,6 +59,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
   const [liveDivision,setLiveDivision]=useState("");
   const [allLiveCourts,setAllLiveCourts]=useState(false);
   const [allPracticeCourts,setAllPracticeCourts]=useState(false);
+  const [schedulePreview,setSchedulePreview]=useState<{plan:string;version:number}>();
   const [editingDrawFormat,setEditingDrawFormat]=useState(false);
   const [liveDivisions,setLiveDivisions]=useState<WorkspaceDivision[]>();
   const [practiceStarted,setPracticeStarted]=useState(false);
@@ -137,7 +138,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function resetWorkspace(){
     setTeamRehearsal("never");setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
-    setAllLiveCourts(false);setAllPracticeCourts(false);setEditingDrawFormat(false);
+    setAllLiveCourts(false);setAllPracticeCourts(false);setSchedulePreview(undefined);setEditingDrawFormat(false);
     setCourtImpact(undefined);setShowCourtImpact(false);setCourtFocus(false);setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);setNewton(false);setSettings(false);setLiveDrawStages({});setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
   }
   function chooseMode(value:Mode){
@@ -220,10 +221,16 @@ export default function Studio({organisations,initialEvents,connected=false,priv
     setReview(false);setConfirmation(null);
     toolbar.current?.querySelector<HTMLButtonElement>(".es-review-trigger")?.focus({preventScroll:true});
   }
-  function openRehearsal(){
-    if(connected&&view==="edit"){chooseMode("rehearse");setWorkspaceView("courts");return;}
+  function openRehearsal(plan?:string){
+    if(connected&&view==="edit"){
+      if(scheduleDirty){setError("Save your court plan before starting rehearsal. Your changes are still here.");return;}
+      if(plan&&practiceProgress&&!window.confirm("Start a new preview? It replaces the current private rehearsal."))return;
+      if(plan)setSchedulePreview(previous=>({plan,version:(previous?.version??0)+1}));
+      setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);setTeamRehearsal(value=>value==="open"?"closed":value);
+      setPracticeStarted(true);setAllPracticeCourts(true);chooseMode("rehearse");chooseView("courts");return;
+    }
     if(scheduleDirty&&!window.confirm("The schedule still has unsaved changes. Open rehearsal with the last saved version?"))return;
-    setScheduleDirty(false);setRehearsal(true);
+    setScheduleDirty(false);setSchedulePreview(plan?{plan,version:0}:undefined);setRehearsal(true);
   }
   function leave(closePreview:boolean) {
     if (closePreview&&view==="preview") {setView("edit");setReview(false);setConfirmation(null);return;}
@@ -234,7 +241,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
 
   function back(){leave(true);}
 
-  if(rehearsal) return <RehearsalWorkspace draft={view==="edit"?draft:undefined} event={view==="edit"&&!dirty?current??undefined:undefined}
+  if(rehearsal) return <RehearsalWorkspace initialPlan={schedulePreview?.plan} draft={view==="edit"?draft:undefined} event={view==="edit"&&!dirty?current??undefined:undefined}
     onSaveEvent={()=>void save(current?"save":"create")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}
     onOpenSchedule={()=>{setRehearsal(false);setSection("schedule");}} onClose={()=>setRehearsal(false)}/>;
 
@@ -368,7 +375,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="competition"} onClick={()=>setSection("competition")}>Divisions</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="registration"} onClick={()=>setSection("registration")}>Registration &amp; payments</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="schedule"} onClick={()=>setSection("schedule")}>Schedule{scheduleDirty?" •":""}</button>
-        <button className="es-section-tab" disabled={busy||savingDraft} onClick={openRehearsal}>Rehearsal</button>
+        <button className="es-section-tab" disabled={busy||savingDraft} onClick={()=>openRehearsal()}>Rehearsal</button>
         <button className="es-section-tab" disabled={busy} aria-pressed={section==="run"} onClick={()=>setSection("run")}>Live desk</button>
       </nav>}
       {useConnected&&settings&&<nav className="es-studio-sections es-connected-settings" aria-label="Event settings">
@@ -464,7 +471,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
         <button className="es-secondary" onClick={()=>chooseView(liveProgress&&liveProgress.scheduled<liveProgress.matches?"courts":"home")}>
           {liveProgress&&liveProgress.scheduled<liveProgress.matches?"Show courts":"Show the next task"}</button></>:
         <><p>I can check court conflicts and preview a fix without changing the tournament.</p>
-        <button className="es-secondary" onClick={openRehearsal}>Open Courts in Rehearse</button></>}
+        <button className="es-secondary" onClick={()=>openRehearsal()}>Open Courts in Rehearse</button></>}
       <button className="es-back" onClick={()=>setNewton(false)}>Close Newton</button>
     </aside>}
     {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="home"&&<div className="es-connected-columns">
@@ -512,7 +519,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
     </div>}
     {teamRehearsal!=="never"&&<div hidden={!teamPractice}><TeamRehearsal key={current.id} view={workspaceView} onView={chooseView}
       onExit={()=>{setTeamRehearsal("closed");chooseView("home");}}/></div>}
-    {practiceStarted&&<div hidden={!practiceVisible||rehearsalCopyOpen||teamPractice}><RehearsalWorkspace key={current.id} draft={draft} event={!dirty?current:undefined}
+    {practiceStarted&&<div hidden={!practiceVisible||rehearsalCopyOpen||teamPractice}><RehearsalWorkspace key={current.id+":"+(schedulePreview?.version??0)} initialPlan={schedulePreview?.plan} draft={draft} event={!dirty?current:undefined}
       onSaveEvent={()=>void save("save")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}
       onOpenSchedule={()=>{chooseMode("prepare");chooseView("courts");}} onClose={()=>chooseMode("prepare")}
       connected={{onManagePlayers:()=>{chooseMode("prepare");chooseView("entries");},destination:rehearsalNeedsSetup?workspaceView:undefined,visible:practiceVisible&&!rehearsalCopyOpen&&!teamPractice,view:practiceView(workspaceView),changeView:v=>chooseView(rehearsalView(v)),division:divisionId,onDivision:setDivision,day:practiceDay,onDay:setPracticeDay,allCourts:allPracticeCourts,onAllCourts:setAllPracticeCourts,

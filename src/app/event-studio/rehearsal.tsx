@@ -62,7 +62,7 @@ function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:tru
 
 type ConnectedPractice={onManagePlayers:()=>void;destination?:View;visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
   allCourts:boolean;onAllCourts:(enabled:boolean)=>void;preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
-export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected}:{draft?:EventDraft;event?:EventRecord;
+export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected,initialPlan}:{initialPlan?:string;draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
   const [lab,setLab]=useState<Rehearsal|null>(null);
   const [source,setSource]=useState<DraftSource>();
@@ -379,7 +379,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   }
 
   if((!lab||!current||!fixture)&&draft)return <RehearsalSetup draft={draft} event={event} onSaveEvent={onSaveEvent}
-    embedded={!!connected} destination={connected?.destination} savingEvent={savingEvent} eventError={eventError} onClose={onClose} onOpenSchedule={onOpenSchedule} onStart={(model,basis)=>start(()=>model,basis)} pending={pending} runError={error}/>;
+    initialPlan={initialPlan} embedded={!!connected} destination={connected?.destination} savingEvent={savingEvent} eventError={eventError} onClose={onClose} onOpenSchedule={onOpenSchedule} onStart={(model,basis)=>start(()=>model,basis)} pending={pending} runError={error}/>;
 
   if(!lab||!current||!fixture)return <section className="es-rehearsal">
     <button className="es-back" type="button" onClick={onClose}>Back to Event Studio</button>
@@ -517,7 +517,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   }
 
   const activeSlots=[...lab.schedule.slots.values()].filter(s=>isActive(lab.draw.byId.get(s.game)!,played));
-  const slotCount=lab.draw.games.reduce((n,g)=>n+gameLines(g),0);
+  const slotCount=lab.draw.games.reduce((n,g)=>n+(isActive(g,played)?gameLines(g):0),0);
   const changeTab=(value:Tab)=>{setTab(value);setEdit(null);setError("");setReview(null);};
   const taskBar=<div className="rh-overview-actions" aria-label="Choose what to work on">
     {([["schedule","Court schedule","Find or move a match"],["groups","Groups","See standings or move a pair"],["draws","Draws","Review who advances"]] as const).map(([key,title,detail])=>
@@ -819,6 +819,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         current.poolPlan?.certified?"The bracket stays put. The relevant knockout match becomes a walkover.":"Only this rehearsal is changed. The pool standings and eligible qualifiers are checked again.")}/>}
     {tab==="draws"&&<details open={!connected&&current.format!=="pools"||undefined} className="rh-draw-details"><summary>Match list and draw tools</summary><DrawPanel key={current.id} lab={lab} division={current} played={played} onSeed={entry=>setEdit({kind:"seeds",entry})} onLineup={()=>setEdit({kind:"lineup"})} onSeedDrop={(e,target)=>{const id=readDrag(e,"seed");if(id&&id!==target.id)seedSwap(id,target.id);}}
       onTimes={(games,label)=>{setTab("schedule");openMove(games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),label);}}/></details>}
+    {tab==="schedule"&&source&&connected&&rerun}
     {tab==="schedule"&&<SchedulePanel scoreAction={connected?scoreAction:undefined} allCourts={connected?.allCourts} onAllCourts={connected?.onAllCourts} connected={!!connected} lab={lab} day={day} division={current} played={played} slots={activeSlots} setDay={setDay} slotCount={slotCount}
       hard={hard} possible={maybe} missing={missing} locksWithIssues={locksWithIssues} onMove={openMove} onKeep={keep} onApplyDelay={commit} onDelay={s=>{
         const settings={...lab.settings,extraMinutes:{...lab.settings.extraMinutes,[s.id]:(lab.settings.extraMinutes?.[s.id]??0)+15}};
@@ -1163,9 +1164,16 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
       </div>}
     </li>;
   }
-  return <section className="rh-panel">
-    <div className="rh-toolbar"><div><h2>{connected?"Court schedule":"Schedule"}</h2><p>{lab.schedule.slots.size.toLocaleString("en-GB")} of {slotCount.toLocaleString("en-GB")} court slots placed in this simulated run.</p></div>
-      <label>Day<select value={day} onChange={e=>{setDay(Number(e.target.value));setPage(0);}}>{fixture.days.map((d,i)=><option key={d} value={i}>{dayLabel(d)}</option>)}</select></label></div>
+  const provisional=slots.filter(s=>draw.byId.get(s.game)?.pendingDraw).length;
+  const dayCounts=new Map<number,number>();
+  for(const s of slots)dayCounts.set(s.day,(dayCounts.get(s.day)??0)+1);
+  const placed=slots.length;
+  return <section className="rh-panel" aria-label="Schedule preview">
+    <div className="rh-toolbar"><div><h2>{connected?"Court schedule preview":"Schedule"}</h2>
+      <p>{placed.toLocaleString("en-GB")} of {slotCount.toLocaleString("en-GB")} court slots placed across {draw.divisions.length} divisions and {fixture.days.length} {fixture.days.length===1?"day":"days"}. Nothing goes live.</p>
+      {fixture.notes.filter(note=>note.includes("outdated round-robin pins")).map(note=><p key={note}>{note}</p>)}
+      {provisional>0&&<p>{plural(provisional,"provisional knockout slot")}. Check again once qualifiers are known.</p>}</div>
+      <label>Day<select value={day} onChange={e=>{setDay(Number(e.target.value));setPage(0);}}>{fixture.days.map((d,i)=><option key={d} value={i}>{dayLabel(d)} · {plural(dayCounts.get(i)??0,"slot")}</option>)}</select></label></div>
     <div className="rh-actions"><label>Show<select aria-label="Court scope" value={selectedOnly?"division":"all"} onChange={e=>{setAllCourts(e.target.value==="all");setPage(0);}}><option value="division">Selected division</option><option value="all">All divisions</option></select></label></div>
     <details className="rh-schedule-diagnostics"><summary>Schedule tools</summary>
     <div className="rh-actions"><button className="es-secondary" type="button" aria-expanded={capacity} onClick={()=>setCapacity(x=>!x)}>{capacity?"Hide player capacity":"Check player capacity"}</button></div>
@@ -1184,7 +1192,8 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
     {!!blocks.length&&<ul className="rh-reservations">{blocks.map((b,i)=><li key={b.name+":"+i}><strong>{b.name}</strong> · {fixture.courts[b.court-1]?.name} · {clock(b.start)}–{clock(b.end)}</li>)}</ul>}
     {showTimeline?<CourtTimeline items={filtered.map(s=>{
       const g=draw.byId.get(s.game)!;
-      return {id:s.id,time:clock(s.start),court:fixture.courts[s.court-1]?.name??"Court "+s.court,title:gameText(draw,g,played),
+      return {id:s.id,time:clock(s.start),court:fixture.courts[s.court-1]?.name??"Court "+s.court,title:g.pendingDraw?sourceName(draw,g.a,new Map())+" vs "+sourceName(draw,g.b,new Map()):gameText(draw,g,played),
+        division:draw.divisions.find(d=>d.id===g.division)?.name,note:g.pendingDraw?"Provisional knockout":undefined,
         state:played.has(g.id)?"Finished":lab.started?.has(g.id)?"In play":"Upcoming",delay:isPlayed(s)||s.pinned?undefined:()=>setDelayFor(s.id),action:<>
           {!isPlayed(s)&&<button className="es-secondary" type="button" onClick={()=>onMove([s.id],"match "+g.number)}>Move</button>}
           {scoreAction?.(g)}
@@ -1201,7 +1210,7 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
         onApplyDelay({...lab,schedule:next.schedule},next.value.changes.length+" "+(next.value.changes.length===1?"match moved":"matches moved")+" in rehearsal. Live is unchanged.");
         return {value:undefined};
       }}/>}
-    <details className="rh-schedule-diagnostics"><summary>{missing+hard.length+locksWithIssues+possible.length?"Schedule issues and checks":"Schedule checks"}</summary>
+    <details className="rh-schedule-diagnostics" open={missing+hard.length+locksWithIssues+possible.length>0||undefined}><summary>{missing+hard.length+locksWithIssues+possible.length?"Schedule issues and checks":"Schedule checks"}</summary>
     <div className={hard.length||missing||locksWithIssues?"rh-attention rh-urgent":"rh-attention"}><h3>Needs attention</h3>
       {missing||hard.length||locksWithIssues||possible.length?<ul>
         {missing>0&&<li><strong>{plural(missing,"slot")} without a time.</strong> Try more courts or longer court hours. Some later rounds are waiting on earlier matches.</li>}
@@ -1209,8 +1218,8 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
         {hard.length>0&&<li><strong>{plural(hard.length,"confirmed clash")} in this rehearsal.</strong> These already-known players overlap or need more rest.</li>}
         {possible.length>0&&<li><strong>{plural(possible.length,"possible clash")}.</strong> These depend on who advances. They are not confirmed bookings.</li>}
       </ul>:<p>No clashes found for the roster and results currently known in this rehearsal.</p>}
-      {(lab.schedule.unplaced.length>0||hard.length>0||possible.length>0)&&<details><summary>See examples</summary>
-        <ul>{lab.schedule.unplaced.slice(0,5).map(u=><li key={u.id}>{draw.divisions.find(d=>d.id===draw.byId.get(u.game)?.division)?.name} · Match {draw.byId.get(u.game)?.number}. {u.reason}</li>)}
+      {(lab.schedule.unplaced.length>0||hard.length>0||possible.length>0)&&<details><summary>See affected matches</summary>
+        <ul>{lab.schedule.unplaced.filter(u=>{const match=draw.byId.get(u.game);return match&&isActive(match,played);}).map(u=><li key={u.id}>{draw.divisions.find(d=>d.id===draw.byId.get(u.game)?.division)?.name} · Match {draw.byId.get(u.game)?.number}. {u.reason}</li>)}
           {[...hard.slice(0,4),...possible.slice(0,4)].map(c=><li key={c.a.id+":"+c.b.id}><strong>{c.kind==="possible"?"Could clash":"Clash"}</strong> · {playerLabel(fixture,c.player)} {c.rest?"could need more rest":"appears in two overlapping slots"} between {draw.divisions.find(d=>d.id===draw.byId.get(c.a.game)?.division)?.name} at {clock(c.a.start)} and {draw.divisions.find(d=>d.id===draw.byId.get(c.b.game)?.division)?.name} at {clock(c.b.start)}.</li>)}</ul></details>}
     </div>
     </details>

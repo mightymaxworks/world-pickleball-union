@@ -11,10 +11,10 @@ import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 import RehearsalHeading from "./rehearsal-heading";
 import RehearsalProgress from "./rehearsal-progress";
 
-export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending,runError,destination,embedded=false}:{draft:EventDraft;event?:EventRecord;
-  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onClose:()=>void;onOpenSchedule:()=>void;onStart:(fixture:Fixture,source:DraftSource)=>void;pending:boolean;runError?:string;destination?:View;embedded?:boolean}){
+export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending,runError,destination,initialPlan,embedded=false}:{draft:EventDraft;event?:EventRecord;
+  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onClose:()=>void;onOpenSchedule:()=>void;onStart:(fixture:Fixture,source:DraftSource)=>void;pending:boolean;runError?:string;destination?:View;initialPlan?:string;embedded?:boolean}){
   const [state,setState]=useState<{workspace?:ScheduleWorkspace;error?:string}>({});
-  const [planId,setPlanId]=useState("");
+  const [planId,setPlanId]=useState(initialPlan??"");
   const [mode,setMode]=useState<"expected"|"confirmed">("expected");
   const [error,setError]=useState("");
   const [loadingRoster,setLoadingRoster]=useState(false);
