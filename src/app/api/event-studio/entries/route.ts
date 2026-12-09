@@ -4,6 +4,7 @@ import { MAX_DIVISIONS } from "@/lib/events/competition";
 import { getEvent, getPublicEvent } from "@/lib/events/service";
 import { singlesRunEnabled } from "@/lib/tournaments/entrant";
 import { eventRunChoices, publicResultIds } from "@/lib/tournaments/service";
+import { externalRosterReady, externalSinglesInUse, importExternalRoster } from "@/lib/entries/external-roster";
 import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
 import { entriesReady, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
@@ -33,15 +34,16 @@ export async function GET(request:Request) {
     if(division!==null&&(!isEventId(division)||!registered.some(r=>r.divisionId===division)||!/^\d{1,5}$/.test(offset)))
       return controlError(400,"Choose a division with registration.");
     const cfg=checkoutConfig();
+    const singlesLive=singlesRunEnabled(event.id)||registered.some(r=>r.external&&r.kind==="singles")&&await externalSinglesInUse(event.id);
     const [setups,live,publicEvent,results]=await Promise.all([
       setupReady?organiserRegistrationSetup(account,event.id):[],
-      event.publishedRevision!==null?eventRunChoices(account,event.id,singlesRunEnabled(event.id)).catch(()=>null):null,
+      event.publishedRevision!==null?eventRunChoices(account,event.id,singlesLive).catch(()=>null):null,
       event.publishedRevision!==null?getPublicEvent(event.slug).catch(()=>null):null,
       event.publishedRevision!==null?publicResultIds(event.slug).catch(()=>[]):[],
     ]);
     const programme=publicEvent?.programme;
-    return controlJson({registered,setupReady,setups,
-      live,singlesLive:singlesRunEnabled(event.id),share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
+    return controlJson({registered,setupReady,setups,externalImport:await externalRosterReady(event.id),
+      live,singlesLive,share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
       payments:cfg?.host===event.organisation.id&&cfg?.origin===new URL(request.url).origin,
       divisions:event.draft.divisions.filter(canRegisterDivision).map(d=>({id:d.id,name:d.name,kind:d.kind})),
       ...(division?{roster:await organiserEntryList(account,event.id,division,Number(offset))}:{})});
@@ -75,7 +77,12 @@ export async function POST(request:Request) {
       return setups?controlJson(batch?{setups}:{setup:setups[0]}):controlError(409,"A setup changed or registration is already open. No settings were saved. Refresh and try again.");
     }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
+    if(body.action==="preview-external"||body.action==="import-external"){
+      const result=await importExternalRoster(account,event,body.division,body.csv,body.receipt,body.action==="preview-external");
+      return result.ok?controlJson(result):controlError(result.status,result.error);
+    }
     if(body.action==="open"){
+      if((await organiserRegistrations(account,event.id)).some(r=>r.external))return controlError(409,"This event uses imported entries. WPU registration stays closed.");
       if(!await registrationSetupReady())return unavailable();
       if(event.publishedRevision!==event.revision)return controlError(409,"Publish the current division rules before opening entries.");
       const setup=(await organiserRegistrationSetup(account,event.id)).find(s=>s.divisionId===body.division);

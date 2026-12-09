@@ -2,15 +2,16 @@ import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount }
 import { isEventId } from "@/lib/events/model";
 import { getEvent } from "@/lib/events/service";
 import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
+import { externalSinglesInUse } from "@/lib/entries/external-roster";
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
 import { applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Run tournament is temporarily unavailable.");
-function entrant(value:unknown,event:string):EntrantKind|Response {
+function entrant(value:unknown,includeSingles:boolean):EntrantKind|Response {
   if(value===null||value===undefined||value==="doubles")return "doubles";
   if(value!=="singles")return controlError(400,"Choose singles or doubles.");
-  return singlesRunEnabled(event)?"singles":controlError(404,"Division not available in Run tournament.");
+  return includeSingles?"singles":controlError(404,"Division not available in Run tournament.");
 }
 function standaloneFormat(value:unknown):boolean|Response {
   if(value===null||value===undefined)return false;
@@ -30,10 +31,11 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const ctx=await scope(q.get("event"));
     if(ctx instanceof Response)return ctx;
-    if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,singlesRunEnabled(ctx.event))});
-    if(q.get("view")==="schedule")return controlJson(await eventScheduleBoard(ctx.account,ctx.event,singlesRunEnabled(ctx.event)));
-    if(q.get("view")==="courts")return controlJson({slots:await eventCourtBoard(ctx.account,ctx.event,singlesRunEnabled(ctx.event))});
-    const entrantKind=entrant(q.get("entrantKind"),ctx.event);
+    const includeSingles=singlesRunEnabled(ctx.event)||await externalSinglesInUse(ctx.event);
+    if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,includeSingles)});
+    if(q.get("view")==="schedule")return controlJson(await eventScheduleBoard(ctx.account,ctx.event,includeSingles));
+    if(q.get("view")==="courts")return controlJson({slots:await eventCourtBoard(ctx.account,ctx.event,includeSingles)});
+    const entrantKind=entrant(q.get("entrantKind"),includeSingles);
     if(entrantKind instanceof Response)return entrantKind;
     const standalone=standaloneFormat(q.get("format"));
     if(standalone instanceof Response)return standalone;
@@ -69,20 +71,21 @@ export async function POST(request:Request) {
     if(!body)return controlError(400,"Choose a division.");
     const ctx=await scope(body.event);
     if(ctx instanceof Response)return ctx;
+    const includeSingles=singlesRunEnabled(ctx.event)||await externalSinglesInUse(ctx.event);
     if(body.action==="event-court-plan"){
-      const result=await applyEventCourtPlan(ctx.account,ctx.event,body,singlesRunEnabled(ctx.event));
+      const result=await applyEventCourtPlan(ctx.account,ctx.event,body,includeSingles);
       return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({applied:result.applied})):controlError(result.status,result.error);
     }
     if(body.action==="event-court-place"){
-      const result=await placeEventMatch(ctx.account,ctx.event,body,singlesRunEnabled(ctx.event));
+      const result=await placeEventMatch(ctx.account,ctx.event,body,includeSingles);
       return result.ok?("preview" in result?controlJson({preview:result.preview,receipt:"receipt" in result?result.receipt:undefined}):controlJson({saved:true})):controlError(result.status,result.error);
     }
     if(body.action==="event-court-delay"){
-      const result=await changeEventCourtDelay(ctx.account,ctx.event,body,singlesRunEnabled(ctx.event));
+      const result=await changeEventCourtDelay(ctx.account,ctx.event,body,includeSingles);
       return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({applied:result.applied})):("alternatives" in result?controlJson({error:result.error,alternatives:result.alternatives},result.status):controlError(result.status,result.error));
     }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
-    const entrantKind=entrant(body.entrantKind,ctx.event);
+    const entrantKind=entrant(body.entrantKind,includeSingles);
     if(entrantKind instanceof Response)return entrantKind;
     const standalone=standaloneFormat(body.format);
     if(standalone instanceof Response)return standalone;

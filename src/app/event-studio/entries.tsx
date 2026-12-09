@@ -1,3 +1,4 @@
+import ExternalRosterImport from "./external-roster-import";
 import type { EntryProgress } from "@/lib/events/workspace.ts";
 import TimeSelect from "./time-select";
 import { useEffect, useRef, useState } from "react";
@@ -8,11 +9,11 @@ import type { Division } from "@/lib/events/competition";
 
 type Choice={id:string;name:string;kind:PilotKind};
 type Roster={more:boolean;items:{id:string;status:EntryStatus;lead:string;partner:string|null}[]};
-export type EntryWorkspace={payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
+export type EntryWorkspace={externalImport?:boolean;payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
   live?:{id:string;name:string;started:boolean;published:boolean}[]|null;singlesLive?:boolean;
   share?:{title:string;date:string;venue:string;divisions:string[];results:string[]}|null};
 export type EntryTarget={id?:string;nonce:number};
-type Panel={kind:"overview"}|{kind:"edit";ids:string[]}|{kind:"open"|"manage";id:string};
+type Panel={kind:"overview"}|{kind:"edit";ids:string[]}|{kind:"open"|"manage"|"import";id:string};
 const endpoint="/api/event-studio/entries";
 const defaultSetup:RegistrationSetup={closesAt:null,amount:0,currency:"SGD",terms:"",contact:""};
 
@@ -173,6 +174,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   },[onWorkspace,workspace]);
   const live=new Map(workspace?.registered.map(r=>[r.divisionId,r]));
   const setups=new Map(workspace?.setups.map(s=>[s.divisionId,s]));
+  const externalOnly=workspace?.registered.some(r=>r.external)??false;
   const eligible=new Map(workspace?.divisions.map(d=>[d.id,d]));
   const all=event?.draft.divisions??[];
   const rows=[...all.map(d=>({id:d.id,name:live.get(d.id)?.name??d.name,unavailable:unavailableReason(d)})),
@@ -187,6 +189,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   const selectedOpening=panel.kind==="open"?eligible.get(panel.id):undefined;
   const openingSetup=selectedOpening?setups.get(selectedOpening.id):undefined;
   const active=roster?live.get(roster):undefined;
+  const importChoice=panel.kind==="import"?eligible.get(panel.id):undefined;
   const activeRoster=fresh?workspace?.roster:undefined;
   const loadError=fresh?loaded?.error:undefined;
 
@@ -229,11 +232,11 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   }
   function backToDivisions(){setSelecting(false);setSelection([]);show({kind:"overview"});}
   const title=panel.kind==="edit"?editing.length===1?editing[0].name:"Edit selected divisions":
-    panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":"Registration & payments";
+    panel.kind==="import"?"Import external roster":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":"Registration & payments";
   return <section className="es-comp es-registration" aria-labelledby="es-registration-title">
     <header className="es-reg-head">
       {panel.kind!=="overview"&&<button className="es-back" type="button" disabled={busy} onClick={backToDivisions}>← All divisions</button>}
-      {panel.kind!=="overview"&&<p className="es-kicker">{panel.kind==="edit"?"Registration settings":panel.kind==="open"?"Open registration":"Manage entries"}</p>}
+      {panel.kind!=="overview"&&<p className="es-kicker">{panel.kind==="edit"?"Registration settings":panel.kind==="import"?"External entries":panel.kind==="open"?"Open registration":"Manage entries"}</p>}
       <h1 id="es-registration-title" ref={heading} tabIndex={-1}>{title}</h1>
       {panel.kind==="overview"&&<p>Manage settings and entry status for each division.</p>}
     </header>
@@ -277,18 +280,22 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
               <div className="es-reg-row-name"><h3>{d.name||"Unnamed division"}</h3>
                 {registration?<p>{count?.confirmed??0} of {registration.capacity} confirmed{count?.waitlisted?" · "+count.waitlisted+" waitlisted":""}</p>:
                   fee&&kind?<p>{formatFee(fee)}{fee.amount>0?" "+feeUnit(kind):""}</p>:null}</div>
-              <div className="es-reg-row-status"><span className="es-reg-badge" data-stage={stage}>{label}</span>{detail&&<p>{detail}</p>}</div>
+              <div className="es-reg-row-status"><span className="es-reg-badge" data-stage={stage}>{registration?.external?"Imported · check in":label}</span>{detail&&<p>{detail}</p>}</div>
               {!selecting&&<div className="es-reg-actions es-reg-row-actions">
                 {registration?<button type="button" className="es-secondary" aria-label={"Manage entries for "+d.name} onClick={()=>show({kind:"manage",id:d.id})}>Manage entries</button>:canEdit&&<>
-                  {stage==="ready"&&<button type="button" className="es-primary" aria-label={"Open registration for "+d.name} onClick={()=>show({kind:"open",id:d.id})}>Open registration</button>}
-                  <button type="button" className={stage==="ready"?"es-back":"es-secondary"} aria-label={(setup?"Edit settings for ":"Set up ")+d.name}
-                    onClick={()=>show({kind:"edit",ids:[d.id]})}>{setup?"Edit settings":"Set up"}</button>
+                  {workspace.externalImport&&page.publishedCurrent&&[...live.values()].every(r=>r.external)?
+                    (choice.kind==="singles"||choice.kind==="doubles")&&<button className="es-secondary" type="button"
+                      aria-label={"Import external roster for "+d.name} onClick={()=>show({kind:"import",id:d.id})}>Import external roster</button>:null}
+                  {!externalOnly&&stage==="ready"&&<button type="button" className="es-primary" aria-label={"Open registration for "+d.name} onClick={()=>show({kind:"open",id:d.id})}>Open registration</button>}
+                  {!externalOnly&&<button type="button" className={stage==="ready"?"es-back":"es-secondary"} aria-label={(setup?"Edit settings for ":"Set up ")+d.name}
+                    onClick={()=>show({kind:"edit",ids:[d.id]})}>{setup?"Edit settings":"Set up"}</button>}
                 </>}
               </div>}
             </li>;
           })}</ul>}
       </div>
-    </>:workspace&&panel.kind==="edit"?editing.length===panel.ids.length&&!dirty?
+    </>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
+        division={importChoice} onDone={done} onCancel={backToDivisions}/>:workspace&&panel.kind==="edit"?editing.length===panel.ids.length&&!dirty?
       <SetupEditor key={panel.ids.join(",")} choices={editing} setups={workspace.setups} payments={workspace.payments} busy={busy||!fresh}
         onCancel={backToDivisions} onSave={changes=>void mutate({action:"save-setups",eventRevision:revision,setups:changes},
           ()=>done(changes.length===1?"Registration settings saved.":changes.length+" division setups saved."))}/>:<p>This selection is no longer editable. Return to all divisions to check its status.</p>:
@@ -305,7 +312,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       </div>:<p>This division isn’t ready to open. Return to all divisions to check its status.</p>:
     workspace&&panel.kind==="manage"&&active?<div className="es-reg-card">
       <dl className="es-reg-facts">
-        <div><dt>Status</dt><dd>{registrationStage({live:active,page}).label}</dd></div>
+        <div><dt>Status</dt><dd>{active.external?"Imported · check in":registrationStage({live:active,page}).label}</dd></div>
         <div><dt>Entry fee</dt><dd>{formatFee(active.fee)} {feeUnit(active.kind)}</dd></div>
         <div><dt>Confirmed</dt><dd>{active.counts?.confirmed??0} of {active.capacity}</dd></div>
         <div><dt>Pending</dt><dd>{(active.counts?.invited??0)+(active.counts?.offered??0)+(active.counts?.ready??0)+(active.counts?.paying??0)}</dd></div>
@@ -313,8 +320,8 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       </dl>
       <div className="es-reg-actions">
         {onLive&&workspace.live?.some(d=>d.id===active.divisionId)&&<button className="es-primary" type="button" onClick={()=>onLive(active.divisionId)}>Open live check-in</button>}
-        {!active.ended&&published!==null&&<button className="es-secondary" type="button" disabled={busy||!fresh} onClick={()=>changeLive(active.accepting?"pause":"resume",active)}>{active.accepting?"Pause new entries":"Resume entries"}</button>}
-        {!active.accepting&&!Object.keys(active.counts??{}).length&&<button className="es-back" type="button" disabled={busy||!fresh} onClick={()=>changeLive("reset",active)}>Reset unused registration</button>}
+        {!active.external&&!active.ended&&published!==null&&<button className="es-secondary" type="button" disabled={busy||!fresh} onClick={()=>changeLive(active.accepting?"pause":"resume",active)}>{active.accepting?"Pause new entries":"Resume entries"}</button>}
+        {!active.external&&!active.accepting&&!Object.keys(active.counts??{}).length&&<button className="es-back" type="button" disabled={busy||!fresh} onClick={()=>changeLive("reset",active)}>Reset unused registration</button>}
       </div>
       {!active.ended&&published===null&&<p>Publish the event page before resuming entries.</p>}
       <div className="es-reg-roster-head"><h2>Entries</h2>

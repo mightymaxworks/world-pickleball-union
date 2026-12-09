@@ -11,6 +11,7 @@ import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
 import { MAX_COURT_BATCH, resolveCourt, sameScheduledCourt, courtMinutes, courtMatchLocked, checkCourtBatch, checkCourtEdit, checkGeneratedCourtSchedule, readCourtBatch, readCourtEdit, type CourtRehearsalSnapshot } from "./court-board.ts";
 import { loadSchedule, scheduleReady } from "../scheduling/service.ts";
 import { queryD1 } from "../supporters-db.ts";
+import { readExternalRoster } from "../entries/external-roster.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { isEventId } from "../events/model.ts";
 import { getPublicEvent } from "../events/service.ts";
@@ -114,6 +115,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
     ${fromRegistration} LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE ${scoped} AND r.division_id=?`,[event,account,division]);
   if(!row)return null;
+  const isExternal=Number(row.closes_at)===0;
   const state=row.state_json?JSON.parse(String(row.state_json)) as RunState:emptyRun();
   if(entrantKind==="singles")state.entrantKind="singles";
   const poolFormatEnabled=row.pools_format===1;
@@ -124,8 +126,8 @@ export async function runWorkspace(account:string,event:string,division:string,e
   }
   const maxPairs=standalone?MAX_KNOCKOUT_ENTRANTS:poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,
     minPairs=standalone?MIN_KNOCKOUT_ENTRANTS:poolFormatEnabled?MIN_POOL_PAIRS:MIN_PAIRS;
-  const [confirmed,audit,priorLengths,awardAudit]=await Promise.all([
-    state.pairs.length?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner
+  const [confirmed,audit,priorLengths,awardAudit,external]=await Promise.all([
+    state.pairs.length||isExternal?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner
       ${fromRegistration} JOIN wpu_event_entries t ON t.event_id=r.event_id AND t.division_id=r.division_id
       JOIN wpu_persons l ON l.id=t.lead_id LEFT JOIN wpu_persons p ON p.id=t.partner_id
       WHERE ${scoped} AND r.division_id=? AND t.status='confirmed' AND ${entryShape(entrantKind)}
@@ -143,6 +145,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
       ${fromRegistration} JOIN wpu_tournament_run_audit a ON a.event_id=r.event_id AND a.division_id=r.division_id
       WHERE ${scoped} AND r.division_id=? AND a.action='publish' AND json_extract(a.detail_json,'$.provisional.policy')=?
       ORDER BY a.revision DESC LIMIT 10`,[event,account,division,PROVISIONAL_POLICY]):Promise.resolve([]),
+    isExternal&&!state.pairs.length?readExternalRoster(account,event,division):Promise.resolve([]),
   ]);
   for(const slot of priorLengths){
     const stage=slot.stage==="knockout"?"knockout":"play";
@@ -160,7 +163,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
   return {venueDays:workspace?.revision?workspace.book.plans[0].days:[String(row.event_date)],entrantKind,...(standalone?{format:"single-elimination" as const}:{}),publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
-    candidates:confirmed.flatMap(p=>{const entry=registeredEntrant(entrantKind,p);return entry?[entry]:[];}),
+    externalRoster:isExternal,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key)})):confirmed.flatMap(p=>{const entry=registeredEntrant(entrantKind,p);return entry?[entry]:[];}),
     provisionalPublications:awardAudit.map(r=>{
       const item=JSON.parse(String(r.detail_json)) as {replaces:number|null;provisional:AwardEdition};
       return {revision:Number(r.revision),at:String(r.recorded_at),replaces:item.replaces,edition:item.provisional};
@@ -200,6 +203,7 @@ async function otherCourtRuns(event:string,division:string,state:RunState){
     WHERE x.event_id=? AND x.division_id<>? ORDER BY x.division_id`,[event,division]);
   const peers=rows.map(r=>({division:String(r.division_id),name:String(r.division_name),day:String(r.event_date),state:JSON.parse(String(r.state_json)) as RunState}));
   const players=new Map<string,string[]>();
+  for(const pair of [state,...peers.map(p=>p.state)].flatMap(s=>s.pairs))if(pair.externalPlayers)players.set(pair.id,pair.externalPlayers);
   if(peers.length){
     const ids=[...new Set([state,...peers.map(p=>p.state)].flatMap(s=>s.pairs.map(p=>p.id)))];
     for(const row of await queryD1(`SELECT id,lead_id,partner_id FROM wpu_event_entries
@@ -468,7 +472,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   let planGuard:{event:number;schedule:number;single?:boolean}|null=null;
   let peerGuard:string|null=null, teamGuard:number|null=null;
   const teamCourts=sharedCourtsEnabled();
-  const initial=teamCourts||singlesRunEnabled(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
+  const initial=run.externalRoster||teamCourts||singlesRunEnabled(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
   async function checkEventRecovery(next:RunState,operation=command.action){
     if(!initial||(!initial.matches.some(m=>m.court)&&!next.matches.some(m=>m.court)))return;
     const [team,players,live]=await Promise.all([
@@ -655,7 +659,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(command.confirmed!==true)return fail(422,"Confirm that the organiser has verified the results.");
     const pools:PublicPool[]|undefined=state.pools?livePoolTables(state).map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...r})=>({pair:entry.pair,...r}))})):undefined;
     const result=publicRun(state,pools);
-    const input=entrantKind==="doubles"&&!standalone?await previewRankingInput(event,division,run.slug,run.publishedRevision):undefined;
+    const input=entrantKind==="doubles"&&!standalone&&!run.externalRoster?await previewRankingInput(event,division,run.slug,run.publishedRevision):undefined;
     publish=JSON.stringify(result);
     // The existing publish trigger appends the edition in the same transaction as the verified result.
     detail={matches:state.matches.length,replaces:run.publishedRevision,...(input?{provisional:calculateProvisionalAwards(result,input)}:{})};
@@ -671,12 +675,15 @@ export async function changeRun(account:string,event:string,division:string,comm
       (SELECT count(*) FROM wpu_event_registration r JOIN wpu_studio_events e2 ON e2.id=r.event_id WHERE e2.id=e.id AND ${eligible(entrantKind,standalone)})=1`:""}`:"";
   const currentPeers=peerGuard!==null?`AND (SELECT json_group_array(json_array(division_id,revision)) FROM
     (SELECT division_id,revision FROM wpu_tournament_runs WHERE event_id=e.id AND division_id<>r.division_id ORDER BY division_id))=?`:"";
+  const lockedEntries=run.externalRoster?`SELECT count(*) FROM wpu_event_external_rosters x, json_each(x.entries_json) item
+      WHERE x.event_id=r.event_id AND x.division_id=r.division_id AND json_extract(item.value,'$.id') IN (SELECT value FROM json_each(?))`:
+    `SELECT count(*) FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id
+       AND t.status='confirmed' AND ${entryShape(entrantKind)} AND t.id IN (SELECT value FROM json_each(?))`;
   const rows=await queryD1(`INSERT INTO wpu_tournament_runs(event_id,division_id,revision,state_json,public_json,public_revision,actor_account_id,action,detail_json)
     SELECT r.event_id,r.division_id,?,?,?,?,?,?,? ${fromRegistration}
     WHERE ${scoped} AND r.division_id=? ${currentPlan} ${currentPeers} ${currentTeams} AND
       (? IS NULL OR (r.closes_at<=unixepoch() AND NOT ${activeOffers} AND
-        (SELECT count(*) FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id
-          AND t.status='confirmed' AND ${entryShape(entrantKind)} AND t.id IN (SELECT value FROM json_each(?)))=?))
+        (${lockedEntries})=?))
     ON CONFLICT(event_id,division_id) DO UPDATE SET revision=excluded.revision,state_json=excluded.state_json,
       public_json=coalesce(excluded.public_json,wpu_tournament_runs.public_json),
       public_revision=coalesce(excluded.public_revision,wpu_tournament_runs.public_revision),

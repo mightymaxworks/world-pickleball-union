@@ -1,6 +1,6 @@
 # External registration and player claims
 
-**Status: proposed feature, not available in production.** External registration should not block running a WPU tournament or require the organiser to create accounts on anyone’s behalf.
+**Status: import-and-run pilot implemented behind a per-event gate.** Passport claims and ranking reconciliation are not implemented. External registration should not block running a WPU tournament or require the organiser to create accounts on anyone’s behalf.
 
 ## Product rule
 
@@ -11,6 +11,25 @@
 1. In the event’s Players or Entries view, choose **Import external entries** or **Add player**. Start with CSV and manual entry. Use a draft preview to map player name, division, source reference and optional contact. Use shared pair references for doubles, with two explicit player rows. Never store passwords, import payment card details, or require a date of birth just to import a roster. Treat externally collected fees as outside WPU checkout. Any minimum data required for an age or category rule is a separate decision, not quietly inferred.
 2. Preview accepted rows and resolve overlaps, duplicates, missing partners, conflicting division assignments and rows that exceed capacity before committing. Use the source registration reference and an import receipt for retry-safe imports. An organiser must review uncertain matches. Matching names alone never auto-links a person. Re-imports should preview changes, not silently replace the roster or alter a locked draw.
 3. Run check-in, scheduling, scoring and verification with the imported field. For eligible competition rules, persist what the organiser declared and separately record what was verified. The organiser must be able to identify the same player across their imported divisions in this event, including where a source ID is absent. Scheduling uses that event participant reference before any Passport exists.
+
+## What the first pilot supports
+
+- Start with a dedicated, saved event and publish its current division settings. Publishing the event page does not open WPU registration. Import from **Players / Entries → Import external roster** for each division.
+- Use Open Singles or Open Doubles, with no age, ranking, or handicap restriction. Use Round Robin or Pools + Knockout. Enter one row per player using `player_id,player_name,team_id`. Leave team ID blank for singles. For doubles, give both players the same team ID. Reuse player IDs across files for the same event. Do not include contact, date-of-birth or payment fields.
+- Preview the names and pairs before confirming. An exact retry is safe, but replacing an imported roster, mixing online and external registrations, or claiming players from Event Studio is not part of this pilot.
+- Go to **Live → Players** to check in and lock confirmed entrants. WPU sign-up and checkout remain unavailable for imported divisions; verified results and exports can still be published normally. No imported user accounts, Passport credits or ranking awards are issued.
+
+### Deployment and rehearsal
+
+The import button and endpoint require the additive `database/wpu-event-external-rosters-v1.sql` migration and an exact `WPU_EXTERNAL_ROSTER_EVENT_ID` allowlist. Do not set the flag to Manshi Cup or a shared event. Remove the flag to close the import path; verified public editions are not withdrawn by doing so. Existing registrations do not require the migration to keep working. Existing completed pilot records must remain readable.
+
+To replay the full pilot with fictional names against an isolated Cloudflare D1 runtime:
+
+```sh
+npm run build
+npx playwright install chromium
+WPU_QA_NATIVE_D1=1 WPU_QA_EXTERNAL_BROWSER=1 npm run solo:tournament -- --verify-external
+```
 
 ## After the event
 
