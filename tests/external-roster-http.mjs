@@ -110,10 +110,19 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   await reopen();
   for(const d of [singles,doubles]){
     await load(d);
+    if(d===doubles)assert.equal(current.roundPoints.entries[0].now.points,8);
+    else assert.equal(current.roundPoints,undefined);
     for(const m of [...current.state.matches])await act(d,"score",{match:m.id,outcome:{kind:"score",a:11,b:5}});
     await act(d,"lock-knockout",{confirmed:true,mode:"random"});
     await act(d,"schedule",{stage:"knockout",start:d===singles?"15:00":"17:00",minutes:15,courts:["Court 1","Court 2"]});
-    for(const m of current.state.matches.filter(m=>m.stage==="knockout"))await act(d,"score",{match:m.id,outcome:{kind:"score",a:11,b:6}});
+    for(const m of current.state.matches.filter(m=>m.stage==="knockout")){
+      const live=current.state.matches.find(x=>x.id===m.id);
+      if(d===doubles&&live===current.state.matches.at(-1)){
+        assert.deepEqual(current.roundPoints.entries[live.a].now,{label:"If runner-up",points:53});
+        assert.deepEqual(current.roundPoints.entries[live.a].nextWin,{label:"If champion",points:75});
+      }
+      await act(d,"score",{match:m.id,outcome:{kind:"score",a:11,b:6}});
+    }
     if(d===doubles){
       const p=await ranking();
       assert.equal(p.current,null);
@@ -124,7 +133,7 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
     assert.equal(current.provisionalPublications.length,0);
     const published=await request("/events/"+event.slug+"/results/"+d.id);
     assert.match(published.data,/Imported Lead/);
-    assert.doesNotMatch(published.data,/external:[a-f0-9]{64}|lead-0|1994-03-18|birthDate/);
+    assert.doesNotMatch(published.data,/Projected WPU points|roundPoints|external:[a-f0-9]{64}|lead-0|1994-03-18|birthDate/);
   }
   assert.equal(await count("wpu_accounts"),accounts);
   assert.equal(await count("wpu_persons"),people);
@@ -215,6 +224,8 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   const champ=current.state.pairs[final.a].label;
   assert.equal(baseline.current.pairs.find(x=>x.label===champ).players[0].points,75);
   await act(doubles,"score",{match:final.id,outcome:{kind:"score",a:5,b:11},reason:"Verify correction reaches the same Passport record"});
+  assert.deepEqual(current.roundPoints.entries[final.a].now,{label:"Runner-up",points:53});
+  assert.deepEqual(current.roundPoints.entries[final.b].now,{label:"Champion",points:75});
   assert.equal((await passport(existing.cookie)).sportingRecord.records.find(r=>r.divisionId===doubles.id).revision,oldRecord.revision);
   if(process.env.WPU_QA_EXTERNAL_BROWSER==="1"){
     const {verifyRankingBrowser}=await import("./external-roster-browser.mjs");

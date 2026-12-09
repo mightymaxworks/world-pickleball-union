@@ -17,6 +17,7 @@ import { organiserPredicate } from "../events/organiser-scope.ts";
 import { isEventId } from "../events/model.ts";
 import { getPublicEvent } from "../events/service.ts";
 import { calculateProvisionalAwards, markBestTen, pilotDiscipline, PROVISIONAL_POLICY, verifiedPlacements, type AwardEdition, type RankingPolicyInput, type SportingRecord, type SportingResult } from "./sporting-record.ts";
+import { projectRoundPoints } from "./round-ranking-preview.ts";
 import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
 import { entryParticipantIds, registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
 import { createStandaloneKnockout, MAX_KNOCKOUT_ENTRANTS, MIN_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
@@ -120,14 +121,14 @@ export async function runWorkspace(account:string,event:string,division:string,e
   const state=row.state_json?JSON.parse(String(row.state_json)) as RunState:emptyRun();
   if(entrantKind==="singles")state.entrantKind="singles";
   const poolFormatEnabled=row.pools_format===1;
+  const rules=JSON.parse(String(row.division_json));
   if(!state.pairs.length){
-    const rules=JSON.parse(String(row.division_json));
     state.scoring=parseLeagueScoring(rules.leagueScoring)??undefined;
     state.matchFormats??=parseMatchFormats(row.match_formats?JSON.parse(String(row.match_formats)):rules.matchFormats)??{pool:1,knockout:1};
   }
   const maxPairs=standalone?MAX_KNOCKOUT_ENTRANTS:poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,
     minPairs=standalone?MIN_KNOCKOUT_ENTRANTS:poolFormatEnabled?MIN_POOL_PAIRS:MIN_PAIRS;
-  const [confirmed,audit,priorLengths,awardAudit,external]=await Promise.all([
+  const [confirmed,audit,priorLengths,awardAudit,external,rankingEvent]=await Promise.all([
     state.pairs.length||isExternal?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner
       ${fromRegistration} JOIN wpu_event_entries t ON t.event_id=r.event_id AND t.division_id=r.division_id
       JOIN wpu_persons l ON l.id=t.lead_id LEFT JOIN wpu_persons p ON p.id=t.partner_id
@@ -147,6 +148,8 @@ export async function runWorkspace(account:string,event:string,division:string,e
       WHERE ${scoped} AND r.division_id=? AND a.action='publish' AND json_extract(a.detail_json,'$.provisional.policy')=?
       ORDER BY a.revision DESC LIMIT 10`,[event,account,division,PROVISIONAL_POLICY]):Promise.resolve([]),
     isExternal&&!state.pairs.length?readExternalRoster(account,event,division):Promise.resolve([]),
+    entrantKind==="doubles"&&!standalone&&poolFormatEnabled&&rules.kind==="mixed"&&rules.minimumAge==null&&state.pools&&state.pairs.length>=4
+      ?getPublicEvent(String(row.slug)).catch(()=>null):null,
   ]);
   for(const slot of priorLengths){
     const stage=slot.stage==="knockout"?"knockout":"play";
@@ -161,10 +164,12 @@ export async function runWorkspace(account:string,event:string,division:string,e
   }
   const publicState=row.public_json?JSON.parse(String(row.public_json)) as PublicRun:undefined;
   const publicFinal=publicState?.matches.filter(m=>m.stage==="knockout").at(-1);
+  const tier=rankingEvent?.tiers?.[division];
+  const roundPoints=tier?projectRoundPoints(state,tier):undefined;
   return {venueDays:workspace?.revision?workspace.book.plans[0].days:[String(row.event_date)],entrantKind,...(standalone?{format:"single-elimination" as const}:{}),publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
-    externalRoster:isExternal,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key)})):confirmed.flatMap(p=>{const entry=registeredEntrant(entrantKind,p);return entry?[entry]:[];}),
+    ...(roundPoints?{roundPoints}:{}),externalRoster:isExternal,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key)})):confirmed.flatMap(p=>{const entry=registeredEntrant(entrantKind,p);return entry?[entry]:[];}),
     provisionalPublications:awardAudit.map(r=>{
       const item=JSON.parse(String(r.detail_json)) as {replaces:number|null;provisional:AwardEdition};
       return {revision:Number(r.revision),at:String(r.recorded_at),replaces:item.replaces,edition:item.provisional};

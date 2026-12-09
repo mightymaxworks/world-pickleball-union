@@ -4,7 +4,7 @@ import { openingByes, slotLabel, type Seat } from "@/lib/rehearsal/pool-draw";
 import { outcomeGames, outcomeWinner, outcomeText, type Match } from "@/lib/tournaments/round-robin";
 import type { LadderMatch, LadderSide } from "./draw-ladder";
 
-export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Record<string,number>;seedRanks?:Record<string,number>},fixtures:Match[],official:boolean,timing?:{date:string;timezone:string},action?:(m:Match)=>ReactNode):LadderMatch[]{
+export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Record<string,number>;seedRanks?:Record<string,number>},fixtures:Match[],official:boolean,timing?:{date:string;timezone:string},action?:(m:Match)=>ReactNode,projection?:(m:Match,pair:number)=>ReactNode):LadderMatch[]{
   const labels=new Map(fixtures.map((m,i)=>[m.id,"Match "+(i+1)]));
   const qualifierLabels=new Map(Object.entries(draw.entries).map(([key,pair])=>[pair,key.startsWith("seed-")?"Seed "+draw.seedRanks?.[key]:"Pool place "+slotLabel(key)]));
   const byes=openingByes(draw.seats);
@@ -19,7 +19,7 @@ export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Recor
       const won=result&&outcomeWinner(result)===(index===0?"a":"b");
       const bye=m.round===2?byes.find(b=>b.index===position*2+index):undefined;
       return {name:pairs[pair]??"To be decided",seed:seeds.get(pair),from:prior?from:bye?"opening-bye-"+bye.index:undefined,
-        source:prior?"Winner of "+prior:bye?"Advanced by bye":qualifierLabels.get(pair)?(m.round>1?"Bye · ":"")+qualifierLabels.get(pair):undefined,score,won};
+        source:prior?"Winner of "+prior:bye?"Advanced by bye":qualifierLabels.get(pair)?(m.round>1?"Bye · ":"")+qualifierLabels.get(pair):undefined,score,won,projection:pair>=0?projection?.(m,pair):undefined};
     };
     return {id:m.id,position:m.round===1?position:undefined,label:labels.get(m.id)!,round:field===2?"Final":field===4?"Semifinals":field===8?"Quarterfinals":"Round of "+field,
       sides:[side(0),side(1)],status:m.outcome?m.outcome.kind==="walkover"?"Walkover":"Complete":m.startedAt?"In play":!official?"Preview":m.court?"Scheduled":"Not scheduled",

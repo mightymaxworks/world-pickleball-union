@@ -4,7 +4,7 @@ import type { LadderTiming } from "@/lib/tournaments/ladder-clock";
 import PlayerLabel from "./player-label";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
-export type LadderSide={name:string;source?:string;from?:string;seed?:number;score?:number|string;won?:boolean};
+export type LadderSide={name:string;source?:string;from?:string;seed?:number;score?:number|string;won?:boolean;projection?:ReactNode};
 export type LadderMatch={id:string;label:string;round:string;position?:number;sides:[LadderSide,LadderSide];status:string;timing?:LadderTiming;meta?:string;action?:ReactNode};
 
 export default function DrawLadder({matches,label="Knockout ladder",slots,note,revealMatch,stackOnMobile=false}:{matches:LadderMatch[];label?:string;slots?:number;note?:string;revealMatch?:string;stackOnMobile?:boolean}){
@@ -98,7 +98,7 @@ export default function DrawLadder({matches,label="Knockout ladder",slots,note,r
             const sourceIsName=side.source===side.name;
             return <li key={i} id={anchors.get(m.id)+"-side-"+i} data-won={side.won||undefined}>
               <div><strong>{sourceIsName?source:<PlayerLabel name={side.name}/>}</strong>
-                {side.seed!==undefined&&<span className="es-ladder-seed">Seed {side.seed}</span>}{!sourceIsName&&source}</div>
+                {side.seed!==undefined&&<span className="es-ladder-seed">Seed {side.seed}</span>}{!sourceIsName&&source}{side.projection}</div>
               {side.score!==undefined&&<span className="es-ladder-score">{side.score}</span>}{side.won&&<span className="es-winner-badge">Winner</span>}
             </li>;
           })}</ol>
