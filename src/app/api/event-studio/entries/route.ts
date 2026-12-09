@@ -4,7 +4,7 @@ import { MAX_DIVISIONS } from "@/lib/events/competition";
 import { getEvent, getPublicEvent } from "@/lib/events/service";
 import { singlesRunEnabled } from "@/lib/tournaments/entrant";
 import { eventRunChoices, publicResultIds } from "@/lib/tournaments/service";
-import { externalRosterReady, externalSinglesInUse, importExternalRoster } from "@/lib/entries/external-roster";
+import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, prepareExternalRoster } from "@/lib/entries/external-roster";
 import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
 import { entriesReady, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
@@ -42,7 +42,8 @@ export async function GET(request:Request) {
       event.publishedRevision!==null?publicResultIds(event.slug).catch(()=>[]):[],
     ]);
     const programme=publicEvent?.programme;
-    return controlJson({registered,setupReady,setups,externalImport:await externalRosterReady(event.id),
+    const externalImport=await externalRosterReady(event.id);
+    return controlJson({registered,setupReady,setups,externalImport,externalDivisions:externalImport?event.draft.divisions.filter(canImportExternalDivision).map(d=>d.id):[],
       live,singlesLive,share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
       payments:cfg?.host===event.organisation.id&&cfg?.origin===new URL(request.url).origin,
       divisions:event.draft.divisions.filter(canRegisterDivision).map(d=>({id:d.id,name:d.name,kind:d.kind})),
@@ -75,6 +76,10 @@ export async function POST(request:Request) {
       }
       const setups=await saveRegistrationSetups(account,event.id,event.revision,changes);
       return setups?controlJson(batch?{setups}:{setup:setups[0]}):controlError(409,"A setup changed or registration is already open. No settings were saved. Refresh and try again.");
+    }
+    if(body.action==="prepare-external"){
+      const result=await prepareExternalRoster(account,event);
+      return result.ok?controlJson(result):controlError(result.status,result.error);
     }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
     if(body.action==="preview-external"||body.action==="import-external"){

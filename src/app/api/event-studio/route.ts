@@ -1,6 +1,6 @@
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
 import { isEventId, isOrganisationId, parseDraft } from "@/lib/events/model";
-import { changeEvent, createEvent, eventStudioReady, listEvents, listOrganisations } from "@/lib/events/service";
+import { changeEvent, createEvent, eventStudioReady, listEvents, listOrganisations, setEventArchived } from "@/lib/events/service";
 
 export const dynamic="force-dynamic";
 
@@ -29,6 +29,13 @@ export async function POST(request: Request) {
       return event ? controlJson({event},201) : controlError(404,"Organisation not available in your workspace.");
     }
     const {action,id,revision}=body;
+    if((action==="archive"||action==="restore")&&isEventId(id)&&typeof revision==="number"&&Number.isSafeInteger(revision)&&revision>=1){
+      const status=await setEventArchived(account,id,revision,action==="archive");
+      if(status==="ok")return controlJson({events:await listEvents(account)});
+      if(status==="entries")return controlError(409,"This event has WPU registration history and cannot be deleted here.");
+      if(status==="unavailable")return controlError(503,"Event deletion is not available yet.");
+      return controlError(409,"The event changed or is not available. Reload and try again.");
+    }
     if ((action!=="save" && action!=="publish" && action!=="unpublish") || !isEventId(id)
         || typeof revision!=="number" || !Number.isSafeInteger(revision) || revision<1)
       return controlError(400,"That event change is not valid.");

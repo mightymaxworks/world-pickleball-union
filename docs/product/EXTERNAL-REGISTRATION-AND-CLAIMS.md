@@ -19,9 +19,11 @@
 - Preview the names and pairs before confirming. An exact retry is safe, but replacing an imported roster, mixing online and external registrations, or claiming players from Event Studio is not part of this pilot.
 - Go to **Live → Players** to check in and lock confirmed entrants. WPU sign-up and checkout remain unavailable for imported divisions; verified results and exports can still be published normally. No imported user accounts, Passport credits or ranking awards are issued.
 
+Use **Event options → Delete event** to take an unused or external-only test event off the public site, including its results. The **Deleted** tab can restore it as a private draft. Events with WPU entry history are protected. This does not erase account or competition records.
+
 ### Deployment and rehearsal
 
-The import button and endpoint require the additive `database/wpu-event-external-rosters-v1.sql` migration and an exact `WPU_EXTERNAL_ROSTER_EVENT_ID` allowlist. Do not set the flag to Manshi Cup or a shared event. Remove the flag to close the import path; verified public editions are not withdrawn by doing so. Existing registrations do not require the migration to keep working. Existing completed pilot records must remain readable.
+The import button and endpoint require the additive `database/wpu-event-external-rosters-v1.sql` migration and an exact `WPU_EXTERNAL_ROSTER_EVENT_ID` allowlist. Manshi Cup is an explicitly selected production test event. If online sign-ups are configured, the organiser can choose **Switch to external roster**. The switch removes only unused online registration records, keeps the saved setup, and is refused if any WPU entry history or saved live draw exists. Do not use a shared or active event for a test. Remove the flag to close the import path; verified public editions are not withdrawn by doing so. Existing registrations do not require the migration to keep working. Existing completed pilot records must remain readable.
 
 To replay the full pilot with fictional names against an isolated Cloudflare D1 runtime:
 
