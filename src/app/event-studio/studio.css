@@ -533,3 +533,29 @@
 .es-court-preview-fields label{display:grid;align-content:end;gap:.25rem;min-width:0}
 .es-court-preview-fields input{width:100%;min-width:0;min-height:44px}
 @media(max-width:600px){.es-court-preview-form>.es-primary{width:100%}}
+
+.es-launch-overview,.es-event-share,.es-event-launch {min-width:0}
+.es-launch-overview .es-event-launch {margin-top:.8rem}
+.es-launch-heading,.es-launch-actions,.es-draw-format-head {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.es-launch-heading,.es-draw-format-head {justify-content:space-between}
+.es-launch-heading h2,.es-division-format-card h3 {margin:0}
+.es-launch-actions {margin-top:.8rem}
+.es-launch-actions a,.es-share-qr a {text-decoration:none}
+.es-launch-divisions {list-style:none;margin:.9rem 0 0;padding:0;border-top:1px solid #d6e1db}
+.es-launch-divisions li {display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding:.65rem 0;border-bottom:1px solid #d6e1db}
+.es-launch-divisions p,.es-division-format-card p {margin:.18rem 0 0}
+.es-share-manual {display:grid;gap:.35rem;margin-top:.6rem}
+.es-share-manual textarea {width:100%;resize:vertical}
+.es-share-qr {display:flex;align-items:center;flex-wrap:wrap;gap:.8rem;margin-top:.65rem}
+.es-share-qr img {border:1px solid #d6e1db;border-radius:.4rem}
+.es-share-division-links {margin-top:.8rem}
+.es-share-division-links div {display:flex;align-items:center;flex-wrap:wrap;gap:.15rem .65rem;margin-top:.3rem}
+.es-division-formats > h2 {margin:0 0 .55rem;font-size:1.05rem}
+.es-division-format-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.55rem;align-items:start}
+.es-division-format-card {border:1px solid #d6e1db;border-radius:.65rem;background:#fff;padding:.65rem}
+.es-division-format-card .es-fields {margin-top:.65rem}
+@media(max-width:640px){
+  .es-launch-divisions li {align-items:flex-start;flex-direction:column}
+  .es-launch-actions>* {flex:1 1 9rem;text-align:center;justify-content:center}
+}
+.es-preview-division {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin:0 0 .65rem}

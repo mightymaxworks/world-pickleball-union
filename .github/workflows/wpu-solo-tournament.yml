@@ -36,6 +36,7 @@ jobs:
             sleep 1
           done
           node tests/division-format-browser.mjs
+          node tests/publish-share-browser.mjs
           node tests/court-delay-browser.mjs
           node tests/hive-championship-browser.mjs
           node tests/solo-tournament-browser.mjs 390

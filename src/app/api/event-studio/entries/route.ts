@@ -1,7 +1,9 @@
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
 import { isEventId } from "@/lib/events/model";
 import { MAX_DIVISIONS } from "@/lib/events/competition";
-import { getEvent } from "@/lib/events/service";
+import { getEvent, getPublicEvent } from "@/lib/events/service";
+import { singlesRunEnabled } from "@/lib/tournaments/entrant";
+import { eventRunChoices, publicResultIds } from "@/lib/tournaments/service";
 import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
 import { entriesReady, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
@@ -31,7 +33,15 @@ export async function GET(request:Request) {
     if(division!==null&&(!isEventId(division)||!registered.some(r=>r.divisionId===division)||!/^\d{1,5}$/.test(offset)))
       return controlError(400,"Choose a division with registration.");
     const cfg=checkoutConfig();
-    return controlJson({registered,setupReady,setups:setupReady?await organiserRegistrationSetup(account,event.id):[],
+    const [setups,live,publicEvent,results]=await Promise.all([
+      setupReady?organiserRegistrationSetup(account,event.id):[],
+      event.publishedRevision!==null?eventRunChoices(account,event.id,singlesRunEnabled(event.id)).catch(()=>null):null,
+      event.publishedRevision!==null?getPublicEvent(event.slug).catch(()=>null):null,
+      event.publishedRevision!==null?publicResultIds(event.slug).catch(()=>[]):[],
+    ]);
+    const programme=publicEvent?.programme;
+    return controlJson({registered,setupReady,setups,
+      live,singlesLive:singlesRunEnabled(event.id),share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
       payments:cfg?.host===event.organisation.id&&cfg?.origin===new URL(request.url).origin,
       divisions:event.draft.divisions.filter(canRegisterDivision).map(d=>({id:d.id,name:d.name,kind:d.kind})),
       ...(division?{roster:await organiserEntryList(account,event.id,division,Number(offset))}:{})});

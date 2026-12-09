@@ -8,7 +8,10 @@ import type { Division } from "@/lib/events/competition";
 
 type Choice={id:string;name:string;kind:PilotKind};
 type Roster={more:boolean;items:{id:string;status:EntryStatus;lead:string;partner:string|null}[]};
-type Workspace={payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster};
+export type EntryWorkspace={payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
+  live?:{id:string;name:string;started:boolean;published:boolean}[]|null;singlesLive?:boolean;
+  share?:{title:string;date:string;venue:string;divisions:string[];results:string[]}|null};
+export type EntryTarget={id?:string;nonce:number};
 type Panel={kind:"overview"}|{kind:"edit";ids:string[]}|{kind:"open"|"manage";id:string};
 const endpoint="/api/event-studio/entries";
 const defaultSetup:RegistrationSetup={closesAt:null,amount:0,currency:"SGD",terms:"",contact:""};
@@ -21,7 +24,7 @@ function localTime(seconds:number|null) {
 function displayDeadline(seconds:number,zone:string) {
   return new Intl.DateTimeFormat("en-SG",{dateStyle:"medium",timeStyle:"short",timeZone:zone}).format(new Date(seconds*1000));
 }
-function unavailableReason(division:Division) {
+export function unavailableReason(division:Division) {
   if(canRegisterDivision(division))return undefined;
   if(division.kind==="team")return "Online team registration isn’t available.";
   if(division.entry.mode==="ranking")return "Online registration for ranking-gated divisions isn’t available.";
@@ -100,25 +103,28 @@ function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
   </form>;
 }
 
-export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,division,onProgress}:{
+export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,division,onProgress,onWorkspace,target,onShare,onLive,refreshKey=0}:{
   event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;division?:string;onProgress?:(p:EntryProgress|undefined)=>void;
+  refreshKey?:number;onWorkspace?:(data:EntryWorkspace|undefined)=>void;target?:EntryTarget;onShare?:()=>void;onLive?:(id:string)=>void;
 }){
   const [panel,setPanel]=useState<Panel>({kind:"overview"});
   const [selecting,setSelecting]=useState(false);
   const [selection,setSelection]=useState<string[]>([]);
   const [offset,setOffset]=useState(0);
   const [load,setLoad]=useState(0);
-  const [loaded,setLoaded]=useState<{key:string;scope:string;data?:Workspace;error?:string}>();
+  const [loaded,setLoaded]=useState<{key:string;scope:string;data?:EntryWorkspace;error?:string}>();
   const [feedback,setFeedback]=useState({error:false,text:""});
+  const [opened,setOpened]=useState<string>();
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
   const heading=useRef<HTMLHeadingElement>(null);
   const feedbackRef=useRef<HTMLParagraphElement>(null);
   const focusNext=useRef(false);
+  const consumedTarget=useRef<number|undefined>(undefined);
   const eventId=event?.id, revision=event?.revision, published=event?.publishedRevision;
   const roster=panel.kind==="manage"?panel.id:"";
   const scope=[eventId,revision,published].join(":");
-  const key=[scope,roster,offset,load].join(":");
+  const key=[scope,roster,offset,load,refreshKey].join(":");
   useEffect(()=>{
     if(!eventId)return;
     const abort=new AbortController();
@@ -137,6 +143,12 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     focusNext.current=false;
   },[panel]);
   useEffect(()=>{if(feedback.error)feedbackRef.current?.focus();},[feedback]);
+  useEffect(()=>{
+    if(!eventId||!onWorkspace)return;
+    const refresh=()=>setLoad(n=>n+1);
+    window.addEventListener("focus",refresh);
+    return ()=>window.removeEventListener("focus",refresh);
+  },[eventId,onWorkspace]);
 
   const fresh=loaded?.key===key;
   const workspace=loaded?.scope===scope?loaded.data:undefined;
@@ -146,6 +158,19 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     onProgress(entry?{confirmed:entry.counts?.confirmed??0,capacity:entry.capacity,open:entry.accepting&&!entry.ended}:undefined);
   },[workspace,onProgress,division]);
   const page={date:event?.draft.date??"",timezone:event?.draft.timezone??"UTC",publishedCurrent:!!event&&published===revision&&!dirty,payments:workspace?.payments===true};
+  useEffect(()=>{
+    if(!workspace||!onWorkspace)return;
+    const now=Date.now();
+    const deadline=Math.min(...workspace.registered.filter(r=>!r.ended&&r.closesAt*1000>now).map(r=>r.closesAt*1000));
+    if(!Number.isFinite(deadline))return;
+    const timer=window.setTimeout(()=>setLoad(n=>n+1),Math.min(deadline-now+100,2_147_483_647));
+    return ()=>window.clearTimeout(timer);
+  },[workspace,onWorkspace]);
+  useEffect(()=>{
+    if(!onWorkspace||!workspace)return;
+    const {registered,setupReady,setups,divisions,payments,share,live,singlesLive}=workspace;
+    onWorkspace({registered,setupReady,setups,divisions,payments,share,live,singlesLive});
+  },[onWorkspace,workspace]);
   const live=new Map(workspace?.registered.map(r=>[r.divisionId,r]));
   const setups=new Map(workspace?.setups.map(s=>[s.divisionId,s]));
   const eligible=new Map(workspace?.divisions.map(d=>[d.id,d]));
@@ -165,8 +190,20 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   const activeRoster=fresh?workspace?.roster:undefined;
   const loadError=fresh?loaded?.error:undefined;
 
+  useEffect(()=>{
+    if(!target||consumedTarget.current===target.nonce||!fresh)return;
+    consumedTarget.current=target.nonce;
+    const id=target.id;
+    const setup=workspace?.setups.find(s=>s.divisionId===id)?.settings;
+    const page={date:event?.draft.date??"",timezone:event?.draft.timezone??"UTC",publishedCurrent:!!event&&published===revision&&!dirty,payments:workspace?.payments===true};
+    const next:Panel=id&&workspace?.registered.some(r=>r.divisionId===id)?{kind:"manage",id}:
+      id&&workspace?.setupReady&&!dirty&&workspace.divisions.some(d=>d.id===id)?
+        registrationStage({settings:setup,page}).stage==="ready"?{kind:"open",id}:{kind:"edit",ids:[id]}:{kind:"overview"};
+    focusNext.current=true;setPanel(next);setOffset(0);setSelecting(false);setSelection([]);setFeedback({error:false,text:""});
+  },[target,fresh,workspace,event,published,revision,dirty]);
+
   function show(next:Panel){
-    focusNext.current=true;setPanel(next);setOffset(0);setFeedback({error:false,text:""});
+    focusNext.current=true;setPanel(next);setOffset(0);setOpened(undefined);setFeedback({error:false,text:""});
   }
   function done(message:string){
     show({kind:"overview"});setSelecting(false);setSelection([]);
@@ -201,6 +238,10 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       {panel.kind==="overview"&&<p>Manage settings and entry status for each division.</p>}
     </header>
     {feedback.text&&<p ref={feedbackRef} tabIndex={-1} role={feedback.error?"alert":"status"} className={feedback.error?"es-error":"es-message"}>{feedback.text}</p>}
+    {opened&&onShare&&<div className="es-reg-context">
+      <div><strong>Ready to invite players</strong><p>Copy the updated announcement or registration link.</p></div>
+      <button className="es-secondary" type="button" onClick={onShare}>Share event</button>
+    </div>}
     {loadError&&<div className="es-reg-card"><p role="alert">{loadError}</p>
       <button className="es-secondary" type="button" onClick={()=>setLoad(n=>n+1)}>Try again</button></div>}
     {!event?<div className="es-reg-card"><h2>Save the event first</h2><p>The event can stay private while you set up registration.</p>
@@ -260,7 +301,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
         </dl>
         <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy} onClick={backToDivisions}>Cancel</button>
           <button type="button" className="es-primary" disabled={busy||!fresh} onClick={()=>void mutate({
-            action:"open",division:selectedOpening.id,setupRevision:openingSetup.revision},()=>done("Registration opened for "+selectedOpening.name+"."))}>{busy?"Opening…":"Confirm and open registration"}</button></div>
+            action:"open",division:selectedOpening.id,setupRevision:openingSetup.revision},()=>{done("Registration opened for "+selectedOpening.name+".");setOpened(selectedOpening.id);})}>{busy?"Opening…":"Confirm and open registration"}</button></div>
       </div>:<p>This division isn’t ready to open. Return to all divisions to check its status.</p>:
     workspace&&panel.kind==="manage"&&active?<div className="es-reg-card">
       <dl className="es-reg-facts">
@@ -271,6 +312,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
         <div><dt>Waitlisted</dt><dd>{active.counts?.waitlisted??0}</dd></div>
       </dl>
       <div className="es-reg-actions">
+        {onLive&&workspace.live?.some(d=>d.id===active.divisionId)&&<button className="es-primary" type="button" onClick={()=>onLive(active.divisionId)}>Open live check-in</button>}
         {!active.ended&&published!==null&&<button className="es-secondary" type="button" disabled={busy||!fresh} onClick={()=>changeLive(active.accepting?"pause":"resume",active)}>{active.accepting?"Pause new entries":"Resume entries"}</button>}
         {!active.accepting&&!Object.keys(active.counts??{}).length&&<button className="es-back" type="button" disabled={busy||!fresh} onClick={()=>changeLive("reset",active)}>Reset unused registration</button>}
       </div>

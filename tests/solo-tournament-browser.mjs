@@ -87,7 +87,7 @@ try{
  await button("Simulate remaining pool matches").click();
  await pools.getByText("Advances",{exact:true}).first().waitFor();
  await view("Courts","courts");
- await page.getByRole("heading",{name:"Courts",exact:true}).first().waitFor();
+ await page.getByRole("region",{name:"Schedule preview",exact:true}).waitFor();
  await view("Draw","draw");
  await pools.getByText("Advances",{exact:true}).first().waitFor();
  await button("Review knockout draw").click();
@@ -116,9 +116,9 @@ try{
  await preview.getByRole("button",{name:"Close",exact:true}).click();
  assert.deepEqual(rehearsalWrites,[]);
  page.off("request",watchRehearsal);
- await button("Live").click();
+ await button("Prepare").click();
  await view("Overview","home");
- await button("Open Players").click();
+ await page.getByRole("region",{name:"Event readiness"}).getByRole("button",{name:"Open live check-in",exact:true}).first().click();
  const checkboxes=page.getByRole("group",{name:"Confirmed pairs"}).getByRole("checkbox");
  await checkboxes.first().waitFor();
  assert.equal(await checkboxes.count(),10);
