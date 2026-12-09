@@ -38,18 +38,22 @@ export function pilotDiscipline(kind:unknown,minimumAge:unknown):PilotDiscipline
   return kind==="mens-doubles"||kind==="womens-doubles"?kind:kind==="mixed"?"mixed-doubles":undefined;
 }
 
+// Shared by the in-play projection and the verified-result preview.
+export function provisionalPlacementAward(tier:Tier,fieldSize:number,placement:Pick<Placement,"place"|"stage">):Award{
+  const fieldPercent=fieldSize<=4?50:fieldSize<8?75:100;
+  const placePercent=placement.stage==="pools"?10:placement.place===1?100:placement.place===2?70:placement.place<=4?45:placement.place<=8?30:20;
+  const placePoints=Math.round(tierBase[tier]*placePercent/100);
+  return {placePoints,fieldPercent,points:Math.round(placePoints*fieldPercent/100)};
+}
+
 export function calculateProvisionalAwards(result:PublicRun,input:RankingPolicyInput):AwardEdition{
   const fieldSize=result.pairs.length;
   const awards:AwardEdition["awards"]={};
   // Walkover policy is not approved. Keep this verified result visible without a points estimate.
   if(result.bracket&&result.final&&result.pools&&fieldSize>=4&&result.matches.length&&
     result.matches.every(match=>match.outcome&&match.outcome.kind!=="walkover")){
-    const fieldPercent=fieldSize<=4?50:fieldSize<8?75:100;
-    for(const [pair,placement] of verifiedPlacements(result)){
-      const placePercent=placement.stage==="pools"?10:placement.place===1?100:placement.place===2?70:placement.place<=4?45:placement.place<=8?30:20;
-      const placePoints=Math.round(tierBase[input.tier]*placePercent/100);
-      awards[pair]={placePoints,fieldPercent,points:Math.round(placePoints*fieldPercent/100)};
-    }
+    for(const [pair,placement] of verifiedPlacements(result))
+      awards[pair]=provisionalPlacementAward(input.tier,fieldSize,placement);
   }
   return {...input,policy:PROVISIONAL_POLICY,fieldSize,awards};
 }

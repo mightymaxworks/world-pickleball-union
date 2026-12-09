@@ -586,3 +586,9 @@
 .es-run-closeout {margin-top:1rem;padding-top:.8rem;border-top:1px solid #d8e5df}
 .es-run-closeout h3 {margin:0}
 .es-run-closeout .es-reg-actions {display:flex;gap:.5rem;flex-wrap:wrap}
+
+.es-round-points-note{font-size:.875rem;line-height:1.45;margin:.4rem 0 .75rem}
+.es-round-points-line{display:grid;gap:.1rem;font-size:.75rem;font-weight:500;line-height:1.35;white-space:normal;margin-top:.25rem}
+.es-round-points-line strong{white-space:nowrap}
+.es-match-round-points{padding:.65rem .75rem;margin:.65rem 0;border:1px solid #cadbd1;border-radius:.6rem}
+.es-match-round-points p{margin:.3rem 0}

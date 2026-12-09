@@ -5,10 +5,10 @@ import type { LeagueRow } from "@/lib/tournaments/league";
 type Entry={id:string;name:string};
 type Props<T extends Entry>={
   name:string;rows:LeagueRow<T>[];players?:(entry:T)=>readonly string[];leaguePoints?:boolean;advances?:ReadonlySet<string>;provisional?:ReadonlySet<string>;ineligible?:string;
-  action?:(row:LeagueRow<T>)=>ReactNode;dragRow?:(row:LeagueRow<T>)=>ComponentPropsWithoutRef<"tr">;
+  projection?:(row:LeagueRow<T>)=>ReactNode;action?:(row:LeagueRow<T>)=>ReactNode;dragRow?:(row:LeagueRow<T>)=>ComponentPropsWithoutRef<"tr">;
 };
 
-export default function PoolStandingsSummary<T extends Entry>({name,rows,players,leaguePoints,advances,provisional,ineligible,action,dragRow}:Props<T>){
+export default function PoolStandingsSummary<T extends Entry>({name,rows,players,leaguePoints,advances,provisional,ineligible,projection,action,dragRow}:Props<T>){
   const started=rows.some(row=>row.played>0);
   return <table className="es-pool-summary-table">
     <caption className="es-sr-only">{name} standings</caption>
@@ -27,7 +27,7 @@ export default function PoolStandingsSummary<T extends Entry>({name,rows,players
       return <tr key={row.entry.id} data-qualifies={!!advances?.has(row.entry.id)||started&&!!provisional?.has(row.entry.id)&&row.entry.id!==ineligible||undefined} {...dragRow?.(row)}>
         <td>{started?row.place:"—"}</td>
         <th scope="row"><div className="es-pool-identity">
-          <span><PlayerLabel name={row.entry.name} players={players&&faces.length<=2?faces.map(name=>({name})):undefined}/>{status&&<small className="es-pool-summary-status">{status}</small>}</span>
+          <span><PlayerLabel name={row.entry.name} players={players&&faces.length<=2?faces.map(name=>({name})):undefined}/>{status&&<small className="es-pool-summary-status">{status}</small>}{projection?.(row)}</span>
         </div></th>
         {leaguePoints&&<td className="es-pool-points">{row.leaguePoints}</td>}
         <td>{started?row.wins+"–"+row.losses:"—"}</td>
