@@ -7,16 +7,15 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   const studio="/api/event-studio",entries=studio+"/entries",run=studio+"/run";
   const post=(path,body,status=200)=>request(path,{cookie:organiser,body,status});
   const singles={...newDivision("singles",randomUUID(),[]),name:"External Singles",format:"pools",capacity:4};
-  const doubles={...newDivision("doubles",randomUUID(),[singles]),name:"External Doubles",format:"pools",capacity:4};
+  const doubles={...newDivision("mixed",randomUUID(),[singles]),name:"External Doubles",format:"pools",capacity:4};
   const men={...newDivision("mens-singles",randomUUID(),[]),name:"External Men",format:"round-robin",capacity:4};
   const masters={...men,id:randomUUID(),name:"External Men 35+",minimumAge:35};
   const date=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
   const draft={...emptyDraft(),title:"External Roster Test Cup",date,timezone:"Asia/Singapore",venue:"Practice Courts",divisions:[singles,doubles,men,masters]};
   const {data:{event:created}}=await post(studio,{action:"create",organisation,draft},201);
   const env=globalThis[Symbol.for("__cloudflare-context__")].env;
-  const header="player_id,player_name,team_id\n";
-  const soloCsv=header+Array.from({length:4},(_,i)=>"lead-"+i+",Imported Lead "+i+",").join("\n");
-  const pairCsv=header+Array.from({length:3},(_,i)=>"lead-"+i+",Imported Lead "+i+",pair-"+i+"\npartner-"+i+",Imported Partner "+i+",pair-"+i).join("\n");
+  const soloCsv="first_name,last_name,gender,date_of_birth,player_id,team_id\n"+Array.from({length:4},(_,i)=>"Imported,Lead "+i+",male,,lead-"+i+",").join("\n");
+  const pairCsv="first_name,last_name,gender,date_of_birth,player_id,team_id\n"+Array.from({length:3},(_,i)=>"Imported,Lead "+i+",male,,lead-"+i+",pair-"+i+"\nImported,Partner "+i+",female,,partner-"+i+",pair-"+i).join("\n");
   const command=(d,csv,action="preview-external",extra={})=>({action,event:created.id,division:d.id,csv,...extra});
   await post(entries,command(singles,soloCsv),404);
   env.WPU_EXTERNAL_ROSTER_EVENT_ID=created.id;
@@ -38,7 +37,7 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
     await verifyExternalBrowser({base,organiser,title:draft.title,csv:soloCsv});
   }else await post(entries,command(singles,soloCsv,"import-external",{receipt:preview.receipt}));
   assert.equal((await post(entries,command(singles,soloCsv,"import-external",{receipt:preview.receipt}))).data.duplicate,true);
-  await post(entries,command(doubles,pairCsv.replace("Imported Lead 0","Different Lead")),422);
+  await post(entries,command(doubles,pairCsv.replace("Imported,Lead 0","Different,Lead 0")),422);
   const {data:pairPreview}=await post(entries,command(doubles,pairCsv));
   const body=command(doubles,pairCsv,"import-external",{receipt:pairPreview.receipt});
   const results=await Promise.all([post(entries,body),post(entries,body)]);
@@ -80,7 +79,13 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   assert.ok(rehearsal.entries.some(e=>e.division===doubles.id&&e.players.some(p=>p.id===shared.id)));
   const desk=(await request(run+"?"+new URLSearchParams({event:event.id,view:"desk"}),{cookie:organiser})).data;
   assert.deepEqual(new Set(desk.divisions.map(d=>d.entrantKind)),new Set(["singles","doubles"]));
-  const options=d=>({event:event.id,division:d.id,entrantKind:d.kind});
+  const options=d=>({event:event.id,division:d.id,entrantKind:d===singles?"singles":"doubles"});
+  const previewPath=d=>run+"?"+new URLSearchParams({event:event.id,division:d.id,view:"ranking-preview"});
+  const ranking=async ()=>(await request(previewPath(doubles),{cookie:organiser})).data.preview;
+  await request(previewPath(doubles),{cookie:outsider.cookie,status:404});
+  await request(previewPath(doubles),{status:401});
+  await request(previewPath(singles),{cookie:organiser,status:404});
+  assert.deepEqual(await ranking(),{eligible:true,current:null,draft:null});
   let current;
   async function load(d){current=(await request(run+"?"+new URLSearchParams(options(d)),{cookie:organiser})).data.run;}
   async function act(d,action,data={},status=200){const r=await post(run,{...options(d),action,revision:current.revision,...data},status);if(r.data.run)current=r.data.run;return r.data;}
@@ -109,6 +114,12 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
     await act(d,"lock-knockout",{confirmed:true,mode:"random"});
     await act(d,"schedule",{stage:"knockout",start:d===singles?"15:00":"17:00",minutes:15,courts:["Court 1","Court 2"]});
     for(const m of current.state.matches.filter(m=>m.stage==="knockout"))await act(d,"score",{match:m.id,outcome:{kind:"score",a:11,b:6}});
+    if(d===doubles){
+      const p=await ranking();
+      assert.equal(p.current,null);
+      assert.equal(p.draft.pairs.length,4);
+      assert.ok(p.draft.pairs.flatMap(x=>x.players).every(x=>x.state==="pending"));
+    }
     await act(d,"publish",{confirmed:true});
     assert.equal(current.provisionalPublications.length,0);
     const published=await request("/events/"+event.slug+"/results/"+d.id);
@@ -195,9 +206,30 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   await load(doubles);
   const final=current.state.matches.filter(m=>m.stage==="knockout").at(-1);
   const oldRecord=claimed.sportingRecord.records.find(r=>r.divisionId===doubles.id);
+  const baseline=await ranking();
+  assert.equal(baseline.draft,null);
+  const find=(edition,name)=>edition.pairs.flatMap(x=>x.players).find(x=>x.name===name);
+  assert.equal(find(baseline.current,"Imported Lead 0").state,"counts");
+  assert.equal(find(baseline.current,"Imported Partner 0").state,"counts");
+  assert.equal(find(baseline.current,"Manual Partner").state,"pending");
+  const champ=current.state.pairs[final.a].label;
+  assert.equal(baseline.current.pairs.find(x=>x.label===champ).players[0].points,75);
   await act(doubles,"score",{match:final.id,outcome:{kind:"score",a:5,b:11},reason:"Verify correction reaches the same Passport record"});
   assert.equal((await passport(existing.cookie)).sportingRecord.records.find(r=>r.divisionId===doubles.id).revision,oldRecord.revision);
+  if(process.env.WPU_QA_EXTERNAL_BROWSER==="1"){
+    const {verifyRankingBrowser}=await import("./external-roster-browser.mjs");
+    await verifyRankingBrowser({base,organiser,title:draft.title,division:doubles.id});
+  }
+  const staged=await ranking();
+  assert.deepEqual(staged.current,baseline.current);
+  assert.equal(staged.draft.pairs.find(p=>p.label===champ).players[0].points,53);
   await act(doubles,"publish",{confirmed:true});
+  const corrected=await ranking();
+  assert.equal(corrected.draft,null);
+  assert.equal(corrected.current.pairs.find(p=>p.label===champ).players[0].points,53);
+  await act(doubles,"publish",{confirmed:true});
+  assert.deepEqual(await ranking(),corrected);
+  assert.equal(current.provisionalPublications.length,0);
   claimed=await passport(existing.cookie);
   assert.equal(claimed.sportingRecord.records.length,2);
   assert.ok(claimed.sportingRecord.records.find(r=>r.divisionId===doubles.id).revision>oldRecord.revision);
@@ -205,6 +237,7 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   const linked=(await listClaims()).find(p=>p.key===partner.key);
   await post(adminClaims,{action:"revoke",event:event.id,player:partner.key,revision:linked.revision,reason:"Verified organiser retraction test"});
   assert.equal((await passport(newAccount.cookie)).sportingRecord.records.length,0);
+  assert.equal(find((await ranking()).current,"Imported Partner 0").state,"pending");
   await redeem(other.token,newAccount.cookie,undefined,404);
   assert.ok((await request("/events/"+event.slug+"/results/"+doubles.id)).data.includes("Imported Lead"));
   assert.ok((await query("SELECT count(*) AS n FROM wpu_event_passport_claim_audit WHERE action='revoke' AND person_id IS NOT NULL"))[0].n===1);

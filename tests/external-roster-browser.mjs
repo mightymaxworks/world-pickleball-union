@@ -87,3 +87,24 @@ export async function verifyClaimBrowser({base,cookie,token}){
     console.log("Phone: private claim fragment survives the sign-in path without entering the URL query and opens the linked summary.");
   }finally{await browser.close();}
 }
+
+export async function verifyRankingBrowser({base,organiser,title,division}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const eq=organiser.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,eq),value:organiser.slice(eq+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio");
+    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await page.getByRole("button",{name:"Live",exact:true}).click();
+    await page.getByLabel("View",{exact:true}).selectOption("results");
+    await page.getByLabel("Division",{exact:true}).selectOption(division);
+    await page.getByText("Private ranking preview",{exact:true}).click();
+    await page.getByRole("heading",{name:"Current verified edition"}).waitFor();
+    await page.getByRole("heading",{name:/Unpublished correction/}).waitFor();
+    assert.ok(await page.getByText(/Pending Passport link/).count());
+    assert.ok(await page.getByText(/Counts in preview best 10/).count());
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+    console.log("Phone: Mixed Doubles Results shows a private verified/correction comparison with claimed and pending awards.");
+  }finally{await browser.close();}
+}

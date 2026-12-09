@@ -19,6 +19,12 @@ In **Rehearse → Results → Preview player record**, pick a player in the curr
 
 The existing publication audit trigger saves each edition in the same database write as the verified result. An edition includes the tier, discipline, season, policy version, field size and calculation for each roster position. Corrections use the same policy and tier as the previous edition. The previously published calculation remains in the audit, but Passport counts only the latest published edition. Repeating Publish without a new result does not issue another edition.
 
+## Private Mixed Doubles ranking preview
+
+Open **Event Studio → Live → Results → Private ranking preview** for a sanctioned non-age-restricted Mixed Doubles division using Pools + Knockout. The preview uses the trial formula above and the current division sanction. An organiser can compare the current verified edition with a complete unpublished score correction. It never writes awards, publishes results, changes Passport, or assigns ranking eligibility.
+
+For this preview only, Best 10 is calculated per verified person across the organiser organisation’s eligible Mixed Doubles divisions in the same calendar year. Both partners receive the same placement estimate. An organiser-entered player without a valid Passport link shows an estimate but is pending and excluded from Best 10. Revoking a claim makes it pending again. Updated editions replace the previous edition by event and division, including after repeated publication. This is not a global ranking and does not switch on official points for any event.
+
 ## Acceptance
 
 Use Event Studio and Passport, with no new workflow for a player or organiser. The isolated automated Solo Test Cup additionally verifies a sanctioned Mixed Doubles fixture, equal points for both partners, no records for an uninvolved account, a champion-to-runner-up correction, the old public result before republication, both audit editions, and no duplicate points after repeated publication. This does not award official points, enable public rankings or qualify anyone for an event.
