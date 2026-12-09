@@ -64,3 +64,26 @@ export async function verifyOrganiserRosterBrowser({base,organiser,title,workboo
     console.log("Phone: added a player manually, imported Excel into the same roster and corrected a player.");
   }finally{await browser.close();}
 }
+
+export async function verifyClaimBrowser({base,cookie,token}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await page.goto(base+"/passport/claim#"+token);
+    await page.getByRole("textbox",{name:"Private claim code"}).waitFor();
+    await page.waitForFunction(()=>location.hash===""&&document.querySelector("input")?.value?.length===43);
+    await page.getByRole("link",{name:/Create your Passport/}).click();
+    await page.getByRole("heading",{name:"Create your account"}).waitFor();
+    await page.getByRole("link",{name:/Back to result claim/}).click();
+    await page.waitForURL(base+"/passport/claim");
+    const eq=cookie.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,eq),value:cookie.slice(eq+1),secure:true,httpOnly:true}]);
+    await page.reload();
+    await page.getByRole("button",{name:"Review results"}).click();
+    await page.getByRole("heading",{name:"Review before claiming"}).waitFor();
+    await page.getByRole("button",{name:"Confirm and link to my Passport"}).click();
+    await page.getByRole("heading",{name:"Results linked"}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+    console.log("Phone: private claim fragment survives the sign-in path without entering the URL query and opens the linked summary.");
+  }finally{await browser.close();}
+}

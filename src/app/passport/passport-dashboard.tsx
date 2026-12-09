@@ -276,7 +276,7 @@ export default function PassportDashboard() {
               <section className="pp-panel" id="sporting-record" aria-labelledby="pp-sport-title">
                 <div className="pp-section-title"><div><p className="pp-eyebrow">On court</p><h2 id="pp-sport-title">Sporting record</h2></div><span className="pp-tile-icon"><Icon name="trophy" /></span></div>
                 <div className="pp-record">
-                  <h3>Competition history</h3><CompetitionRecord record={passport.sportingRecord}/>
+                  <h3>Competition history</h3><Link className="pp-link" href="/passport/claim">Claim a tournament result</Link><CompetitionRecord record={passport.sportingRecord}/>
                   <Link className="pp-link" href="/passport/entries">My tournament entries</Link>
                 </div>
                 <div className="pp-record">

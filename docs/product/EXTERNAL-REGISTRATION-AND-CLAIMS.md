@@ -1,6 +1,6 @@
 # External registration and player claims
 
-**Status: import-and-run pilot implemented behind a per-event gate.** Passport claims and ranking reconciliation are not implemented. External registration should not block running a WPU tournament or require the organiser to create accounts on anyone’s behalf.
+**Status: organiser rosters and Passport claims are implemented behind a per-event gate.** Ranking reconciliation and automatic claim delivery are not implemented. External registration should not block running a WPU tournament or require the organiser to create accounts on anyone’s behalf.
 
 ## Product rule
 
@@ -30,9 +30,13 @@ WPU_QA_NATIVE_D1=1 WPU_QA_EXTERNAL_BROWSER=1 npm run solo:tournament -- --verify
 
 ## After the event
 
-- Offer an entrant-specific, expiring, one-time claim delivered to a verified contact tied to the imported record. The player signs in using their existing Passport or creates one through normal verification. No bulk account creation, guessed links, shared team claim or matching by display name. Each partner claims their own record. A shared or unknown contact, claim conflict, or disputed match goes to an organiser review queue with individual evidence and an auditable decision. Don’t give the organiser access to the player’s login.
-- Claiming is auditable and retry-safe. Lock against double claims, allow authorised review and reversal, preserve the original verified edition and retain imported contact only as long as needed. Show authorised organisers who is unclaimed or disputed. Keep claim contacts and internal identifiers out of public results. Use the event’s existing publication settings for any participant name that appears.
-- A verified event result and a verified player identity are separate. Allow event closeout before claims. Hold unclaimed or disputed records out of public player rankings and Passport totals. Decide which claimed results become ranking-eligible, including any backfill or correction, under the WPU ranking policy. Never award twice across imports, repeated claims or corrected editions.
+1. Publish the verified result. In **Prepare → Players → Passport claims**, choose the organiser-entered player, then **Issue claim**. Enter a known email to require a Passport verified to that email, or confirm you checked the player in person before handing them an unbound code. Copy and share the link privately yourself. Nothing is sent automatically.
+2. A link expires after seven days. Replacing it invalidates the old one. The code is stored in the browser's URL fragment during handoff, never in the sign-in URL, and WPU stores only its hash and a keyed hash of the optional email. No date of birth is checked or revealed at this step.
+3. The player signs in with their existing Passport or creates one through normal email verification. They review the signed-in Passport and the verified results before confirming. One claim covers all published divisions attached to the same event player key. Each doubles partner claims separately. WPU never joins records by name or date of birth.
+4. The link is to the permanent person ID and current verified result. Replay is safe and a republished correction refreshes the same Passport record. A Passport cannot claim overlapping entries entered under two different player keys in the same event division. Other suspected duplicates need a human review, especially if they used different email addresses or the organiser gave the same person separate keys in different divisions.
+5. To undo a mistaken claim, an authorised organiser chooses **Revoke**, records why, and issues a fresh link if appropriate. Issue, claim and revocation are audited. The official results do not change. This pilot issues no ranking points.
+
+Deployment also requires `wpu-event-passport-claims-v1.sql`. Removing the pilot event flag closes new claim actions without removing previously linked records.
 
 ## Sequence and acceptance
 

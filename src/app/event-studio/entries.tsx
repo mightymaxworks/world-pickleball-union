@@ -1,3 +1,4 @@
+import PassportClaims from "./passport-claims";
 import ExternalRosterEditor from "./external-roster-editor";
 import ExternalRosterImport from "./external-roster-import";
 import type { EntryProgress } from "@/lib/events/workspace.ts";
@@ -10,11 +11,11 @@ import { isSinglesKind,type Division } from "@/lib/events/competition";
 
 type Choice={id:string;name:string;kind:PilotKind};
 type Roster={more:boolean;items:{id:string;status:EntryStatus;lead:string;partner:string|null}[]};
-export type EntryWorkspace={externalImport?:boolean;externalDivisions?:string[];externalLocked?:string[];payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
+export type EntryWorkspace={externalImport?:boolean;passportClaims?:boolean;externalDivisions?:string[];externalLocked?:string[];payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
   live?:{id:string;name:string;started:boolean;published:boolean}[]|null;singlesLive?:boolean;
   share?:{title:string;date:string;venue:string;divisions:string[];results:string[]}|null};
 export type EntryTarget={id?:string;nonce:number};
-type Panel={kind:"overview"}|{kind:"edit";ids:string[]}|{kind:"open"|"manage"|"import"|"roster"|"add";id:string};
+type Panel={kind:"overview"|"claims"}|{kind:"edit";ids:string[]}|{kind:"open"|"manage"|"import"|"roster"|"add";id:string};
 const endpoint="/api/event-studio/entries";
 const defaultSetup:RegistrationSetup={closesAt:null,amount:0,currency:"SGD",terms:"",contact:""};
 
@@ -237,7 +238,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     void mutate({action:"prepare-external"},()=>done("Unused WPU sign-ups removed. Choose Import external roster for an eligible division."));
   }
   const title=panel.kind==="edit"?editing.length===1?editing[0].name:"Edit selected divisions":
-    panel.kind==="import"?"Import external roster":panel.kind==="add"?"Add entry":panel.kind==="roster"?"Edit event roster":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":"Registration & payments";
+    panel.kind==="claims"?"Passport claims":panel.kind==="import"?"Import external roster":panel.kind==="add"?"Add entry":panel.kind==="roster"?"Edit event roster":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":"Registration & payments";
   return <section className="es-comp es-registration" aria-labelledby="es-registration-title">
     <header className="es-reg-head">
       {panel.kind!=="overview"&&<button className="es-back" type="button" disabled={busy} onClick={backToDivisions}>← All divisions</button>}
@@ -262,6 +263,9 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
           !page.publishedCurrent&&<button className="es-secondary" type="button" onClick={reviewEvent}>Review event page</button>}
       </div>}
       {!workspace.setupReady&&<p role="status">New registration setups are temporarily unavailable.</p>}
+      {event&&workspace.passportClaims&&<div className="es-reg-actions">
+        <button className="es-secondary" type="button" onClick={()=>show({kind:"claims"})}>Passport claims</button>
+      </div>}
       <div className="es-reg-board" aria-busy={!fresh&&!loadError}>
         <div className="es-reg-board-head"><div><h2>Divisions</h2><p>{selecting?chosen.length+" selected":rows.length+" total"}</p></div>
           <div className="es-reg-actions">{selecting?<>
@@ -307,7 +311,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
             </li>;
           })}</ul>}
       </div>
-    </>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
+    </>:event&&workspace?.passportClaims&&panel.kind==="claims"?<PassportClaims key={event.id} event={event.id}/>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
         division={importChoice} onDone={done} onCancel={backToDivisions}/>:
       event&&workspace&&(panel.kind==="add"||panel.kind==="roster")&&importChoice?<ExternalRosterEditor key={importChoice.id+panel.kind}
         event={event.id} division={importChoice} startAdd={panel.kind==="add"} onDone={done} onClose={backToDivisions}/>:
