@@ -42,3 +42,19 @@ If a participant can’t continue, record the last screen, the action they expec
 WPU_QA_NATIVE_D1=1 WPU_QA_MANSHI_BROWSER=1 npm run solo:tournament -- --verify-manshi
 npm run solo:tournament -- --verify
 ```
+
+## Mixed entry test in Event Studio
+
+Use a separate test event enabled for organiser rosters. Set up one Passport division and one organiser-entry division. Each division keeps one entry method. Import a roster or add players under **Players**, then open Passport registration in the other division.
+
+1. Register a player in the Passport division. In the organiser division, use **Manage entries → Edit event roster**, edit the same player and enter their Passport player ID. The name must match and the Passport entry must be confirmed. Leave a different imported player unlinked.
+2. Lock both rosters and schedule them on separate courts. Try moving the shared player to the same time on both courts, then to a time with insufficient rest. Both must be blocked. Try starting the second match while their first is still in play. That must also be blocked.
+3. Verify that two matches with different, identified players can run in parallel on different courts. An unlinked organiser player must still have a separate time from Passport matches. No name-only identity matching takes place.
+4. Publish both divisions and sign off. Correct a result, publish the correction and sign off again. With the linked player’s verified Passport, claim the organiser-entry result. Confirm both division records appear and the corrected result has the latest revision.
+
+Run the native D1 and phone test with:
+
+```sh
+npm run build
+WPU_QA_NATIVE_D1=1 WPU_QA_EXTERNAL_BROWSER=1 npm run solo:tournament -- --verify-external
+```

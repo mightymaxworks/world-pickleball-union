@@ -198,3 +198,22 @@ fi
 [[ "$(scalar "$closeout_registry")" == "$closeout_sha" && "$(scalar "$closeout_expected")" == 3 ]]
 d1 --command 'PRAGMA foreign_key_check(wpu_event_closeouts);' | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
 echo 'Event closeout schema verified. No event was signed off and no ranking points were awarded.'
+
+readonly mixed_file=wpu-mixed-division-entry-v1.sql
+mixed_sha=$(sha256sum "database/$mixed_file" | cut -d' ' -f1)
+mixed_expected="SELECT count(*) AS n FROM sqlite_master WHERE type='trigger' AND name='wpu_external_roster_mode_update';"
+mixed_registry="SELECT coalesce((SELECT sha256 FROM wpu_schema_migrations WHERE filename='$mixed_file'),'missing') AS n;"
+mixed_logged=$(scalar "$mixed_registry")
+if [[ "$mixed_logged" == missing ]]; then
+  [[ "$(scalar "$mixed_expected")" == 0 ]]
+  if [[ "$1" == inspect ]]; then echo 'Mixed division entry schema is pending.'; exit 0; fi
+  "$wrangler" d1 time-travel info "$database"
+  mixed_batch=$(mktemp)
+  trap 'rm -f "${batch:-}" "${setup_batch:-}" "${run_batch:-}" "${schedule_batch:-}" "${external_batch:-}" "${archive_batch:-}" "${organiser_batch:-}" "${claim_batch:-}" "${closeout_batch:-}" "$mixed_batch"' EXIT
+  cat "database/$mixed_file" > "$mixed_batch"
+  printf "\nINSERT INTO wpu_schema_migrations(filename,sha256) VALUES('%s','%s');\n" "$mixed_file" "$mixed_sha" >> "$mixed_batch"
+  d1 --yes --file "$mixed_batch" >/dev/null
+fi
+[[ "$(scalar "$mixed_registry")" == "$mixed_sha" && "$(scalar "$mixed_expected")" == 1 ]]
+[[ "$(scalar "SELECT count(*) AS n FROM sqlite_master WHERE type='trigger' AND name='wpu_external_roster_no_mixed_registration' AND sql LIKE '%x.division_id=NEW.division_id%';")" == 1 ]]
+echo 'Mixed division entry schema verified. No registrations or rosters were changed.'

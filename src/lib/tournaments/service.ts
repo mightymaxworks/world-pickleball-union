@@ -1,3 +1,5 @@
+import { eventBookingPlayers } from "../scheduling/event-booking-players.ts";
+import { isSourceMarker,participantOverlap } from "../scheduling/participant-overlap.ts";
 import type { DivisionCloseout } from "./closeout.ts";
 import { createHash } from "node:crypto";
 import { readEventCourtMoves, type EventCourtChange } from "./event-court-plan.ts";
@@ -19,7 +21,7 @@ import { getPublicEvent } from "../events/service.ts";
 import { calculateProvisionalAwards, markBestTen, pilotDiscipline, PROVISIONAL_POLICY, verifiedPlacements, type AwardEdition, type RankingPolicyInput, type SportingRecord, type SportingResult } from "./sporting-record.ts";
 import { projectRoundPoints } from "./round-ranking-preview.ts";
 import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
-import { entryParticipantIds, registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
+import { registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
 import { createStandaloneKnockout, MAX_KNOCKOUT_ENTRANTS, MIN_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
 import { assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
@@ -112,6 +114,7 @@ export async function placeEventMatch(account:string,event:string,command:Record
 export async function runWorkspace(account:string,event:string,division:string,entrantKind:EntrantKind="doubles",standalone=false) {
   const scoped=runScope(entrantKind,standalone);
   const [row]=await queryD1(`SELECT r.division_name,r.closes_at,r.event_date,r.time_zone,${activeOffers} AS offers,
+    EXISTS(SELECT 1 FROM wpu_event_registration peer WHERE peer.event_id=r.event_id AND peer.closes_at=0) AS has_organiser_roster,
     json_array_length(e.published_json,\'$.programme.divisions\') AS event_division_count,e.slug,x.revision,x.state_json,x.public_revision,x.public_json, r.division_json,(SELECT json_extract(d.value,'$.matchFormats') FROM json_each(e.published_json,'$.programme.divisions') d
       WHERE json_extract(d.value,'$.id')=r.division_id LIMIT 1) AS match_formats, (${poolFormat}) AS pools_format
     ${fromRegistration} LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
@@ -169,7 +172,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
   return {venueDays:workspace?.revision?workspace.book.plans[0].days:[String(row.event_date)],entrantKind,...(standalone?{format:"single-elimination" as const}:{}),publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
-    ...(roundPoints?{roundPoints}:{}),externalRoster:isExternal,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key)})):confirmed.flatMap(p=>{const entry=registeredEntrant(entrantKind,p);return entry?[entry]:[];}),
+    ...(roundPoints?{roundPoints}:{}),externalRoster:isExternal,hasOrganiserRoster:row.has_organiser_roster===1,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key)})):confirmed.flatMap(p=>{const entry=registeredEntrant(entrantKind,p);return entry?[entry]:[];}),
     provisionalPublications:awardAudit.map(r=>{
       const item=JSON.parse(String(r.detail_json)) as {replaces:number|null;provisional:AwardEdition};
       return {revision:Number(r.revision),at:String(r.recorded_at),replaces:item.replaces,edition:item.provisional};
@@ -208,14 +211,7 @@ async function otherCourtRuns(event:string,division:string,state:RunState){
     JOIN wpu_event_registration r ON r.event_id=x.event_id AND r.division_id=x.division_id
     WHERE x.event_id=? AND x.division_id<>? ORDER BY x.division_id`,[event,division]);
   const peers=rows.map(r=>({division:String(r.division_id),name:String(r.division_name),day:String(r.event_date),state:JSON.parse(String(r.state_json)) as RunState}));
-  const players=new Map<string,string[]>();
-  for(const pair of [state,...peers.map(p=>p.state)].flatMap(s=>s.pairs))if(pair.externalPlayers)players.set(pair.id,pair.externalPlayers);
-  if(peers.length){
-    const ids=[...new Set([state,...peers.map(p=>p.state)].flatMap(s=>s.pairs.map(p=>p.id)))];
-    for(const row of await queryD1(`SELECT id,lead_id,partner_id FROM wpu_event_entries
-      WHERE event_id=? AND id IN (SELECT value FROM json_each(?))`,[event,JSON.stringify(ids)]))
-      players.set(String(row.id),entryParticipantIds(row.lead_id,row.partner_id));
-  }
+  const players=await eventBookingPlayers(event,[state,...peers.map(p=>p.state)]);
   return {peers,players,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision]))};
 }
 
@@ -233,6 +229,7 @@ export async function liveCourtRehearsal(account:string,event:string,division:st
   // The browser needs equality across divisions, not permanent person identifiers.
   const keys=new Map<string,string>();
   function anonymous(id:string){
+    if(isSourceMarker(id))return id;
     if(!keys.has(id))keys.set(id,String(keys.size+1));
     return keys.get(id)!;
   }
@@ -478,7 +475,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   let planGuard:{event:number;schedule:number;single?:boolean}|null=null;
   let peerGuard:string|null=null, teamGuard:number|null=null;
   const teamCourts=sharedCourtsEnabled();
-  const initial=run.externalRoster||teamCourts||singlesRunEnabled(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
+  const initial=run.hasOrganiserRoster||teamCourts||singlesRunEnabled(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
   async function checkEventRecovery(next:RunState,operation=command.action){
     if(!initial||(!initial.matches.some(m=>m.court)&&!next.matches.some(m=>m.court)))return;
     const [team,players,live]=await Promise.all([
@@ -495,7 +492,8 @@ export async function changeRun(account:string,event:string,division:string,comm
     // replace that lease with a newer snapshot observed during this check.
     if(peerGuard!==null&&peerGuard!==live.peerGuard(division))return "The court schedule changed. Review it again.";
     peerGuard=live.peerGuard(division);
-    const planned=sharedCourtIssue(changed,team.bookings);
+    const planned=sharedCourtIssue(changed,team.bookings)??(run!.hasOrganiserRoster&&operation==="score"
+      ?sharedCourtIssue(changed,live.bookings.filter(b=>b.division!==division),false):undefined);
     if(operation==="start-match")return changed.map(slot=>startRecoveryIssue(slot,all,new Date().toISOString())).find(Boolean)??planned;
     return planned??(operation==="score"?undefined:moveRecoveryIssue(changed,all,run!.timezone));
   }
@@ -618,10 +616,10 @@ export async function changeRun(account:string,event:string,division:string,comm
     const other=state.matches.find(m=>m.id!==match.id&&m.startedAt&&!m.outcome&&
       (sameScheduledCourt(check.plan,m,match)||[m.a,m.b].some(i=>i===match.a||i===match.b)));
     if(other)return fail(422,"Another match is already in play on that court or for one of these "+unit+"s.");
-    const playing=new Set([match.a,match.b].flatMap(i=>players.get(state.pairs[i].id)??[]));
+    const playing=[match.a,match.b].flatMap(i=>players.get(state.pairs[i].id)??[]);
     for(const peer of peers)if(peer.state.matches.some(m=>m.startedAt&&!m.outcome&&
       (sameScheduledCourt(check.plan,m,match)||
-        [m.a,m.b].some(i=>players.get(peer.state.pairs[i]?.id)?.some(id=>playing.has(id))))))
+        participantOverlap(playing,[m.a,m.b].flatMap(i=>players.get(peer.state.pairs[i]?.id)??[])))))
       return fail(422,"This court or one of the players is already in play in "+peer.name+".");
     peerGuard=guard;
     match.startedAt=new Date().toISOString();

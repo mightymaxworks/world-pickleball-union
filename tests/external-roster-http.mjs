@@ -64,8 +64,8 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   assert.equal(working.entries.length,4);
   assert.equal((await post(entries,body)).data.duplicate,true);
   assert.equal(await count("wpu_event_external_rosters"),2);
-  const hybridRejection=await post(entries,{action:"open",event:event.id,division:men.id,setupRevision:0},409);
-  assert.match(hybridRejection.data.error,/event uses imported entries/);
+  const hybridRejection=await post(entries,{action:"open",event:event.id,division:doubles.id,setupRevision:0},409);
+  assert.match(hybridRejection.data.error,/division uses organiser entries/);
   assert.equal(await count("wpu_event_entries"),0);
   for(const d of [singles,doubles]){
     const roster=(await request(entries+"?"+new URLSearchParams({event:event.id,division:d.id}),{cookie:organiser})).data;
@@ -259,21 +259,84 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   await post(entries,command(singles,soloCsv),404);
   await load(singles);
   assert.notEqual(current.publishedRevision,null);
-  // A fresh event with only one imported division proves closeout without Passport registration.
   const external={...singles,id:randomUUID(),name:"Organiser Entries",format:"round-robin"};
+  const registered={...external,id:randomUUID(),name:"Passport Entries"};
   const {data:{event:prepared}}=await post(studio,{action:"create",organisation,
-    draft:{...draft,title:"Imported Closeout QA",divisions:[external]}},201);
+    draft:{...draft,title:"Mixed Entry QA",divisions:[external,registered]}},201);
   env.WPU_EXTERNAL_ROSTER_EVENT_ID=prepared.id;
   const {data:{event:joint}}=await post(studio,{action:"publish",id:prepared.id,revision:prepared.revision});
-  const imported={action:"preview-external",event:joint.id,division:external.id,csv:soloCsv};
+  const imported={action:"preview-external",event:joint.id,division:external.id,
+    csv:"first_name,last_name,gender,date_of_birth,player_id,team_id\nExisting,Passport,,,link-a,\nNew,Passport,,,link-b,\nOutside,Player,,,link-c,\nWithout,Passport,,,unknown,"};
   const {data:{receipt}}=await post(entries,imported);
   await post(entries,{...imported,action:"import-external",receipt});
+  const settings={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:"organiser@solo.wpu.test",terms:"Fictional pilot."};
+  const register={event:joint.id,division:registered.id};
+  const {data:{setup}}=await post(entries,{...register,action:"save-setup",settings,setupRevision:0,eventRevision:joint.revision});
+  await post(entries,{...register,action:"open",setupRevision:setup.revision});
+  await post(entries,{...imported,division:registered.id},409);
+  const fourth=await signIn("fourth-entry-source","Fourth Member",24);
+  const actors=[existing,newAccount,outsider,fourth];
+  for(const actor of actors){
+    const body={event:joint.slug,division:registered.id};
+    await request("/api/events/entries",{cookie:actor.cookie,body:{...body,action:"birthDate",birthDate:"1990-01-01"}});
+    assert.equal((await request("/api/events/entries",{cookie:actor.cookie,body:{...body,action:"enter"}})).data.entry.status,"confirmed");
+  }
+  const openedPath=await request("/events/"+joint.slug+"/enter/"+registered.id);
+  assert.match(openedPath.data,/Passport Entries/);
+  await request("/events/"+joint.slug+"/enter/"+external.id,{status:404});
+  await query("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=? AND division_id=?",joint.id,registered.id);
+
+  const externalPath=entries+"?"+new URLSearchParams({event:joint.id,division:external.id,view:"external-roster"});
+  const codes=await Promise.all(actors.map(async actor=>(await passport(actor.cookie)).playerCode));
+  const names=[["Existing","Passport"],["New","Passport"],["Outside","Player"]];
+  if(process.env.WPU_QA_EXTERNAL_BROWSER==="1"){
+    const {verifyMixedEntriesBrowser}=await import("./external-roster-browser.mjs");
+    await verifyMixedEntriesBrowser({base,organiser,title:joint.draft.title,code:codes[0]});
+  }
+  for(const [i,[firstName,lastName]] of names.entries()){
+    const {data:roster}=await request(externalPath,{cookie:organiser});
+    const entry=roster.entries.find(e=>e.label===firstName+" "+lastName);
+    if(entry.players[0].passportCode)continue;
+    const set={event:joint.id,division:external.id,action:"save-external",version:roster.version,entry:entry.id};
+    const prepare=passportCode=>({...set,players:[{firstName,lastName,gender:"",birthDate:"",passportCode}]});
+    if(i===1)await post(entries,prepare(codes[3]),422);
+    await post(entries,prepare(codes[i]));
+  }
+  const linkedRoster=(await request(externalPath,{cookie:organiser})).data;
+  assert.ok(linkedRoster.entries.find(e=>e.label==="New Passport").players[0].passportCode);
+  assert.doesNotMatch(JSON.stringify(linkedRoster),/"person"/);
+  const {data:{roster:mixedRehearsal}}=await request(entries+"?"+new URLSearchParams({event:joint.id,view:"rehearsal"}),{cookie:organiser});
+  assert.equal(mixedRehearsal.entries.find(e=>e.division===external.id&&e.players[0].label==="Existing Passport").players[0].id,
+    mixedRehearsal.entries.find(e=>e.division===registered.id&&e.players[0].label==="Existing Passport").players[0].id);
+
+  const nativeIds={event:joint.id,division:registered.id,entrantKind:"singles"};
+  let native=(await request(run+"?"+new URLSearchParams(nativeIds),{cookie:organiser})).data.run;
+  const saveNative=async(action,args={})=>{native=(await post(run,{...nativeIds,revision:native.revision,action,...args})).data.run;};
+  await saveNative("check-in",{ids:native.candidates.map(c=>c.id)});
+  await saveNative("lock");
+  await saveNative("schedule",{start:"09:00",minutes:15,courts:["Court 1"]});
   const ids={event:joint.id,division:external.id,entrantKind:"singles"};
   let state=(await request(run+"?"+new URLSearchParams(ids),{cookie:organiser})).data.run;
   const saveRun=async(action,args={})=>{state=(await post(run,{...ids,revision:state.revision,action,...args})).data.run;};
   await saveRun("check-in",{ids:state.candidates.map(c=>c.id)});
   await saveRun("lock");
   await saveRun("schedule",{start:"11:00",minutes:15,courts:["Court 1"]});
+  const matchNames=(s,m)=>[m.a,m.b].map(i=>s.state.pairs[i].label);
+  const unknown=m=>matchNames(state,m).includes("Without Passport");
+  const known=state.state.matches.find(m=>!unknown(m));
+  const cross=native.state.matches.find(m=>matchNames(native,m).some(n=>matchNames(state,known).includes(n)));
+  const distinct=native.state.matches.find(m=>matchNames(native,m).every(n=>!matchNames(state,known).includes(n)));
+  const move=(m,time)=>({event:joint.id,division:external.id,entrantKind:"singles",revision:state.revision,
+    action:"match-court",match:m.id,court:"Court 2",time,minutes:15,shiftLater:false,confirmed:true});
+  assert.match((await post(run,move(known,cross.time),422)).data.error,/player.*another match|needs more rest/i);
+  assert.match((await post(run,move(state.state.matches.find(unknown),distinct.time),422)).data.error,/Unlinked organiser players/);
+  state=(await post(run,move(known,distinct.time))).data.run;
+  await saveNative("start-match",{match:cross.id});
+  await post(run,{...ids,revision:state.revision,action:"start-match",match:known.id},422);
+  await saveNative("score",{match:cross.id,outcome:{kind:"score",a:11,b:6}});
+  for(const m of native.state.matches.filter(m=>!m.outcome))await saveNative("score",{match:m.id,outcome:{kind:"score",a:11,b:6}});
+  await saveNative("publish",{confirmed:true});
+
   for(const m of state.state.matches)await saveRun("score",{match:m.id,outcome:{kind:"score",a:11,b:6}});
   await saveRun("publish",{confirmed:true});
   const eventCloseout=async()=>(await request(run+"?"+new URLSearchParams({event:joint.id,view:"event-closeout"}),{cookie:organiser})).data.closeout;
@@ -283,14 +346,15 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   assert.equal((await eventCloseout()).status,"needs-review");
   await saveRun("publish",{confirmed:true});
   assert.equal((await close()).receipt.edition,2);
-  const claimPlayer=(await request(adminClaims+"?"+new URLSearchParams({event:joint.id}),{cookie:organiser})).data.players.find(p=>p.name==="Imported Lead 0");
+  const claimPlayer=(await request(adminClaims+"?"+new URLSearchParams({event:joint.id}),{cookie:organiser})).data.players.find(p=>p.name==="New Passport");
   const link=(await post(adminClaims,{event:joint.id,action:"issue",player:claimPlayer.key,revision:claimPlayer.revision,checkedInPerson:true})).data;
+  await redeem(link.token,fourth.cookie,undefined,403);
   const jointReview=(await redeem(link.token,newAccount.cookie)).data;
   await redeem(link.token,newAccount.cookie,jointReview.review);
-  const sporting=(await passport(newAccount.cookie)).sportingRecord.records.find(r=>r.eventSlug===joint.slug);
+  const sporting=(await passport(newAccount.cookie)).sportingRecord.records.find(r=>r.eventSlug===joint.slug&&r.divisionId===external.id);
   assert.equal(sporting?.revision,state.publishedRevision);
   assert.equal((await eventCloseout()).status,"closed");
   delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;
-  console.log("Imported entries event closed, corrected, signed off again and claimed on Passport. The mixed registration guard remained active.");
+  console.log("Mixed entry ran end to end with cross-court clash protection, declared identity matching, sign-off, correction and claim.");
   console.log("External roster test passed: preview, atomic retries, shared participant conflicts, unclaimed singles and doubles through verified publication, no WPU sign-ups or ranking credits. Manual entry, scoped edits, mixed-source pairs, category and age checks and draw locks passed.");
 }

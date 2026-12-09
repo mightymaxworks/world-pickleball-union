@@ -1,3 +1,4 @@
+import { participantOverlap,unresolvedCrossEntry } from "../scheduling/participant-overlap.ts";
 import { isCalendarDate } from "../events/competition.ts";
 import { timeMinutes, timeText, type Plan } from "../scheduling/planner.ts";
 import type { Match, RunState } from "./round-robin.ts";
@@ -182,14 +183,15 @@ function validateCourtChanges(state:RunState,changed:Map<string,Match>,check:Che
     for(const peer of check.peers??[])for(const n of peer.state.matches){
       if(!n.court||!n.time)continue;
       const otherDay=dayOf(n,peer.day??check.day);
-      const common=Math.abs(absolute(otherDay,0)-absolute(day,0))<=1440&&players(peer.state,n).some(id=>own.includes(id));
+      const other=players(peer.state,n);
+      const common=Math.abs(absolute(otherDay,0)-absolute(day,0))<=1440&&participantOverlap(own,other);
       const court=day===otherDay&&sameScheduledCourt(check.plan,m,n);
       if(!court&&!common)continue;
       const length=courtMinutes(peer.state,n);
       if(!length)return fail("There is a fixture with an unknown slot length in "+peer.name+".");
       const ns=absolute(otherDay,timeMinutes(n.time));
       if(court&&overlaps(begin,end,ns,ns+length))return fail("This court is occupied by "+peer.name+".");
-      if(common&&overlaps(begin,end,ns,ns+length,Math.max(rest,check.plan?.rules.find(r=>r.division===peer.division)?.rest??0)))return fail("A player has another match or needs more rest in "+peer.name+".");
+      if(common&&overlaps(begin,end,ns,ns+length,Math.max(rest,check.plan?.rules.find(r=>r.division===peer.division)?.rest??0)))return fail(unresolvedCrossEntry(own,other)?"Unlinked organiser players need a separate time from Passport matches in "+peer.name+".":"A player has another match or needs more rest in "+peer.name+".");
     }
   }
   const changes: CourtChange[]=state.matches.flatMap(m=>{

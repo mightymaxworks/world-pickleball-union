@@ -124,3 +124,24 @@ export async function verifyRankingBrowser({base,organiser,title,division}){
     console.log("Phone: Mixed Doubles Results shows a private verified/correction comparison with claimed and pending awards.");
   }finally{await browser.close();}
 }
+
+export async function verifyMixedEntriesBrowser({base,organiser,title,code}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const eq=organiser.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,eq),value:organiser.slice(eq+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio");
+    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await page.getByLabel("View",{exact:true}).selectOption("entries");
+    await page.getByRole("button",{name:"Manage entries for Passport Entries",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Manage entries for Organiser Entries",exact:true}).click();
+    await page.getByRole("button",{name:"Edit event roster",exact:true}).click();
+    await page.getByRole("button",{name:"Edit Existing Passport",exact:true}).click();
+    await page.getByRole("textbox",{name:/Passport player ID/}).fill(code);
+    await page.getByRole("button",{name:"Save changes",exact:true}).click();
+    await page.getByText("Entry updated.",{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+    console.log("Phone: both entry methods visible on one event and a shared player explicitly linked.");
+  }finally{await browser.close();}
+}

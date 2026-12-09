@@ -9,7 +9,7 @@ import { MIN_POOL_PAIRS, MAX_POOL_PAIRS } from "../tournaments/live-pools.ts";
 import { canRegisterDivision,meetsMinimumAge } from "./model.ts";
 import { parseExternalCsv,playerDetails,playerReference,type PlayerDetails } from "./external-csv.ts";
 
-type PrivatePlayer={key:string;name:string;details?:PlayerDetails};
+type PrivatePlayer={key:string;name:string;details?:PlayerDetails;passport?:{person:string;code:string}};
 export type ExternalEntrant=Entrant&{players:PrivatePlayer[];batch?:string};
 type StoredRoster={divisionId:string;receipt:string;entries:ExternalEntrant[]};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -19,17 +19,9 @@ export async function externalRosterReady(event:string) {
   const [schema]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('wpu_event_external_rosters','wpu_external_roster_attach','wpu_external_roster_no_mixed_registration','wpu_external_roster_keep_published')");
   return schema?.n===4;
 }
-export async function prepareExternalRoster(account:string,event:EventRecord){
-  if(!await externalRosterReady(event.id))return bad(404,"External roster import is not enabled here.");
-  if(event.publishedRevision!==event.revision)return bad(409,"Publish the current division setup before switching to imported entries.");
-  if(!event.draft.divisions.some(canImportExternalDivision))return bad(422,"Set up an eligible singles or doubles division first.");
-  const rows=await queryD1(`DELETE FROM wpu_event_registration AS r WHERE r.event_id=? AND r.closes_at>0
-    AND EXISTS(SELECT 1 FROM wpu_studio_events e WHERE e.id=r.event_id AND e.revision=? AND e.published_revision=e.revision AND ${organiserPredicate("e.organisation_id")})
-    AND NOT EXISTS(SELECT 1 FROM wpu_event_entries t WHERE t.event_id=r.event_id)
-    AND NOT EXISTS(SELECT 1 FROM wpu_tournament_runs x WHERE x.event_id=r.event_id)
-    RETURNING division_id`,[event.id,event.revision,account]);
-  if(!rows.length)return bad(409,"No unused WPU registration could be removed. An event with entry history or a saved live draw cannot switch to imported entries.");
-  return {ok:true as const,removed:rows.length};
+export async function mixedEntryReady(){
+  const [row]=await queryD1("SELECT 1 AS ok FROM sqlite_master WHERE type='trigger' AND name='wpu_external_roster_mode_update'");
+  return row?.ok===1;
 }
 export async function externalSinglesInUse(event:string) {
   const [row]=await queryD1("SELECT 1 AS enabled FROM wpu_event_registration WHERE event_id=? AND kind='singles' AND closes_at=0 LIMIT 1",[event]);
@@ -51,7 +43,7 @@ export function canImportExternalDivision(d:Division){
     d.format==="round-robin"&&d.capacity>=MIN_PAIRS&&d.capacity<=MAX_PAIRS;
 }
 const scopedEvent=`e.id=? AND e.revision=? AND e.published_revision=e.revision AND ${organiserPredicate("e.organisation_id")}`;
-const ordinary=`EXISTS(SELECT 1 FROM wpu_event_registration r WHERE r.event_id=e.id AND r.closes_at>0)`;
+const ordinary=`EXISTS(SELECT 1 FROM wpu_event_registration r WHERE r.event_id=e.id AND r.closes_at>0 AND (r.division_id=? OR ?=0))`;
 const locked=`EXISTS(SELECT 1 FROM wpu_tournament_runs x WHERE x.event_id=e.id AND x.division_id=? AND json_array_length(x.state_json,'$.pairs')>0)`;
 export async function lockedExternalDivisions(event:string){
   const rows=await queryD1("SELECT division_id FROM wpu_tournament_runs WHERE event_id=? AND json_array_length(state_json,'$.pairs')>0",[event]);
@@ -82,10 +74,11 @@ async function context(account:string,event:EventRecord,divisionId:string){
   if(event.publishedRevision!==event.revision)return bad(409,"Publish the current division setup before entering a roster. WPU registration stays closed.");
   const division=event.draft.divisions.find(d=>d.id===divisionId);
   if(!division||!canImportExternalDivision(division))return bad(422,"Use a supported singles or doubles division in Round Robin or Pools + Knockout.");
+  const mixed=await mixedEntryReady();
   const [status]=await queryD1(`SELECT ${ordinary} AS ordinary,${locked} AS locked FROM wpu_studio_events e WHERE ${scopedEvent}`,
-    [divisionId,event.id,event.revision,account]);
+    [divisionId,mixed?1:0,divisionId,event.id,event.revision,account]);
   if(!status)return bad(409,editableError);
-  if(status.ordinary)return bad(409,"Switch off unused WPU sign-ups first. This pilot cannot mix organiser-entered and WPU registrations.");
+  if(status.ordinary)return bad(409,"This division uses Passport registration. Reset its unused registration before adding an organiser roster.");
   const rows=await readExternalRoster(account,event.id);
   const current=rows.find(r=>r.divisionId===divisionId);
   return {ok:true as const,division,rows,current,locked:status.locked===1};
@@ -96,7 +89,7 @@ async function writeRoster(account:string,event:EventRecord,division:string,read
     WHERE ${scopedEvent} AND NOT ${ordinary} AND NOT ${locked} AND ${eventVersion}=?
     ON CONFLICT(event_id,division_id) DO UPDATE SET event_revision=excluded.event_revision,receipt=excluded.receipt,
       entries_json=excluded.entries_json,actor_account_id=excluded.actor_account_id RETURNING division_id`,
-    [division,receipt,JSON.stringify(entries),account,event.id,event.revision,account,division,rosterVersion(read)]);
+    [division,receipt,JSON.stringify(entries),account,event.id,event.revision,account,division,(await mixedEntryReady())?1:0,division,rosterVersion(read)]);
   return rows.length===1;
 }
 export async function importExternalRoster(account:string,event:EventRecord,divisionId:string,csv:unknown,receipt:unknown,preview:boolean){
@@ -148,7 +141,8 @@ export async function organiserExternalRoster(account:string,event:EventRecord,d
   if(!ctx.ok)return ctx;
   const players=new Map<string,PrivatePlayer>();
   for(const row of ctx.rows)for(const entry of row.entries)for(const p of entry.players)players.set(p.key,p);
-  const entries=(ctx.current?.entries??[]).map(e=>({id:e.id,label:e.label,players:e.players}));
+  const entries=(ctx.current?.entries??[]).map(e=>({id:e.id,label:e.label,players:e.players.map(({passport,...p})=>({
+    ...p,...(passport?{passportCode:passport.code}:{})}))}));
   return {ok:true as const,locked:ctx.locked,version:hash(rosterVersion(ctx.rows)),entries,
     players:[...players.values()].map(({key,name})=>({key,name})).sort((a,b)=>a.name.localeCompare(b.name))};
 }
@@ -181,13 +175,40 @@ export async function editExternalRoster(account:string,event:EventRecord,divisi
         if(typeof reference!=="string"||reference&&!playerReference.test(reference))return bad(422,"Use letters, numbers, dots, dashes or underscores for the player ID.");
         if(old&&reference)return bad(422,"The player ID cannot change during an edit. Use the existing player picker to replace this slot.");
         const key=old?.key??"external:"+hash([event.id,reference?reference.toLowerCase():randomUUID()]);
-        p={key,name:details.firstName+" "+details.lastName,details};
+        p={key,name:details.firstName+" "+details.lastName,details,passport:old?.passport};
         if(!old&&pool.has(key))return bad(422,"That player ID is already in this event. Select the existing player instead.");
         if(old&&ctx.rows.some(r=>r.entries.some(e=>e.id!==entries[index].id&&e.players.some(q=>q.key===old.key)))&&
           (old.name!==p.name||JSON.stringify(old.details)!==JSON.stringify(details)))
           return bad(422,"This player is used in another entry. Keep their existing details or select a different player for this slot.");
       }
       if(!p)return bad(422,"Choose an existing player from this event.");
+      if(input.passportCode!==undefined){
+        if(typeof input.passportCode!=="string"||input.passportCode.length>64)return bad(422,"Enter a valid Passport player ID.");
+        const code=input.passportCode.trim().toUpperCase();
+        if(!code)p={...p,passport:undefined};
+        else{
+          const [link]=await queryD1(`SELECT p.person_id,p.public_player_code,n.display_name FROM wpu_player_profiles p JOIN wpu_persons n ON n.id=p.person_id
+            WHERE upper(p.public_player_code)=? AND EXISTS(SELECT 1 FROM wpu_event_entries t
+              WHERE t.event_id=? AND t.status='confirmed' AND p.person_id IN(t.lead_id,t.partner_id))
+              AND EXISTS(SELECT 1 FROM wpu_accounts a JOIN wpu_auth_emails m ON m.account_id=a.id AND m.verified_at IS NOT NULL
+                WHERE a.person_id=p.person_id AND a.status='active')`,[code,event.id]);
+          if(!link)return bad(422,"No confirmed entry in this event uses that Passport player ID.");
+          const identityName=(value:string)=>value.normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase();
+          if(identityName(p.name)!==identityName(String(link.display_name)))
+            return bad(422,"The imported name does not match this Passport player ID. Check both before linking.");
+          const [claims]=await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='wpu_event_passport_claims'");
+          if(claims?.ready===1&&(await queryD1(`SELECT 1 FROM wpu_event_passport_claims
+            WHERE event_id=? AND player_key=? AND action='claim' AND person_id<>?`,[event.id,p.key,link.person_id])).length)
+            return bad(409,"This imported player has already claimed results on a different Passport.");
+          p={...p,passport:{code:String(link.public_player_code),person:String(link.person_id)}};
+        }
+      }
+      if(p.passport&&ctx.rows.some(r=>r.entries.some(e=>e.id!==entries[index]?.id&&e.players.some(q=>
+        q.passport&&q.passport.person!==p!.passport!.person&&q.key===p!.key))))
+        return bad(422,"This event player is already linked to a different Passport in another entry.");
+      const samePassport=(q:PrivatePlayer)=>!!p!.passport&&q.passport?.person===p!.passport.person;
+      if(players.some(samePassport)||entries.some((e,i)=>i!==index&&e.players.some(samePassport)))
+        return bad(422,"That Passport player is already entered in this division.");
       if(occupied.has(p.key)||players.some(x=>x.key===p!.key))return bad(422,p.name+" is already in this division.");
       players.push(p);
     }

@@ -181,7 +181,7 @@ export async function rehearsalRoster(account:string,eventId:string) {
   if(hasExternal){
     for(const division of await readExternalRoster(account,eventId))for(const entry of division.entries){
       const [lead,partner]=entry.players;
-      rows.push({id:entry.id,division_id:division.divisionId,lead_id:lead.key,partner_id:partner?.key,lead:lead.name,partner:partner?.name});
+      rows.push({id:entry.id,division_id:division.divisionId,lead_id:lead.passport?.person??lead.key,partner_id:partner?.passport?.person??partner?.key,lead:lead.name,partner:partner?.name});
     }
   }
   if(rows.length>6000)return null;

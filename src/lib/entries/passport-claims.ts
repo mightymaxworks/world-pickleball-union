@@ -104,6 +104,12 @@ export async function passportClaim(account:string,command:Record<string,unknown
   if(typeof claim.email_hash==="string"&&(!pepper||!user.some(u=>emailDigest(String(u.email_normalized),pepper)===claim.email_hash)))
     return fail(403,"Use the verified Passport email this claim was issued to, or ask the organiser for help.");
   const event=String(claim.event_id),key=String(claim.player_key);
+  const differentPassport=(event:string,key:string)=>`EXISTS(
+    SELECT 1 FROM wpu_event_external_rosters x,json_each(x.entries_json) entry,json_each(entry.value,'$.players') p
+    WHERE x.event_id=${event} AND json_extract(p.value,'$.key')=${key}
+      AND json_extract(p.value,'$.passport.person')<>?)`;
+  const [wrong]=await queryD1(`SELECT ${differentPassport("?","?")} AS wrong`,[event,key,person]);
+  if(wrong?.wrong===1)return fail(403,"Use the verified Passport linked to this imported player.");
   const verifiedRows=await queryD1(`SELECT * FROM ${verified} WHERE event_id=? AND player_key=? ORDER BY division_id`,[event,key]);
   const results=withPlacements(verifiedRows);
   if(!results.length)return unavailable();
@@ -120,11 +126,12 @@ export async function passportClaim(account:string,command:Record<string,unknown
         WHERE a.id=? AND a.status='active' AND a.person_id=?)
       AND (SELECT json_group_array(json_array(division_id,public_revision)) FROM
         (SELECT v.division_id,v.public_revision FROM ${verified} v WHERE v.event_id=c.event_id AND v.player_key=c.player_key ORDER BY v.division_id))=?
+      AND NOT ${differentPassport("c.event_id","c.player_key")}
       AND NOT EXISTS(SELECT 1 FROM ${claims} other
         JOIN ${verified} old ON old.event_id=other.event_id AND old.player_key=other.player_key
         JOIN ${verified} candidate ON candidate.event_id=old.event_id AND candidate.division_id=old.division_id
         WHERE other.event_id=c.event_id AND other.person_id=? AND other.player_key<>c.player_key AND candidate.player_key=c.player_key)
-    RETURNING revision`,[person,account,event,key,tokenHash,claim.revision,account,person,basis,person]);
+    RETURNING revision`,[person,account,event,key,tokenHash,claim.revision,account,person,basis,person,person]);
   if(!inserted.length){
     const [retry]=await queryD1(`SELECT person_id FROM ${claims} WHERE token_hash=?`,[tokenHash]);
     if(retry?.person_id!==person)return conflict();

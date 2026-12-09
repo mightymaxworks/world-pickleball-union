@@ -4,7 +4,7 @@ import { MAX_DIVISIONS } from "@/lib/events/competition";
 import { getEvent, getPublicEvent } from "@/lib/events/service";
 import { singlesRunEnabled } from "@/lib/tournaments/entrant";
 import { eventRunChoices, publicResultIds } from "@/lib/tournaments/service";
-import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, prepareExternalRoster, organiserRosterEditingReady, organiserExternalRoster, editExternalRoster, lockedExternalDivisions } from "@/lib/entries/external-roster";
+import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, mixedEntryReady, organiserRosterEditingReady, organiserExternalRoster, editExternalRoster, lockedExternalDivisions } from "@/lib/entries/external-roster";
 import { passportClaimsReady } from "@/lib/entries/passport-claims";
 import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
@@ -84,10 +84,6 @@ export async function POST(request:Request) {
       const setups=await saveRegistrationSetups(account,event.id,event.revision,changes);
       return setups?controlJson(batch?{setups}:{setup:setups[0]}):controlError(409,"A setup changed or registration is already open. No settings were saved. Refresh and try again.");
     }
-    if(body.action==="prepare-external"){
-      const result=await prepareExternalRoster(account,event);
-      return result.ok?controlJson(result):controlError(result.status,result.error);
-    }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
     if(body.action==="save-external"||body.action==="remove-external"){
       const result=await editExternalRoster(account,event,body.division,body);
@@ -98,7 +94,9 @@ export async function POST(request:Request) {
       return result.ok?controlJson(result):controlError(result.status,result.error);
     }
     if(body.action==="open"){
-      if((await organiserRegistrations(account,event.id)).some(r=>r.external))return controlError(409,"This event uses imported entries. WPU registration stays closed.");
+      const mixed=await mixedEntryReady();
+      if((await organiserRegistrations(account,event.id)).some(r=>r.external&&(!mixed||r.divisionId===body.division)))
+        return controlError(409,"This division uses organiser entries. Passport registration stays closed for this division.");
       if(!await registrationSetupReady())return unavailable();
       if(event.publishedRevision!==event.revision)return controlError(409,"Publish the current division rules before opening entries.");
       const setup=(await organiserRegistrationSetup(account,event.id)).find(s=>s.divisionId===body.division);
