@@ -11,6 +11,7 @@ import CourtTimeline from "./court-timeline";
 import CourtDelayPanel, {type DelayResult, type DelayReview} from "./court-delay-panel";
 import {delayEdit,delayReview} from "./court-delay-run";
 import {courtMatchLocked} from "@/lib/tournaments/court-board";
+import RankingPreview from "./ranking-preview";
 import ScoreEditor from "./score-editor";
 import { outcomeText, outcomeWinner, standings, type Match, type MatchFormats } from "@/lib/tournaments/round-robin";
 import type { eventScheduleBoard, runWorkspace } from "@/lib/tournaments/service";
@@ -118,7 +119,7 @@ function LiveRehearsalReview({proposal,run,busy,check,apply,dismiss}:{proposal:C
   </aside>;
 }
 
-function DrawWorkspace({run,eventId,busy,send,controlledView,onView,connected=false,proposal,onProposal,onCourtImpact,onReviewCourtImpact,error,checkCourt,courtFocus,onCourtFocus,onRehearse,rehearsalProposal,onRehearsalDismiss,checkRehearsal,onRehearsalApplied}:{eventId?:string;onRehearse?:()=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;checkRehearsal:CheckRehearsal;onRehearsalApplied?:()=>void;checkCourt:CheckCourt;courtFocus:boolean;onCourtFocus?:(open:boolean)=>void;run:Run;busy:boolean;send:Send;controlledView?:LiveView;onView?:(v:LiveView)=>void;connected?:boolean;proposal?:CourtProposal;onProposal?:()=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;error?:string}) {
+function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onView,connected=false,proposal,onProposal,onCourtImpact,onReviewCourtImpact,error,checkCourt,courtFocus,onCourtFocus,onRehearse,rehearsalProposal,onRehearsalDismiss,checkRehearsal,onRehearsalApplied}:{eventId?:string;rankingPreview?:boolean;onRehearse?:()=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;checkRehearsal:CheckRehearsal;onRehearsalApplied?:()=>void;checkCourt:CheckCourt;courtFocus:boolean;onCourtFocus?:(open:boolean)=>void;run:Run;busy:boolean;send:Send;controlledView?:LiveView;onView?:(v:LiveView)=>void;connected?:boolean;proposal?:CourtProposal;onProposal?:()=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;error?:string}) {
   const [ownView,setOwnView]=useState<LiveView>("matches");
   const view=controlledView??ownView;
   const setView=onView??setOwnView;
@@ -409,11 +410,12 @@ function DrawWorkspace({run,eventId,busy,send,controlledView,onView,connected=fa
       {correctionMode&&<p>The last verified version stays public until you publish these corrections.</p>}
       {result?.outcome&&!correctionMode&&<div><p>Final</p><RecordedWinner match={result} pairs={pairs}/></div>}
       {!canPublish?<p>{complete<matches.length||pools&&!pools.knockout?"Finish the competition and record all scores before publishing.":"This version is already public."}</p>:<>
-        <p>Publishing shares display names, scores and standings. {run.externalRoster?" Imported entries do not get Passport records or ranking points.":" Eligible doubles results may show provisional points in Passport. This does not publish official rankings."}</p>
+        <p>Publishing shares display names, scores and standings. {run.externalRoster?" Organiser-entered players can claim verified records on Passport. No ranking points are awarded.":" Eligible doubles results may show provisional points in Passport. This does not publish official rankings."}</p>
         <label className="es-run-toggle"><input type="checkbox" checked={verified} disabled={busy} onChange={e=>setVerified(e.target.checked)}/>I’ve checked the match outcomes and standings.</label>
         <button className="es-primary" type="button" disabled={!verified||busy} onClick={()=>{setVerified(false);send({action:"publish",confirmed:true});}}>
           {correctionMode?"Publish corrected results":"Publish verified results"}</button>
       </>}
+      {eventId&&rankingPreview&&<RankingPreview event={eventId} division={run.divisionId} revision={run.revision}/>}
       {!!run.provisionalPublications?.length&&<details><summary>Provisional points history</summary>
         <p>Recent published editions. Only the current edition counts. These are not official ranking points.</p>
         <ul>{run.provisionalPublications.map(({revision,replaces,edition})=><li key={revision}>
@@ -611,7 +613,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
         action={<button type="button" className="es-primary" onClick={()=>onView?.("pools")}>Open draw</button>}/>
       <details><summary>See checked-in {kind==="singles"?"players":"pairs"}</summary><ul>{run.state.pairs.map(pair=><li key={pair.id}>{pair.label}</li>)}</ul></details>
     </section>:!run.state.pairs.length?connected&&view!=="players"?<WorkspaceNext title="Check in your players" detail={run.registrationClosed?"Check in and lock the confirmed roster before assigning pools, courts or draws.":"You can check in confirmed entrants now. Lock the roster after registration closes."} action={<button className="es-primary" onClick={()=>onView?.("players")}>Open Players</button>}/>:<CheckIn key={selected+"-"+run.revision} run={run} send={send} busy={busy}/>:
-      <DrawWorkspace key={selected} eventId={id} controlledView={view} onView={onView} connected={connected} proposal={proposal?.division===selected?proposal:undefined} onProposal={onProposal} onCourtImpact={onCourtImpact} onReviewCourtImpact={onReviewCourtImpact} checkCourt={checkCourt} courtFocus={courtFocus} onCourtFocus={onCourtFocus} error={error} run={run} send={send} busy={busy||copying}
+      <DrawWorkspace key={selected} eventId={id} rankingPreview={event?.draft.divisions.some(d=>d.id===selected&&d.kind==="mixed"&&d.format==="pools"&&!d.minimumAge)} controlledView={view} onView={onView} connected={connected} proposal={proposal?.division===selected?proposal:undefined} onProposal={onProposal} onCourtImpact={onCourtImpact} onReviewCourtImpact={onReviewCourtImpact} checkCourt={checkCourt} courtFocus={courtFocus} onCourtFocus={onCourtFocus} error={error} run={run} send={send} busy={busy||copying}
         onRehearse={onRehearse&&run.state.matches.length?()=>void openRehearsal():undefined} rehearsalProposal={rehearsalProposal?.division===selected?rehearsalProposal:undefined}
         checkRehearsal={checkRehearsal} onRehearsalDismiss={onRehearsalDismiss} onRehearsalApplied={onRehearsalApplied}/>)}
   </section>;

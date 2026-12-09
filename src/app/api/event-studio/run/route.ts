@@ -3,6 +3,7 @@ import { isEventId } from "@/lib/events/model";
 import { getEvent } from "@/lib/events/service";
 import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
 import { externalSinglesInUse } from "@/lib/entries/external-roster";
+import { privateRankingPreview } from "@/lib/tournaments/ranking-preview-service";
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
 import { applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
@@ -42,6 +43,10 @@ export async function GET(request:Request) {
     const division=q.get("division");
     if(division===null)return controlJson({divisions:await runChoices(ctx.account,ctx.event,entrantKind,standalone)});
     if(!isEventId(division))return controlError(400,"Choose a division.");
+    if(q.get("view")==="ranking-preview"){
+      const preview=await privateRankingPreview(ctx.account,ctx.event,division);
+      return preview?controlJson({preview}):controlError(404,"This preview is for non-age-restricted Mixed Doubles with Pools + Knockout.");
+    }
     if(q.get("view")==="export"){
       const file=q.get("file");
       if(file!=="csv"&&file!=="json")return controlError(400,"Choose CSV or JSON.");

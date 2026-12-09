@@ -121,6 +121,10 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   await act("publish",{},422);
   await act("publish",{confirmed:true});
   const originalRevision=run.publishedRevision;
+  const privatePoints=async()=> (await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,division:division.id,view:"ranking-preview"}),{cookie:organiser})).data.preview;
+  const initialPreview=await privatePoints();
+  assert.equal(initialPreview.current.revision,originalRevision);
+  assert.deepEqual(initialPreview.current.pairs.find(p=>p.pair===champion).players.map(p=>[p.points,p.state]),[[150,"counts"],[150,"counts"]]);
   const record=async cookie=>(await passport(cookie)).data.passport.sportingRecord;
   const firstA=await record(captain),firstB=await record(partner);
   assert.equal(firstA.records.length,1);
@@ -154,6 +158,9 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   assert.equal(winner((await request(resultURL())).data),firstWinner);
   assert.deepEqual(await record(captain),firstA);
   assert.deepEqual(await record(partner),firstB);
+  const previewCorrection=await privatePoints();
+  assert.deepEqual(previewCorrection.current,initialPreview.current);
+  assert.deepEqual(previewCorrection.draft.pairs.find(p=>p.pair===champion).players.map(p=>p.points),[105,105]);
   await act("publish",{confirmed:true});
   const corrected=await request(resultURL());
   const current=await record(captain),currentPartner=await record(partner);
