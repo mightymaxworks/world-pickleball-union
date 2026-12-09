@@ -801,7 +801,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     {tab==="draws"&&current.format==="pools"&&<PoolDrawBuilder key={current.id} stageView={connected?poolStage:undefined} onStageView={connected?setPoolStage:undefined} lockAboveBracket={showKnockoutControls} lab={lab} division={current} groups={groups} played={played}
       onStart={()=>previewPool(startPoolBuilder(lab,current.id),"Open pool draw builder","This starts a private knockout preview.")}
       poolTable={connected?poolWorkspace:poolTable} poolActions={connected?poolActions:undefined}
-      knockoutContent={connected?<>{knockoutControls}{(poolsComplete||!!plan?.certified)&&ladder}</>:undefined}
+      knockoutContent={connected?<>{knockoutControls}{ladder}</>:undefined}
       onUpdate={(settings,count,seats,reseed)=>previewPool(updatePoolDraw(lab,current.id,settings,count,seats,reseed),
         "Apply pool draw settings","Changing draw rules starts a fresh rehearsal of this division. The knockout is recalculated.")}
       onLock={lockKnockout}
