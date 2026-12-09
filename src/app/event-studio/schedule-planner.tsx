@@ -19,7 +19,7 @@ function nextDay(day:string) {
 }
 type BoardItem={kind:"match";at:Placement;match:DrawMatch|undefined}|{kind:"booking";at:Booking};
 
-export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onDirty:(dirty:boolean)=>void}) {
+export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
   const [workspace,setWorkspace]=useState<ScheduleWorkspace>();
   const [book,setBook]=useState<ScheduleBook>();
   const [planId,setPlanId]=useState("baseline");
@@ -28,6 +28,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
   const [view,setView]=useState<View>("estimate");
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
+  const [previewError,setPreviewError]=useState("");
   const [saving,setSaving]=useState(false);
   const savingRef=useRef(false);
   const [saveError,setSaveError]=useState("");
@@ -70,7 +71,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
   }},[error,message]);
   function update(change:(current:Plan)=>Plan) {
     setBook(b=>b&&({...b,plans:b.plans.map(p=>p.id===plan?.id?change(p):p)}));
-    setError("");setMessage("");
+    setError("");setMessage("");setPreviewError("");
   }
   async function save() {
     if(!eventId||!workspace||!book||savingRef.current)return;
@@ -162,7 +163,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         <button type="button" className="es-secondary" onClick={saveEvent}>Create private draft</button></div></>:
     !plan||!draw||!book?loadError?<div className="es-schedule-panel"><p role="alert">{loadError}</p><button type="button" className="es-secondary" onClick={()=>{setLoadError("");setLoadAttempt(n=>n+1);}}>Try again</button></div>:<p role="status">Loading private schedule…</p>:<>
       <details className="es-schedule-scenario"><summary>Schedule plans · {plan.name}</summary>
-        <label>Scenario<select value={plan.id} onChange={e=>{setPlanId(e.target.value);setMove(null);setRenaming(false);setRemoving(false);setError("");setMessage("");}}>{book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>Scenario<select value={plan.id} onChange={e=>{setPlanId(e.target.value);setMove(null);setRenaming(false);setRemoving(false);setError("");setMessage("");setPreviewError("");}}>{book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <div className="es-schedule-actions">
           <button type="button" className="es-secondary" onClick={duplicate} disabled={book.plans.length>=MAX_SCENARIOS}>Duplicate</button>
           <button type="button" className="es-back" onClick={()=>setRenaming(v=>!v)} aria-expanded={renaming}>Rename</button>
@@ -176,7 +177,21 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
       </details>
       {comparing&&book.plans.length>1&&<ScenarioCompare plans={book.plans} divisions={draft.divisions}/>}
       <nav className="es-schedule-steps" aria-label="Schedule setup">{views.map(([key,title],index)=><button type="button" key={key} className="es-section-tab" aria-pressed={view===key} onClick={()=>{setView(key);setMove(null);}}><span>{index+1}</span> {title}</button>)}</nav>
-      {view==="courts"&&<p className="es-schedule-next">Set the dates and opening hours here. When you’re ready, <button type="button" className="es-back" onClick={()=>setView("board")}>open the court board</button> to preview matches across divisions.</p>}
+      <section className="es-schedule-panel" aria-label="Whole-event schedule">
+        <div className="es-schedule-title"><div><h2>Whole-event schedule</h2>
+          <p>Preview all divisions using expected entries and the saved court hours. Nothing goes live.</p>
+        </div>
+        {draft.divisions.length>0&&plan.windows.length>0&&<button type="button" className="es-primary" disabled={dirty} onClick={()=>{
+          if(workspace)setPreviewError(onPreview(plan.id,workspace)??"");
+        }}>Preview schedule</button>}
+        </div>
+        {!draft.divisions.length?<p>Add a division before previewing matches. <button type="button" className="es-back" onClick={goCompetition}>Open event settings</button></p>:
+        !plan.windows.length?<p>Open at least one court before previewing matches. {view!=="courts"&&<button type="button" className="es-back" onClick={()=>setView("courts")}>Set court hours</button>}</p>:null}
+        {dirty&&!saveError&&<p role="status">Saving court changes. The preview will use the saved plan.</p>}
+        {previewError&&<div role="alert"><p>{previewError}</p>
+          {previewError.includes("supported expected field")||previewError.includes("too many fixtures")?<button type="button" className="es-secondary" disabled={dirty} onClick={()=>onRehearse(plan.id)}>Adjust preview inputs</button>:null}
+        </div>}
+      </section>
       {saveError&&<p className="es-error" role="alert">{saveError}</p>}
       {error&&<p className="es-error" role="alert" tabIndex={-1} ref={boardFeedback}>{error}</p>}
       {message&&<div className="es-schedule-move-result"><p className="es-message" role="status" tabIndex={-1} ref={error?undefined:boardFeedback}>{message}</p>
@@ -185,16 +200,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         onApply={next=>{update(()=>next);setMessage("Suggested days and timing added. Existing match pins and reservations are unchanged.");}}/>}
       {view==="courts"&&<CourtSetup key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
       {view==="divisions"&&<DivisionSetup key={plan.id} plan={plan} divisions={draft.divisions} update={update}/>}
-      {view==="board"&&<><section className="es-schedule-panel">
-        <div className="es-schedule-title"><div><h2>Whole-event schedule</h2>
-          <p>Preview every division on the same courts and days. See what fits, what needs attention, and which slots depend on the draw. Nothing goes live.</p>
-        </div></div>
-        {!draft.divisions.length?<p>Add a division before previewing matches. <button type="button" className="es-back" onClick={goCompetition}>Open event settings</button></p>:
-        !plan.windows.length?<p>Open at least one court before previewing matches. <button type="button" className="es-back" onClick={()=>setView("courts")}>Set court hours</button></p>:
-        <button type="button" className="es-primary" onClick={()=>onRehearse(plan.id)} disabled={dirty}>{dirty?"Save court changes first":"Preview schedule"}</button>}
-        {dirty&&!saveError&&<p role="status">Your court changes are saving. Preview uses the saved plan.</p>}
-      </section>
-      {(draw.matches.length>0||plan.placements.length>0)&&<details className="es-schedule-panel">
+      {view==="board"&&(draw.matches.length>0||plan.placements.length>0)&&<details className="es-schedule-panel">
         <summary>Round-robin draft placements</summary>
         <div className="es-schedule-title"><div><h2>Edit round-robin placements</h2><p>This older board is for saving and editing round-robin draft times. All formats can be previewed in Rehearse.</p></div><DayPicker plan={plan} day={day} setDay={setSelectedDay}/></div>
         <p>{validPlaced} of {draw.matches.length} matches placed without conflicts{conflicts.size?` · ${conflicts.size} flagged items`:""}</p>
@@ -237,7 +243,8 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
           <ul>{draw.matches.filter(m=>!plan.placements.some(p=>p.match===m.id)).map(m=><li key={m.id}><span><strong>{m.name}</strong> · {fixtureLabel(m,draft.divisions)}</span><button type="button" className="es-back" onClick={()=>openMatch(m)}>Place match</button></li>)}</ul>
         </details>}
         <p className="es-blank">Numbered entries are placeholders. This board can’t check players who enter several divisions.</p>
-      </details>}</>}
+      </details>}
+      {view==="board"&&!draw.matches.length&&!plan.placements.length&&<p>Use Preview schedule above to see the fixtures for this event.</p>}
     </>}
   </fieldset>;
 }

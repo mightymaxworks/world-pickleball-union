@@ -1,3 +1,4 @@
+import * as rehearsalDraft from "../src/lib/rehearsal/draft.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -19,6 +20,7 @@ vm.runInNewContext(outputText,{
  exports,
  require(id){
    if(id==="@/lib/events/model") return model;
+   if(id==="@/lib/rehearsal/draft") return rehearsalDraft;
    if(id==="@/lib/events/competition") return competition;
    if(id==="@/lib/events/workspace.ts") return workspace;
    if(id==="@/lib/events/sanction") return sanction;

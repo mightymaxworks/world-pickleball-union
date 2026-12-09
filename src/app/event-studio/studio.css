@@ -289,7 +289,6 @@
 .es-schedule-steps button{border:1px solid var(--es-border);border-radius:.55rem}
 .es-schedule-steps button[aria-pressed=true]{background:#e3edda;border-color:#a9be9e}
 .es-schedule-steps span{display:inline-grid;place-items:center;background:#fff;border-radius:50%;width:1.35rem;height:1.35rem;margin-right:.2rem}
-.es-schedule-next{font-size:.9rem;color:#354a38}
 .es-schedule-panel{min-width:0;display:grid;gap:.95rem;padding:clamp(.7rem,2vw,1.4rem);background:#fffdf8;border:1px solid var(--es-border);border-radius:.75rem;justify-items:start}
 .es-schedule-panel>:is(.es-schedule-title,.es-schedule-rule,.es-schedule-compare,.es-schedule-board,.es-schedule-unplaced,.es-schedule-hours,.es-schedule-move,.es-blank){width:100%}
 .es-schedule-inline{gap:1rem}

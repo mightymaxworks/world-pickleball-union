@@ -1,3 +1,4 @@
+import * as rehearsalDraft from "../src/lib/rehearsal/draft.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -38,6 +39,7 @@ test("beginner flow requests only a private draft, then shows the event overview
   require(id){
    if(id==="react")return mockReact;
    if(id==="@/lib/events/model")return model;
+   if(id==="@/lib/rehearsal/draft")return rehearsalDraft;
    if(id==="@/lib/events/workspace.ts")return workspace;
    if(id==="@/lib/events/sanction")return sanction;
    if(id==="@/lib/events/competition")return competition;

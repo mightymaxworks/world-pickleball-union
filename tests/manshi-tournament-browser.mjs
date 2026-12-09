@@ -119,12 +119,10 @@ export async function verifyWholeEventPreview({base,organiser,title}){
       const plans=page.locator("details.es-schedule-scenario");
       await plans.locator("summary").click();
       await plans.locator("select").selectOption("two-day-qa");
-      await page.getByRole("button",{name:"open the court board",exact:true}).click();
       await page.getByRole("button",{name:"Preview schedule",exact:true}).click();
-      assert.equal(await page.getByLabel(/Saved schedule/).inputValue(),"two-day-qa");
-      await page.getByRole("checkbox",{name:/Stress-test fictional players/}).check();
-      await page.getByRole("button",{name:"Start rehearsal",exact:true}).click();
       const preview=page.getByRole("region",{name:"Schedule preview",exact:true});
+      await preview.waitFor();
+      assert.equal(await page.getByRole("button",{name:"Start rehearsal",exact:true}).isVisible(),false);
       await preview.getByText(/30 of 30 court slots placed across 2 divisions and 2 days/).waitFor();
       await preview.getByText(/6 provisional knockout slots/).waitFor();
       await preview.getByText("Club clinic",{exact:true}).waitFor();
@@ -136,6 +134,13 @@ export async function verifyWholeEventPreview({base,organiser,title}){
       for(const summary of await rounds.all())if(await summary.isVisible())await summary.click();
       assert.ok(await timeline.getByText("Open Doubles · Provisional knockout",{exact:true}).count());
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+      await page.getByRole("button",{name:"Change inputs and rerun",exact:true}).click();
+      assert.equal(await page.getByLabel(/Saved schedule/).inputValue(),"two-day-qa");
+      await page.getByRole("checkbox",{name:/Stress-test fictional players/}).check();
+      await page.getByRole("button",{name:"Start rehearsal",exact:true}).click();
+      await preview.getByText(/30 of 30 court slots placed/).waitFor();
+      await page.getByRole("button",{name:"Back to court setup",exact:true}).click();
+      await page.getByRole("button",{name:"Preview schedule",exact:true}).waitFor();
       assert.deepEqual(unexpectedWrites,[]);
       await page.context().close();
     }

@@ -62,13 +62,13 @@ function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:tru
 
 type ConnectedPractice={onManagePlayers:()=>void;destination?:View;visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
   allCourts:boolean;onAllCourts:(enabled:boolean)=>void;preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
-export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected,initialPlan}:{initialPlan?:string;draft?:EventDraft;event?:EventRecord;
+export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected,initialPlan,initialPreview}:{initialPlan?:string;initialPreview?:{fixture:Fixture;source:DraftSource};draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
-  const [lab,setLab]=useState<Rehearsal|null>(null);
-  const [source,setSource]=useState<DraftSource>();
+  const [lab,setLab]=useState<Rehearsal|null>(()=>initialPreview?createRehearsal(initialPreview.fixture):null);
+  const [source,setSource]=useState<DraftSource|undefined>(initialPreview?.source);
   const [step,setStep]=useState<GuideStep>(2);
   const [skipped,setSkipped]=useState<Set<string>>(()=>new Set());
-  const [showTools,setShowTools]=useState(false);
+  const [showTools,setShowTools]=useState(!!initialPreview&&!!connected);
   const [savingSettings,setSavingSettings]=useState(false);
   const [savedLab,setSavedLab]=useState<Rehearsal|null>(null);
   const settingsSaved=lab!==null&&savedLab===lab;
@@ -819,7 +819,10 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         current.poolPlan?.certified?"The bracket stays put. The relevant knockout match becomes a walkover.":"Only this rehearsal is changed. The pool standings and eligible qualifiers are checked again.")}/>}
     {tab==="draws"&&<details open={!connected&&current.format!=="pools"||undefined} className="rh-draw-details"><summary>Match list and draw tools</summary><DrawPanel key={current.id} lab={lab} division={current} played={played} onSeed={entry=>setEdit({kind:"seeds",entry})} onLineup={()=>setEdit({kind:"lineup"})} onSeedDrop={(e,target)=>{const id=readDrag(e,"seed");if(id&&id!==target.id)seedSwap(id,target.id);}}
       onTimes={(games,label)=>{setTab("schedule");openMove(games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),label);}}/></details>}
-    {tab==="schedule"&&source&&connected&&rerun}
+    {tab==="schedule"&&source&&connected&&<div className="rh-actions">
+      <button className="es-secondary" type="button" onClick={onOpenSchedule}>Back to court setup</button>
+      {rerun}
+    </div>}
     {tab==="schedule"&&<SchedulePanel scoreAction={connected?scoreAction:undefined} allCourts={connected?.allCourts} onAllCourts={connected?.onAllCourts} connected={!!connected} lab={lab} day={day} division={current} played={played} slots={activeSlots} setDay={setDay} slotCount={slotCount}
       hard={hard} possible={maybe} missing={missing} locksWithIssues={locksWithIssues} onMove={openMove} onKeep={keep} onApplyDelay={commit} onDelay={s=>{
         const settings={...lab.settings,extraMinutes:{...lab.settings.extraMinutes,[s.id]:(lab.settings.extraMinutes?.[s.id]??0)+15}};

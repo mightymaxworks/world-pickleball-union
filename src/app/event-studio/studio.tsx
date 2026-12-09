@@ -14,6 +14,9 @@ import RunTournament from "./run-tournament";
 import SchedulePlanner from "./schedule-planner";
 import LiveCourtRehearsal from "./live-court-rehearsal";
 import type { CourtRehearsalProposal, CourtRehearsalSnapshot } from "@/lib/tournaments/court-board";
+import { draftFixture, MAX_EXPECTED_ENTRIES, type DraftSource } from "@/lib/rehearsal/draft";
+import type { Fixture } from "@/lib/rehearsal/fixture";
+import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import ConnectedWorkspace from "./connected-workspace";
 import WorkspacePanel from "./workspace-panel";
@@ -59,7 +62,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
   const [liveDivision,setLiveDivision]=useState("");
   const [allLiveCourts,setAllLiveCourts]=useState(false);
   const [allPracticeCourts,setAllPracticeCourts]=useState(false);
-  const [schedulePreview,setSchedulePreview]=useState<{plan:string;version:number}>();
+  const [schedulePreview,setSchedulePreview]=useState<{plan:string;version:number;initial?:{fixture:Fixture;source:DraftSource}}>();
   const [editingDrawFormat,setEditingDrawFormat]=useState(false);
   const [liveDivisions,setLiveDivisions]=useState<WorkspaceDivision[]>();
   const [practiceStarted,setPracticeStarted]=useState(false);
@@ -221,16 +224,32 @@ export default function Studio({organisations,initialEvents,connected=false,priv
     setReview(false);setConfirmation(null);
     toolbar.current?.querySelector<HTMLButtonElement>(".es-review-trigger")?.focus({preventScroll:true});
   }
-  function openRehearsal(plan?:string){
+  function openRehearsal(plan?:string,initial?:{fixture:Fixture;source:DraftSource}){
     if(connected&&view==="edit"){
       if(scheduleDirty){setError("Save your court plan before starting rehearsal. Your changes are still here.");return;}
-      if(plan&&practiceProgress&&!window.confirm("Start a new preview? It replaces the current private rehearsal."))return;
-      if(plan)setSchedulePreview(previous=>({plan,version:(previous?.version??0)+1}));
-      setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);setTeamRehearsal(value=>value==="open"?"closed":value);
-      setPracticeStarted(true);setAllPracticeCourts(true);chooseMode("rehearse");chooseView("courts");return;
+      if(plan&&(practiceProgress||liveCourtCopy)&&!window.confirm("Start a new preview? It replaces the current private rehearsal."))return;
+      if(plan){
+        setSchedulePreview(previous=>({plan,initial,version:(previous?.version??0)+1}));
+        setPracticeDay(null);setPracticeProgress(undefined);
+        setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);
+        setTeamRehearsal(value=>value==="open"?"closed":value);
+        setPracticeStarted(true);setAllPracticeCourts(true);
+      }
+      chooseMode("rehearse");chooseView("courts");return;
     }
     if(scheduleDirty&&!window.confirm("The schedule still has unsaved changes. Open rehearsal with the last saved version?"))return;
-    setScheduleDirty(false);setSchedulePreview(plan?{plan,version:0}:undefined);setRehearsal(true);
+    setScheduleDirty(false);setSchedulePreview(plan?{plan,initial,version:0}:undefined);setRehearsal(true);
+  }
+  function previewSchedule(planId:string,workspace:ScheduleWorkspace){
+    const plan=workspace.book.plans.find(p=>p.id===planId);
+    if(!current||!plan)return "Save the event and try again.";
+    if(dirty||savingDraft||busy)return "Your event changes must finish saving first. Try again when the draft is saved.";
+    if(current.revision<workspace.eventRevision)return "This event was updated in another tab. Reload Event Studio to preview the latest draft.";
+    const source={event:current,plan,revision:workspace.revision,book:workspace.book};
+    const timing=plan.timing??{minutes:20,rest:15};
+    const counts=Object.fromEntries(current.draft.divisions.map(d=>[d.id,Math.min(d.capacity??8,MAX_EXPECTED_ENTRIES)]));
+    try{openRehearsal(planId,{source,fixture:draftFixture(source,timing,counts)});}
+    catch(err){return err instanceof Error?err.message:"Couldn’t prepare the preview. Try adjusting the preview inputs.";}
   }
   function leave(closePreview:boolean) {
     if (closePreview&&view==="preview") {setView("edit");setReview(false);setConfirmation(null);return;}
@@ -241,7 +260,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
 
   function back(){leave(true);}
 
-  if(rehearsal) return <RehearsalWorkspace initialPlan={schedulePreview?.plan} draft={view==="edit"?draft:undefined} event={view==="edit"&&!dirty?current??undefined:undefined}
+  if(rehearsal) return <RehearsalWorkspace initialPlan={schedulePreview?.plan} initialPreview={schedulePreview?.initial} draft={view==="edit"?draft:undefined} event={view==="edit"&&!dirty?current??undefined:undefined}
     onSaveEvent={()=>void save(current?"save":"create")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}
     onOpenSchedule={()=>{setRehearsal(false);setSection("schedule");}} onClose={()=>setRehearsal(false)}/>;
 
@@ -428,7 +447,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
     </>}
     <fieldset className="es-comp-shell" hidden={useConnected?!connectedSchedule:view!=="edit"||section!=="schedule"} disabled={busy}>
       <SchedulePlanner key={(current?.id??"new")+"-"+planningRefresh} active={useConnected?connectedSchedule:view==="edit"&&section==="schedule"} eventId={current?.id} published={isPublic} draft={draft} onDirty={setScheduleDirty}
-        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>useConnected?eventSetup("competition"):setSection("competition")} onRehearse={openRehearsal}/>
+        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>useConnected?eventSetup("competition"):setSection("competition")} onRehearse={openRehearsal} onPreview={previewSchedule}/>
     </fieldset>
   </div>;
   if(!useConnected)return editor;
@@ -519,7 +538,7 @@ export default function Studio({organisations,initialEvents,connected=false,priv
     </div>}
     {teamRehearsal!=="never"&&<div hidden={!teamPractice}><TeamRehearsal key={current.id} view={workspaceView} onView={chooseView}
       onExit={()=>{setTeamRehearsal("closed");chooseView("home");}}/></div>}
-    {practiceStarted&&<div hidden={!practiceVisible||rehearsalCopyOpen||teamPractice}><RehearsalWorkspace key={current.id+":"+(schedulePreview?.version??0)} initialPlan={schedulePreview?.plan} draft={draft} event={!dirty?current:undefined}
+    {practiceStarted&&<div hidden={!practiceVisible||rehearsalCopyOpen||teamPractice}><RehearsalWorkspace key={current.id+":"+(schedulePreview?.version??0)} initialPlan={schedulePreview?.plan} initialPreview={schedulePreview?.initial} draft={draft} event={!dirty?current:undefined}
       onSaveEvent={()=>void save("save")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}
       onOpenSchedule={()=>{chooseMode("prepare");chooseView("courts");}} onClose={()=>chooseMode("prepare")}
       connected={{onManagePlayers:()=>{chooseMode("prepare");chooseView("entries");},destination:rehearsalNeedsSetup?workspaceView:undefined,visible:practiceVisible&&!rehearsalCopyOpen&&!teamPractice,view:practiceView(workspaceView),changeView:v=>chooseView(rehearsalView(v)),division:divisionId,onDivision:setDivision,day:practiceDay,onDay:setPracticeDay,allCourts:allPracticeCourts,onAllCourts:setAllPracticeCourts,
