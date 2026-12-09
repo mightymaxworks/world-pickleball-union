@@ -4,7 +4,7 @@ import { MAX_DIVISIONS } from "@/lib/events/competition";
 import { getEvent, getPublicEvent } from "@/lib/events/service";
 import { singlesRunEnabled } from "@/lib/tournaments/entrant";
 import { eventRunChoices, publicResultIds } from "@/lib/tournaments/service";
-import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, prepareExternalRoster } from "@/lib/entries/external-roster";
+import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, prepareExternalRoster, organiserRosterEditingReady, organiserExternalRoster, editExternalRoster, lockedExternalDivisions } from "@/lib/entries/external-roster";
 import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
 import { entriesReady, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
@@ -29,6 +29,12 @@ export async function GET(request:Request) {
       const roster=await rehearsalRoster(account,event.id);
       return roster?controlJson({roster,revision:event.revision}):controlError(422,"This roster exceeds the size supported in rehearsal.");
     }
+    if(q.get("view")==="external-roster"){
+      const division=q.get("division");
+      if(!isEventId(division))return controlError(400,"Choose a division.");
+      const result=await organiserExternalRoster(account,event,division);
+      return result.ok?controlJson(result):controlError(result.status,result.error);
+    }
     const [registered,setupReady]=await Promise.all([organiserRegistrations(account,event.id),registrationSetupReady()]);
     const division=q.get("division"), offset=q.get("offset")??"0";
     if(division!==null&&(!isEventId(division)||!registered.some(r=>r.divisionId===division)||!/^\d{1,5}$/.test(offset)))
@@ -42,8 +48,8 @@ export async function GET(request:Request) {
       event.publishedRevision!==null?publicResultIds(event.slug).catch(()=>[]):[],
     ]);
     const programme=publicEvent?.programme;
-    const externalImport=await externalRosterReady(event.id);
-    return controlJson({registered,setupReady,setups,externalImport,externalDivisions:externalImport?event.draft.divisions.filter(canImportExternalDivision).map(d=>d.id):[],
+    const externalImport=await externalRosterReady(event.id)&&await organiserRosterEditingReady();
+    return controlJson({registered,setupReady,setups,externalImport,externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(canImportExternalDivision).map(d=>d.id):[],
       live,singlesLive,share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
       payments:cfg?.host===event.organisation.id&&cfg?.origin===new URL(request.url).origin,
       divisions:event.draft.divisions.filter(canRegisterDivision).map(d=>({id:d.id,name:d.name,kind:d.kind})),
@@ -82,6 +88,10 @@ export async function POST(request:Request) {
       return result.ok?controlJson(result):controlError(result.status,result.error);
     }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
+    if(body.action==="save-external"||body.action==="remove-external"){
+      const result=await editExternalRoster(account,event,body.division,body);
+      return result.ok?controlJson(result):controlError(result.status,result.error);
+    }
     if(body.action==="preview-external"||body.action==="import-external"){
       const result=await importExternalRoster(account,event,body.division,body.csv,body.receipt,body.action==="preview-external");
       return result.ok?controlJson(result):controlError(result.status,result.error);

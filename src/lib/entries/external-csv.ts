@@ -1,4 +1,19 @@
-export type ExternalPlayer={reference:string;name:string};
+export type PlayerDetails={firstName:string;lastName:string;gender:"male"|"female"|null;birthDate:string|null};
+export type ExternalPlayer={reference:string;name:string;details?:PlayerDetails};
+export const ORGANISER_CSV_HEADER="first_name,last_name,gender,date_of_birth,player_id,team_id";
+export const playerReference=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}$/;
+export function playerDetails(raw:unknown):PlayerDetails|null {
+  if(!raw||typeof raw!=="object")return null;
+  const {firstName,lastName,gender,birthDate}=raw as Record<string,unknown>;
+  const clean=(value:unknown)=>typeof value==="string"&&value.trim().length>0&&value.trim().length<=50&&!/[\p{Cc}\p{Cf}<>]/u.test(value.trim())?value.trim():null;
+  const first=clean(firstName),last=clean(lastName);
+  const sex=typeof gender==="string"?gender.trim().toLowerCase():gender;
+  if(!first||!last||(sex!==null&&sex!==""&&sex!=="male"&&sex!=="female"))return null;
+  if(birthDate!==null&&birthDate!==""&&
+     (typeof birthDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)||birthDate<"1900-01-01"||
+      birthDate>=new Date().toISOString().slice(0,10)||Number.isNaN(Date.parse(birthDate))||new Date(birthDate).toISOString().slice(0,10)!==birthDate))return null;
+  return {firstName:first,lastName:last,gender:sex||null,birthDate:birthDate||null};
+}
 export type ExternalGroup={team:string;players:ExternalPlayer[]};
 export const EXTERNAL_CSV_HEADER="player_id,player_name,team_id";
 export const EXTERNAL_CSV_LIMIT=32_000;
@@ -27,19 +42,24 @@ export function parseExternalCsv(raw:unknown,kind:"singles"|"doubles",capacity:n
   if(quoted)return error("A quoted field was not closed.");
   end();
   const columns=rows.shift()?.map(x=>x.toLowerCase());
-  if(!columns||columns.join(",")!==EXTERNAL_CSV_HEADER)return error("Use the template header: "+EXTERNAL_CSV_HEADER+".");
+  const detailed=columns?.join(",")===ORGANISER_CSV_HEADER;
+  if(!detailed&&columns?.join(",")!==EXTERNAL_CSV_HEADER)return error("Use the roster template headers without renaming the columns.");
   if(rows.length>capacity*(kind==="singles"?1:2))return error("This roster exceeds the division capacity.");
-  const reference=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}$/;
+
   const players=new Set<string>(),groups=new Map<string,ExternalGroup>();
   for(const [i,cols] of rows.entries()){
-    const [id,name,team]=cols;
-    if(cols.length!==3||!reference.test(id)||!name||name.length>100||/[\p{Cc}\p{Cf}<>]/u.test(name)||
-      (kind==="doubles"?!reference.test(team):team!==""))return error("Check the player ID, name and team ID in data row "+(i+1)+".");
-    if(players.has(id.toLowerCase()))return error("Player ID "+id+" appears more than once in this division.");
-    players.add(id.toLowerCase());
-    const key=(kind==="singles"?id:team).toLowerCase();
+    const [firstName,lastName,gender,birthDate,source,pair]=cols;
+    const details=detailed?playerDetails({firstName,lastName,gender,birthDate}):null;
+    if(detailed&&(!details||cols.length!==6))return error("Check the first name, last name, gender and YYYY-MM-DD date of birth on data row "+(i+1)+".");
+    const [id,name,team]=detailed?[source,details!.firstName+" "+details!.lastName,pair]:cols;
+    if((!detailed&&cols.length!==3)||((id||!detailed)&&!playerReference.test(id))||!name||name.length>(detailed?101:100)||/[\p{Cc}\p{Cf}<>]/u.test(name)||
+      (kind==="doubles"?!playerReference.test(team):team!==""))return error("Check the player ID, name and team ID in data row "+(i+1)+".");
+    const ref=id?id.toLowerCase():"~row-"+(i+1);
+    if(players.has(ref))return error("Player ID "+id+" appears more than once in this division.");
+    players.add(ref);
+    const key=kind==="singles"?ref:team.toLowerCase();
     const entry=groups.get(key)??{team:key,players:[]};
-    entry.players.push({reference:id.toLowerCase(),name});
+    entry.players.push({reference:ref,name,...(details?{details}:{})});
     groups.set(key,entry);
   }
   if(kind==="doubles"&&[...groups.values()].some(x=>x.players.length!==2))return error("Each doubles team ID must have exactly two different players.");

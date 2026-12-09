@@ -13,7 +13,8 @@
     "next": "16.4.5",
     "qrcode": "^1.5.4",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "read-excel-file": "^9.3.25"
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "1.20.18",

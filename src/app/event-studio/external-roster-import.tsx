@@ -1,17 +1,39 @@
 "use client";
 
 import { useRef,useState } from "react";
-import { EXTERNAL_CSV_HEADER, EXTERNAL_CSV_LIMIT } from "@/lib/entries/external-csv";
+import { ORGANISER_CSV_HEADER, EXTERNAL_CSV_LIMIT } from "@/lib/entries/external-csv";
+
+import { isSinglesKind } from "@/lib/events/competition";
 
 export default function ExternalRosterImport({event,division,onDone,onCancel}:{event:string;division:{id:string;name:string;kind:string};onDone:(message:string)=>void;onCancel:()=>void}){
-  const doubles=division.kind==="doubles";
-  const [csv,setCsv]=useState(EXTERNAL_CSV_HEADER+"\n");
+  const doubles=!isSinglesKind(division.kind);
+  const template="/templates/wpu-"+(doubles?"doubles":"singles")+"-roster";
+  const [csv,setCsv]=useState(ORGANISER_CSV_HEADER+"\n");
   const [preview,setPreview]=useState<{receipt:string;preview:string[]}>();
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
-  const example=doubles?"P-101,Jordan Lee,T-01\nP-102,Kai Wong,T-01":"P-101,Jordan Lee,\nP-102,Kai Wong,";
   function edit(value:string){setCsv(value);setPreview(undefined);setError("");}
+  async function loadFile(file:File){
+    setBusy(true);setError("");setPreview(undefined);
+    try{
+      if(file.size>128000)throw new Error("Choose a roster file under 128 KB.");
+      let text:string;
+      if(file.name.toLowerCase().endsWith(".xlsx")){
+        const {readSheet}=await import("read-excel-file/browser");
+        const rows=await readSheet(file,"Roster");
+        text=rows.filter(row=>row.some(cell=>cell!=null&&cell!=="")).map(row=>Array.from({length:Math.max(6,row.length)},(_,i)=>{
+          const cell=row[i];
+          const value=cell instanceof Date?cell.toISOString().slice(0,10):String(cell??"");
+          return /[",\r\n]/.test(value)?'"'+value.replaceAll('"','""')+'"':value;
+        }).join(",")).join("\n");
+      }else if(file.name.toLowerCase().endsWith(".csv"))text=await file.text();
+      else throw new Error("Choose an Excel .xlsx or .csv file.");
+      if(text.length>EXTERNAL_CSV_LIMIT)throw new Error("Choose a roster under 32,000 characters.");
+      edit(text);
+    }catch(err){setError(err instanceof Error&&err.message.startsWith("Choose")?err.message:"Couldn’t read the file. Use the Excel template with its Roster sheet, or upload a CSV.");}
+    finally{setBusy(false);}
+  }
   async function send(mode:"preview"|"import"){
     if(lock.current||mode==="import"&&!preview)return;
     lock.current=true;setBusy(true);setError("");
@@ -26,17 +48,14 @@ export default function ExternalRosterImport({event,division,onDone,onCancel}:{e
     finally{lock.current=false;setBusy(false);}
   }
   return <div className="es-reg-card es-fields">
-    <p>Import confirmed entries from another registration system. No WPU accounts are created and WPU registration stays closed.</p>
-    <p>Use the same player ID in every division a player enters. {doubles?"Give each pair two rows with the same team ID.":"Leave the team ID blank for singles."} Don’t include emails, dates of birth or payment details.</p>
-    <div className="es-reg-actions"><a className="es-secondary" href={"data:text/csv;charset=utf-8,"+encodeURIComponent(EXTERNAL_CSV_HEADER+"\n"+example+"\n")} download="wpu-roster-template.csv">Download CSV template</a></div>
-    <label>Upload CSV<input type="file" accept=".csv,text/csv" disabled={busy} onChange={async e=>{
-      const file=e.currentTarget.files?.[0];if(!file)return;
-      if(file.size>128000){setError("Choose a CSV under 32,000 characters.");return;}
-      try{const text=await file.text();if(text.length>EXTERNAL_CSV_LIMIT)setError("Choose a CSV under 32,000 characters.");else edit(text);}
-      catch{setError("Couldn’t read this file. Paste the CSV below instead.");}
-    }}/></label>
-    <label>Roster CSV <textarea rows={8} value={csv} maxLength={EXTERNAL_CSV_LIMIT} disabled={busy} onChange={e=>edit(e.target.value)} spellCheck={false}/></label>
-    <p className="es-comp-help">You can also paste a sheet or type rows here using the CSV template. The first import is final for this pilot.</p>
+    <p>Add entries from a spreadsheet. No WPU accounts are created and WPU sign-ups stay closed.</p>
+    <div className="es-reg-actions">
+      <a className="es-secondary" href={template+".xlsx"} download>Download Excel template</a>
+      <a className="es-secondary" href={template+".csv"} download>Download CSV template</a>
+    </div>
+    <label>Upload Excel or CSV<input type="file" accept=".xlsx,.csv" disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];if(file)void loadFile(file);}}/></label>
+    <label>Roster CSV<textarea rows={7} value={csv} maxLength={EXTERNAL_CSV_LIMIT} disabled={busy} onChange={e=>edit(e.target.value)} spellCheck={false}/></label>
+    <p className="es-comp-help">{doubles?"Give both players the same team ID. ":"Leave team ID empty. "}Reuse a source player ID across divisions when available. Date of birth is private and required only for age-restricted play. Don’t include contact or payment details.</p>
     {error&&<p className="es-error" role="alert">{error}</p>}
     {preview&&<section aria-label="Roster preview">
       <h2>Review {preview.preview.length} {doubles?"pairs":"players"}</h2>
