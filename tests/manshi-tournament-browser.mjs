@@ -157,6 +157,17 @@ export async function verifyWholeEventPreview({base,organiser,title}){
       await workspaceView("courts","Courts");
       await page.getByRole("button",{name:"Edit court hours or timing",exact:true}).click();
       await page.getByRole("button",{name:"Preview schedule",exact:true}).waitFor();
+      await page.reload();
+      await page.getByRole("button",{name:new RegExp(title)}).click();
+      assert.equal(await page.getByLabel("Minutes per match",{exact:true}).inputValue(),"12");
+      assert.equal(await page.getByLabel("Rest between matches (minutes)",{exact:true}).inputValue(),"7");
+      await page.getByRole("button",{name:"Rehearse",exact:true}).click();
+      await page.getByRole("button",{name:"Start rehearsal",exact:true}).waitFor();
+      assert.equal(await page.getByLabel(/Saved schedule/).inputValue(),"two-day-qa");
+      await page.getByText("Match length and rest time",{exact:true}).click();
+      assert.equal(await page.getByLabel(/Minutes per match if not set/).inputValue(),"12");
+      assert.equal(await page.getByLabel(/Minimum rest in minutes/).inputValue(),"7");
+      assert.ok(await page.getByRole("checkbox",{name:/Stress-test fictional players/}).isChecked());
       assert.deepEqual(unexpectedWrites,[]);
       await page.context().close();
     }

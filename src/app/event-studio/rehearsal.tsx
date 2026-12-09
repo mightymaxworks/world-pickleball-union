@@ -8,6 +8,7 @@ import CourtTimeline from "./court-timeline";
 import CourtDelayPanel from "./court-delay-panel";
 import RehearsalMatchFormats from "./rehearsal-match-formats";
 import ScoreEditor from "./score-editor";
+import { keepRehearsalPreferences } from "@/lib/rehearsal/preferences";
 import { ladderTiming } from "@/lib/tournaments/ladder-clock";
 import DrawLadder, { type LadderMatch, type LadderSide } from "./draw-ladder";
 import { poolPointsRule } from "@/lib/tournaments/league";
@@ -145,6 +146,9 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   }
   function commit(next:Rehearsal,text:string){
     if(!lab||next===lab)return;
+    if(source&&(next.settings.minutes!==lab.settings.minutes||next.settings.rest!==lab.settings.rest)){
+      keepRehearsalPreferences(source.event.id,{plan:source.plan.id,minutes:next.settings.minutes,rest:next.settings.rest});
+    }
     setGuidedFeedback(review?.title==="Preview fix");
     if(connected&&review?.tab==="groups"){
       const impact=compareCourtSlots(describeSlots(lab),describeSlots(next));
@@ -171,6 +175,9 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     const latest=undo.at(-1);
     if(!latest)return;
     setGuidedFeedback(true);setPoolReceipt(undefined);connected?.onCourtImpact(undefined);
+    if(source&&lab&&(latest.settings.minutes!==lab.settings.minutes||latest.settings.rest!==lab.settings.rest)){
+      keepRehearsalPreferences(source.event.id,{plan:source.plan.id,minutes:latest.settings.minutes,rest:latest.settings.rest});
+    }
     setLab(latest);setUndo(list=>list.slice(0,-1));setReview(null);setEdit(null);setError("");setSavedLab(null);setSkipped(new Set());setNotice("Last change undone. The schedule has been checked again.");
   }
   function exit(){

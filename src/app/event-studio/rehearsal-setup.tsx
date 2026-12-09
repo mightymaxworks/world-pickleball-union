@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { drawFormats, divisionKinds } from "@/lib/events/competition";
 import type { EventDraft, EventRecord } from "@/lib/events/model";
 import { draftFixture, MAX_EXPECTED_ENTRIES, type ConfirmedRoster, type DraftSource } from "@/lib/rehearsal/draft";
+import { keepRehearsalPreferences, readRehearsalPreferences, type RehearsalPreferences } from "@/lib/rehearsal/preferences";
 import { clock, dayLabel } from "@/lib/rehearsal/schedule";
 import type { Fixture } from "@/lib/rehearsal/fixture";
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
@@ -13,7 +14,7 @@ import RehearsalProgress from "./rehearsal-progress";
 
 export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,eventError,onClose,onOpenSchedule,onStart,pending,runError,destination,initialPlan,previewTiming,useDivisionTiming,embedded=false}:{draft:EventDraft;event?:EventRecord;
   onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onClose:()=>void;onOpenSchedule:()=>void;onStart:(fixture:Fixture,source:DraftSource)=>void;pending:boolean;runError?:string;destination?:View;initialPlan?:string;previewTiming?:{minutes:number;rest:number};useDivisionTiming?:boolean;embedded?:boolean}){
-  const [state,setState]=useState<{workspace?:ScheduleWorkspace;error?:string}>({});
+  const [state,setState]=useState<{workspace?:ScheduleWorkspace;error?:string;preferences?:RehearsalPreferences}>({});
   const [planId,setPlanId]=useState(initialPlan??"");
   const [mode,setMode]=useState<"expected"|"confirmed">("expected");
   const [error,setError]=useState("");
@@ -27,20 +28,41 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
       const item=await response.json();
       if(!response.ok)throw new Error(item.error||"Couldn’t load your schedule.");
       if(item.eventRevision!==event?.revision)throw new Error("The event changed in another tab. Reload Event Studio to rehearse the latest draft.");
-      setState({workspace:item});
+      if(controller.signal.aborted)return;
+      const preferences=readRehearsalPreferences(eventId);
+      setPlanId(initialPlan??preferences.plan??"");
+      setMode(preferences.mode==="confirmed"&&event?.publishedRevision!==null?"confirmed":"expected");
+      setState({workspace:item,preferences});
     }).catch(err=>{if(!controller.signal.aborted)setState({error:err.message});});
     return ()=>controller.abort();
-  },[eventId,event?.revision,retry]);
+  },[eventId,event?.revision,event?.publishedRevision,initialPlan,retry]);
   const ws=state.workspace,plan=ws?.book.plans.find(p=>p.id===planId)??ws?.book.plans[0];
+  const saved=state.preferences;
+  const savedTiming=saved?.plan===plan?.id?saved:undefined;
   const defaultTiming=previewTiming??plan?.timing??(draft.divisions.every(d=>plan?.rules.some(r=>r.division===d.id))?plan?.rules[0]:undefined);
   const ready=!!event&&!!ws&&!!plan?.windows.length&&!!draft.venue.trim()&&!!draft.date&&plan.days[0]===draft.date&&!!draft.divisions.length;
+  function remember(form:FormData,entryMode=mode){
+    if(!eventId||!plan)return;
+    const minutes=Number(form.get("minutes")),rest=Number(form.get("rest"));
+    const update:RehearsalPreferences={plan:plan.id,mode:entryMode,divisionTiming:form.has("divisionTiming")};
+    if(form.get("minutes")&&Number.isInteger(minutes)&&minutes>=5&&minutes<=120)update.minutes=minutes;
+    if(form.get("rest")&&Number.isInteger(rest)&&rest>=0&&rest<=240)update.rest=rest;
+    if(entryMode==="expected"){
+      update.overlap=form.has("overlap");
+      update.counts=Object.fromEntries(draft.divisions.flatMap(d=>{
+        const n=Number(form.get(d.id));
+        return Number.isInteger(n)&&n>=2&&n<=Math.min(d.capacity??MAX_EXPECTED_ENTRIES,MAX_EXPECTED_ENTRIES)?[[d.id,n]]:[];
+      }));
+    }
+    keepRehearsalPreferences(eventId,update);
+  }
   async function run(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(!ready||!event||!ws||!plan||pending||loadingRoster)return;
     const form=new FormData(e.currentTarget),source={event,plan,revision:ws.revision,book:ws.book};
     const timing={minutes:Number(form.get("minutes")),rest:Number(form.get("rest"))};
     const counts=Object.fromEntries(draft.divisions.map(d=>[d.id,Number(form.get(d.id))]));
-    setError("");
+    remember(form);setError("");
     try{
       let roster:ConfirmedRoster|undefined;
       if(mode==="confirmed"){
@@ -74,22 +96,23 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
           <><p>{plan?.days[0]!==draft.date?"The saved schedule must start on your event date.":"Add court hours to your saved schedule."}</p>
             <button className="es-primary" type="button" onClick={onOpenSchedule}>Open schedule setup</button></>}
       </div>}
-      {ws.book.plans.length>1&&<label>Saved schedule<select value={plan?.id} onChange={e=>{setPlanId(e.target.value);setError("");}}>{ws.book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
-      {ready&&<form className="rh-panel" key={plan?.id} onSubmit={e=>void run(e)}>
+      {ws.book.plans.length>1&&<label>Saved schedule<select value={plan?.id} onChange={e=>{setPlanId(e.target.value);if(eventId)keepRehearsalPreferences(eventId,{plan:e.target.value,minutes:undefined,rest:undefined,divisionTiming:undefined});setError("");}}>{ws.book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
+      {ready&&<form className="rh-panel" key={plan?.id} onSubmit={e=>void run(e)} onChange={e=>{const form=new FormData(e.currentTarget);remember(form,form.get("entries")==="confirmed"?"confirmed":"expected");}}>
         <h2>Choose your entries, then start</h2>
-        <label>Entries<select value={mode} onChange={e=>{setMode(e.target.value==="confirmed"?"confirmed":"expected");setError("");}}>
+        <p>Your setup inputs are remembered in this browser. Practice scores and moves are not saved on refresh.</p>
+        <label>Entries<select name="entries" value={mode} onChange={e=>{setMode(e.target.value==="confirmed"?"confirmed":"expected");setError("");}}>
           <option value="expected">Expected entries</option><option value="confirmed" disabled={event.publishedRevision===null}>Confirmed players</option></select></label>
         <p>{mode==="expected"?"Use fictional entries to check match volume and court time. This can’t confirm which real players will clash.":"Use a private snapshot of confirmed entries. Pending entries aren’t included and all results remain simulated."}</p>
         {mode==="expected"&&<div className="rh-draft-fields">{draft.divisions.map(d=><label key={d.id}>{d.name} <span>{drawFormats[d.format]}</span>
-          <input name={d.id} type="number" min={2} max={Math.min(d.capacity??MAX_EXPECTED_ENTRIES,MAX_EXPECTED_ENTRIES)} required defaultValue={Math.min(d.capacity??8,MAX_EXPECTED_ENTRIES)} />
+          <input name={d.id} type="number" min={2} max={Math.min(d.capacity??MAX_EXPECTED_ENTRIES,MAX_EXPECTED_ENTRIES)} required defaultValue={Math.min(saved?.counts?.[d.id]??d.capacity??8,d.capacity??MAX_EXPECTED_ENTRIES,MAX_EXPECTED_ENTRIES)} />
           <small>Expected {divisionKinds[d.kind].units}{d.capacity===null?"":` · Draft limit ${d.capacity}`}</small></label>)}</div>}
-        {mode==="expected"&&<label className="rh-check"><input type="checkbox" name="overlap"/> Stress-test fictional players entering several divisions</label>}
+        {mode==="expected"&&<label className="rh-check"><input type="checkbox" name="overlap" defaultChecked={saved?.overlap??false}/> Stress-test fictional players entering several divisions</label>}
         <details key={String(!!defaultTiming)}>
           <summary>Match length and rest time</summary>
           <div className="rh-inputs">
-            <label>Minutes per match if not set for a division<input name="minutes" type="number" min={5} max={120} step={1} required defaultValue={defaultTiming?.minutes??20}/></label>
-            <label>Minimum rest in minutes if not set for a division<input name="rest" type="number" min={0} max={240} required defaultValue={defaultTiming?.rest??15}/></label>
-            <label className="rh-check"><input type="checkbox" name="divisionTiming" defaultChecked={useDivisionTiming??true}/> Use saved division timing overrides</label>
+            <label>Minutes per match if not set for a division<input name="minutes" type="number" min={5} max={120} step={1} required defaultValue={previewTiming?.minutes??savedTiming?.minutes??defaultTiming?.minutes??20}/></label>
+            <label>Minimum rest in minutes if not set for a division<input name="rest" type="number" min={0} max={240} required defaultValue={previewTiming?.rest??savedTiming?.rest??defaultTiming?.rest??15}/></label>
+            <label className="rh-check"><input type="checkbox" name="divisionTiming" defaultChecked={useDivisionTiming??savedTiming?.divisionTiming??true}/> Use saved division timing overrides</label>
             <p>Division day and court limits apply either way.</p>
           </div>
         </details>
