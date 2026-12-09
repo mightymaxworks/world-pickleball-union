@@ -10,5 +10,5 @@ export default async function MembershipPage({ searchParams }: { searchParams: P
   const { federation, mode, from, event, division, invite } = await searchParams;
   const returnToFederation = isFederationSlug(federation) && federationPilotEnabled() && controlConfig()
     && await federationPortal(federation, null).catch(() => null) ? federation : null;
-  return <MembershipForm federation={returnToFederation} eventStudio={!returnToFederation && from === "event-studio"} entryPath={from==="event-entry"?entryReturnPath(event,division,invite):null} initialMode={mode === "login" ? "login" : "register"} />;
+  return <MembershipForm federation={returnToFederation} eventStudio={!returnToFederation && from === "event-studio"} entryPath={from==="event-entry"?entryReturnPath(event,division,invite):null} passportClaim={from==="passport-claim"} initialMode={mode === "login" ? "login" : "register"} />;
 }

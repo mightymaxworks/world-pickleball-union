@@ -12,6 +12,7 @@ import { MAX_COURT_BATCH, resolveCourt, sameScheduledCourt, courtMinutes, courtM
 import { loadSchedule, scheduleReady } from "../scheduling/service.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { readExternalRoster } from "../entries/external-roster.ts";
+import { claimedSportingResults } from "../entries/passport-claims.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { isEventId } from "../events/model.ts";
 import { getPublicEvent } from "../events/service.ts";
@@ -774,6 +775,16 @@ export async function passportSportingRecord(account:string):Promise<SportingRec
     records.push({eventSlug:String(row.slug),divisionId:String(row.division_id),event:String(row.event_title),division:String(row.division_name),
       date:String(row.event_date),...(typeof row.partner==="string"?{partner:row.partner}:{}),revision:Number(row.public_revision),placement,
       ...(award&&edition?.policy===PROVISIONAL_POLICY?{award:{...award,policy:edition.policy,tier:edition.tier,discipline:edition.discipline,season:edition.season,counted:false}}:{})});
+  }
+  const imported=await claimedSportingResults(account).catch(()=>[]);
+  if(imported.length){
+    const seen=new Set(records.map(r=>r.eventSlug+"/"+r.divisionId));
+    for(const item of imported){
+      const key=item.eventSlug+"/"+item.divisionId;
+      if(seen.has(key))continue;
+      seen.add(key);records.push(item);
+    }
+    records.sort((a,b)=>b.date.localeCompare(a.date)||a.eventSlug.localeCompare(b.eventSlug)||a.divisionId.localeCompare(b.divisionId));
   }
   const seasons=markBestTen(records);
   return {records:records.slice(0,60),seasons};

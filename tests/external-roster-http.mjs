@@ -54,6 +54,9 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   await post(entries,save(doubles,working.version,manual));
   await post(entries,save(doubles,working.version,manual),409);
   working=(await editor(doubles)).data;
+  const unpublished=await request(studio+"/claims?"+new URLSearchParams({event:event.id}),{cookie:organiser});
+  assert.deepEqual(unpublished.data.players,[]);
+  await post(studio+"/claims",{event:event.id,action:"issue",player:sharedPlayer.key,revision:0,checkedInPerson:true},409);
   const added=working.entries.find(e=>e.label.includes("Manual Parner"));
   assert.ok(added);
   await post(entries,save(doubles,working.version,[manual[0],person("Manual","Partner","female","1994-03-18")],{entry:added.id}));
@@ -130,6 +133,82 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
     const {verifyOrganiserRosterBrowser}=await import("./external-roster-browser.mjs");
     await verifyOrganiserRosterBrowser({base,organiser,title:draft.title,workbook:process.env.WPU_ROSTER_TEST_WORKBOOK});
   }
+  const adminClaims=studio+"/claims",claimPath="/api/passport/claim";
+  const listClaims=async()=> (await request(adminClaims+"?"+new URLSearchParams({event:event.id}),{cookie:organiser})).data.players;
+  const issue=async (player,email,expected=200)=> (await post(adminClaims,{action:"issue",event:event.id,player:player.key,revision:player.revision,
+    ...(email?{email}:{checkedInPerson:true})},expected)).data;
+  const redeem=(token,cookie,review,status=200)=>request(claimPath,{cookie,status,body:{token,action:review?"claim":"preview",review,confirmed:!!review}});
+  const passport=async cookie=>(await request("/api/passport",{cookie})).data.passport;
+  await request(adminClaims+"?"+new URLSearchParams({event:event.id}),{cookie:outsider.cookie,status:404});
+  const eligibleClaims=await listClaims();
+  const forName=name=>eligibleClaims.find(p=>p.name===name);
+  const sharedLead=forName("Imported Lead 0"),partner=forName("Imported Partner 0"),duplicate=forName("Imported Lead 1");
+  assert.equal(sharedLead.divisions,2);
+  const existing=await signIn("claim-existing","Existing Passport",20);
+  const before=await passport(existing.cookie);
+  assert.ok(before.playerCode);
+  const issued=await issue(sharedLead,"claim-existing@solo.wpu.test");
+  assert.match(issued.token,/^[A-Za-z0-9_-]{43}$/);
+  assert.equal(JSON.stringify(await listClaims()).includes(issued.token),false);
+  assert.equal((await query("SELECT token_hash FROM wpu_event_passport_claims WHERE player_key=?",sharedLead.key))[0].token_hash===issued.token,false);
+  await redeem(issued.token,undefined,undefined,401);
+  await redeem(issued.token,outsider.cookie,undefined,403);
+  const {data:review}=await redeem(issued.token,existing.cookie);
+  assert.equal(review.results.length,2);
+  assert.equal(review.linked,false);
+  await redeem(issued.token,existing.cookie,"f".repeat(64),409);
+  await Promise.all([redeem(issued.token,existing.cookie,review.review),redeem(issued.token,existing.cookie,review.review)]);
+  assert.ok((await redeem(issued.token,existing.cookie)).data.linked);
+  await redeem(issued.token,outsider.cookie,undefined,404);
+  assert.equal((await query("SELECT count(*) AS n FROM wpu_event_passport_claim_audit WHERE action='claim' AND player_key=?",sharedLead.key))[0].n,1);
+  let claimed=await passport(existing.cookie);
+  assert.equal(claimed.playerCode,before.playerCode);
+  assert.equal(claimed.sportingRecord.records.length,2);
+  assert.equal(claimed.sportingRecord.seasons.length,0);
+  assert.ok(claimed.sportingRecord.records.every(r=>!r.award));
+
+  const d=await issue(duplicate,"claim-existing@solo.wpu.test");
+  const duplicateReview=await redeem(d.token,existing.cookie);
+  await redeem(d.token,existing.cookie,duplicateReview.data.review,409);
+  assert.equal((await passport(existing.cookie)).sportingRecord.records.length,2);
+
+  const other=await issue(partner);
+  const newAccount=await signIn("claim-new","New Passport",21);
+  const newReview=await redeem(other.token,newAccount.cookie);
+  assert.equal(newReview.data.results.length,1);
+  await redeem(other.token,outsider.cookie,newReview.data.review,409);
+  if(process.env.WPU_QA_EXTERNAL_BROWSER==="1"){
+    const {verifyClaimBrowser}=await import("./external-roster-browser.mjs");
+    await verifyClaimBrowser({base,cookie:newAccount.cookie,token:other.token});
+  }else await redeem(other.token,newAccount.cookie,newReview.data.review);
+  assert.equal((await passport(newAccount.cookie)).sportingRecord.records[0].partner,"Imported Lead 0");
+
+  const candidate=forName("Imported Partner 1");
+  const expired=await issue(candidate);
+  await query("UPDATE wpu_event_passport_claims SET expires_at=unixepoch()-1 WHERE player_key=?",candidate.key);
+  await redeem(expired.token,newAccount.cookie,undefined,404);
+  const replaceItem=(await listClaims()).find(p=>p.key===candidate.key);
+  const replacement=await issue(replaceItem);
+  assert.notEqual(replacement.token,expired.token);
+  await redeem(expired.token,newAccount.cookie,undefined,404);
+
+  await load(doubles);
+  const final=current.state.matches.filter(m=>m.stage==="knockout").at(-1);
+  const oldRecord=claimed.sportingRecord.records.find(r=>r.divisionId===doubles.id);
+  await act(doubles,"score",{match:final.id,outcome:{kind:"score",a:5,b:11},reason:"Verify correction reaches the same Passport record"});
+  assert.equal((await passport(existing.cookie)).sportingRecord.records.find(r=>r.divisionId===doubles.id).revision,oldRecord.revision);
+  await act(doubles,"publish",{confirmed:true});
+  claimed=await passport(existing.cookie);
+  assert.equal(claimed.sportingRecord.records.length,2);
+  assert.ok(claimed.sportingRecord.records.find(r=>r.divisionId===doubles.id).revision>oldRecord.revision);
+
+  const linked=(await listClaims()).find(p=>p.key===partner.key);
+  await post(adminClaims,{action:"revoke",event:event.id,player:partner.key,revision:linked.revision,reason:"Verified organiser retraction test"});
+  assert.equal((await passport(newAccount.cookie)).sportingRecord.records.length,0);
+  await redeem(other.token,newAccount.cookie,undefined,404);
+  assert.ok((await request("/events/"+event.slug+"/results/"+doubles.id)).data.includes("Imported Lead"));
+  assert.ok((await query("SELECT count(*) AS n FROM wpu_event_passport_claim_audit WHERE action='revoke' AND person_id IS NOT NULL"))[0].n===1);
+  console.log("Passport claims: existing and new Passport, shared singles/doubles, separate partners, replay, wrong account, duplicate division, expiry, correction and audited retraction verified.");
   delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;
   await post(entries,command(singles,soloCsv),404);
   await load(singles);

@@ -5,6 +5,7 @@ import { getEvent, getPublicEvent } from "@/lib/events/service";
 import { singlesRunEnabled } from "@/lib/tournaments/entrant";
 import { eventRunChoices, publicResultIds } from "@/lib/tournaments/service";
 import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, prepareExternalRoster, organiserRosterEditingReady, organiserExternalRoster, editExternalRoster, lockedExternalDivisions } from "@/lib/entries/external-roster";
+import { passportClaimsReady } from "@/lib/entries/passport-claims";
 import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
 import { entriesReady, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
@@ -49,7 +50,7 @@ export async function GET(request:Request) {
     ]);
     const programme=publicEvent?.programme;
     const externalImport=await externalRosterReady(event.id)&&await organiserRosterEditingReady();
-    return controlJson({registered,setupReady,setups,externalImport,externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(canImportExternalDivision).map(d=>d.id):[],
+    return controlJson({registered,setupReady,setups,externalImport,passportClaims:externalImport&&await passportClaimsReady(),externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(canImportExternalDivision).map(d=>d.id):[],
       live,singlesLive,share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
       payments:cfg?.host===event.organisation.id&&cfg?.origin===new URL(request.url).origin,
       divisions:event.draft.divisions.filter(canRegisterDivision).map(d=>({id:d.id,name:d.name,kind:d.kind})),

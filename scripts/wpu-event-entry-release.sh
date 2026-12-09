@@ -155,3 +155,25 @@ if [[ "$organiser_logged" == missing ]]; then
 fi
 [[ "$(scalar "$organiser_registry")" == "$organiser_sha" && "$(scalar "$organiser_expected")" == 1 ]]
 echo 'Organiser roster editing schema verified. No event roster was changed.'
+
+readonly claim_file=wpu-event-passport-claims-v1.sql
+claim_sha=$(sha256sum "database/$claim_file" | cut -d' ' -f1)
+claim_expected="SELECT count(*) AS n FROM sqlite_master WHERE
+  (type='table' AND name IN ('wpu_event_passport_claims','wpu_event_passport_claim_audit'))
+  OR (type='index' AND name='idx_wpu_event_passport_claims_person')
+  OR (type='trigger' AND name IN ('wpu_claim_audit_insert','wpu_claim_audit_update'))
+  OR (type='view' AND name='wpu_external_claim_verified_entries');"
+claim_registry="SELECT coalesce((SELECT sha256 FROM wpu_schema_migrations WHERE filename='$claim_file'),'missing') AS n;"
+claim_logged=$(scalar "$claim_registry")
+if [[ "$claim_logged" == missing ]]; then
+  [[ "$(scalar "$claim_expected")" == 0 ]]
+  if [[ "$1" == inspect ]]; then echo 'Passport claim schema is pending.'; exit 0; fi
+  "$wrangler" d1 time-travel info "$database"
+  claim_batch=$(mktemp)
+  trap 'rm -f "${batch:-}" "${setup_batch:-}" "${run_batch:-}" "${schedule_batch:-}" "${external_batch:-}" "${archive_batch:-}" "${organiser_batch:-}" "$claim_batch"' EXIT
+  cat "database/$claim_file" > "$claim_batch"
+  printf "\nINSERT INTO wpu_schema_migrations(filename,sha256) VALUES('%s','%s');\n" "$claim_file" "$claim_sha" >> "$claim_batch"
+  d1 --yes --file "$claim_batch" >/dev/null
+fi
+[[ "$(scalar "$claim_registry")" == "$claim_sha" && "$(scalar "$claim_expected")" == 6 ]]
+echo 'Passport claim schema verified. No claims were issued and no Passport was linked.'
