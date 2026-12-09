@@ -21,6 +21,12 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.notEqual(env.WPU_SINGLES_RUN_ENABLED,"true");
   env.WPU_LIVE_SINGLES_EVENT_ID=created.id;
   const getRun=(event,options)=>runApi+"?"+new URLSearchParams({event,...options});
+  const closeoutPath=getRun(created.id,{view:"event-closeout"});
+  const closeout=async()=>(await request(closeoutPath,{cookie:organiser})).data.closeout;
+  const confirmCloseout=(basis,extra={})=>({action:"sign-event-closeout",event:created.id,basis,confirmed:true,...extra});
+  await request(closeoutPath,{status:401});
+  assert.equal((await closeout()).eventBlock,"unpublished");
+
   await request(getRun(control.id,{entrantKind:"singles"}),{cookie:organiser,status:404});
   await request("/events/"+created.slug,{status:404});
   assert.deepEqual((await request(getRun(created.id,{view:"desk"}),{cookie:organiser})).data.divisions,[]);
@@ -40,12 +46,19 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   }
   const {data:{event}}=await post(studio,{action:"publish",id:created.id,revision:created.revision});
   await request("/events/"+event.slug);
+  assert.deepEqual((await closeout()).divisions.map(d=>d.block),["setup","setup"]);
+  const {data:{event:unsupported}}=await post(studio,{action:"create",organisation,draft:{...draft,title:"Unsupported format QA",divisions:[{...doubles,format:"double-elimination"}]}},201);
+  await post(studio,{action:"publish",id:unsupported.id,revision:unsupported.revision});
+  const {data:{closeout:unsupportedCloseout}}=await request(getRun(unsupported.id,{view:"event-closeout"}),{cookie:organiser});
+  assert.equal(unsupportedCloseout.divisions[0].block,"unsupported");
+  assert.equal(unsupportedCloseout.basis,null);
   const registration={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:"organiser@solo.wpu.test",terms:"Fictional pilot only."};
   for(const d of divisions){
     const ids={event:event.id,division:d.id};
     const {data:{setup}}=await post(studio+"/entries",{...ids,action:"save-setup",settings:registration,setupRevision:0,eventRevision:event.revision});
     await post(studio+"/entries",{...ids,action:"open",setupRevision:setup.revision});
   }
+  assert.deepEqual((await closeout()).divisions.map(d=>d.block),["roster","roster"]);
   const enter=(who,d,action,extra={},status=200)=>request("/api/events/entries",{cookie:who.cookie,status,
     body:{event:event.slug,division:d.id,action,...extra}});
   const captains=[], partners=[];
@@ -285,6 +298,11 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
 
   for(const d of divisions)await load(d);
   const finals=new Map();
+  const fakeBasis="0".repeat(64);
+  assert.deepEqual((await closeout()).divisions.map(d=>d.block),["scores","scores"]);
+  await request(closeoutPath,{cookie:captains[0].cookie,status:404});
+  await request(runApi,{cookie:captains[0].cookie,body:confirmCloseout(fakeBasis),status:404});
+  await post(runApi,confirmCloseout(fakeBasis),409);
   for(const d of divisions){
     await act(d,"publish",{confirmed:true},422);
     await act(d,"lock-knockout",{confirmed:true},422);
@@ -301,6 +319,7 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
       await act(d,"score",{match:deciding.id,outcome:outcome(deciding,third),reason:"Verified pool score slip"});
       assert.ok(qualifiers().includes(third)&&!qualifiers().includes(runnerUp));
     }
+    assert.equal((await closeout()).divisions.find(x=>x.id===d.id).block,"draw");
     await act(d,"lock-knockout",{confirmed:true});
     await act(d,"schedule",{stage:"knockout",start:d===singles?"15:00":"17:00",date:nextDay,minutes:15,courts});
     const knockout=state(d).matches.filter(m=>m.stage==="knockout");
@@ -316,10 +335,13 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
     }
     finals.set(d.id,state(d).matches.at(-1));
     await request("/events/"+event.slug+"/results/"+d.id,{status:404});
+    assert.equal((await closeout()).divisions.find(x=>x.id===d.id).block,"publish");
     await act(d,"publish",{},422);
     await act(d,"publish",{confirmed:true});
     const {data:result}=await request("/events/"+event.slug+"/results/"+d.id);
     assert.match(result,/Organiser-verified results/);
+    assert.doesNotMatch(result,/Event signed off|sign-off receipt|wpu_event_closeouts/);
+    if(d===singles)assert.equal((await closeout()).basis,null,"One of two divisions is not enough to close the event.");
     assert.match(result,new RegExp(state(d).pairs[finals.get(d.id).a].label.split(" / ")[0]));
   }
   const edition=async d=>(await query("SELECT public_json,public_revision FROM wpu_tournament_runs WHERE event_id=? AND division_id=?",event.id,d.id))[0];
@@ -336,6 +358,21 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.ok(initialAudit.corrections.some(c=>c.reason==="Verified pool score slip"));
   assert.doesNotMatch(JSON.stringify(initialAudit),/actor_account|organiser@solo|birthDate/);
   const publicSingles=await edition(singles), publicDoubles=await edition(doubles), final=finals.get(singles.id);
+  const ready=await closeout();
+  assert.equal(ready.status,"ready");
+  await post(runApi,confirmCloseout(ready.basis,{confirmed:false}),422);
+  // Two organiser tabs submit the same review. Only one can sign that edition.
+  const submissions=await Promise.all([1,2].map(()=>fetch(base+runApi,{method:"POST",headers:{cookie:organiser,
+    origin:base,"content-type":"application/json"},body:JSON.stringify(confirmCloseout(ready.basis))})));
+  assert.deepEqual(submissions.map(r=>r.status).sort(),[200,409]);
+  const signed=await closeout();
+  assert.equal(signed.status,"closed");
+  assert.equal(signed.receipt.edition,1);
+  assert.equal(signed.receipt.divisions.length,2);
+  await post(runApi,confirmCloseout(ready.basis),409);
+  assert.deepEqual(await edition(singles),publicSingles);
+  assert.deepEqual(await edition(doubles),publicDoubles);
+
   const oldChampion=captains.find(x=>x.name===state(singles).pairs[final.a].label);
   assert.ok(oldChampion);
   const records=async who=>(await request("/api/passport",{cookie:who.cookie})).data.passport.sportingRecord.records;
@@ -345,6 +382,12 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.ok((await records(partners[captains.indexOf(oldChampion)])).some(r=>r.partner===oldChampion.name));
   await act(singles,"score",{match:final.id,outcome:outcome(final,final.b)},422);
   await act(singles,"score",{match:final.id,outcome:outcome(final,final.b),reason:"Verified final score slip"});
+  const pending=await closeout();
+  assert.equal(pending.status,"needs-review");
+  assert.equal(pending.basis,null);
+  assert.equal(pending.divisions.find(d=>d.id===singles.id).block,"correction");
+  assert.deepEqual(pending.receipt,signed.receipt);
+
   assert.deepEqual(await edition(singles),publicSingles);
   assert.equal((await request(exportPath(singles,"csv"),{cookie:organiser})).data,firstCsv);
   const {data:draftAudit}=await request(exportPath(singles,"json"),{cookie:organiser});
@@ -359,6 +402,12 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.equal(runs.get(singles.id).corrections[0].reason,"Verified final score slip");
   await act(singles,"publish",{confirmed:true});
   const newEdition=await edition(singles);
+  const republished=await closeout();
+  assert.equal(republished.status,"needs-review");
+  assert.ok(republished.basis);
+  assert.notEqual(republished.basis,ready.basis);
+  await post(runApi,confirmCloseout(ready.basis),409);
+
   assert.equal(JSON.parse(newEdition.public_json).final.winner,final.b);
   const {data:finalAudit}=await request(exportPath(singles,"json"),{cookie:organiser});
   assert.equal(finalAudit.verifiedResults.final.winner,final.b);
@@ -368,7 +417,15 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
     const {verifyManshiCloseout}=await import("./manshi-tournament-browser.mjs");
     await verifyManshiCloseout({base,organiser,title:draft.title});
-  }
+  }else await post(runApi,confirmCloseout(republished.basis));
+  const second=await closeout();
+  assert.equal(second.status,"closed");
+  assert.equal(second.receipt.edition,2);
+  assert.equal(second.receipt.divisions.find(d=>d.id===singles.id).verifiedRevision,newEdition.public_revision);
+  assert.equal(second.receipt.divisions.find(d=>d.id===doubles.id).verifiedRevision,publicDoubles.public_revision);
+  assert.equal((await query("SELECT count(*) AS n FROM wpu_event_closeouts WHERE event_id=?",event.id))[0].n,2);
+  assert.deepEqual(await edition(singles),newEdition);
+
 
   assert.equal((await records(oldChampion)).find(r=>!r.partner).placement.place,2);
   assert.deepEqual(await edition(doubles),publicDoubles);

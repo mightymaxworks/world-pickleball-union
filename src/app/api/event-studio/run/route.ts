@@ -4,6 +4,7 @@ import { getEvent } from "@/lib/events/service";
 import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
 import { externalSinglesInUse } from "@/lib/entries/external-roster";
 import { privateRankingPreview } from "@/lib/tournaments/ranking-preview-service";
+import { eventCloseoutReady, readEventCloseout, signEventCloseout } from "@/lib/tournaments/event-closeout-service";
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
 import { applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
@@ -32,6 +33,11 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const ctx=await scope(q.get("event"));
     if(ctx instanceof Response)return ctx;
+    if(q.get("view")==="event-closeout"){
+      if(!await eventCloseoutReady())return controlError(503,"Event closeout is temporarily unavailable.");
+      const closeout=await readEventCloseout(ctx.account,ctx.event);
+      return closeout?controlJson({closeout}):controlError(404,"Tournament not available in your workspace.");
+    }
     const includeSingles=singlesRunEnabled(ctx.event)||await externalSinglesInUse(ctx.event);
     if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,includeSingles)});
     if(q.get("view")==="schedule")return controlJson(await eventScheduleBoard(ctx.account,ctx.event,includeSingles));
@@ -76,6 +82,11 @@ export async function POST(request:Request) {
     if(!body)return controlError(400,"Choose a division.");
     const ctx=await scope(body.event);
     if(ctx instanceof Response)return ctx;
+    if(body.action==="sign-event-closeout"){
+      if(!await eventCloseoutReady())return controlError(503,"Event closeout is temporarily unavailable.");
+      const result=await signEventCloseout(ctx.account,ctx.event,body);
+      return "status" in result?controlError(result.status,result.error):controlJson({closeout:result.closeout});
+    }
     const includeSingles=singlesRunEnabled(ctx.event)||await externalSinglesInUse(ctx.event);
     if(body.action==="event-court-plan"){
       const result=await applyEventCourtPlan(ctx.account,ctx.event,body,includeSingles);

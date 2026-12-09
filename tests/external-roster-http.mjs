@@ -64,6 +64,8 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   assert.equal(working.entries.length,4);
   assert.equal((await post(entries,body)).data.duplicate,true);
   assert.equal(await count("wpu_event_external_rosters"),2);
+  const hybridRejection=await post(entries,{action:"open",event:event.id,division:men.id,setupRevision:0},409);
+  assert.match(hybridRejection.data.error,/event uses imported entries/);
   assert.equal(await count("wpu_event_entries"),0);
   for(const d of [singles,doubles]){
     const roster=(await request(entries+"?"+new URLSearchParams({event:event.id,division:d.id}),{cookie:organiser})).data;
@@ -257,5 +259,38 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   await post(entries,command(singles,soloCsv),404);
   await load(singles);
   assert.notEqual(current.publishedRevision,null);
+  // A fresh event with only one imported division proves closeout without Passport registration.
+  const external={...singles,id:randomUUID(),name:"Organiser Entries",format:"round-robin"};
+  const {data:{event:prepared}}=await post(studio,{action:"create",organisation,
+    draft:{...draft,title:"Imported Closeout QA",divisions:[external]}},201);
+  env.WPU_EXTERNAL_ROSTER_EVENT_ID=prepared.id;
+  const {data:{event:joint}}=await post(studio,{action:"publish",id:prepared.id,revision:prepared.revision});
+  const imported={action:"preview-external",event:joint.id,division:external.id,csv:soloCsv};
+  const {data:{receipt}}=await post(entries,imported);
+  await post(entries,{...imported,action:"import-external",receipt});
+  const ids={event:joint.id,division:external.id,entrantKind:"singles"};
+  let state=(await request(run+"?"+new URLSearchParams(ids),{cookie:organiser})).data.run;
+  const saveRun=async(action,args={})=>{state=(await post(run,{...ids,revision:state.revision,action,...args})).data.run;};
+  await saveRun("check-in",{ids:state.candidates.map(c=>c.id)});
+  await saveRun("lock");
+  await saveRun("schedule",{start:"11:00",minutes:15,courts:["Court 1"]});
+  for(const m of state.state.matches)await saveRun("score",{match:m.id,outcome:{kind:"score",a:11,b:6}});
+  await saveRun("publish",{confirmed:true});
+  const eventCloseout=async()=>(await request(run+"?"+new URLSearchParams({event:joint.id,view:"event-closeout"}),{cookie:organiser})).data.closeout;
+  const close=async()=>(await post(run,{event:joint.id,action:"sign-event-closeout",basis:(await eventCloseout()).basis,confirmed:true})).data.closeout;
+  assert.equal((await close()).status,"closed");
+  await saveRun("score",{match:state.state.matches.at(-1).id,outcome:{kind:"score",a:6,b:11},reason:"Independent closeout regression"});
+  assert.equal((await eventCloseout()).status,"needs-review");
+  await saveRun("publish",{confirmed:true});
+  assert.equal((await close()).receipt.edition,2);
+  const claimPlayer=(await request(adminClaims+"?"+new URLSearchParams({event:joint.id}),{cookie:organiser})).data.players.find(p=>p.name==="Imported Lead 0");
+  const link=(await post(adminClaims,{event:joint.id,action:"issue",player:claimPlayer.key,revision:claimPlayer.revision,checkedInPerson:true})).data;
+  const jointReview=(await redeem(link.token,newAccount.cookie)).data;
+  await redeem(link.token,newAccount.cookie,jointReview.review);
+  const sporting=(await passport(newAccount.cookie)).sportingRecord.records.find(r=>r.eventSlug===joint.slug);
+  assert.equal(sporting?.revision,state.publishedRevision);
+  assert.equal((await eventCloseout()).status,"closed");
+  delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;
+  console.log("Imported entries event closed, corrected, signed off again and claimed on Passport. The mixed registration guard remained active.");
   console.log("External roster test passed: preview, atomic retries, shared participant conflicts, unclaimed singles and doubles through verified publication, no WPU sign-ups or ranking credits. Manual entry, scoped edits, mixed-source pairs, category and age checks and draw locks passed.");
 }

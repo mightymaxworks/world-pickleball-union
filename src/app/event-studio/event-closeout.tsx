@@ -1,0 +1,81 @@
+import { useEffect, useRef, useState } from "react";
+import type { LiveView } from "@/lib/events/workspace";
+import type { CloseoutDivision, EventCloseout } from "@/lib/tournaments/event-closeout";
+
+const endpoint="/api/event-studio/run";
+const title={blocked:"Not ready to close",ready:"Ready for sign-off",closed:"Event signed off","needs-review":"Needs review"};
+function action(d:CloseoutDivision):{label:string;view?:LiveView}{
+  switch(d.block){
+    case "unsupported":return {label:"This format is outside the closeout pilot."};
+    case "setup":return {label:"Set up entries in Prepare → Players."};
+    case "roster":return {label:"Check in players and lock the roster.",view:"players"};
+    case "scores":return {label:d.total?[
+      d.missingCourts===1?"1 match needs a court":d.missingCourts?d.missingCourts+" matches need courts":"",
+      d.missingScores===1?"1 score missing":d.missingScores?d.missingScores+" scores missing":"",
+    ].filter(Boolean).join(" · "):"No matches recorded yet.",view:"courts"};
+    case "draw":return {label:"Lock the knockout draw.",view:"knockout"};
+    case "publish":return {label:"Publish verified results.",view:"results"};
+    case "correction":return {label:"Review and publish the latest changes.",view:"results"};
+    default:return {label:"Verified revision "+d.verifiedRevision,view:"results"};
+  }
+}
+
+export default function EventCloseoutPanel({event,refreshKey,timezone,canOpen,openDivision}:{event:string;refreshKey:string;timezone:string;
+  canOpen:(division:string)=>boolean;openDivision:(division:string,view:LiveView)=>void}){
+  const [data,setData]=useState<EventCloseout>();
+  const [refresh,setRefresh]=useState(0);
+  const [confirmed,setConfirmed]=useState<string>();
+  const [reviewing,setReviewing]=useState<string>();
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const lock=useRef(false);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch(endpoint+"?"+new URLSearchParams({event,view:"event-closeout"}),{signal:controller.signal,cache:"no-store"}).then(async r=>{
+      const body=await r.json();
+      if(controller.signal.aborted)return;
+      if(!r.ok){setData(undefined);setError(body.error??"Couldn’t check event closeout.");return;}
+      setData(body.closeout);
+    }).catch(()=>{if(!controller.signal.aborted){setData(undefined);setError("Couldn’t check event closeout. Refresh to try again.");}});
+    return ()=>controller.abort();
+  },[event,refreshKey,refresh]);
+  async function sign(basis:string){
+    if(lock.current||confirmed!==basis)return;
+    lock.current=true;setBusy(true);setError("");
+    try{
+      const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"sign-event-closeout",event,basis,confirmed:true})});
+      const body=await r.json();
+      if(!r.ok){setConfirmed(undefined);setReviewing(undefined);setError(body.error??"Couldn’t sign off the event.");setRefresh(n=>n+1);return;}
+      setData(body.closeout);setConfirmed(undefined);setReviewing(undefined);
+    }catch{setConfirmed(undefined);setReviewing(undefined);setError("Couldn’t confirm sign-off. Check the latest status before trying again.");setRefresh(n=>n+1);}
+    finally{lock.current=false;setBusy(false);}
+  }
+  return <section className="es-run-card es-event-closeout" aria-label="Event closeout">
+    <div className="es-run-section-head"><div><h2>Event closeout</h2><p>This signs off the published results for the whole event. It doesn’t publish scores or award ranking points.</p></div>
+      <button className="es-secondary" type="button" disabled={busy} onClick={()=>{setError("");setConfirmed(undefined);setReviewing(undefined);setRefresh(n=>n+1);}}>Refresh status</button></div>
+    {error&&<p className="es-error" role="alert">{error}</p>}
+    {!data&&!error&&<p role="status">Checking division results…</p>}
+    {data&&<>
+      <p role="status"><strong>{title[data.status]}</strong>{data.divisions.length>0&&" · "+data.divisions.filter(d=>!d.block).length+" of "+data.divisions.length+" divisions ready"}</p>
+      {data.status==="needs-review"&&<p>The published programme or results changed after sign-off. Review the current verified divisions and sign off again once they’re all ready.</p>}
+      {data.eventBlock==="empty"&&<p>No competition divisions have been published for this event.</p>}
+      {data.eventBlock==="unpublished"&&<p>Publish the event programme before signing off results.</p>}
+      {!!data.divisions.length&&<ul className="es-event-closeout-divisions">{data.divisions.map(d=>{
+        const next=action(d),view=next.view;
+        return <li key={d.id}><div><strong>{d.name}</strong><span>{next.label}</span></div>
+          {view&&canOpen(d.id)&&<button className="es-secondary" type="button" aria-label={"Open "+d.name+" "+view} onClick={()=>openDivision(d.id,view)}>Open {view==="knockout"?"draw":view}</button>}
+        </li>;
+      })}</ul>}
+      {data.receipt&&<details><summary>{data.status==="closed"?"Sign-off receipt":"Previous sign-off receipt"} · {data.receipt.edition}</summary>
+        <p>Signed <time dateTime={data.receipt.signedAt}>{new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:timezone}).format(new Date(data.receipt.signedAt))}</time> ({timezone}).</p>
+        <ul>{data.receipt.divisions.map(d=><li key={d.id}>{d.name} · Verified revision {d.verifiedRevision}</li>)}</ul>
+      </details>}
+      {data.basis&&(reviewing!==data.basis?
+        <button className="es-primary" type="button" onClick={()=>setReviewing(data.basis!)}>Review sign-off</button>:
+        <div className="es-event-closeout-review">
+          <label className="es-run-toggle"><input type="checkbox" checked={confirmed===data.basis} disabled={busy} onChange={e=>setConfirmed(e.target.checked?data.basis!:undefined)}/>I’ve checked the verified results for every division.</label>
+          <button className="es-primary" type="button" disabled={busy||confirmed!==data.basis} onClick={()=>void sign(data.basis!)}>{busy?"Signing off…":"Sign off event"}</button>
+        </div>)}
+    </>}
+  </section>;
+}

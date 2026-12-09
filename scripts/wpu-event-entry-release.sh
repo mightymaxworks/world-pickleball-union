@@ -177,3 +177,24 @@ if [[ "$claim_logged" == missing ]]; then
 fi
 [[ "$(scalar "$claim_registry")" == "$claim_sha" && "$(scalar "$claim_expected")" == 6 ]]
 echo 'Passport claim schema verified. No claims were issued and no Passport was linked.'
+
+readonly closeout_file=wpu-event-closeout-v1.sql
+closeout_sha=$(sha256sum "database/$closeout_file" | cut -d' ' -f1)
+closeout_expected="SELECT count(*) AS n FROM sqlite_master WHERE
+  (type='table' AND name='wpu_event_closeouts')
+  OR (type='trigger' AND name IN ('wpu_event_closeout_no_update','wpu_event_closeout_no_delete'));"
+closeout_registry="SELECT coalesce((SELECT sha256 FROM wpu_schema_migrations WHERE filename='$closeout_file'),'missing') AS n;"
+closeout_logged=$(scalar "$closeout_registry")
+if [[ "$closeout_logged" == missing ]]; then
+  [[ "$(scalar "$closeout_expected")" == 0 ]]
+  if [[ "$1" == inspect ]]; then echo 'Event closeout schema is pending.'; exit 0; fi
+  "$wrangler" d1 time-travel info "$database"
+  closeout_batch=$(mktemp)
+  trap 'rm -f "${batch:-}" "${setup_batch:-}" "${run_batch:-}" "${schedule_batch:-}" "${external_batch:-}" "${archive_batch:-}" "${organiser_batch:-}" "${claim_batch:-}" "$closeout_batch"' EXIT
+  cat "database/$closeout_file" > "$closeout_batch"
+  printf "\nINSERT INTO wpu_schema_migrations(filename,sha256) VALUES('%s','%s');\n" "$closeout_file" "$closeout_sha" >> "$closeout_batch"
+  d1 --yes --file "$closeout_batch" >/dev/null
+fi
+[[ "$(scalar "$closeout_registry")" == "$closeout_sha" && "$(scalar "$closeout_expected")" == 3 ]]
+d1 --command 'PRAGMA foreign_key_check(wpu_event_closeouts);' | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
+echo 'Event closeout schema verified. No event was signed off and no ranking points were awarded.'
