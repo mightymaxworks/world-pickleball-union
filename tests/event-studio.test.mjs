@@ -9,7 +9,9 @@ import { readEvidence } from "../src/lib/events/sanction.ts";
 import { changeDoublesCategory, changeSinglesCategory, describeEntry, newDivision, nextDivisionName, planDivisions, MAX_DIVISIONS } from "../src/lib/events/competition.ts";
 import { changeEvent, createEvent, eventStudioReady, getEvent, getPublicEvent, listEvents, listOrganisations, setEventArchived } from "../src/lib/events/service.ts";
 
-import { importExternalRoster,prepareExternalRoster } from "../src/lib/entries/external-roster.ts";
+import { importExternalRoster } from "../src/lib/entries/external-roster.ts";
+
+import { resetUnusedRegistration,setRegistrationPaused } from "../src/lib/entries/service.ts";
 
 const schema=filename=>readFileSync(new URL("../database/"+filename,import.meta.url),"utf8");
 const activity=(time,title="Beginner clinic")=>({id:crypto.randomUUID(),kind:"clinic",title,time,location:"Court 1",description:"A coached warm-up."});
@@ -424,7 +426,7 @@ test("a handicapped Open Doubles snapshot is participation-only while ordinary O
  assert.deepEqual(page.programme.divisions[0].startingScore,handicapPlan());
 });
 
-test("unused registrations can switch atomically and imported test events can go offline and restore",async t=>{
+test("an unused paused division can switch and imported test events can go offline and restore",async t=>{
  const db=fixture();t.after(()=>{db.close();delete globalThis[binding];});
  for(const file of ["studio","entries","registration-setup","external-rosters","archive","organiser-roster"])db.exec(schema("wpu-event-"+file+"-v1.sql"));
  db.exec(schema("wpu-tournament-run-v1.sql"));
@@ -439,12 +441,13 @@ test("unused registrations can switch atomically and imported test events can go
  register();
  db.prepare(`INSERT INTO wpu_event_entries(id,event_id,division_id,lead_id,status,reserved,created_at)
    VALUES('held',?,?,'p2','invited',1,0)`).run(event.id,division.id);
- assert.equal((await prepareExternalRoster("one",published)).status,409);
+ assert.equal(await resetUnusedRegistration("one",event.id,division.id),false);
  assert.equal(await setEventArchived("one",event.id,1,true),"entries");
  assert.equal(db.prepare("SELECT paused FROM wpu_event_registration").get().paused,0);
  db.exec("DELETE FROM wpu_event_entries WHERE id='held'");
- assert.equal((await prepareExternalRoster("two",published)).status,409);
- assert.equal((await prepareExternalRoster("one",published)).removed,1);
+ assert.equal(await setRegistrationPaused("one",event.id,division.id,true),true);
+ assert.equal(await resetUnusedRegistration("two",event.id,division.id),false);
+ assert.equal(await resetUnusedRegistration("one",event.id,division.id),true);
  const csv="player_id,player_name,team_id\na,Ada,one\nb,Bea,one\nc,Chen,two\nd,Dee,two\ne,Elle,three\nf,Fox,three\ng,Gray,four\nh,Hana,four";
  const preview=await importExternalRoster("one",published,division.id,csv,undefined,true);
  assert.ok(preview.ok,JSON.stringify(preview));

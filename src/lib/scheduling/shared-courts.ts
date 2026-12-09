@@ -1,3 +1,4 @@
+import { participantOverlap,unresolvedCrossEntry } from "./participant-overlap.ts";
 import { timeMinutes, type Plan } from "./planner.ts";
 import { courtMinutes, resolveCourt, sameScheduledCourt } from "../tournaments/court-board.ts";
 import type { RunState } from "../tournaments/round-robin.ts";
@@ -40,12 +41,12 @@ export function changedBookings(before:CourtBooking[],after:CourtBooking[]){
   return after.filter(b=>b.status!=="complete"&&JSON.stringify(b)!==JSON.stringify(previous.get(b.id)));
 }
 
-export function sharedCourtIssue(changed:CourtBooking[],peers:CourtBooking[]){
+export function sharedCourtIssue(changed:CourtBooking[],peers:CourtBooking[],requireNumbered=true){
   for(const a of changed)for(const b of peers){
     const sameDay=a.date===b.date;
     const court=sameScheduledCourt(undefined,a,b);
-    const shared=a.players.some(p=>b.players.includes(p));
-    if(sameDay&&(!numbered(a.court)||!numbered(b.court)))
+    const shared=participantOverlap(a.players,b.players);
+    if(requireNumbered&&sameDay&&(!numbered(a.court)||!numbered(b.court)))
       return "Shared court scheduling needs numbered court names (such as Court 1) across divisions.";
     const playing=sameDay&&a.status==="playing"&&b.status==="playing";
     if(playing&&court)return a.court+" already has a match in play.";
@@ -58,7 +59,7 @@ export function sharedCourtIssue(changed:CourtBooking[],peers:CourtBooking[]){
     const bStart=b.start+offset;
     const overlaps=(rest:number)=>a.start<bStart+b.minutes!+rest&&bStart<a.start+a.minutes!+rest;
     if(sameDay&&court&&overlaps(0))return a.court+" is already booked by another division.";
-    if(shared&&overlaps(Math.max(a.rest,b.rest)))return "A player is booked in another division or needs more rest.";
+    if(shared&&overlaps(Math.max(a.rest,b.rest)))return unresolvedCrossEntry(a.players,b.players)?"Unlinked organiser players need a separate time from Passport matches.":"A player is booked in another division or needs more rest.";
   }
 }
 
@@ -66,7 +67,7 @@ const sameBooking=(a:CourtBooking,b:CourtBooking)=>a.id===b.id&&a.division===b.d
 export function startRecoveryIssue(target:CourtBooking,bookings:CourtBooking[],now:string){
   for(const other of bookings){
     if(sameBooking(target,other))continue;
-    const common=other.players.some(p=>target.players.includes(p));
+    const common=participantOverlap(other.players,target.players);
     if(other.status==="playing"){
       if(sameScheduledCourt(undefined,other,target))return target.court+" already has a match in play.";
       if(common)return "A player is already in play in another match.";
@@ -77,7 +78,7 @@ export function startRecoveryIssue(target:CourtBooking,bookings:CourtBooking[],n
 }
 function restReadyAt(target:CourtBooking,bookings:CourtBooking[]){
   return Math.max(0,...bookings.flatMap(b=>{
-    if(sameBooking(target,b)||b.status!=="complete"||!b.finishedAt||!b.players.some(p=>target.players.includes(p)))return [];
+    if(sameBooking(target,b)||b.status!=="complete"||!b.finishedAt||!participantOverlap(b.players,target.players))return [];
     const time=Date.parse(b.finishedAt);
     return Number.isFinite(time)?[time+Math.max(b.rest,target.rest)*60000]:[];
   }));

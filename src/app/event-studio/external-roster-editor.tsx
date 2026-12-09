@@ -4,10 +4,10 @@ import { useEffect,useRef,useState } from "react";
 import { isSinglesKind } from "@/lib/events/competition";
 import type { PlayerDetails } from "@/lib/entries/external-csv";
 
-type Entry={id:string;label:string;players:{key:string;name:string;details?:PlayerDetails}[]};
+type Entry={id:string;label:string;players:{key:string;name:string;details?:PlayerDetails;passportCode?:string}[]};
 type Roster={version:string;locked:boolean;entries:Entry[];players:{key:string;name:string}[]};
-type Draft={firstName:string;lastName:string;gender:string;birthDate:string;reference:string;existing:string};
-const empty=():Draft=>({firstName:"",lastName:"",gender:"",birthDate:"",reference:"",existing:""});
+type Draft={firstName:string;lastName:string;gender:string;birthDate:string;reference:string;existing:string;passportCode:string};
+const empty=():Draft=>({firstName:"",lastName:"",gender:"",birthDate:"",reference:"",existing:"",passportCode:""});
 const endpoint="/api/event-studio/entries";
 
 export default function ExternalRosterEditor({event,division,startAdd,onDone,onClose}:{event:string;division:{id:string;name:string;kind:string};startAdd:boolean;onDone:(message:string)=>void;onClose:()=>void}){
@@ -38,8 +38,8 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
   function choose(entry?:Entry){
     select(entry?.id??"new");setMessage("");setError("");confirmRemove(undefined);
     setDraft(entry?entry.players.map(p=>{
-      if(p.details)return {...empty(),...p.details,gender:p.details.gender??"",birthDate:p.details.birthDate??""};
-      return {...empty(),existing:p.key};
+      if(p.details)return {...empty(),...p.details,gender:p.details.gender??"",birthDate:p.details.birthDate??"",passportCode:p.passportCode??""};
+      return {...empty(),existing:p.key,passportCode:p.passportCode??""};
     }):blank());
   }
   async function save(addAnother=false,remove?:Entry){
@@ -47,7 +47,7 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
     pending.current=true;setBusy(true);setError("");setMessage("");
     const entry=remove?.id??(selection==="new"?undefined:selection);
     const players=draft.map(p=>p.existing?{existing:p.existing}:
-      {firstName:p.firstName,lastName:p.lastName,gender:p.gender,birthDate:p.birthDate,reference:p.reference});
+      {firstName:p.firstName,lastName:p.lastName,gender:p.gender,birthDate:p.birthDate,reference:p.reference,passportCode:p.passportCode});
     try{
       const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({event,division:division.id,version:roster.version,entry:entry??undefined,action:remove?"remove-external":"save-external",players})});
@@ -67,7 +67,7 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
   const editing=selection!==null&&selection!=="new";
   return <div className="es-reg-card es-fields">
     <h2>{division.name}</h2>
-    <p>Use this event’s roster without creating player accounts. Date of birth is private and required only for age-restricted divisions.</p>
+    <p>Use this event’s roster without creating player accounts. Date of birth is private. Link a confirmed Passport entry by player ID to share that player’s rest and clash checks across divisions. Unlinked players’ matches are kept apart from Passport matches.</p>
     {message&&<p className="es-message" role="status">{message}</p>}
     {error&&<p role="alert" className="es-error">{error}</p>}
     {!roster&&!error&&<p role="status">Loading roster…</p>}
@@ -110,6 +110,9 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
           </div>
           {!editing&&<label>External Player ID <small>(optional)</small><input maxLength={48} value={p.reference} onChange={e=>change(i,{reference:e.target.value})}/></label>}
         </>}
+        {!p.existing&&<label>Passport player ID <small>(if already entered through Passport in this event)</small>
+          <input maxLength={64} value={p.passportCode} onChange={e=>change(i,{passportCode:e.target.value})}/>
+        </label>}
       </fieldset>)}
       <div className="es-reg-actions">
         <button type="submit" className="es-primary" disabled={busy}>Save {editing?"changes":label}</button>
