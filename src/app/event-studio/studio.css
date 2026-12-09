@@ -592,3 +592,12 @@
 .es-round-points-line strong{white-space:nowrap}
 .es-match-round-points{padding:.65rem .75rem;margin:.65rem 0;border:1px solid #cadbd1;border-radius:.6rem}
 .es-match-round-points p{margin:.3rem 0}
+
+.es-event-closeout .es-run-section-head{align-items:flex-start}
+.es-event-closeout .es-run-section-head p{margin:.3rem 0}
+.es-event-closeout-divisions{list-style:none;padding:0;margin:.5rem 0 .9rem}
+.es-event-closeout-divisions>li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.6rem 0;border-top:1px solid var(--es-border,#cadbd1)}
+.es-event-closeout-divisions>li span{display:block;font-size:.875rem;margin-top:.15rem}
+.es-event-closeout-divisions>li button{flex-shrink:0}
+.es-event-closeout details{margin:.7rem 0}
+.es-event-closeout-review{display:grid;gap:.5rem;justify-items:start}

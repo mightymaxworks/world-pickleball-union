@@ -26,14 +26,15 @@ Eight singles players and eight doubles pairs are already confirmed. They share 
 
 1. End the test entry window. Switch to Organiser Passport, enter Event Studio and find **Match Day Test Cup**. Check in both divisions and confirm a schedule that uses both days.
 2. Start a match, then simulate an overrun on its court. Move an upcoming match, check for overlaps and rest conflicts, and verify the current match never moved. Switch to the test player and check their schedule. Use a separate browser profile if keeping both roles open.
-3. Finish and publish both divisions. Correct one final. Check that the public and Passport results stay on the first edition until republication, then confirm they both show the corrected result.
-4. In Results, download the verified matches CSV and the private organiser audit JSON. Find the match, both publication revisions, and the reason for the correction. Check that the reason never shows on the public page.
+3. Finish and publish both divisions. Check the first verified result in the public and Passport views. Keep those views open for the later correction test. They should remain on the first edition until republication.
+4. In Live → Results → Event closeout, check the blockers while one division is still unpublished. When both are verified, review the listed revisions, confirm the check and sign off the event.
+5. To test reopening, sign off before correcting a final, then save the correction. Confirm the event says **Needs review** and sign-off is blocked while the correction is unpublished. Publish the correction, sign off again, and verify a second receipt with the updated version of only that division. Download the division CSV and private audit JSON. The public event result must not expose the sign-off receipt or private correction reason.
 
-If a participant can’t continue, record the last screen, the action they expected, and any workaround before helping. A test observer should use **pass**, **needed a hint**, or **blocked** for each job. The release gate is all four jobs passing without hints. Check the physical phone and venue connectivity separately. This pilot does not cover a referee desk, payments or public team entry.
+If a participant can’t continue, record the last screen, the action they expected, and any workaround before helping. A test observer should use **pass**, **needed a hint**, or **blocked** for each job. The release gate is completing the jobs without hints. Check the physical phone and venue connectivity separately. Use only a test event. The public guided simulation does not create a real sign-off receipt. This pilot does not cover a referee desk, payments or public team entry.
 
 ## Verification notes
 
-- The CSV is per division and contains match rows from the last verified edition, not unpublished scores. The JSON is a private review record. It includes the verified results, correction history, and publication editions with provisional points where applicable.
+- Event-wide closeout is private audit evidence. It currently covers published singles and doubles in round robin and pools + knockout. Unsupported published divisions block sign-off. It never publishes or awards points. The CSV is per division and contains match rows from the last verified edition, not unpublished scores. The JSON is a private review record. It includes the verified results, correction history, and publication editions with provisional points where applicable.
 - This singles and Open Doubles fixture proves scheduling and competition records, not ranking eligibility. The separate eligible Mixed Doubles regression checks that correction replaces 150 provisional points with 105, with only one counted result.
 - The technical regression runs both divisions end to end against native local D1. It also checks actor scopes, stale schedule protection, the browser closeout downloads at mobile and desktop widths and that the database reopens correctly.
 

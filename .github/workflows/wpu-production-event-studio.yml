@@ -8,6 +8,7 @@ on:
       - database/wpu-event-entries-v1.sql
       - database/wpu-event-registration-setup-v1.sql
       - database/wpu-tournament-run-v1.sql
+      - database/wpu-event-closeout-v1.sql
       - database/wpu-event-schedule-v1.sql
       - scripts/wpu-event-studio-release.sh
       - scripts/wpu-event-sanction-release.sh
@@ -29,6 +30,7 @@ on:
       - database/wpu-event-entries-v1.sql
       - database/wpu-event-registration-setup-v1.sql
       - database/wpu-tournament-run-v1.sql
+      - database/wpu-event-closeout-v1.sql
       - database/wpu-event-schedule-v1.sql
       - scripts/wpu-event-studio-release.sh
       - scripts/wpu-event-sanction-release.sh
@@ -50,7 +52,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: bash -n scripts/wpu-event-studio-release.sh && bash -n scripts/wpu-event-sanction-release.sh && bash -n scripts/wpu-event-entry-release.sh
-      - run: node --experimental-strip-types --test tests/event-studio.test.mjs tests/event-entries.test.mjs tests/tournament-round-robin.test.mjs tests/tournament-schedule-planner.test.mjs
+      - run: node --experimental-strip-types --test tests/event-studio.test.mjs tests/event-entries.test.mjs tests/tournament-round-robin.test.mjs tests/tournament-schedule-planner.test.mjs tests/event-closeout.test.mjs
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

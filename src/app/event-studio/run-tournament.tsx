@@ -12,6 +12,7 @@ import CourtDelayPanel, {type DelayResult, type DelayReview} from "./court-delay
 import {delayEdit,delayReview} from "./court-delay-run";
 import {courtMatchLocked} from "@/lib/tournaments/court-board";
 import RankingPreview from "./ranking-preview";
+import EventCloseoutPanel from "./event-closeout";
 import { MatchRankingPreview, RoundRankingLine, RoundRankingNote } from "./round-ranking-preview";
 import ScoreEditor from "./score-editor";
 import { outcomeText, outcomeWinner, standings, type Match, type MatchFormats } from "@/lib/tournaments/round-robin";
@@ -410,7 +411,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
         </>}
       </>}
     </section>}
-    {view==="results"&&<section className="es-run-card">
+    {view==="results"&&<section className="es-run-card" id="es-selected-division-results" tabIndex={-1}>
       <h2>{correctionMode?"Review corrected results":"Review final results"}</h2>
       {connected&&correctionMode&&<div className="es-connected-columns">
         <section className="es-connected-surface"><h3>Live record</h3><p>Corrections saved, not public yet.</p>
@@ -509,6 +510,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [reload,setReload]=useState(0);
+  const focusResults=useRef<string>(undefined);
   const lock=useRef(false);
   const snapshotRequest=useRef<AbortController|null>(null);
   const [copying,setCopying]=useState(false);
@@ -545,6 +547,11 @@ export default function RunTournament({event,active=true,division,view,onView,on
       published:run.publishedRevision!==null,correction:run.publishedRevision!==null&&run.revision!==run.publishedRevision});
   },[active,onProgress,run]);
   useEffect(()=>()=>snapshotRequest.current?.abort(),[active,id,selected]);
+  useEffect(()=>{
+    if(!active||view!=="results"||!focusResults.current||run?.divisionId!==focusResults.current)return;
+    const node=document.getElementById("es-selected-division-results");
+    if(node){node.focus();focusResults.current=undefined;}
+  },[active,view,run]);
   async function openRehearsal(){
     if(!id||!run||!onRehearse||lock.current||snapshotRequest.current&&!snapshotRequest.current.signal.aborted)return;
     const abort=new AbortController();
@@ -602,6 +609,13 @@ export default function RunTournament({event,active=true,division,view,onView,on
   return <section className="es-comp es-run-workspace">
     <header className="es-reg-head"><p className="es-kicker">Event day</p><h1>{connected?view==="matches"?"Overview":view==="players"?"Players":view==="courts"?"Courts":view==="knockout"||view==="pools"?"Draw":"Results":"Live desk"}</h1><p>{connected?view==="courts"&&allCourts?"Confirmed changes affect the real event schedule.":"Changes here affect this real division. Publishing is a separate action.":"Check in pairs, schedule matches, score play and publish verified results."}</p></header>
     {error&&<p className="es-error" role="alert">{error}</p>}{message&&!(connected&&view==="courts"&&/^(Score saved|Court schedule updated|Match marked in play)/.test(message))&&!(connected&&view==="pools"&&/^(Swap saved|Pair moved)/.test(message))&&<p className="es-message" role="status">{message}</p>}
+    {active&&connected&&view==="results"&&id&&published!=null&&<EventCloseoutPanel key={id} event={id} timezone={event.draft.timezone}
+      refreshKey={JSON.stringify([published,reload,selected,run?.revision])} canOpen={division=>!!divisions?.some(d=>d.id===division)}
+      openDivision={(division,destination)=>{
+        focusResults.current=destination==="results"&&run?.divisionId!==division?division:undefined;
+        onSelectDivision?.(division);onView?.(destination);
+        if(destination==="results"&&run?.divisionId===division)document.getElementById("es-selected-division-results")?.focus();
+      }}/>}
     {!id||published==null?unavailable??<p>Publish the event and open registration for an eligible division first.</p>:
       !divisions&&!error?<p role="status">Loading divisions…</p>:
       !divisions?.length&&!error?unavailable??<p>No eligible divisions yet. Open registration for a supported division. Doubles supports round robin and pools into knockout. Singles appears when enabled for Live.</p>:

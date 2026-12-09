@@ -38,7 +38,7 @@ async function openDatabase(){
 }
 await openDatabase();
 for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3",
-  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","private-team-tournament-v1",...(external?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1"]:[])]){
+  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","event-closeout-v1","private-team-tournament-v1",...(external?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1"]:[])]){
   const sql=readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8");
   if(nativeD1){
     const {unstable_splitSqlQuery}=await import("wrangler");

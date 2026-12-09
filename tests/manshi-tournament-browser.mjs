@@ -252,6 +252,17 @@ export async function verifyManshiCloseout({base,organiser,title}){
       if(width===390)await page.getByLabel("View",{exact:true}).selectOption("results");
       else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Results/}).click();
       await page.getByRole("combobox",{name:"Division",exact:true}).selectOption({label:"Men’s Singles"});
+      const eventCloseout=page.getByRole("region",{name:"Event closeout",exact:true});
+      if(width===390){
+        await eventCloseout.getByText("Needs review",{exact:true}).waitFor();
+        await eventCloseout.getByRole("button",{name:"Review sign-off",exact:true}).click();
+        assert.equal(await eventCloseout.getByRole("button",{name:"Sign off event",exact:true}).isEnabled(),false);
+        await eventCloseout.getByRole("checkbox",{name:/checked the verified results/}).check();
+        await eventCloseout.getByRole("button",{name:"Sign off event",exact:true}).click();
+      }
+      await eventCloseout.getByText("Event signed off",{exact:true}).waitFor();
+      await eventCloseout.getByText("Sign-off receipt · 2",{exact:true}).click();
+      await eventCloseout.getByText(/Men’s Singles · Verified revision/).waitFor();
       await page.getByText("Recent corrections",{exact:true}).click();
       await page.getByText("Verified final score slip",{exact:false}).waitFor();
       await page.getByText("Recorded before latest publication",{exact:false}).first().waitFor();
@@ -267,6 +278,6 @@ export async function verifyManshiCloseout({base,organiser,title}){
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
       await page.close();
     }
-    console.log("Division closeout files and correction history passed on phone and desktop.");
+    console.log("Event closeout and the second receipt passed on phone and desktop, alongside the division downloads.");
   }finally{await browser.close();}
 }
