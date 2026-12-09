@@ -629,6 +629,11 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       </WorkspacePanel>}
      </section>;
   return <section className={"es-rehearsal"+(groupBoard?" es-rehearsal-rosters":"")}>
+    {connected?.preparing&&lab.draw.divisions.length>1&&<label className="es-preview-division">
+      Preview division <select value={current.id} onChange={e=>setDivision(e.target.value)}>
+        {lab.draw.divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
+      </select>
+    </label>}
     {scorePanel}{formatPanel}{(tab==="schedule"||tab==="draws")&&standingsAction}
     {connected&&!groupBoard&&tab!=="schedule"&&<RehearsalHeading title={tab==="draws"?"Draw preview":"Courts"} label={runLabel} headingRef={toolsHeading}>
       {undo.length>0&&undoControl}
