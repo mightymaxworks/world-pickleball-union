@@ -1,10 +1,11 @@
 "use client";
 
+import type { LadderTiming } from "@/lib/tournaments/ladder-clock";
 import PlayerLabel from "./player-label";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 export type LadderSide={name:string;source?:string;from?:string;seed?:number;score?:number|string;won?:boolean};
-export type LadderMatch={id:string;label:string;round:string;position?:number;sides:[LadderSide,LadderSide];status:string;meta?:string;action?:ReactNode};
+export type LadderMatch={id:string;label:string;round:string;position?:number;sides:[LadderSide,LadderSide];status:string;timing?:LadderTiming;meta?:string;action?:ReactNode};
 
 export default function DrawLadder({matches,label="Knockout ladder",slots,note,revealMatch,stackOnMobile=false}:{matches:LadderMatch[];label?:string;slots?:number;note?:string;revealMatch?:string;stackOnMobile?:boolean}){
   const prefix=useId();
@@ -101,6 +102,11 @@ export default function DrawLadder({matches,label="Knockout ladder",slots,note,r
               {side.score!==undefined&&<span className="es-ladder-score">{side.score}</span>}{side.won&&<span className="es-winner-badge">Winner</span>}
             </li>;
           })}</ol>
+          {m.timing&&<dl className="es-ladder-timing">
+            <div><dt>Proposed start</dt><dd>{m.timing.proposed?<time dateTime={m.timing.proposed.value}>{m.timing.proposed.label}</time>:"Not scheduled"}</dd></div>
+            <div><dt>Actual start</dt><dd>{m.timing.actual?<time dateTime={m.timing.actual.value}>{m.timing.actual.label}</time>:"Not recorded"}</dd></div>
+            <div><dt>Court</dt><dd>{m.timing.court??"Not assigned"}</dd></div>
+          </dl>}
           {(m.meta||m.action||feeds.has(m.id))&&<footer>{m.meta&&<small>{m.meta}</small>}{m.action}
             {feeds.get(m.id)?.map(next=><button key={next.id} type="button" className="es-ladder-source es-ladder-forward"
               onClick={()=>jump(anchors.get(next.id)!,rounds.indexOf(next.round))}>Next · {next.label}</button>)}

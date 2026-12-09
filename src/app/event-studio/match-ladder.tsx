@@ -1,9 +1,10 @@
+import { ladderTiming } from "@/lib/tournaments/ladder-clock";
 import type { ReactNode } from "react";
 import { openingByes, slotLabel, type Seat } from "@/lib/rehearsal/pool-draw";
 import { outcomeGames, outcomeWinner, outcomeText, type Match } from "@/lib/tournaments/round-robin";
 import type { LadderMatch, LadderSide } from "./draw-ladder";
 
-export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Record<string,number>;seedRanks?:Record<string,number>},fixtures:Match[],official:boolean,action?:(m:Match)=>ReactNode):LadderMatch[]{
+export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Record<string,number>;seedRanks?:Record<string,number>},fixtures:Match[],official:boolean,timing?:{date:string;timezone:string},action?:(m:Match)=>ReactNode):LadderMatch[]{
   const labels=new Map(fixtures.map((m,i)=>[m.id,"Match "+(i+1)]));
   const qualifierLabels=new Map(Object.entries(draw.entries).map(([key,pair])=>[pair,key.startsWith("seed-")?"Seed "+draw.seedRanks?.[key]:"Pool place "+slotLabel(key)]));
   const byes=openingByes(draw.seats);
@@ -22,7 +23,8 @@ export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Recor
     };
     return {id:m.id,position:m.round===1?position:undefined,label:labels.get(m.id)!,round:field===2?"Final":field===4?"Semifinals":field===8?"Quarterfinals":"Round of "+field,
       sides:[side(0),side(1)],status:m.outcome?m.outcome.kind==="walkover"?"Walkover":"Complete":m.startedAt?"In play":!official?"Preview":m.court?"Scheduled":"Not scheduled",
-      meta:[m.court&&m.time?m.time+" · "+m.court:undefined,m.outcome?.kind==="series"?outcomeText(m.outcome).split(" · ")[0]:undefined].filter(Boolean).join(" · ")||undefined,
+      timing:timing?ladderTiming({...m,date:m.date??timing.date},timing.timezone):undefined,
+      meta:[!timing&&m.court&&m.time?m.time+" · "+m.court:undefined,m.outcome?.kind==="series"?outcomeText(m.outcome).split(" · ")[0]:undefined].filter(Boolean).join(" · ")||undefined,
       action:official?action?.(m):undefined};
   });
   if(!byes.length)return ladder;

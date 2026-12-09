@@ -8,6 +8,7 @@ import CourtTimeline from "./court-timeline";
 import CourtDelayPanel from "./court-delay-panel";
 import RehearsalMatchFormats from "./rehearsal-match-formats";
 import ScoreEditor from "./score-editor";
+import { ladderTiming } from "@/lib/tournaments/ladder-clock";
 import DrawLadder, { type LadderMatch, type LadderSide } from "./draw-ladder";
 import { poolPointsRule } from "@/lib/tournaments/league";
 import LeagueTable from "./league-table";
@@ -800,7 +801,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     {tab==="draws"&&current.format==="pools"&&<PoolDrawBuilder key={current.id} stageView={connected?poolStage:undefined} onStageView={connected?setPoolStage:undefined} lockAboveBracket={showKnockoutControls} lab={lab} division={current} groups={groups} played={played}
       onStart={()=>previewPool(startPoolBuilder(lab,current.id),"Open pool draw builder","This starts a private knockout preview.")}
       poolTable={connected?poolWorkspace:poolTable} poolActions={connected?poolActions:undefined}
-      knockoutContent={connected?<>{knockoutControls}{(poolsComplete||!!plan?.certified)&&ladder}</>:undefined}
+      knockoutContent={connected?<>{knockoutControls}{ladder}</>:undefined}
       onUpdate={(settings,count,seats,reseed)=>previewPool(updatePoolDraw(lab,current.id,settings,count,seats,reseed),
         "Apply pool draw settings","Changing draw rules starts a fresh rehearsal of this division. The knockout is recalculated.")}
       onLock={lockKnockout}
@@ -1037,6 +1038,9 @@ function RehearsalLadder({lab,division,played,scoreAction,revealMatch}:{lab:Rehe
   const lastRound=games.reduce((last,g)=>Math.max(last,g.round),0);
   const matches: LadderMatch[]=games.map(game=>{
     const result=played.get(game.id);
+    const slot=lab.schedule.slots.get(slotId(game,0));
+    const active=isActive(game,played);
+    const timing=!game.team&&active?slot?ladderTiming({date:lab.fixture.days[slot.day],time:clock(slot.start),court:lab.fixture.courts[slot.court-1]?.name},"UTC"):{}:undefined;
     const makeSide=(source:Source,index:0|1):LadderSide=>{
       const known=resolve(draw,source,game.pendingDraw&&!qualifiers?new Map():played);
       const side=index===0?result?.a:result?.b;
@@ -1052,7 +1056,7 @@ function RehearsalLadder({lab,division,played,scoreAction,revealMatch}:{lab:Rehe
       game.stage==="Knockout"?(remainingRounds===1?"Semifinals":remainingRounds===2?"Quarterfinals":"Round "+game.round):game.stage;
     const seat=game.round===1?seats.findIndex(k=>k===qualifierKey(game.a)):-1;
     return {id:game.id,position:seat>=0?Math.floor(seat/2):undefined,label:"Match "+game.number,round,sides:[makeSide(game.a,0),makeSide(game.b,1)],
-      status:result?result.walkover?"Walkover":"Complete":game.pendingDraw?"Provisional":!isActive(game,played)?"Not needed":game.onlyIfBWon?"If needed":"Not played",
+      timing,status:result?result.walkover?"Walkover":"Complete":game.pendingDraw?"Provisional":!active?"Not needed":game.onlyIfBWon?"If needed":"Not played",
       action:game.pendingDraw?undefined:scoreAction(game),meta:result&&!result.walkover?(game.team?result.scores.map(s=>s.join("–")).join(" · "):game.bestOf===3?Math.max(...gamesWon(result.scores))+"–"+Math.min(...gamesWon(result.scores))+" in games":undefined):undefined};
   });
   const round=matches.find(m=>m.position!==undefined)?.round??(seats.length===4?"Semifinals":"Round of "+seats.length);
@@ -1062,7 +1066,7 @@ function RehearsalLadder({lab,division,played,scoreAction,revealMatch}:{lab:Rehe
       sides:[{name:name??sourceName(lab.draw,source,new Map())},{name:"No opponent",source:"Advances automatically"}]};
   });
   const all=byes.length?[...matches.filter(m=>m.position!==undefined),...opening].sort((a,b)=>a.position!-b.position!).concat(matches.filter(m=>m.position===undefined)):matches;
-  return <DrawLadder slots={seats.length||undefined} matches={all} revealMatch={revealMatch} note={games.some(g=>g.pendingDraw)?"Provisional draw. Lock the knockout before scoring.":undefined}/>;
+  return <DrawLadder slots={seats.length||undefined} matches={all} revealMatch={revealMatch} note={(games.some(g=>g.pendingDraw)?"Provisional draw. Lock the knockout before scoring. ":"")+"Proposed times use the private court plan. Rehearsal does not record actual starts."}/>;
 }
 function DrawPanel({lab,division,played,onSeed,onSeedDrop,onTimes,onLineup}:{lab:Rehearsal;division:Division;played:Map<string,Result>;onLineup:()=>void;onSeed:(entry?:Entry)=>void;onSeedDrop:(e:DragEvent,entry:Entry)=>void;onTimes:(games:Game[],label:string)=>void}) {
   const [stage,setStage]=useState("all");

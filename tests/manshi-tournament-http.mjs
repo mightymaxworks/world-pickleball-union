@@ -250,9 +250,13 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
     await act(d,"schedule",{stage:"knockout",start:d===singles?"15:00":"17:00",date:nextDay,minutes:15,courts});
     const knockout=state(d).matches.filter(m=>m.stage==="knockout");
     assert.equal(knockout.length,3);
-    for(const {id} of knockout){
+    for(const [number,{id}] of knockout.entries()){
       const m=state(d).matches.find(x=>x.id===id);
       await act(d,"start-match",{match:id});
+      if(d===singles&&number===0&&process.env.WPU_QA_MANSHI_BROWSER==="1"){
+        const {verifyKnockoutTiming}=await import("./manshi-tournament-browser.mjs");
+        await verifyKnockoutTiming({base,organiser,title:draft.title,match:state(d).matches.find(x=>x.id===id),timezone:event.draft.timezone});
+      }
       await act(d,"score",{match:id,outcome:outcome(m,m.a)});
     }
     finals.set(d.id,state(d).matches.at(-1));
