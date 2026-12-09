@@ -17,12 +17,13 @@ const privateTeam=process.argv.includes("--verify-private-team");
 const shared=privateTeam&&process.env.WPU_QA_SHARED_COURTS==="1";
 const singles=process.argv.includes("--verify-singles");
 const manshi=process.argv.includes("--verify-manshi");
+const external=process.argv.includes("--verify-external");
 const matchDay=process.argv.includes("--match-day");
-assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>["--verify","--verify-private-team","--verify-singles","--verify-manshi","--match-day"].includes(v)),
-  "Use --verify, --verify-private-team, --verify-singles, --verify-manshi, --match-day or no arguments");
+assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>["--verify","--verify-private-team","--verify-singles","--verify-manshi","--verify-external","--match-day"].includes(v)),
+  "Use --verify, --verify-private-team, --verify-singles, --verify-manshi, --verify-external, --match-day or no arguments");
 const host="localhost:"+port, base="http://"+host;
 const pepper=randomBytes(32).toString("hex");
-const isolatedDisk=privateTeam||singles||manshi;
+const isolatedDisk=privateTeam||singles||manshi||external;
 const nativeD1=isolatedDisk&&process.env.WPU_QA_NATIVE_D1==="1";
 const dbDir=isolatedDisk?mkdtempSync(join(tmpdir(),"wpu-tournament-")):undefined;
 const dbPath=dbDir?join(dbDir,"pilot.sqlite"):":memory:";
@@ -37,7 +38,7 @@ async function openDatabase(){
 }
 await openDatabase();
 for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3",
-  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","private-team-tournament-v1"]){
+  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","private-team-tournament-v1",...(external?["event-external-rosters-v1"]:[])]){
   const sql=readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8");
   if(nativeD1){
     const {unstable_splitSqlQuery}=await import("wrangler");
@@ -164,7 +165,10 @@ try{
     const sandbox={request,signIn,organiser,organisation,query,shared,reopen:async()=>{
       await closeDatabase();if(!nativeD1)db=new DatabaseSync(dbPath);await openDatabase();
     }};
-    if(manshi){
+    if(external){
+      const {verifyExternal}=await import("../tests/external-roster-http.mjs");
+      await verifyExternal({...sandbox,base});
+    }else if(manshi){
       const {verifyManshi}=await import("../tests/manshi-tournament-http.mjs");
       await verifyManshi({...sandbox,base});
     }else if(privateTeam){

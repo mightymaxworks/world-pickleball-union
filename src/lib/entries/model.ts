@@ -15,7 +15,7 @@ export const registrationStatus={
 } as const;
 export type EntryStatus=keyof typeof registrationStatus;
 export type EntryFee={amount:number;currency:Currency};
-export type Registration={divisionId:string;name:string;kind:PilotKind;capacity:number;closesAt:number;
+export type Registration={divisionId:string;external?:boolean;name:string;kind:PilotKind;capacity:number;closesAt:number;
   terms:string;contact:string;accepting:boolean;ended:boolean;fee:EntryFee;counts?:Partial<Record<EntryStatus,number>>};
 export type EntryView={id:string;status:EntryStatus;divisionId:string;name:string;eventSlug:string;eventTitle:string;kind:PilotKind;
   holdUntil:number|null;seatHeld:boolean;role:"lead"|"partner";invite?:string;fee:EntryFee;canPay:boolean;terms:string;contact:string};

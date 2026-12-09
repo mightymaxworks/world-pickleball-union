@@ -409,7 +409,7 @@ function DrawWorkspace({run,eventId,busy,send,controlledView,onView,connected=fa
       {correctionMode&&<p>The last verified version stays public until you publish these corrections.</p>}
       {result?.outcome&&!correctionMode&&<div><p>Final</p><RecordedWinner match={result} pairs={pairs}/></div>}
       {!canPublish?<p>{complete<matches.length||pools&&!pools.knockout?"Finish the competition and record all scores before publishing.":"This version is already public."}</p>:<>
-        <p>Publishing shares display names, scores and standings. Eligible doubles results may show provisional points in Passport. This does not publish official rankings.</p>
+        <p>Publishing shares display names, scores and standings. {run.externalRoster?" Imported entries do not get Passport records or ranking points.":" Eligible doubles results may show provisional points in Passport. This does not publish official rankings."}</p>
         <label className="es-run-toggle"><input type="checkbox" checked={verified} disabled={busy} onChange={e=>setVerified(e.target.checked)}/>I’ve checked the match outcomes and standings.</label>
         <button className="es-primary" type="button" disabled={!verified||busy} onClick={()=>{setVerified(false);send({action:"publish",confirmed:true});}}>
           {correctionMode?"Publish corrected results":"Publish verified results"}</button>

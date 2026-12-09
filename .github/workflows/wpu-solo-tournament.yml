@@ -22,6 +22,7 @@ jobs:
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_SHARED_COURTS=1 npm run solo:tournament -- --verify-private-team
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_KNOCKOUT=1 npm run solo:tournament -- --verify-singles
       - run: npx playwright install --with-deps chromium
+      - run: WPU_QA_NATIVE_D1=1 WPU_QA_EXTERNAL_BROWSER=1 npm run solo:tournament -- --verify-external
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_MANSHI_BROWSER=1 npm run solo:tournament -- --verify-manshi
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_SHARED_COURTS=1 WPU_QA_LIVE_DESK_BROWSER=1 npm run solo:tournament -- --verify-private-team
       - name: Run the solo role-switching and publication flow in Chromium

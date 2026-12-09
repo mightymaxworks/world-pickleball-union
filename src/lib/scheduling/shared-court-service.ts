@@ -24,6 +24,8 @@ export async function liveBookingsForTeams(account:string,event:string){
     scheduleReady().then(ready=>ready?loadSchedule(account,event):null),
   ]);
   const players=new Map(entries.map(r=>[String(r.id),entryParticipantIds(r.lead_id,r.partner_id)]));
+  for(const row of rows)for(const pair of (JSON.parse(String(row.state_json)) as RunState).pairs)
+    if(pair.externalPlayers)players.set(pair.id,pair.externalPlayers);
   const bookings=rows.flatMap(r=>divisionBookings(String(r.division_id),String(r.event_date),JSON.parse(String(r.state_json)) as RunState,
     players,workspace?.revision?workspace.book.plans[0]:undefined));
   return {bookings,rows,players,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision])),workspace,
@@ -40,5 +42,7 @@ export async function divisionBookingPlayers(event:string,state:RunState){
   if(!ids.length)return new Map<string,string[]>();
   const rows=await queryD1(`SELECT id,lead_id,partner_id FROM wpu_event_entries
     WHERE event_id=? AND id IN (SELECT value FROM json_each(?))`,[event,JSON.stringify(ids)]);
-  return new Map(rows.map(r=>[String(r.id),entryParticipantIds(r.lead_id,r.partner_id)]));
+  const players=new Map(rows.map(r=>[String(r.id),entryParticipantIds(r.lead_id,r.partner_id)]));
+  for(const pair of state.pairs)if(pair.externalPlayers)players.set(pair.id,pair.externalPlayers);
+  return players;
 }

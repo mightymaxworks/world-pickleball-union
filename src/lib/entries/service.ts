@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { readExternalRoster } from "./external-roster.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { parseDraft } from "../events/model.ts";
@@ -105,26 +106,26 @@ export async function openRegistration(account:string,eventId:string,divisionId:
   return rows.length?"ok":"conflict";
 }
 export async function setRegistrationPaused(account:string,eventId:string,divisionId:string,paused:boolean) {
-  const rows=await queryD1(`UPDATE wpu_event_registration AS r SET paused=? WHERE r.event_id=? AND r.division_id=? AND
+  const rows=await queryD1(`UPDATE wpu_event_registration AS r SET paused=? WHERE r.event_id=? AND r.division_id=? AND r.closes_at>0 AND
     EXISTS(SELECT 1 FROM wpu_studio_events e WHERE e.id=r.event_id AND e.published_json IS NOT NULL AND ${organiserPredicate("e.organisation_id")}) RETURNING division_id`,
     [paused?1:0,eventId,divisionId,account]);
   return rows.length===1;
 }
 export async function resetUnusedRegistration(account:string,eventId:string,divisionId:string) {
   const rows=await queryD1(`DELETE FROM wpu_event_registration AS r WHERE r.event_id=? AND r.division_id=?
-    AND (r.paused=1 OR r.closes_at<=?) AND NOT EXISTS(SELECT 1 FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id)
+    AND r.closes_at>0 AND (r.paused=1 OR r.closes_at<=?) AND NOT EXISTS(SELECT 1 FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id)
     AND EXISTS(SELECT 1 FROM wpu_studio_events e WHERE e.id=r.event_id AND ${organiserPredicate("e.organisation_id")}) RETURNING division_id`,
     [eventId,divisionId,now(),account]);
   return rows.length===1;
 }
 function registration(r:Record<string,unknown>):Registration {
   return {divisionId:String(r.division_id),name:String(r.division_name),kind:registrationKind(r),capacity:Number(r.capacity),closesAt:Number(r.closes_at),
-    terms:String(r.terms),contact:String(r.contact),accepting:r.paused===0&&Number(r.closes_at)>now(),ended:Number(r.closes_at)<=now(),
+    ...(Number(r.closes_at)===0?{external:true}:{}),terms:String(r.terms),contact:String(r.contact),accepting:r.paused===0&&Number(r.closes_at)>now(),ended:Number(r.closes_at)<=now(),
     fee:{amount:Number(r.fee_minor),currency:r.currency as Currency}};
 }
 export async function publicRegistration(slug:string) {
   const rows=await queryD1(`SELECT r.*,${divisionCategory} AS category FROM wpu_event_registration r JOIN wpu_studio_events e ON e.id=r.event_id
-    JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified' WHERE e.slug=? AND e.published_json IS NOT NULL`,[slug]);
+    JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified' WHERE e.slug=? AND e.published_json IS NOT NULL AND r.closes_at>0`,[slug]);
   return rows.map(registration);
 }
 export async function organiserRegistrations(account:string,eventId:string) {
@@ -141,11 +142,23 @@ export async function organiserRegistrations(account:string,eventId:string) {
     if(typeof row.status==="string") view.counts![row.status as EntryStatus]=Number(row.n);
     result.set(id,view);
   }
+  if([...result.values()].some(r=>r.external)){
+    for(const row of await readExternalRoster(account,eventId)){
+      const item=result.get(row.divisionId);
+      if(item)item.counts={confirmed:row.entries.length};
+    }
+  }
   return [...result.values()];
 }
 export async function organiserEntryList(account:string,eventId:string,divisionId:string,offset:number) {
   const [scope]=await queryD1(`SELECT 1 AS ok FROM wpu_studio_events e WHERE e.id=? AND ${organiserPredicate("e.organisation_id")}`,[eventId,account]);
   if(!scope)return {more:false,items:[]};
+  const [registered]=await queryD1("SELECT closes_at FROM wpu_event_registration WHERE event_id=? AND division_id=?",[eventId,divisionId]);
+  if(registered&&Number(registered.closes_at)===0){
+    const entries=(await readExternalRoster(account,eventId,divisionId))[0]?.entries??[];
+    return {more:entries.length>offset+50,items:entries.slice(offset,offset+50).map(e=>({
+      id:e.id,status:"confirmed" as const,lead:e.players[0].name,partner:e.players[1]?.name??null,holdUntil:null}))};
+  }
   await reconcile(eventId,divisionId);
   const rows=await queryD1(`SELECT t.id,t.status,t.hold_until,l.display_name AS lead,p.display_name AS partner
     FROM wpu_event_entries t JOIN wpu_studio_events e ON e.id=t.event_id
@@ -164,6 +177,13 @@ export async function rehearsalRoster(account:string,eventId:string) {
     JOIN wpu_persons l ON l.id=t.lead_id LEFT JOIN wpu_persons p ON p.id=t.partner_id
     WHERE t.event_id=? AND t.status='confirmed' AND (r.kind='singles' OR t.partner_id IS NOT NULL)
     AND ${organiserPredicate("e.organisation_id")} ORDER BY t.division_id,t.created_at,t.id LIMIT 6001`,[eventId,account]);
+  const [hasExternal]=await queryD1("SELECT 1 AS found FROM wpu_event_registration WHERE event_id=? AND closes_at=0 LIMIT 1",[eventId]);
+  if(hasExternal){
+    for(const division of await readExternalRoster(account,eventId))for(const entry of division.entries){
+      const [lead,partner]=entry.players;
+      rows.push({id:entry.id,division_id:division.divisionId,lead_id:lead.key,partner_id:partner?.key,lead:lead.name,partner:partner?.name});
+    }
+  }
   if(rows.length>6000)return null;
   const [waiting]=await queryD1(`SELECT count(*) AS pending FROM wpu_event_entries t JOIN wpu_studio_events e ON e.id=t.event_id
     WHERE t.event_id=? AND t.status IN ('invited','offered','waitlisted','ready')
@@ -180,7 +200,7 @@ export async function rehearsalRoster(account:string,eventId:string) {
 export async function registrationFor(slug:string,divisionId:string) {
   const [row]=await queryD1(`SELECT r.*,${divisionCategory} AS category,${ageMinimum} AS minimum_age,e.slug,e.organisation_id,json_extract(e.published_json,'$.programme.timezone') AS event_zone FROM wpu_event_registration r JOIN wpu_studio_events e ON e.id=r.event_id
     JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified'
-    WHERE e.slug=? AND r.division_id=? AND e.published_json IS NOT NULL`,[slug,divisionId]);
+    WHERE e.slug=? AND r.division_id=? AND r.closes_at>0 AND e.published_json IS NOT NULL`,[slug,divisionId]);
   return row?{...registration(row),eventId:String(row.event_id),hostId:String(row.organisation_id),slug:String(row.slug),timeZone:String(row.event_zone??"UTC"),
     eventDate:String(row.event_date),minimumAge:validMinimumAge(row.minimum_age)?row.minimum_age:undefined}:null;
 }
@@ -207,7 +227,7 @@ const viewEntry=(r:Record<string,unknown>,playerId:string):EntryView=>{
   return {id:String(r.id),status:r.status as EntryStatus,divisionId:String(r.division_id),name:String(r.division_name),
     eventSlug:String(r.slug),eventTitle:String(r.event_title??"WPU tournament"),kind:registrationKind(r),holdUntil:r.hold_until===null?null:Number(r.hold_until),
     seatHeld:r.reserved===1,role:lead?"lead":"partner",...(lead&&r.status==="invited"?{invite:String(r.invite)}:{}),
-    fee:{amount:Number(r.fee_minor),currency:r.currency as Currency},terms:String(r.terms),contact:String(r.contact),
+    fee:{amount:Number(r.fee_minor),currency:r.currency as Currency},...(Number(r.closes_at)===0?{external:true}:{}),terms:String(r.terms),contact:String(r.contact),
     canPay:r.status==="ready"||r.status==="paying"&&r.payer_id===playerId};
 };
 const entryFields=`t.*,r.kind,${divisionCategory} AS category,r.division_name,r.fee_minor,r.currency,r.terms,r.contact,e.slug,e.organisation_id,json_extract(e.published_json,'$.programme.title') AS event_title`;

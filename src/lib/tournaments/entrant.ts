@@ -1,7 +1,7 @@
 // Draws address entrants by their locked roster position. An entrant's ID is
 // the verified event entry, not an account ID or a display name.
 export type EntrantKind="singles"|"doubles";
-export type Entrant={id:string;label:string};
+export type Entrant={id:string;label:string;externalPlayers?:string[]};
 export function registeredEntrant(kind:EntrantKind,row:{id?:unknown;lead?:unknown;partner?:unknown}):Entrant|undefined{
   if(typeof row.id!=="string"||typeof row.lead!=="string"||!row.lead)return;
   if(kind==="singles")return row.partner==null?{id:row.id,label:row.lead}:undefined;
@@ -10,10 +10,14 @@ export function registeredEntrant(kind:EntrantKind,row:{id?:unknown;lead?:unknow
 export function entryParticipantIds(lead:unknown,partner:unknown):string[]{
   return [lead,partner].filter((id):id is string=>typeof id==="string"&&id.length>0);
 }
+export function externalRosterEnabled(event:string){
+  const context=(globalThis as unknown as Record<symbol,{env?:{WPU_EXTERNAL_ROSTER_EVENT_ID?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
+  return event===(context?.env?.WPU_EXTERNAL_ROSTER_EVENT_ID??process.env.WPU_EXTERNAL_ROSTER_EVENT_ID);
+}
 export function singlesRunEnabled(event?:string){
   const context=(globalThis as unknown as Record<symbol,{env?:{WPU_SINGLES_RUN_ENABLED?:string;WPU_LIVE_SINGLES_EVENT_ID?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
   const pilot=context?.env?.WPU_LIVE_SINGLES_EVENT_ID??process.env.WPU_LIVE_SINGLES_EVENT_ID;
-  return (context?.env?.WPU_SINGLES_RUN_ENABLED??process.env.WPU_SINGLES_RUN_ENABLED)==="true"||!!event&&event===pilot;
+  return (context?.env?.WPU_SINGLES_RUN_ENABLED??process.env.WPU_SINGLES_RUN_ENABLED)==="true"||!!event&&(event===pilot||externalRosterEnabled(event));
 }
 
 export function standaloneKnockoutEnabled(){
