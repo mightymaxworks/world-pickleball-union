@@ -51,9 +51,9 @@ export async function verifyOrganiserRosterBrowser({base,organiser,title,workboo
     await page.getByRole("textbox",{name:"Roster CSV",exact:true}).filter({visible:true}).waitFor();
     await page.waitForFunction(()=>document.querySelector('textarea')?.value?.includes("Excel"));
     await page.getByRole("button",{name:"Preview roster",exact:true}).click();
-    await page.getByRole("heading",{name:"Review 1 players",exact:true}).waitFor();
+    await page.getByRole("heading",{name:"Review 1 player",exact:true}).waitFor();
     await page.getByRole("button",{name:"Confirm roster import",exact:true}).click();
-    await page.getByText("1 players imported into External Men.",{exact:true}).waitFor();
+    await page.getByText("1 player imported into External Men.",{exact:true}).waitFor();
     await page.getByRole("button",{name:"Manage entries for External Men",exact:true}).click();
     await page.getByRole("button",{name:"Edit event roster",exact:true}).click();
     await page.getByRole("button",{name:"Edit Excel Player",exact:true}).click();

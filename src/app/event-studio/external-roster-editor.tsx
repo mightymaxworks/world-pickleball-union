@@ -93,7 +93,7 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
     }}>
       {draft.map((p,i)=><fieldset className="es-fields" key={i} disabled={busy}>
         {count===2&&<legend>Player {i+1}</legend>}
-        {!!roster.players.length&&<label>Use an existing event player<select value={p.existing} onChange={e=>change(i,{existing:e.target.value})}>
+        {!!roster.players.length&&<label>Use an existing event player<select aria-label="Use an existing event player" value={p.existing} onChange={e=>change(i,{existing:e.target.value})}>
           <option value="">Enter player details</option>
           {roster.players.map(x=><option value={x.key} key={x.key}>{x.name}{roster.players.some(q=>q.key!==x.key&&q.name===x.name)?" · "+(roster.players.filter(q=>q.name===x.name).findIndex(q=>q.key===x.key)+1):""}</option>)}
         </select></label>}
@@ -103,7 +103,7 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
             <label>Last Name<input required maxLength={50} value={p.lastName} onChange={e=>change(i,{lastName:e.target.value})}/></label>
           </div>
           <div className="es-pair">
-            <label>Gender<select value={p.gender} onChange={e=>change(i,{gender:e.target.value})}>
+            <label>Gender<select aria-label="Gender" value={p.gender} onChange={e=>change(i,{gender:e.target.value})}>
               <option value="">Not supplied</option><option value="male">Male</option><option value="female">Female</option>
             </select></label>
             <label>Date of Birth <small>(optional)</small><input type="date" min="1900-01-01" value={p.birthDate} onChange={e=>change(i,{birthDate:e.target.value})}/></label>

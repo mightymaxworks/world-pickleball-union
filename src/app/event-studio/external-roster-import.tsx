@@ -43,7 +43,7 @@ export default function ExternalRosterImport({event,division,onDone,onCancel}:{e
       const data=await r.json();
       if(!r.ok){setError(data.error||"Couldn’t import the roster.");return;}
       if(mode==="preview")setPreview({receipt:data.receipt,preview:data.preview});
-      else onDone(data.duplicate?"This roster was already imported. Nothing was added.":data.imported+(doubles?" pairs":" players")+" imported into "+division.name+".");
+      else onDone(data.duplicate?"This roster was already imported. Nothing was added.":data.imported+(doubles?(data.imported===1?" pair":" pairs"):(data.imported===1?" player":" players"))+" imported into "+division.name+".");
     }catch{setError("Couldn’t confirm the request. Retry the same roster without editing it.");}
     finally{lock.current=false;setBusy(false);}
   }
@@ -58,7 +58,7 @@ export default function ExternalRosterImport({event,division,onDone,onCancel}:{e
     <p className="es-comp-help">{doubles?"Give both players the same team ID. ":"Leave team ID empty. "}Reuse a source player ID across divisions when available. Date of birth is private and required only for age-restricted play. Don’t include contact or payment details.</p>
     {error&&<p className="es-error" role="alert">{error}</p>}
     {preview&&<section aria-label="Roster preview">
-      <h2>Review {preview.preview.length} {doubles?"pairs":"players"}</h2>
+      <h2>Review {preview.preview.length} {doubles?(preview.preview.length===1?"pair":"pairs"):(preview.preview.length===1?"player":"players")}</h2>
       <p>Check names and pairs before confirming. The preview hasn’t changed the roster.</p>
       <ul>{preview.preview.map((name,index)=><li key={index}>{name}</li>)}</ul>
     </section>}
