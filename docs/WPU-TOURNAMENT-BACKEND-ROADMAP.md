@@ -91,6 +91,10 @@ For a private team fixture, send `action: "shift-court"` with the first upcoming
 
 This is backend only. Finishing is recorded when the score is first saved, so late score entry extends the apparent rest period. Public results do not include the new operational timestamps. The shared native-D1 acceptance command above uses an isolated clock to run through the overrun, rest, and confirmation without a real waiting period.
 
+## External registration bridge (proposed)
+
+After the match-day sign-off, add [external registration import and later claims](product/EXTERNAL-REGISTRATION-AND-CLAIMS.md) as a parallel track before expanding live formats. Ship CSV/manual entry and run a complete event first. Follow with verified Passport claims and a review queue. Add ranking reconciliation and provider integrations only after claims are reliable. Imported players are event entrants, not automatically created accounts.
+
 ## Release milestones
 
 Advance on acceptance, not calendar dates. Keep the real Manshi Cup private unless its organiser explicitly chooses to publish or open entries.

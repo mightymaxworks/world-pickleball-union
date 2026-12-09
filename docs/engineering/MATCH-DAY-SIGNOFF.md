@@ -2,6 +2,12 @@
 
 The assisted regression and the human sign-off are separate. Run the regression before handing the test to an organiser. The human pass requires no step-by-step coaching.
 
+## Open on a phone
+
+Open [Match Day Test Cup](https://worldpickleball.world/event-studio/match-day-test-cup) and select **Start Match Day Test Cup**. Follow the card from check-in to court recovery, then publish the practice results, correct the doubles final, and republish. Try **Practice Passport** and the two downloads. Progress is stored only in the browser that ran it. No sign-in, production writes, or local installation is required.
+
+This is a guided browser simulation. It does not replace the authenticated technical run below or the uncoached staff test against the real organiser controls.
+
 ## Launch the fictional event
 
 From the WPU repository with Node.js 24:

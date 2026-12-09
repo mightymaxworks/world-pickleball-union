@@ -39,6 +39,7 @@ jobs:
           node tests/publish-share-browser.mjs
           node tests/court-delay-browser.mjs
           node tests/hive-championship-browser.mjs
+          node tests/match-day-phone-browser.mjs
           node tests/solo-tournament-browser.mjs 390
           node tests/team-fixture-browser.mjs 390
           node tests/team-fixture-browser.mjs 1440
