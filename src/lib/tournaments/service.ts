@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readEventCourtMoves, type EventCourtChange } from "./event-court-plan.ts";
 import { timeMinutes, timeText, parseScheduleBook } from "../scheduling/planner.ts";
 import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
 import { changedBookings, divisionBookings, moveRecoveryIssue, sharedCourtIssue, startRecoveryIssue } from "../scheduling/shared-courts.ts";
@@ -62,6 +63,10 @@ async function eventCourtRows(account:string,event:string,includeSingles:boolean
     WHERE r.event_id=? AND e.published_json IS NOT NULL AND ${eventCourtEligibility(includeSingles)}
     AND ${organiserPredicate("e.organisation_id")} ORDER BY r.event_date,r.division_id`,[event,account]);
 }
+const courtDigest=(parts:unknown[])=>createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+const courtPlanBasis=(account:string,event:string,eventRevision:number,planRevision:number,rows:{[key:string]:unknown}[])=>
+  courtDigest([account,event,eventRevision,planRevision,rows.map(r=>[String(r.division_id),Number(r.revision)]).sort(([a],[b])=>String(a).localeCompare(String(b)))]);
+
 export async function eventScheduleBoard(account:string,event:string,includeSingles:boolean){
   const [rows,workspace]=await Promise.all([eventCourtRows(account,event,includeSingles),scheduleReady().then(ready=>ready?loadSchedule(account,event):null)]);
   const plan=workspace?.revision?workspace.book.plans[0]:undefined;
@@ -78,7 +83,9 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
       };
     });
   });
-  return {matches,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
+  const basis=plan&&workspace&&rows.length&&rows.every(r=>Number(r.event_revision)===workspace.eventRevision)?
+    courtPlanBasis(account,event,workspace.eventRevision,workspace.revision,rows):undefined;
+  return {matches,basis,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
 }
 
 export async function eventCourtBoard(account:string,event:string,includeSingles:boolean) {
@@ -217,6 +224,89 @@ async function previewRankingInput(event:string,division:string,slug:string,prio
 }
 
 const fail=(status:number,error:string)=>({ok:false as const,status,error});
+export async function applyEventCourtPlan(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean){
+  const moves=readEventCourtMoves(command.moves);
+  const {basis,receipt,preview,confirmed}=command;
+  if(!moves||typeof basis!=="string"||!/^[a-f0-9]{64}$/.test(basis))
+    return fail(400,"Choose up to "+MAX_COURT_BATCH+" distinct matches and their court times from a private schedule rehearsal.");
+  if(preview!==true&&(confirmed!==true||typeof receipt!=="string"||!/^[a-f0-9]{64}$/.test(receipt)))
+    return fail(422,"Review the schedule before applying it to Live.");
+  const useTeam=sharedCourtsEnabled();
+  const [rows,live,team]=await Promise.all([
+    eventCourtRows(account,event,includeSingles),liveBookingsForTeams(account,event),
+    useTeam?teamBookingsForLive(event):{revision:0,bookings:[]},
+  ]);
+  const workspace=live.workspace;
+  if(!workspace?.revision||!rows.length)return fail(422,"Save court hours and lock at least one live draw first.");
+  const {eventRevision,revision:planRevision}=workspace,plan=workspace.book.plans[0];
+  if(rows.some(r=>Number(r.event_revision)!==eventRevision||!live.rows.some(p=>p.division_id===r.division_id&&p.revision===r.revision))||
+    basis!==courtPlanBasis(account,event,eventRevision,planRevision,rows))
+    return fail(409,"The live schedule changed. Refresh your private copy before reviewing again.");
+  const all=live.rows.map(r=>({division:String(r.division_id),name:String(r.division_name),day:String(r.event_date),
+    timezone:String(r.time_zone),revision:Number(r.revision),state:JSON.parse(String(r.state_json)) as RunState}));
+  const scope=new Set(rows.map(r=>String(r.division_id)));
+  const edits=new Map<string,{slots:{match:string;court:string;courtId:string;date:string;time:string}[];minutes:NonNullable<RunState["courtMinutes"]>}>();
+  for(const move of moves){
+    const [division,match]=move.id.split(":");
+    const run=all.find(r=>r.division===division),m=run?.state.matches.find(m=>m.id===match);
+    const court=plan.courts.find(c=>c.id===move.courtId);
+    if(!scope.has(division)||!run||!m||!court||!plan.days.includes(move.date))return fail(422,"A match, day or court isn’t available in this live schedule.");
+    if(courtMatchLocked(run.state,m))return fail(422,"Started, scored and locked matches cannot be moved.");
+    const batch=edits.get(division)??{slots:[],minutes:{}};
+    const stage=m.stage==="knockout"?"knockout":"play";
+    batch.minutes[stage]=courtMinutes(run.state,m)??plan.rules.find(r=>r.division===division)?.minutes??plan.timing?.minutes??20;
+    batch.slots.push({match,court:court.name,courtId:court.id,date:move.date,time:move.time});
+    edits.set(division,batch);
+  }
+  const revised=all.map(r=>{
+    const batch=edits.get(r.division);
+    if(!batch)return r;
+    const byMatch=new Map(batch.slots.map(({match,...slot})=>[match,slot]));
+    return {...r,state:{...r.state,courtMinutes:{...r.state.courtMinutes,...batch.minutes},
+      matches:r.state.matches.map(m=>({...m,...byMatch.get(m.id)}))}};
+  });
+  const bookings=revised.flatMap(r=>divisionBookings(r.division,r.day,r.state,live.players,plan));
+  const changes:EventCourtChange[]=[], process:{division:string;revision:number;state:RunState;detail:{kind:string;changes:EventCourtChange[]}}[]=[];
+  for(const [division,batch] of edits){
+    const orig=all.find(r=>r.division===division)!;
+    const next=revised.find(r=>r.division===division)!;
+    // Check against the final batch, so swapping otherwise valid slots does not
+    // fail because another division has not been written yet.
+    const checked=checkCourtBatch(orig.state,batch,{day:orig.day,division,plan,peers:revised.filter(r=>r.division!==division),players:live.players});
+    if(!checked.ok)return fail(preview===true?422:409,orig.name+": "+checked.error);
+    const changed=changedBookings(live.bookings.filter(b=>b.division===division),bookings.filter(b=>b.division===division));
+    const issue=sharedCourtIssue(changed,team.bookings)??moveRecoveryIssue(changed,[...bookings,...team.bookings],orig.timezone);
+    if(issue)return fail(preview===true?422:409,orig.name+": "+issue);
+    const subset=checked.changes.map(({id,a,b,before,after}):EventCourtChange=>({
+      id:division+":"+id,division,divisionName:orig.name,title:matchTitle(orig.state,a,b),
+      minutes:courtMinutes(next.state,next.state.matches.find(m=>m.id===id)!)!,
+      ...(before?{before:{...before,date:before.date??orig.day,court:resolveCourt(plan,before)?.name??before.court}}:{}),
+      after:{...after,date:after.date??orig.day},
+    }));
+    changes.push(...subset);
+    process.push({division,revision:orig.revision,state:{...orig.state,matches:checked.matches,courtMinutes:checked.durations},
+      detail:{kind:"event-court-plan",changes:subset}});
+  }
+  const fingerprint=courtDigest([basis,live.guard,useTeam,team.revision,moves,changes]);
+  if(preview===true)return {ok:true as const,preview:{receipt:fingerprint,changes}};
+  if(receipt!==fingerprint)return fail(409,"Another booking changed after review. Refresh the private copy before applying.");
+  const updated=await queryD1(`WITH lease AS MATERIALIZED (
+    SELECT e.id FROM wpu_studio_events e WHERE e.id=? AND e.revision=? AND e.published_json IS NOT NULL
+    AND ${organiserPredicate("e.organisation_id")}
+    AND coalesce((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=?
+    AND ${liveCourtRevisionGuard("e.id")}=? ${useTeam?`AND ${teamCourtRevisionGuard("e.id")}=?`:""}
+  ), edits AS MATERIALIZED (
+    SELECT json_extract(value,'$.division') AS division,json_extract(value,'$.revision') AS revision,
+      json_extract(value,'$.state') AS state,json_extract(value,'$.detail') AS detail FROM json_each(?)
+  ) UPDATE wpu_tournament_runs AS target SET revision=target.revision+1,state_json=edits.state,
+    actor_account_id=?,action='schedule',detail_json=edits.detail FROM edits
+    WHERE target.event_id=(SELECT id FROM lease) AND target.division_id=edits.division AND target.revision=edits.revision
+    RETURNING division_id`,[event,eventRevision,account,planRevision,live.guard,...(useTeam?[team.revision]:[]),JSON.stringify(process.map(row=>({...row,detail:{...row.detail,receipt:fingerprint}}))),account]);
+  if(!updated.length)return fail(409,"The live schedule changed before saving. No matches were moved.");
+  if(updated.length!==process.length)throw new Error("Unexpected event court plan update count");
+  return {ok:true as const,applied:changes.length};
+}
+
 export async function changeEventCourtDelay(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean){
   const {anchor,minutes,preview,confirmed,receipt,destination}=command;
   if(typeof anchor!=="string"||anchor.length>117||typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<1||minutes>180)

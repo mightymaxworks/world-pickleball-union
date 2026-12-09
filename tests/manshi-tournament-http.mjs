@@ -228,6 +228,51 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
     const {verifyManshiScheduleBrowser}=await import("./manshi-tournament-browser.mjs");
     await verifyManshiScheduleBrowser({base,organiser,title:draft.title,nextDay,court:multiCourt.id});
   }
+  const handoffBoard=await schedule();
+  const multiMoves=choices.map((item,i)=>({id:item.id,date:nextDay,courtId:multiCourt.id,time:i?"13:15":"12:15"}));
+  const handoff={event:event.id,action:"event-court-plan",basis:handoffBoard.basis,moves:multiMoves};
+  assert.match(handoff.basis,/^[a-f0-9]{64}$/);
+  await request(runApi,{cookie:captains[0].cookie,body:{...handoff,preview:true},status:404});
+  await post(runApi,{...handoff,confirmed:true},422);
+  const busySlot=handoffBoard.matches.find(m=>m.state==="In play");
+  await post(runApi,{...handoff,preview:true,moves:[{...multiMoves[0],id:busySlot.id},multiMoves[1]]},422);
+  const conflict={...handoff,moves:[multiMoves[0],{...multiMoves[1],time:multiMoves[0].time}]};
+  await post(runApi,{...conflict,preview:true},422);
+  assert.deepEqual(await schedule(),handoffBoard,"Invalid batches make no changes.");
+  const swaps=multiMoves.map((m,i)=>({...m,time:handoffBoard.matches.find(o=>o.id===multiMoves[1-i].id).time}));
+  const {data:{preview:swapPreview}}=await post(runApi,{...handoff,moves:swaps,preview:true});
+  assert.equal(swapPreview.changes.length,2,"A valid exchange is checked against the final batch, not intermediate court occupancy.");
+  assert.deepEqual(await schedule(),handoffBoard);
+  if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
+    const {verifyEventCourtHandoff}=await import("./manshi-tournament-browser.mjs");
+    await verifyEventCourtHandoff({base,organiser,title:draft.title,moves:multiMoves});
+  }
+  const {data:{preview:handoffReview}}=await post(runApi,{...handoff,preview:true});
+  assert.deepEqual(new Set(handoffReview.changes.map(m=>m.division)),new Set(divisions.map(d=>d.id)));
+  assert.ok(handoffReview.changes.every(m=>m.before?.date===nextDay&&m.after.date===nextDay&&m.after.court==="Centre Court"));
+  assert.deepEqual(await schedule(),handoffBoard,"Review in Live is read-only.");
+  await post(runApi,{...handoff,confirmed:true,receipt:handoffReview.receipt,moves:[multiMoves[0],{...multiMoves[1],time:"13:20"}]},409);
+  assert.deepEqual(await schedule(),handoffBoard,"Changing one move invalidates the whole receipt.");
+  const command={...handoff,confirmed:true,receipt:handoffReview.receipt};
+  const concurrent=await Promise.all([0,1].map(async()=>{
+    const response=await fetch(base+runApi,{method:"POST",headers:{Origin:base,Cookie:organiser,"Content-Type":"application/json"},body:JSON.stringify(command)});
+    return response.status;
+  }));
+  assert.deepEqual(concurrent.sort(),[200,409],"A reviewed cross-division plan can be applied only once.");
+  const applied=await schedule();
+  assert.deepEqual(applied.matches.map(({revision,...m})=>m),handoffBoard.matches.map(({revision,...m})=>({...m,time:multiMoves.find(p=>p.id===m.id)?.time??m.time})));
+  assert.equal((await query("SELECT count(*) AS n FROM wpu_tournament_run_audit WHERE event_id=? AND json_extract(detail_json,'$.kind')='event-court-plan'",event.id))[0].n,2);
+  await reopen();
+  assert.deepEqual(await schedule(),applied,"The confirmed schedule survives reopening the database.");
+  const lateAfter={...delay,anchor:multiMoves[0].id,minutes:5};
+  const {data:{preview:lateReview}}=await post(runApi,{...lateAfter,preview:true});
+  assert.equal(lateReview.changes.length,2);
+  await post(runApi,{...lateAfter,confirmed:true,receipt:lateReview.receipt});
+  const delayed=await schedule();
+  assert.equal(delayed.matches.find(m=>m.id===multiMoves[0].id)?.time,"12:20");
+  assert.equal(delayed.matches.find(m=>m.id===multiMoves[1].id)?.time,"13:20");
+  assert.deepEqual(delayed.matches.find(m=>m.id===busySlot.id)?.state,"In play");
+
   for(const d of divisions)await load(d);
   const finals=new Map();
   for(const d of divisions){
@@ -291,5 +336,5 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   delete env.WPU_LIVE_SINGLES_EVENT_ID;
   await request(getRun(event.id,options(singles)),{cookie:organiser,status:404});
   await request("/events/"+event.slug+"/results/"+singles.id);
-  console.log("Manshi acceptance passed: event-scoped singles, both pools + knockout divisions, partner confirmation, shared courts, atomic delay, checked alternatives, two-day placement, stable court rename and stale preview rejection, changed qualifier, verified finals, audited republication and Passport records.");
+  console.log("Manshi acceptance passed: atomic rehearsal handoff, event-scoped singles, both pools + knockout divisions, partner confirmation, shared courts, atomic delay, checked alternatives, two-day placement, stable court rename and stale preview rejection, changed qualifier, verified finals, audited republication and Passport records.");
 }
