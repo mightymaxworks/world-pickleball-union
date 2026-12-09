@@ -10,7 +10,7 @@ import { bookingIssue, defaultPlan, defaultRule, drawForPlan, generatePlan, MAX_
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 
 type View="estimate"|"courts"|"divisions"|"board";
-const views:readonly [View,string][]=[["estimate","Estimate timing"],["courts","Days & courts"],["divisions","Division windows"],["board","Court board"]];
+const views:readonly [View,string][]=[["estimate","Estimate extra days"],["courts","Days & courts"],["divisions","Division windows"],["board","Court board"]];
 
 const effectiveRule=(plan:Plan,d:Division)=>plan.rules.find(r=>r.division===d.id)??{...defaultRule(d),...plan.timing};
 const updateRules=(plan:Plan,rules:Rule[])=>({...plan,rules:[...plan.rules.filter(r=>!rules.some(x=>x.division===r.division)),...rules]});
@@ -19,15 +19,16 @@ function nextDay(day:string) {
 }
 type BoardItem={kind:"match";at:Placement;match:DrawMatch|undefined}|{kind:"booking";at:Booking};
 
-export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:()=>void;onDirty:(dirty:boolean)=>void}) {
+export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
   const [workspace,setWorkspace]=useState<ScheduleWorkspace>();
   const [book,setBook]=useState<ScheduleBook>();
   const [planId,setPlanId]=useState("baseline");
   const [loadAttempt,setLoadAttempt]=useState(0);
   const [loadError,setLoadError]=useState("");
-  const [view,setView]=useState<View>("estimate");
+  const [view,setView]=useState<View>("courts");
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
+  const [previewError,setPreviewError]=useState("");
   const [saving,setSaving]=useState(false);
   const savingRef=useRef(false);
   const [saveError,setSaveError]=useState("");
@@ -70,7 +71,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
   }},[error,message]);
   function update(change:(current:Plan)=>Plan) {
     setBook(b=>b&&({...b,plans:b.plans.map(p=>p.id===plan?.id?change(p):p)}));
-    setError("");setMessage("");
+    setError("");setMessage("");setPreviewError("");
   }
   async function save() {
     if(!eventId||!workspace||!book||savingRef.current)return;
@@ -99,7 +100,6 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
     update(p=>({...p,placements}));
     const remaining=draw.matches.length-placements.filter(p=>byId.has(p.match)).length;
     setMessage(remaining?`Schedule generated. ${remaining} matches weren’t placed in this pass.`:"Schedule generated. Review the court board for conflicts.");
-    setView("board");
   }
   function place(at:Placement) {
     if(!plan||!draw)return;
@@ -163,7 +163,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         <button type="button" className="es-secondary" onClick={saveEvent}>Create private draft</button></div></>:
     !plan||!draw||!book?loadError?<div className="es-schedule-panel"><p role="alert">{loadError}</p><button type="button" className="es-secondary" onClick={()=>{setLoadError("");setLoadAttempt(n=>n+1);}}>Try again</button></div>:<p role="status">Loading private schedule…</p>:<>
       <details className="es-schedule-scenario"><summary>Schedule plans · {plan.name}</summary>
-        <label>Scenario<select value={plan.id} onChange={e=>{setPlanId(e.target.value);setMove(null);setRenaming(false);setRemoving(false);setError("");setMessage("");}}>{book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>Scenario<select value={plan.id} onChange={e=>{setPlanId(e.target.value);setMove(null);setRenaming(false);setRemoving(false);setError("");setMessage("");setPreviewError("");}}>{book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <div className="es-schedule-actions">
           <button type="button" className="es-secondary" onClick={duplicate} disabled={book.plans.length>=MAX_SCENARIOS}>Duplicate</button>
           <button type="button" className="es-back" onClick={()=>setRenaming(v=>!v)} aria-expanded={renaming}>Rename</button>
@@ -176,28 +176,49 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         </form>}
       </details>
       {comparing&&book.plans.length>1&&<ScenarioCompare plans={book.plans} divisions={draft.divisions}/>}
-      <nav className="es-schedule-steps" aria-label="Schedule setup">{views.map(([key,title],index)=><button type="button" key={key} className="es-section-tab" aria-pressed={view===key} onClick={()=>{setView(key);setMove(null);}}><span>{index+1}</span> {title}</button>)}</nav>
-      {view!=="estimate"&&<div className="es-schedule-bar">
-        <div><strong>{plan.days.length} {plan.days.length===1?"day":"days"} · {plan.courts.length} courts</strong><p>{validPlaced} of {draw.matches.length} matches placed without conflicts{conflicts.size?` · ${conflicts.size} flagged items`:""}</p></div>
-        <button type="button" className="es-primary" onClick={generate} disabled={overLimit||!draw.matches.length||!plan.windows.length}>{plan.placements.length?"Regenerate unpinned":"Generate schedule"}</button>
-      </div>}
+      <section className="es-schedule-panel" aria-label="Whole-event schedule">
+        <div><h2>Plan your schedule</h2>
+          <p>Check whether all divisions fit on your courts. Uses expected entries. Nothing goes live.</p></div>
+        <form className="es-court-preview-form" key={plan.id+JSON.stringify(plan.timing)} onSubmit={e=>{
+          e.preventDefault();
+          const data=new FormData(e.currentTarget);
+          if(workspace&&!dirty)setPreviewError(onPreview(plan.id,workspace,{minutes:Number(data.get("matchMinutes")),rest:Number(data.get("restMinutes"))},data.has("divisionTiming"))??"");
+        }}>
+          <div className="es-court-preview-fields">
+            <label>Minutes per match<input name="matchMinutes" type="number" inputMode="numeric" min={5} max={120} step={1} required defaultValue={plan.timing?.minutes??20}/></label>
+            <label>Rest between matches (minutes)<input name="restMinutes" type="number" inputMode="numeric" min={0} max={240} step={1} required defaultValue={plan.timing?.rest??15}/></label>
+          </div>
+          <button type="submit" className="es-primary" disabled={dirty||!draft.divisions.length||!plan.windows.length}>Preview schedule</button>
+          {plan.rules.length>0&&<details><summary>Division timing</summary>
+            <label className="rh-check"><input type="checkbox" name="divisionTiming"/> Use saved timing overrides</label>
+            <p>By default, the times above apply to every division in this preview. Division day and court limits still apply.</p>
+          </details>}
+        </form>
+        {!draft.divisions.length?<p>Add a division before previewing matches. <button type="button" className="es-back" onClick={goCompetition}>Open event settings</button></p>:
+        !plan.windows.length?<p>Open at least one court before previewing matches. {view!=="courts"&&<button type="button" className="es-back" onClick={()=>setView("courts")}>Set court hours</button>}</p>:null}
+        {dirty&&!saveError&&<p role="status">Saving court changes. The preview will use the saved plan.</p>}
+        {previewError&&<div role="alert"><p>{previewError}</p>
+          {previewError.includes("supported expected field")||previewError.includes("too many fixtures")?<button type="button" className="es-secondary" disabled={dirty} onClick={()=>onRehearse(plan.id)}>Adjust preview inputs</button>:null}
+        </div>}
+      </section>
       {saveError&&<p className="es-error" role="alert">{saveError}</p>}
       {error&&<p className="es-error" role="alert" tabIndex={-1} ref={boardFeedback}>{error}</p>}
       {message&&<div className="es-schedule-move-result"><p className="es-message" role="status" tabIndex={-1} ref={error?undefined:boardFeedback}>{message}</p>
         {lastMove?.plan===plan.id&&<button type="button" className="es-secondary" onClick={undoMove}>Undo last move</button>}</div>}
-      {overLimit&&<p className="es-blank">This version can place up to {MAX_MATCHES} simulated matches per scenario. Reduce the simulated field sizes to generate a test plan for this event.</p>}
-      {view!=="estimate"&&!draft.divisions.length&&<p className="es-blank">Add a round-robin division in <button type="button" className="es-back" onClick={goCompetition}>Competition</button> to generate matches. You can still plan court hours and reservations here.</p>}
+      <details className="es-schedule-scenario">
+        <summary>More court settings</summary>
+        <nav className="es-schedule-steps" aria-label="Schedule setup">{views.map(([key,title])=><button type="button" key={key} className="es-section-tab" aria-pressed={view===key} onClick={()=>{setView(key);setMove(null);}}>{title}</button>)}</nav>
+      </details>
       {view==="estimate"&&<EventTiming key={JSON.stringify([plan,draft.date,draft.divisions,draft.timezone])} draft={draft} plan={plan} eventId={eventId} published={published}
         onApply={next=>{update(()=>next);setMessage("Suggested days and timing added. Existing match pins and reservations are unchanged.");}}/>}
       {view==="courts"&&<CourtSetup key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
       {view==="divisions"&&<DivisionSetup key={plan.id} plan={plan} divisions={draft.divisions} update={update}/>}
-      {view==="board"&&<section className="es-schedule-panel">
-        <div className="es-schedule-title"><div><h2>Move matches</h2><p>Choose Move to see checked times. Or drag a match to another court. All times in {draft.timezone}.</p></div><DayPicker plan={plan} day={day} setDay={setSelectedDay}/></div>
-        {!plan.days.length&&<p>Add a day under Days &amp; courts to see the board.</p>}
-        {draw.skipped.length>0&&<div className="es-blank"><strong>Editing pool, knockout or team matches?</strong>
-          <p>This draft board displays round-robin fixtures. Rehearsal has the full draw and lets you move its matches without changing anything live.</p>
-          <button type="button" className="es-secondary" onClick={onRehearse}>Open the rehearsal court schedule</button>
-        </div>}
+      {view==="board"&&(draw.matches.length>0||plan.placements.length>0)&&<details className="es-schedule-panel">
+        <summary>Round-robin draft placements</summary>
+        <div className="es-schedule-title"><div><h2>Edit round-robin placements</h2><p>This older board is for saving and editing round-robin draft times. All formats can be previewed in Rehearse.</p></div><DayPicker plan={plan} day={day} setDay={setSelectedDay}/></div>
+        <p>{validPlaced} of {draw.matches.length} matches placed without conflicts{conflicts.size?` · ${conflicts.size} flagged items`:""}</p>
+        {draw.matches.length>0&&plan.windows.length>0&&!overLimit&&<button type="button" className="es-secondary" onClick={generate}>{plan.placements.length?"Regenerate unpinned":"Generate round-robin placements"}</button>}
+        {overLimit&&<p>This board can place up to {MAX_MATCHES} matches. Use Preview schedule to check a larger field.</p>}
         {move&&<MoveMatch key={move.id+":"+moveTarget?.court+":"+moveTarget?.start} match={move} matches={draw.matches} plan={plan} day={day} target={moveTarget} submit={submitMove} close={()=>{setMove(null);setMoveTarget(undefined);setError("");}}/>}
         <div className="es-schedule-board">{day&&plan.courts.map(c=>{
           const w=plan.windows.find(x=>x.date===day&&x.court===c.id);
@@ -234,8 +255,9 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         {notPlaced>0&&!overLimit&&<details className="es-schedule-unplaced"><summary>{notPlaced} unassigned {notPlaced===1?"match":"matches"}</summary>
           <ul>{draw.matches.filter(m=>!plan.placements.some(p=>p.match===m.id)).map(m=><li key={m.id}><span><strong>{m.name}</strong> · {fixtureLabel(m,draft.divisions)}</span><button type="button" className="es-back" onClick={()=>openMatch(m)}>Place match</button></li>)}</ul>
         </details>}
-        <p className="es-blank">Numbered entries are placeholders. The planner checks rest and conflicts within each division. It can’t check players entering multiple divisions until actual entries are known.</p>
-      </section>}
+        <p className="es-blank">Numbered entries are placeholders. This board can’t check players who enter several divisions.</p>
+      </details>}
+      {view==="board"&&!draw.matches.length&&!plan.placements.length&&<p>Use Preview schedule above to see the fixtures for this event.</p>}
     </>}
   </fieldset>;
 }

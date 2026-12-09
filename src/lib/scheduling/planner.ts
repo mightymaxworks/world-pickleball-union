@@ -73,7 +73,7 @@ export function parseScheduleBook(input:unknown):ScheduleBook|null {
     if(!unique(bookings.map(x=>x.id))||!unique(rules.map(x=>x.division))||!unique(placements.map(x=>x.match)))return null;
     let timing:RehearsalTiming|undefined;
     if(p.timing!==undefined){
-      if(!record(p.timing)||!number(p.timing.minutes,5,120)||p.timing.minutes%5||!number(p.timing.rest,0,240))return null;
+      if(!record(p.timing)||!number(p.timing.minutes,5,120)||!number(p.timing.rest,0,240))return null;
       timing={minutes:p.timing.minutes,rest:p.timing.rest};
     }
     plans.push({id:p.id,name:p.name.trim(),days:[...days].sort(),courts,windows,bookings,rules,placements,...(timing?{timing}:{})});

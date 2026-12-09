@@ -8,7 +8,7 @@ import { allocate, type Slot } from "./schedule.ts";
 type Block={date:string;start:number;end:number;matches:number};
 export type Forecast={
   plan:Plan; fit:boolean; unplaced:number; matches:number; entries:number; confirmedPlayers?:number;
-  days:Block[]; divisions:{id:string;name:string;times:Block[];unplaced:number}[];
+  days:Block[]; divisions:{id:string;name:string;times:Block[];unplaced:number;minutes:number;rest:number}[];
   addedDays:string[];
 };
 
@@ -27,12 +27,12 @@ export function extendForecastDays(plan:Plan,limit=MAX_DAYS):Plan {
 }
 
 export function forecastEvent(draft:EventDraft,base:Plan,timing:NonNullable<Plan["timing"]>,counts:Record<string,number>,
-  overlap:boolean,roster?:ConfirmedRoster):Forecast {
+  overlap:boolean,roster?:ConfirmedRoster,useDivisionTiming=true):Forecast {
   if(!isCalendarDate(draft.date))throw new Error("Set the event date first.");
   if(base.days[0]!==draft.date)throw new Error("Make the first schedule day match the event date.");
   const full=extendForecastDays(base);
   const event={draft:{...draft,venue:draft.venue||"Planning venue"}} as EventRecord;
-  const fixture=draftFixture({event,plan:full,book:{plans:[full]},revision:0},timing,counts,roster,overlap);
+  const fixture=draftFixture({event,plan:full,book:{plans:[full]},revision:0},timing,counts,roster,overlap,useDivisionTiming);
   const blocked=fixture.divisions.filter(d=>d.poolPlan?.issue);
   if(blocked.length)throw new Error("The knockout format for "+blocked.map(d=>d.name).join(", ")+" needs a valid draw. Try Round Robin for a single pool, or adjust the expected field.");
   const draw=makeDraw(fixture.divisions),results=playDraw(draw,null);
@@ -70,6 +70,6 @@ export function forecastEvent(draft:EventDraft,base:Plan,timing:NonNullable<Plan
   return {plan:suggested,fit:!schedule.unplaced.length,unplaced:schedule.unplaced.length,matches,
     entries:fixture.divisions.reduce((n,d)=>n+d.entries.length,0),confirmedPlayers:roster?fixture.participants:undefined,
     days:byDate(byDay.values()),addedDays: days.filter(d=>!base.days.includes(d)),
-    divisions:fixture.divisions.map(d=>({id:d.id,name:d.name,times:byDate(byDivision.get(d.id)?.values()??[]),
+    divisions:fixture.divisions.map(d=>({id:d.id,name:d.name,minutes:fixture.settings.divisionWindows?.[d.id]?.minutes??timing.minutes,rest:fixture.settings.divisionWindows?.[d.id]?.rest??timing.rest,times:byDate(byDivision.get(d.id)?.values()??[]),
       unplaced:schedule!.unplaced.filter(u=>draw.byId.get(u.game)?.division===d.id).length}))};
 }

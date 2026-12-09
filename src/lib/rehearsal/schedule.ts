@@ -48,8 +48,8 @@ class Calendar {
   }
   private mark(map:Map<number,Uint16Array>,id:number,a:number,b:number,amount:number) {
     let grid=map.get(id);
-    if(!grid) {grid=new Uint16Array(this.days*dayMinutes/step);map.set(id,grid);}
-    for(let n=Math.max(0,Math.floor(a/step));n<Math.min(grid.length,Math.ceil(b/step));n++)grid[n]+=amount;
+    if(!grid) {grid=new Uint16Array(this.days*dayMinutes);map.set(id,grid);}
+    for(let n=Math.max(0,Math.floor(a));n<Math.min(grid.length,Math.ceil(b));n++)grid[n]+=amount;
   }
   add(s:Slot,members:number[],amount=1) {
     this.mark(this.courts,s.court,begins(s),ends(s),amount);
@@ -61,10 +61,10 @@ class Calendar {
   }
   private busyUntil(grid:Uint16Array|undefined,start:number,end:number) {
     if(!grid)return start;
-    const to=Math.ceil(end/step);
-    for(let i=Math.floor(start/step);i<to;i++)if(grid[i]) {
+    const to=Math.ceil(end);
+    for(let i=Math.max(0,Math.floor(start));i<to;i++)if(grid[i]) {
       while(i<grid.length&&grid[i])i++;
-      return i*step;
+      return i;
     }
     return start;
   }
@@ -86,7 +86,7 @@ export function allocate(fixture:Fixture,draw:Draw,projected:Map<string,Result>,
   const calendar=new Calendar(fixture.days.length,settings.rest,settings);
   const members=memberIndex(draw,projected), finish=new Map<string,{end:number;rest:number}>(), divisionDay=new Map<string,number>();
   const pinned=new Map<string,Slot>(), wanted=new Map<string,Slot>();
-  const candidates:Slot[]=[];
+  const candidates:Slot[]=[], reservedPins=new Set<string>();
   const divMap=new Map(draw.divisions.map(d=>[d.id,d]));
   // Reserve locked times first. Leave an invalid lock in place and report it
   // rather than silently reopening a court or moving that match.
@@ -101,10 +101,11 @@ export function allocate(fixture:Fixture,draw:Draw,projected:Map<string,Result>,
       continue;
     }
     pinned.set(s.id,s);
-    if(!timingIssue(s,settings,fixture.days.length,divMap.get(match.division)?.requiredDay,match.division)){
-      calendar.add(s,members.get(s.id)??[]);
-      if(rule&&!rule.split&&!divisionDay.has(match.division))divisionDay.set(match.division,s.day);
+    if(s.day>=0&&s.day<fixture.days.length&&s.court>0&&s.court<=settings.courtCount&&s.start>=0&&s.start<dayMinutes){
+      calendar.add(s,members.get(s.id)??[]);reservedPins.add(s.id);
     }
+    if(!timingIssue(s,settings,fixture.days.length,divMap.get(match.division)?.requiredDay,match.division)
+      &&rule&&!rule.split&&!divisionDay.has(match.division))divisionDay.set(match.division,s.day);
   }
   for(const s of candidates) {
     const people=members.get(s.id)??[];
@@ -130,7 +131,7 @@ export function allocate(fixture:Fixture,draw:Draw,projected:Map<string,Result>,
       if(held) {
         result=held;
         let issue=timingIssue(result,settings,fixture.days.length,div.requiredDay,g.division);
-        if(!issue){
+        if(!issue&&reservedPins.has(held.id)){
           calendar.add(held,people,-1);
           issue=calendar.conflict(held,people);
           calendar.add(held,people);

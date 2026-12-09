@@ -24,6 +24,20 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   await request(getRun(control.id,{entrantKind:"singles"}),{cookie:organiser,status:404});
   await request("/events/"+created.slug,{status:404});
   assert.deepEqual((await request(getRun(created.id,{view:"desk"}),{cookie:organiser})).data.divisions,[]);
+  if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
+    const scheduleRoute=studio+"/schedule";
+    const {data:{book,revision}}=await request(scheduleRoute+"?event="+control.id,{cookie:organiser});
+    const tomorrow=new Date(Date.parse(date+"T00:00:00Z")+86400000).toISOString().slice(0,10);
+    const sample={...book.plans[0],id:"two-day-qa",name:"Two-day clash check",days:[date,tomorrow],
+      windows:[date,tomorrow].flatMap(day=>book.plans[0].courts.map(c=>({date:day,court:c.id,start:540,end:day===date?600:1020}))),
+      bookings:[{id:"club-clinic",date,court:"court-1",name:"Club clinic",start:540,minutes:30}]};
+    await post(scheduleRoute,{event:control.id,revision,book:{plans:[...book.plans,sample]}});
+    const before=(await request(scheduleRoute+"?event="+control.id,{cookie:organiser})).data;
+    const {verifyWholeEventPreview}=await import("./manshi-tournament-browser.mjs");
+    await verifyWholeEventPreview({base,organiser,title:control.draft.title});
+    assert.deepEqual((await request(scheduleRoute+"?event="+control.id,{cookie:organiser})).data,before,"Preview must not write to the draft plan.");
+    await request("/events/"+control.slug,{status:404});
+  }
   const {data:{event}}=await post(studio,{action:"publish",id:created.id,revision:created.revision});
   await request("/events/"+event.slug);
   const registration={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:"organiser@solo.wpu.test",terms:"Fictional pilot only."};

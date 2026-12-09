@@ -26,7 +26,7 @@ export default function EventTiming({draft,plan,eventId,published,onApply}:Props
         roster=body.roster;
       }
       await new Promise(resolve=>window.setTimeout(resolve,25));
-      setResult(forecastEvent(draft,plan,{minutes:Number(data.get("minutes")),rest:Number(data.get("rest"))},counts,data.has("overlap"),roster));
+      setResult(forecastEvent(draft,plan,{minutes:Number(data.get("minutes")),rest:Number(data.get("rest"))},counts,data.has("overlap"),roster,data.has("divisionTiming")));
     }catch(err){setError(err instanceof Error?err.message:"Couldn’t estimate this event.");}
     finally{setBusy(false);}
   }
@@ -41,7 +41,7 @@ export default function EventTiming({draft,plan,eventId,published,onApply}:Props
           {published&&eventId&&<label>Entries<select value={mode} onChange={e=>setMode(e.target.value==="confirmed"?"confirmed":"expected")}>
             <option value="expected">Expected entries</option><option value="confirmed">Confirmed entries</option></select></label>}
           <div className="es-schedule-actions">
-            <label>Minutes per match<input name="minutes" required type="number" min={5} max={120} step={5} defaultValue={timing.minutes}/></label>
+            <label>Minutes per match<input name="minutes" required type="number" min={5} max={120} step={1} defaultValue={timing.minutes}/></label>
             <label>Rest in minutes<input name="rest" required type="number" min={0} max={240} defaultValue={timing.rest}/></label>
           </div>
           {mode==="expected"&&<details open={draft.divisions.some(d=>d.capacity!==null&&d.capacity>MAX_EXPECTED_ENTRIES)||undefined}>
@@ -54,7 +54,8 @@ export default function EventTiming({draft,plan,eventId,published,onApply}:Props
             })}</div>
             <label className="rh-check"><input name="overlap" type="checkbox"/> Test a few players entering several divisions</label>
           </details>}
-          <p>Division-specific timing rules take priority. {mode==="expected"?"Expected entries use fictional players.":"Confirmed entries let us check players who enter more than one division."}</p>
+          {!!plan.rules.length&&<label className="rh-check"><input name="divisionTiming" type="checkbox"/> Use saved division timing overrides</label>}
+          <p>{mode==="expected"?"Expected entries use fictional players.":"Confirmed entries let us check players who enter more than one division."}</p>
           <button type="submit" className="es-primary rh-guide-inline">{busy?"Checking the whole event…":"Estimate event timing"}</button>
         </fieldset>
       </form>
@@ -66,11 +67,11 @@ export default function EventTiming({draft,plan,eventId,published,onApply}:Props
         {result.unplaced?" · "+result.unplaced+" slots still unplaced":""}</p>
       <ul>{result.days.map(row=><li key={row.date}>{windowText(row)}</li>)}</ul>
       <details open={result.divisions.length<=4||undefined}><summary>Suggested times by division</summary>
-        <div className="rh-pool-table-scroll"><table><thead><tr><th scope="col">Division</th><th scope="col">Starts and finishes</th></tr></thead>
-          <tbody>{result.divisions.map(d=><tr key={d.id}><th scope="row">{d.name}</th><td>{d.times.map(t=><div key={t.date}>{windowText(t)}</div>)}
+        <div className="rh-pool-table-scroll"><table><thead><tr><th scope="col">Division</th><th scope="col">Timing used</th><th scope="col">Starts and finishes</th></tr></thead>
+          <tbody>{result.divisions.map(d=><tr key={d.id}><th scope="row">{d.name}</th><td>{d.minutes} min match · {d.rest} min rest</td><td>{d.times.map(t=><div key={t.date}>{windowText(t)}</div>)}
             {!d.times.length?"No matches placed":""}{d.unplaced>0&&<div>{d.unplaced} still unplaced</div>}</td></tr>)}</tbody></table></div>
       </details>
-      <p>This is a planning estimate, not promised match times. It uses saved constraints and court reservations, but does not carry over manual match pins. Treat programme activities that need courts as reservations.</p>
+      <p>This is a planning estimate, not promised match times. It uses saved constraints and court reservations, but does not carry over manual match pins. Treat programme activities that need courts as reservations. Saving the suggestion updates draft defaults without replacing any division overrides.</p>
       {result.fit&&onApply&&<button className="es-secondary rh-guide-inline" type="button" onClick={()=>{onApply(result.plan);setResult(undefined);}}>Use suggested days and timing in draft</button>}
     </div>}
   </section>;
