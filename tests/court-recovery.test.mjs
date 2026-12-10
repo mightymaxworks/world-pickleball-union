@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {walkoverTooEarly,retainWalkoverTime} from "../src/lib/tournaments/court-recovery.ts";
 import { moveRecoveryIssue, startRecoveryIssue } from "../src/lib/scheduling/shared-courts.ts";
 
 const booking=(changes)=>({id:"one",division:"singles",date:"2026-12-08",court:"Court 1",start:570,minutes:20,
@@ -26,4 +27,11 @@ test("move preview checks actual rest in venue-local time across midnight",()=>{
   const target=booking({division:"teams",date:"2026-12-09",start:14});
   assert.match(moveRecoveryIssue([target],[finished],"Asia/Hong_Kong"),/shorten/);
   assert.equal(moveRecoveryIssue([{...target,start:15}],[finished],"Asia/Hong_Kong"),undefined);
+});
+
+test("approved early start never advances walkover eligibility, even across subsequent moves",()=>{
+  const first={date:"2026-12-12",time:"13:30"}, later={date:"2026-12-12",time:"13:10"};
+  assert.deepEqual(retainWalkoverTime(later,first),first);
+  assert.equal(walkoverTooEarly(first,"2026-12-12T05:29:59Z","Asia/Hong_Kong"),true);
+  assert.equal(walkoverTooEarly(first,"2026-12-12T05:30:00Z","Asia/Hong_Kong"),false);
 });

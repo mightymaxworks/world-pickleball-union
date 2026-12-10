@@ -1,3 +1,4 @@
+import {retainWalkoverTime,walkoverTooEarly} from "./court-recovery.ts";
 import { recommendOnTimeline,recommendOpenCourt,venueMinute,type AdvisoryMatch } from "../scheduling/court-recommendations.ts";
 import { eventBookingPlayers } from "../scheduling/event-booking-players.ts";
 import { isSourceMarker,participantOverlap } from "../scheduling/participant-overlap.ts";
@@ -85,6 +86,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
         id:String(row.division_id)+":"+m.id,division:String(row.division_id),divisionName:String(row.division_name),
         match:m.id,day:m.date??String(row.event_date),timezone:String(row.time_zone),court:resource?.name??m.court,
         courtId:m.courtId??resource?.id,time:m.time,minutes:courtMinutes(state,m),revision:Number(row.revision),
+        startedAt:m.startedAt,finishedAt:m.finishedAt,estimatedFinishAt:m.estimatedFinishAt,
         title:matchTitle(state,m.a,m.b),movable:!courtMatchLocked(state,m),
         state:m.outcome?"Finished" as const:m.startedAt?"In play" as const:"Upcoming" as const,
       };
@@ -96,7 +98,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
 }
 
 /** Organiser-only snapshot. Identity keys stay on the server and are used only for conflict checks. */
-export async function eventCourtRecommendations(account:string,event:string,includeSingles:boolean,date:string,court:string|null){
+export async function eventCourtRecommendations(account:string,event:string,includeSingles:boolean,date:string,court:string|null, requested?:Parameters<typeof recommendOpenCourt>[2]){
   const [eligibleRows,snapshot,teamTable]=await Promise.all([
     eventCourtRows(account,event,includeSingles),liveBookingsForTeams(account,event),
     queryD1("SELECT name FROM sqlite_master WHERE type='table' AND name='wpu_private_team_editions'"),
@@ -116,6 +118,7 @@ export async function eventCourtRecommendations(account:string,event:string,incl
     return state.matches.map(m=>{
       const matchDay=m.date??day, entries=[state.pairs[m.a],state.pairs[m.b]].filter(Boolean);
       const actual=m.startedAt?venueMinute(m.startedAt,zone):undefined;
+      const eta=m.estimatedFinishAt?venueMinute(m.estimatedFinishAt,zone):undefined;
       const finish=m.finishedAt?venueMinute(m.finishedAt,zone):undefined;
       const rule=plan.rules.find(r=>r.division===division), rest=rule?.rest??plan.timing?.rest??0;
       return {id:id(m),title:matchTitle(state,m.a,m.b),division,divisionName:name,day:matchDay,
@@ -127,7 +130,7 @@ export async function eventCourtRecommendations(account:string,event:string,incl
         fixed:!targets.has(division)||courtMatchLocked(state,m)||pinned.has(id(m))||pinned.has(m.id),
         state:m.outcome?"finished" as const:m.startedAt?"playing" as const:"upcoming" as const,
         actualStart:actual?.date===matchDay?actual.minute:undefined,
-        finished:finish?.date===matchDay?finish.minute:undefined,rest,
+        finished:finish?.date===matchDay?finish.minute:undefined,estimatedFinish:eta?.date===matchDay?eta.minute:undefined,rest,
         feeder:m.stage==="knockout"?state.matches.filter(n=>n.stage!=="knockout"||n.round<m.round).map(id):undefined};
     });
   });
@@ -142,10 +145,11 @@ export async function eventCourtRecommendations(account:string,event:string,incl
     }));
   }
   const windows=plan.windows.filter(w=>w.date===date&&(court===null||w.court===court));
-  if(date<clock.date||!windows.length)return;
+  if(date<clock.date||requested&&date!==clock.date||!windows.length)return;
   const now=date===clock.date?clock.minute:Math.min(...windows.map(w=>w.start));
   const board={date,now,plan,matches:matchList};
-  return court===null?recommendOnTimeline(board,[...new Set(windows.map(w=>w.court))]):recommendOpenCourt(board,court);
+  const advice=court===null?recommendOnTimeline(board,[...new Set(windows.map(w=>w.court))]):recommendOpenCourt(board,court,requested);
+  return advice?{...advice,live:date===clock.date}:undefined;
 }
 
 export async function eventCourtBoard(account:string,event:string,includeSingles:boolean) {
@@ -311,7 +315,37 @@ async function previewRankingInput(event:string,division:string,slug:string,prio
 }
 
 const fail=(status:number,error:string)=>({ok:false as const,status,error});
-export async function applyEventCourtPlan(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean){
+
+export async function useLiveCourtRecommendation(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean){
+  const moves=readEventCourtMoves([command.move]);
+  const kind=command.kind;
+  if(!moves||(kind!=="early"&&kind!=="same-time"))return fail(400,"Choose a court suggestion to review.");
+  if(kind==="early"&&command.preview!==true&&command.allPlayersAgreed!==true)
+    return fail(422,"Keep the existing booking until every player is present and has agreed to start earlier.");
+  const move=moves[0];
+  const board=await eventScheduleBoard(account,event,includeSingles);
+  if(!board.basis)return fail(422,"The live court schedule is not ready.");
+  const advice=await eventCourtRecommendations(account,event,includeSingles,move.date,move.courtId,
+    {id:move.id,start:timeMinutes(move.time),kind});
+  const option=kind==="early"?advice?.early:advice?.sameTime;
+  if(!option?.move||option.unknown||option.lateBefore<=option.lateAfter)
+    return fail(409,"This suggestion no longer improves the current schedule safely. Check the latest suggestion.");
+  return applyEventCourtPlan(account,event,{...command,moves,basis:board.basis},includeSingles,kind);
+}
+
+export async function updateLiveCourtEstimate(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean){
+  const {id,minutes,revision}=command;
+  if(typeof id!=="string"||!/^[-\w]{1,48}:[-\w]{1,80}$/.test(id)||
+    minutes!==null&&(typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<1||minutes>120))
+    return fail(400,"Enter 1 to 120 minutes remaining, or clear the estimate.");
+  const [division,match]=id.split(":");
+  const row=(await eventCourtRows(account,event,includeSingles)).find(r=>r.division_id===division);
+  if(!row)return fail(404,"That match is not available.");
+  const kind=(JSON.parse(String(row.state_json)) as RunState).entrantKind??"doubles";
+  return changeRun(account,event,division,{action:"court-estimate",match,minutes,revision},kind);
+}
+
+export async function applyEventCourtPlan(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean,purpose?:"early"|"same-time"){
   const moves=readEventCourtMoves(command.moves);
   const {basis,receipt,preview,confirmed}=command;
   if(!moves||typeof basis!=="string"||!/^[a-f0-9]{64}$/.test(basis))
@@ -353,13 +387,13 @@ export async function applyEventCourtPlan(account:string,event:string,command:Re
       matches:r.state.matches.map(m=>({...m,...byMatch.get(m.id)}))}};
   });
   const bookings=revised.flatMap(r=>divisionBookings(r.division,r.day,r.state,live.players,plan));
-  const changes:EventCourtChange[]=[], process:{division:string;revision:number;state:RunState;detail:{kind:string;changes:EventCourtChange[]}}[]=[];
+  const changes:EventCourtChange[]=[], process:{division:string;revision:number;state:RunState;detail:{kind:string;changes:EventCourtChange[];notices:unknown[]}}[]=[];
   for(const [division,batch] of edits){
     const orig=all.find(r=>r.division===division)!;
     const next=revised.find(r=>r.division===division)!;
     // Check against the final batch, so swapping otherwise valid slots does not
     // fail because another division has not been written yet.
-    const checked=checkCourtBatch(orig.state,batch,{day:orig.day,division,plan,peers:revised.filter(r=>r.division!==division),players:live.players});
+    const checked=checkCourtBatch(orig.state,batch,{day:orig.day,division,plan,peers:revised.filter(r=>r.division!==division),players:live.players,...(purpose?{observedTimezone:orig.timezone}:{})});
     if(!checked.ok)return fail(preview===true?422:409,orig.name+": "+checked.error);
     const changed=changedBookings(live.bookings.filter(b=>b.division===division),bookings.filter(b=>b.division===division));
     const issue=sharedCourtIssue(changed,team.bookings)??moveRecoveryIssue(changed,[...bookings,...team.bookings],orig.timezone);
@@ -371,10 +405,19 @@ export async function applyEventCourtPlan(account:string,event:string,command:Re
       after:{...after,date:after.date??orig.day},
     }));
     changes.push(...subset);
-    process.push({division,revision:orig.revision,state:{...orig.state,matches:checked.matches,courtMinutes:checked.durations},
-      detail:{kind:"event-court-plan",changes:subset}});
+    const oldTimes=new Map(subset.flatMap(c=>c.before?[[c.id,c.before] as const]:[]));
+    const matches=checked.matches.map(m=>{
+      const before=oldTimes.get(division+":"+m.id);
+      return purpose==="early"&&before?{...m,walkoverNotBefore:retainWalkoverTime(before,m.walkoverNotBefore)}:m;
+    });
+    const notices=subset.flatMap(c=>{
+      const m=orig.state.matches.find(m=>division+":"+m.id===c.id);
+      return c.before&&m?[{match:m.id,entries:[m.a,m.b].flatMap(i=>orig.state.pairs[i]?.id?[orig.state.pairs[i].id]:[]),before:c.before,after:c.after}]:[];
+    });
+    process.push({division,revision:orig.revision,state:{...orig.state,matches,courtMinutes:checked.durations},
+      detail:{kind:purpose?"event-court-"+purpose:"event-court-plan",changes:subset,notices}});
   }
-  const fingerprint=courtDigest([basis,live.guard,useTeam,team.revision,moves,changes]);
+  const fingerprint=courtDigest([basis,live.guard,useTeam,team.revision,moves,changes,...(purpose?[purpose]:[])]);
   if(preview===true)return {ok:true as const,preview:{receipt:fingerprint,changes}};
   if(receipt!==fingerprint)return fail(409,"Another booking changed after review. Refresh the private copy before applying.");
   const updated=await queryD1(`WITH lease AS MATERIALIZED (
@@ -424,6 +467,7 @@ export async function changeEventCourtDelay(account:string,event:string,command:
   const day=first.date??originDivision.day, court=resolveCourt(plan,first)?.name??first.court;
   const originCourt={court,courtId:first.courtId??resolveCourt(plan,first)?.id};
   const start=timeMinutes(first.time);
+  const current=venueMinute(new Date().toISOString(),originDivision.timezone);
   const sameCourt=(name:string)=>sameScheduledCourt(plan,originCourt,{court:name});
   const affected=all.flatMap(r=>r.state.matches.filter(m=>(m.date??r.day)===day&&m.time&&m.court&&sameScheduledCourt(plan,originCourt,m)&&timeMinutes(m.time)>=start).map(m=>({r,m})));
   if(affected.length>MAX_COURT_BATCH)return fail(422,"This delay affects too many matches. Choose a later starting match.");
@@ -438,6 +482,17 @@ export async function changeEventCourtDelay(account:string,event:string,command:
   const requestedCourt=destination===undefined||sameCourt(destination)?court:otherCourts.find(c=>courtKey(c)===courtKey(destination));
   if(!requestedCourt)return fail(preview===true?422:409,"That alternative court is no longer available. Preview the delay again.");
   function evaluate(offset:number,targetCourt:string){
+    if(current&&(day<current.date||day===current.date&&start+offset<current.minute))
+      return {issue:"Choose a new start time that’s still ahead."} as const;
+    if(current&&current.date===day){
+      const playing=all.flatMap(r=>r.state.matches.filter(m=>m.startedAt&&!m.outcome&&(m.date??r.day)===day&&sameScheduledCourt(plan,{court:targetCourt},m)).map(m=>({r,m})));
+      for(const {r,m} of playing){
+        const forecast=m.estimatedFinishAt??new Date(Date.parse(m.startedAt!)+(courtMinutes(r.state,m)??0)*60000).toISOString();
+        const end=venueMinute(new Date(Math.ceil(Date.parse(forecast)/60000)*60000).toISOString(),r.timezone);
+        if(!end||end.date!==day||end.minute<=current.minute)return {issue:"A match is still in play. Update its finish estimate or choose another court."} as const;
+        if(start+offset<end.minute)return {issue:"This court is not expected to be free at the new start."} as const;
+      }
+    }
     if(!sameCourt(targetCourt)&&[...live.bookings,...team.bookings].some(b=>b.date===day&&b.status==="playing"&&courtKey(b.court)===courtKey(targetCourt)))
       return {issue:"That alternative court still has a match in play."} as const;
     if(affected.some(({m})=>timeMinutes(m.time!)+offset>=1440))
@@ -473,7 +528,9 @@ export async function changeEventCourtDelay(account:string,event:string,command:
     const fingerprint=createHash("sha256").update(JSON.stringify([account,event,anchor,offset,targetCourt,eventRevision,planRevision,live.guard,useTeam,team.revision,changes])).digest("hex");
     return {review:{receipt:fingerprint,changes,option:{minutes:offset,court:targetCourt,firstTime:changes[0].after,
       kind:onOriginalCourt?"same-court" as const:"other-court" as const}},processes:processes.map(p=>({...p,
-      detail:{kind:"event-court-delay",day,court,toCourt:targetCourt,minutes:offset,receipt:fingerprint,changes:changes.filter(c=>c.division===p.division)}}))};
+      detail:{kind:"event-court-delay",day,court,toCourt:targetCourt,minutes:offset,receipt:fingerprint,changes:changes.filter(c=>c.division===p.division),
+        notices:affected.filter(({r})=>r.division===p.division).map(({r,m})=>({match:m.id,entries:[m.a,m.b].flatMap(i=>r.state.pairs[i]?.id?[r.state.pairs[i].id]:[]),
+          before:{date:day,court,time:m.time},after:{date:day,court:targetCourt,time:byDivision.get(p.division)?.get(m.id)}}))}}))};
   }
   const result=evaluate(minutes,requestedCourt);
   if("issue" in result){
@@ -693,12 +750,22 @@ export async function changeRun(account:string,event:string,division:string,comm
     planGuard={event:workspace.eventRevision,schedule:workspace.revision,single:true};
     state.matches=checked.matches;action="schedule";
     detail={kind:"rehearsal-move",match:checked.target.id,court:checked.target.court,time:checked.target.time};
+  }else if(action==="court-estimate"){
+    const match=state.matches.find(m=>m.id===command.match);
+    const minutes=command.minutes;
+    if(!match?.startedAt||match.outcome)return fail(409,"This match is no longer in play.");
+    if(minutes!==null&&(typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<1||minutes>120))
+      return fail(400,"Enter 1 to 120 minutes remaining, or clear the estimate.");
+    match.estimatedFinishAt=minutes===null?undefined:new Date(Date.now()+minutes*60000).toISOString();
+    action="schedule";detail={kind:"court-estimate",match:match.id,estimatedFinishAt:match.estimatedFinishAt};
   }else if(action==="score"){
     const match=state.matches.find(m=>m.id===command.match);
     const outcome=parseOutcome(command.outcome,match?.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool);
     if(!match?.court||!outcome||match.a<0||match.b<0)return fail(422,"Choose a scheduled match with both entries assigned, and enter a valid completed score or walkover.");
     if(JSON.stringify(match.outcome)===JSON.stringify(outcome))return {ok:true as const,run};
     if(state.pools?.knockout&&match.stage!=="knockout")return fail(409,"Pool results are locked because the knockout draw is official.");
+    if(outcome.kind==="walkover"&&walkoverTooEarly(match.walkoverNotBefore,new Date().toISOString(),run.timezone))
+      return fail(422,"A walkover cannot be recorded before this match’s original booked start.");
     const previous=match.outcome;
     if(previous){
       const reason=typeof command.reason==="string"?command.reason.trim():"";
@@ -708,7 +775,8 @@ export async function changeRun(account:string,event:string,division:string,comm
       action="correct";
       detail={match:match.id,previous,outcome,reason};
     }else detail={match:match.id,outcome};
-    if(initial&&!previous&&match.startedAt&&outcome.kind!=="walkover")match.finishedAt=new Date().toISOString();
+    if(!previous&&match.startedAt)match.finishedAt=new Date().toISOString();
+    match.estimatedFinishAt=undefined;
     match.outcome=outcome;
     if(match.stage==="knockout")state.matches=[...state.matches.filter(m=>m.stage!=="knockout"),...knockoutMatches(state)];
   }else if(action==="publish"){
@@ -766,6 +834,27 @@ export async function publicResultIds(slug:string) {
   if(!await tournamentRunReady())return [];
   return (await queryD1(`SELECT x.division_id ${publicSource} WHERE ${publicScope}`,[slug])).map(r=>String(r.division_id));
 }
+export async function playerCourtUpdates(account:string,entryIds:readonly string[]){
+  const updates=new Map<string,{recordedAt:string;before:EventCourtChange["after"];after:EventCourtChange["after"]}[]>();
+  if(!entryIds.length||!await tournamentRunReady())return updates;
+  const rows=await queryD1(`SELECT t.id,u.recorded_at,json_extract(n.value,'$.before') AS previous,json_extract(n.value,'$.after') AS current
+    FROM wpu_accounts a JOIN wpu_event_entries t ON (t.lead_id=a.person_id OR t.partner_id=a.person_id)
+    JOIN wpu_tournament_run_audit u ON u.event_id=t.event_id AND u.division_id=t.division_id AND u.action='schedule'
+    JOIN wpu_studio_events e ON e.id=t.event_id JOIN wpu_organisations o ON o.id=e.organisation_id
+    JOIN json_each(u.detail_json,'$.notices') n
+    WHERE a.id=? AND a.status='active' AND t.status='confirmed' AND e.published_json IS NOT NULL AND o.status='verified'
+      AND t.id IN (SELECT value FROM json_each(?))
+      AND t.id IN (SELECT value FROM json_each(n.value,'$.entries'))
+    ORDER BY u.recorded_at DESC,u.revision DESC LIMIT 80`,[account,JSON.stringify(entryIds)]);
+  for(const row of rows){
+    const id=String(row.id),list=updates.get(id)??[];
+    if(list.length>=5)continue;
+    list.push({recordedAt:String(row.recorded_at),before:JSON.parse(String(row.previous)),after:JSON.parse(String(row.current))});
+    updates.set(id,list);
+  }
+  return updates;
+}
+
 export async function playerMatchAssignments(account:string,entryIds:readonly string[]) {
   const assignments=new Map<string,PlayerMatch&{day:string;timezone:string}>();
   if(!entryIds.length||!await tournamentRunReady())return assignments;

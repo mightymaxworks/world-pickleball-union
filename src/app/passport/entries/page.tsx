@@ -3,7 +3,7 @@ import Link from "next/link";
 import { signedInAccount } from "@/lib/control/http";
 import { entriesReady, entryPlayer, playerEntries } from "@/lib/entries/service";
 import { WorkspaceStatus } from "../../workspace-ui/workspace";
-import { playerMatchAssignments, publicResultLinks } from "@/lib/tournaments/service";
+import { playerCourtUpdates, playerMatchAssignments, publicResultLinks } from "@/lib/tournaments/service";
 import { displayDate } from "@/lib/events/model";
 import RefreshSchedule from "./refresh-schedule";
 import { registrationStatus } from "@/lib/entries/model";
@@ -17,9 +17,10 @@ export default async function MyEntries(){
   const player=account&&ready?await entryPlayer(account).catch(()=>null):null;
   const entries=player?await playerEntries(player.id):[];
   const confirmed=entries.filter(e=>e.status==="confirmed");
-  const [results,assignments]=await Promise.all([
+  const [results,assignments,updates]=await Promise.all([
     publicResultLinks(confirmed).catch(()=>new Set<string>()),
     account?playerMatchAssignments(account,confirmed.map(e=>e.id)).catch(()=>null):null,
+    account?playerCourtUpdates(account,confirmed.map(e=>e.id)).catch(()=>null):null,
   ]);
   const ordered=[...entries].sort((a,b)=>{
     const key=(id:string)=>{
@@ -36,10 +37,16 @@ export default async function MyEntries(){
       !ready?<p>Tournament entries are temporarily unavailable.</p>:
       !entries.length?<div><p>No tournament entries yet.</p><Link className="es-primary" href="/competitions">Find a competition</Link></div>:<ul className="es-entry-list">{ordered.map(entry=>{
       const match=assignments?.get(entry.id);
+      const change=updates?.get(entry.id)?.[0];
       const verified=entry.status==="confirmed"&&results.has(entry.eventSlug+"/"+entry.divisionId);
       return <li key={entry.id}>
         <div><strong>{entry.eventTitle}</strong><p>{entry.name}</p>
           <WorkspaceStatus tone={entry.status==="confirmed"?"ready":entry.status==="invited"||entry.status==="paying"||entry.status==="ready"?"attention":"neutral"}>{registrationStatus[entry.status]}</WorkspaceStatus></div>
+        {change&&!verified&&<section className="es-player-match" aria-label="Schedule update">
+          <h2>Schedule update</h2>
+          <p>Was {change.before.time} · {change.before.court}{change.before.date!==change.after.date?" · "+displayDate(change.before.date):""}</p>
+          <p><strong>Now {change.after.time} · {change.after.court} · {displayDate(change.after.date)}</strong></p>
+        </section>}
         {match&&!verified&&<section className="es-player-match" aria-label="Match schedule">
           <h2>{match.status==="in-play"?"Match in play":"Next match"}</h2>
           {"time" in match?<><p><strong>{match.time} · {match.court}</strong></p>
