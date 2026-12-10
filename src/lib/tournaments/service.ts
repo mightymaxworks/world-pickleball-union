@@ -316,7 +316,7 @@ async function previewRankingInput(event:string,division:string,slug:string,prio
 
 const fail=(status:number,error:string)=>({ok:false as const,status,error});
 
-export async function useLiveCourtRecommendation(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean){
+export async function reviewLiveCourtRecommendation(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean){
   const moves=readEventCourtMoves([command.move]);
   const kind=command.kind;
   if(!moves||(kind!=="early"&&kind!=="same-time"))return fail(400,"Choose a court suggestion to review.");
