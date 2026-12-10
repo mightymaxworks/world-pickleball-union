@@ -1,5 +1,6 @@
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
 import { isEventId } from "@/lib/events/model";
+import { readLaunchReadiness, saveLaunchReadiness } from "@/lib/events/launch-service";
 import { getEvent } from "@/lib/events/service";
 import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
 import { externalSinglesInUse } from "@/lib/entries/external-roster";
@@ -33,6 +34,7 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const ctx=await scope(q.get("event"));
     if(ctx instanceof Response)return ctx;
+    if(q.get("view")==="launch")return controlJson({readiness:await readLaunchReadiness(ctx.account,ctx.event)});
     if(q.get("view")==="event-closeout"){
       if(!await eventCloseoutReady())return controlError(503,"Event closeout is temporarily unavailable.");
       const closeout=await readEventCloseout(ctx.account,ctx.event);
@@ -82,6 +84,15 @@ export async function POST(request:Request) {
     if(!body)return controlError(400,"Choose a division.");
     const ctx=await scope(body.event);
     if(ctx instanceof Response)return ctx;
+    if(body.action==="save-rehearsal"||body.action==="confirm-launch"){
+      const saved=await saveLaunchReadiness(ctx.account,ctx.event,body);
+      return "status" in saved?controlError(saved.status??503,saved.error??"Launch readiness is temporarily unavailable."):controlJson(saved);
+    }
+    if(body.action==="start-match"||body.action==="score"){
+      const launch=await readLaunchReadiness(ctx.account,ctx.event);
+      if(launch&&!launch.active&&(!launch.confirmed||launch.blockers.length))
+        return controlError(409,"Complete the rehearsal checklist in Event Studio, then confirm Go Live before starting or scoring a real match.");
+    }
     if(body.action==="sign-event-closeout"){
       if(!await eventCloseoutReady())return controlError(503,"Event closeout is temporarily unavailable.");
       const result=await signEventCloseout(ctx.account,ctx.event,body);

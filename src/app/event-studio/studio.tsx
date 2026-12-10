@@ -11,6 +11,7 @@ import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
 import Entries, { type EntryTarget, type EntryWorkspace } from "./entries";
 import EventShare from "./event-share";
+import LaunchReadiness from "./launch-readiness";
 import EventLaunch from "./event-launch";
 import RunTournament from "./run-tournament";
 import SchedulePlanner from "./schedule-planner";
@@ -77,6 +78,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
   const [liveCourtProposal,setLiveCourtProposal]=useState<CourtRehearsalProposal>();
   const [settings,setSettings]=useState(false);
   const [liveProgress,setLiveProgress]=useState<LiveProgress>();
+  const [launchRefresh,setLaunchRefresh]=useState(0);
   const [practiceProgress,setPracticeProgress]=useState<PracticeProgress>();
   const [entryProgress,setEntryProgress]=useState<EntryProgress>();
   const [entryWorkspace,setEntryWorkspace]=useState<EntryWorkspace>();
@@ -299,13 +301,13 @@ export default function Studio({organisations,initialEvents,connected=false,guid
       eventFilter==="past"&&e.publishedRevision!==null&&!!e.draft.date&&e.draft.date<localDate)&&
       (e.draft.title||"Untitled event").toLowerCase().includes(eventSearch.trim().toLowerCase()));
     return <div className={"es-start es-workspace-home"+(connected?" es-connected-lobby":"")+(guided?" es-new-entrance":"")}>
-      <section className="es-start-top"><div>{guided&&<span className="es-entrance-badge">New workspace</span>}<p className="es-kicker">Event Studio · <strong>{organiser.name}</strong></p><h1>{guided?<><span>Match day,</span><br/>in focus.</>:"Your events"}</h1>
+      <section className="es-start-top"><div>{guided&&<span className="es-entrance-badge">New workspace</span>}<p className="es-kicker">Event Studio · <strong>{organiser.name}</strong></p><h1>Your events</h1>
         <p>Pick up where you left off, or start a new event.</p>
         {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
         <div className="es-actions"><button className="es-primary" onClick={()=>start([],true)}>Create a tournament</button>
         <button className="es-secondary" aria-expanded={occasionTemplates} onClick={()=>setOccasionTemplates(v=>!v)}>Other event types</button>
         {connected&&!guided&&<Link className="es-secondary" href="/event-studio?workspace=guided">Try the new workspace</Link>}
-        {guided&&<Link className="es-secondary" href="/event-studio">Use the current workspace</Link>}</div></div>
+        {guided&&<Link className="es-studio-classic-link" href="/event-studio">Switch to classic workspace</Link>}</div></div>
         {organisations.length>1&&<div className="es-org-switch"><label htmlFor="es-organisation">Hosting organisation</label>
           <select id="es-organisation" value={organisation} onChange={e=>setOrganisation(e.target.value)}>
             {organisations.map(o=><option value={o.id} key={o.id}>{o.name}</option>)}
@@ -314,7 +316,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
       {occasionTemplates&&<section><h2>Start with an event type</h2><div className="es-templates">{templates.slice(1).map(t=><button className="es-template" key={t.title} onClick={()=>start(t.kinds)}>
         <strong>{t.title}</strong><span>{t.description}</span></button>)}</div></section>}
       <section className="es-saved" aria-label="Your event list">
-        {guided&&<h2>Your events</h2>}
+
         <div className="es-home-filters"><nav className="es-studio-sections" aria-label="Filter events">
           {([["all","All events"],["draft","Drafts"],["public","Published"],["past","Past"],["archived","Deleted"]] as const).map(([key,label])=><button key={key} type="button" className="es-section-tab" aria-pressed={eventFilter===key} onClick={()=>setEventFilter(key)}>{label}</button>)}
         </nav><label>Find an event<input type="search" value={eventSearch} onChange={e=>setEventSearch(e.target.value)} placeholder="Event name"/></label></div>
@@ -505,7 +507,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
     milestones={summary} showNewton={!teamPractice}
     guided={guided}
     guide={guided&&view==="edit"&&!settings&&!review&&!teamPractice&&!rehearsalCopyOpen&&!courtFocus?workspaceGuide({
-      mode,view:workspaceView,hasDivisions:!!draft.divisions.length,published:isPublic,practiceReady:!rehearsalNeedsSetup,live:liveProgress,
+      mode,view:workspaceView,hasDivisions:!!draft.divisions.length,published:isPublic,practiceReady:!rehearsalNeedsSetup,practice:practiceProgress,live:liveProgress,
     }):undefined}
     onGuide={target=>{
       if(target.mode==="rehearse"&&scheduleDirty&&!liveCourtCopy){chooseMode("rehearse");return;}
@@ -523,6 +525,10 @@ export default function Studio({organisations,initialEvents,connected=false,guid
       if(liveOperational)setLiveDivision(id);else{setDivision(id);setEntryProgress(undefined);}
       setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
     }} onNewton={()=>setNewton(x=>!x)}>
+    {current.draft.divisions.some(d=>d.kind!=="team")&&view==="edit"&&!settings&&!review&&!rehearsalCopyOpen&&!teamPractice&&
+      <LaunchReadiness key={current.id} event={current.id} mode={mode} view={workspaceView} busy={busy||savingDraft||dirty||scheduleDirty}
+        refresh={[current.revision,planningRefresh,entryRefresh,launchRefresh,scheduleDirty,liveProgress?.scheduled,liveProgress?.scored].join(":")}
+        practice={practiceProgress} openView={chooseView} startRehearsal={()=>{chooseMode("rehearse");chooseView("home");}}/>}
     {editor}
     {settings&&section==="competition"&&view==="edit"&&<p className="es-format-save" role="status">{draftFeedback}</p>}
     {drawEditorVisible&&<section className="es-draw-format es-division-formats" aria-label="Division draw formats">
@@ -587,7 +593,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
     {privateTeamCourts&&connectedRun&&workspaceView==="courts"&&
       <PrivateTeamCourts key={current.id} event={current.id} divisionNames={new Map(draft.divisions.map(d=>[d.id,d.name]))}/>}
     <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current}
-      active={connectedRun} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
+      active={connectedRun} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
       onRehearse={snapshot=>{
         setLiveCourtCopy(previous=>({number:(previous?.number??0)+1,snapshot}));
         setLiveCourtProposal(undefined);setCourtProposal(undefined);setCourtImpact(undefined);setShowCourtImpact(false);setNewton(false);
@@ -603,7 +609,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
       onExit={()=>{setLiveCourtProposal(undefined);setLiveDivision(liveCourtCopy.snapshot.division);chooseView("courts");chooseMode("live");}}
       onReview={proposal=>{setLiveCourtProposal(proposal);setLiveDivision(proposal.division);chooseView("courts");chooseMode("live");}}
       onFullRehearsal={()=>{setPracticeStarted(true);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);chooseView("courts");}}/>}
-    {practiceVisible&&mode==="rehearse"&&!rehearsalCopyOpen&&!teamPractice&&<div className="es-team-launch">
+    {practiceVisible&&mode==="rehearse"&&!rehearsalCopyOpen&&!teamPractice&&(!guided||workspaceView==="home")&&<div className="es-team-launch">
       <button type="button" className="es-secondary" onClick={()=>{setTeamRehearsal("open");setNewton(false);chooseView("home");}}>
         {teamRehearsal==="closed"?"Resume team event rehearsal":"Try team event rehearsal"}
       </button>

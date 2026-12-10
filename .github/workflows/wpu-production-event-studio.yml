@@ -11,6 +11,8 @@ on:
       - database/wpu-event-closeout-v1.sql
       - database/wpu-mixed-division-entry-v1.sql
       - database/wpu-event-schedule-v1.sql
+      - database/wpu-event-launch-v1.sql
+      - scripts/wpu-event-launch-release.sh
       - scripts/wpu-event-studio-release.sh
       - scripts/wpu-event-sanction-release.sh
       - scripts/wpu-event-entry-release.sh
@@ -35,6 +37,8 @@ on:
       - database/wpu-event-closeout-v1.sql
       - database/wpu-mixed-division-entry-v1.sql
       - database/wpu-event-schedule-v1.sql
+      - database/wpu-event-launch-v1.sql
+      - scripts/wpu-event-launch-release.sh
       - scripts/wpu-event-studio-release.sh
       - scripts/wpu-event-sanction-release.sh
       - scripts/wpu-event-entry-release.sh
@@ -67,3 +71,4 @@ jobs:
           bash scripts/wpu-event-studio-release.sh prepare
           bash scripts/wpu-event-sanction-release.sh prepare
           bash scripts/wpu-event-entry-release.sh prepare
+          bash scripts/wpu-event-launch-release.sh prepare
