@@ -496,3 +496,19 @@
 .es-ladder-timing>div+div{margin-top:.15rem}
 .es-ladder-timing dt{color:#35595b}
 .es-ladder-timing dd{margin:0;overflow-wrap:anywhere;font-weight:600}
+
+/* Guided rollout candidate. The default and Classic workspaces keep their presentation. */
+.es-connected[data-guided] .es-connected-guide{
+  display:flex;align-items:center;justify-content:space-between;gap:1rem;
+  margin:0 0 1rem;padding:.85rem 1rem;border:1px solid #c9d8c5;border-inline-start:4px solid #4d7351;
+  border-radius:.7rem;background:#f4f8ee;color:#182d22;
+}
+.es-connected[data-guided] .es-connected-guide h2{font-size:1.15rem;line-height:1.25;margin:.2rem 0}
+.es-connected[data-guided] .es-connected-guide p{margin:0}
+.es-connected[data-guided] .es-guide-kicker{font-weight:780;font-size:.75rem;color:#385540}
+.es-connected[data-guided] .es-guide-save{margin:0 0 .45rem;color:#385540;font-size:.82rem}
+.es-connected[data-guided] .es-connected-guide button{flex:none;min-height:44px}
+@media(max-width:680px){
+  .es-connected[data-guided] .es-connected-guide{align-items:start;flex-direction:column;gap:.55rem}
+  .es-connected[data-guided] .es-connected-guide button{width:100%}
+}

@@ -281,3 +281,33 @@ export async function verifyManshiCloseout({base,organiser,title}){
     console.log("Event closeout and the second receipt passed on phone and desktop, alongside the division downloads.");
   }finally{await browser.close();}
 }
+
+export async function verifyGuidedWorkspace({base,organiser,title}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    for(const width of [390,1440]){
+      const page=await browser.newPage({viewport:{width,height:900}});
+      page.setDefaultTimeout(12000);
+      const split=organiser.indexOf("=");
+      await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
+      await page.goto(base+"/event-studio?workspace=guided");
+      await page.getByRole("button",{name:new RegExp(title)}).click();
+      const guide=page.locator(".es-connected-guide");
+      const writes=[];
+      page.on("request",r=>{if(r.method()==="POST")writes.push(r.url());});
+      const navCount=await page.evaluate(()=>performance.getEntriesByType("navigation").length);
+      await guide.getByRole("button",{name:"Open Players",exact:true}).click();
+      await guide.getByRole("heading",{name:"Choose how players enter"}).waitFor();
+      await guide.getByRole("button",{name:"Review the draw",exact:true}).click();
+      await guide.getByRole("button",{name:"Plan court time",exact:true}).click();
+      await guide.getByRole("heading",{name:"Set court and rest times"}).waitFor();
+      await page.getByRole("button",{name:"Live",exact:true}).click();
+      await guide.getByRole("heading",{name:"Run the live courts"}).waitFor();
+      assert.equal(await page.evaluate(()=>performance.getEntriesByType("navigation").length),navCount);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      assert.deepEqual(writes,[]);
+      await page.context().close();
+    }
+    console.log("Guided Event Studio: phone and desktop moved through Players, Draw, Courts and Live without document navigation or writes.");
+  }finally{await browser.close();}
+}

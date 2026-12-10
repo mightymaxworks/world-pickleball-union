@@ -544,7 +544,8 @@ export default function RunTournament({event,active=true,division,view,onView,on
     onProgress({checked:state.checkedIn.length,pairs:state.pairs.length,pools:tables.length,
       matches:state.matches.length,scheduled:state.matches.filter(m=>m.court).length,scored:state.matches.filter(m=>m.outcome).length,
       qualifiers:tables.length&&tables.every(t=>t.complete)?tables.reduce((n,t)=>n+t.advances,0):0,
-      published:run.publishedRevision!==null,correction:run.publishedRevision!==null&&run.revision!==run.publishedRevision});
+      published:run.publishedRevision!==null,correction:run.publishedRevision!==null&&run.revision!==run.publishedRevision,
+      awaitingKnockout:!!state.pools&&!state.pools.knockout&&tables.length>0&&tables.every(t=>t.complete)});
   },[active,onProgress,run]);
   useEffect(()=>()=>snapshotRequest.current?.abort(),[active,id,selected]);
   useEffect(()=>{
