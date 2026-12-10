@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
+const guidedParity=process.env.WPU_QA_GUIDED_PARITY==="1";
+const studioRoute=guidedParity?"/event-studio?workspace=guided":"/event-studio";
+
 export async function verifyManshiBrowser({base,organiser,title,expectAlternatives=false}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
@@ -9,7 +12,7 @@ export async function verifyManshiBrowser({base,organiser,title,expectAlternativ
       page.setDefaultTimeout(12000);
       const split=organiser.indexOf("=");
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
-      await page.goto(base+"/event-studio");
+      await page.goto(base+studioRoute);
       await page.getByRole("button",{name:new RegExp(title)}).click();
       await page.getByRole("button",{name:"Live",exact:true}).click();
       const navigate=(view,label)=>width===390?page.getByLabel("View",{exact:true}).selectOption(view):
@@ -19,6 +22,14 @@ export async function verifyManshiBrowser({base,organiser,title,expectAlternativ
       const board=page.getByRole("region",{name:"All division courts"});
       await board.getByText("Men’s Singles",{exact:true}).first().waitFor();
       const court=board.getByRole("article",{name:"Court 1",exact:true});
+      if(guidedParity&&width===1440){
+        const map=board.getByRole("region",{name:"Start times across courts"});
+        const show=map.getByRole("button",{name:"Show schedule for Court 1",exact:true});
+        await show.click();
+        assert.equal(await board.getByRole("combobox",{name:"Court",exact:true}).evaluate(s=>s.selectedOptions[0].text),"Court 1");
+        await show.click();
+        await board.getByRole("combobox",{name:"Court",exact:true}).getByRole("option",{name:"All courts"}).waitFor({state:"attached"});
+      }else assert.equal(await board.getByRole("region",{name:"Start times across courts"}).count(),0);
       await court.getByText(/^\d+ later matches$/).click();
       await court.getByText("Open Doubles",{exact:true}).first().waitFor();
       await court.getByRole("button",{name:"Running late?",exact:true}).click();
@@ -65,7 +76,7 @@ export async function verifyManshiScheduleBrowser({base,organiser,title,nextDay,
       page.setDefaultTimeout(12000);
       const split=organiser.indexOf("=");
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
-      await page.goto(base+"/event-studio");
+      await page.goto(base+studioRoute);
       await page.getByRole("button",{name:new RegExp(title)}).click();
       await page.getByRole("button",{name:"Live",exact:true}).click();
       if(width===390)await page.getByLabel("View",{exact:true}).selectOption("courts");
@@ -110,7 +121,7 @@ export async function verifyWholeEventPreview({base,organiser,title}){
         unexpectedWrites.push(route.request().url());
         return route.abort();
       });
-      await page.goto(base+"/event-studio");
+      await page.goto(base+studioRoute);
       await page.getByRole("button",{name:new RegExp(title)}).click();
       if(width===390)await page.getByLabel("View",{exact:true}).selectOption("courts");
       else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Courts/}).click();
@@ -182,7 +193,7 @@ export async function verifyKnockoutTiming({base,organiser,title,match,timezone}
     page.setDefaultTimeout(12000);
     const split=organiser.indexOf("=");
     await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
-    await page.goto(base+"/event-studio");
+    await page.goto(base+studioRoute);
     await page.getByRole("button",{name:new RegExp(title)}).click();
     await page.getByRole("button",{name:"Live",exact:true}).click();
     await page.getByLabel("View",{exact:true}).selectOption("draw");
@@ -196,7 +207,9 @@ export async function verifyKnockoutTiming({base,organiser,title,match,timezone}
     assert.equal(await times.nth(0).getAttribute("datetime"),match.date+"T"+match.time);
     assert.equal(await times.nth(1).getAttribute("datetime"),match.startedAt);
     const expected=new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:timezone}).format(new Date(match.startedAt));
-    await opener.getByText(expected,{exact:true}).waitFor();
+    // Node and Chromium may resolve different CLDR punctuation for en-GB.
+    const words=value=>value.replace(/,/g,"").replace(/\s+/g," ").trim();
+    assert.equal(words(await times.nth(1).textContent()),words(expected),"Recorded ladder time in "+timezone);
     await opener.getByText(match.court,{exact:true}).waitFor();
     const next=ladder.locator(".es-ladder-match").filter({has:page.getByText("Match 2",{exact:true})});
     await next.getByText("Not recorded",{exact:true}).waitFor();
@@ -212,7 +225,7 @@ export async function verifyEventCourtHandoff({base,organiser,title,moves}){
     page.setDefaultTimeout(12000);
     const split=organiser.indexOf("=");
     await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
-    await page.goto(base+"/event-studio");
+    await page.goto(base+studioRoute);
     await page.getByRole("button",{name:new RegExp(title)}).click();
     await page.getByRole("button",{name:"Live",exact:true}).click();
     await page.getByLabel("View",{exact:true}).selectOption("courts");
@@ -246,7 +259,7 @@ export async function verifyManshiCloseout({base,organiser,title}){
       page.setDefaultTimeout(12000);
       const split=organiser.indexOf("=");
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
-      await page.goto(base+"/event-studio");
+      await page.goto(base+studioRoute);
       await page.getByRole("button",{name:new RegExp(title)}).click();
       await page.getByRole("button",{name:"Live",exact:true}).click();
       if(width===390)await page.getByLabel("View",{exact:true}).selectOption("results");
@@ -289,6 +302,12 @@ export async function verifyGuidedWorkspace({base,organiser,title}){
       const page=await browser.newPage({viewport:{width,height:900}});
       page.setDefaultTimeout(12000);
       const split=organiser.indexOf("=");
+      await page.goto(base+"/event-studio?workspace=guided");
+      const returnLink=page.getByRole("link",{name:"Sign in to WPU"});
+      assert.match(await returnLink.getAttribute("href"),/workspace=guided/);
+      await returnLink.click();
+      const back=page.getByRole("link",{name:/Back to Event Studio/});
+      assert.equal(await back.getAttribute("href"),"/event-studio?workspace=guided");
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
       await page.goto(base+"/event-studio?workspace=guided");
       await page.getByRole("button",{name:new RegExp(title)}).click();
@@ -298,6 +317,7 @@ export async function verifyGuidedWorkspace({base,organiser,title}){
       const navCount=await page.evaluate(()=>performance.getEntriesByType("navigation").length);
       await guide.getByRole("button",{name:"Open Players",exact:true}).click();
       await guide.getByRole("heading",{name:"Choose how players enter"}).waitFor();
+      await page.getByRole("heading",{name:"Players",exact:true}).waitFor();
       await guide.getByRole("button",{name:"Review the draw",exact:true}).click();
       await guide.getByRole("button",{name:"Plan court time",exact:true}).click();
       await guide.getByRole("heading",{name:"Set court and rest times"}).waitFor();

@@ -29,3 +29,14 @@ The first implementation is opt-in at `/event-studio?workspace=guided`. The norm
 2. Run an uncoached trial of the full match-day journey, not just the delay mockup. Compare behavior and data with the current always-available route; complete the parity matrix for every screen being replaced.
 3. Carry the shell into the redesigned Overview, then Courts and scoring, then Players, Draw and Results. Keep each replacement opt-in until manual behavior, errors, retries, stale data, and mobile controls pass.
 4. Switch the default only after documented acceptance. Retain the current route during rollout and keep the previous deploy available for a straightforward rollback. No schema or data migration is needed for this first candidate.
+
+## Guided test release
+
+- Shell and Overview: compact event progress, next action, server-acknowledged draft feedback, scoped mode and division controls, and a link back to the current workspace in a new tab.
+- Courts and scoring: desktop scheduled-start map alongside the existing actionable court cards; phone keeps now/next and the court picker. The same verified preview, apply, and score flows still govern rehearsal and live changes. This release does not add an AI action path.
+- Players, Draw and Results: clearer entry totals and roster routes, the existing pool and bracket tools in the new layout, and visible score/publication status alongside all verification and export controls.
+- Signed-out organisers return to the opt-in workspace after sign-in. Existing URLs and event data are unaffected.
+
+Use an isolated test event. First select Rehearse, then complete the Players → Draw → Courts → Results journey. For the Live journey use a disposable event only: check in players, lock the draw, preview a delay and cancel, then preview again and apply, record multi-game scores, verify results and make a correction. Check the corrected outcome and both exports. Repeat on mobile and compare against the current route before any default change.
+
+In addition to the standard integration suite, run the Manshi browser journey with `WPU_QA_GUIDED_PARITY=1` to exercise the same live and rehearsal fixture through the guided route.
