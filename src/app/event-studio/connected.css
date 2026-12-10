@@ -589,3 +589,66 @@
 .es-studio-facts dd{margin:0;font-weight:760;overflow-wrap:anywhere}
 .es-connected[data-guided] .es-reg-board-head{border-bottom-color:var(--es-line)}
 .es-connected[data-guided] :is(.es-reg-division,.es-run-closeout){border-color:var(--es-line)}
+
+/* The opt-in Studio uses one dark masthead with integrated navigation, as in
+   the design set. Existing workspace chrome and controls remain unchanged. */
+.es:has(:is(.es-new-entrance,[data-guided])){background:#efefe5}
+.es-new-entrance .es-start-top{
+  background:#142c25;color:#fffef5;position:relative;overflow:hidden;
+  border-radius:1.35rem;padding:clamp(1.35rem,4vw,3.25rem);margin-bottom:1.15rem
+}
+.es-new-entrance .es-start-top h1{font-size:clamp(2.8rem,8vw,5.65rem);letter-spacing:-.06em;line-height:.95;margin:.7rem 0 1rem}
+.es-new-entrance .es-start-top h1 span{color:#d6f476}
+.es-entrance-badge{display:inline-block;background:#d6f476;color:#142722;border-radius:2rem;font-size:.8rem;font-weight:800;padding:.35rem .7rem;margin-bottom:.7rem}
+.es-new-entrance .es-saved{border:1px solid #ccd8cc;background:#fffef8;border-radius:1rem;padding:clamp(.8rem,2vw,1.4rem)}
+.es-new-entrance .es-saved h2{margin:0 0 .7rem}
+.es-new-entrance .es-existing{background:white;border-color:#d4e0d3}
+.es-connected[data-guided] .es-connected-head{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:.75rem 1.1rem;background:#142c25;
+  padding:clamp(.75rem,2vw,1.3rem) clamp(.8rem,2vw,1.6rem) .65rem
+}
+.es-studio-brand{display:flex;gap:.6rem;align-items:center;color:#f6fff3;font-size:.8rem;font-weight:760;white-space:nowrap}
+.es-studio-brand span:first-child{font-size:1.35rem;font-weight:920;letter-spacing:-.05em;color:#d6f476}
+.es-connected[data-guided] .es-connected-main{gap:.12rem .6rem;min-width:0}
+.es-connected[data-guided] .es-connected-title{font-weight:820;letter-spacing:-.035em}
+.es-connected[data-guided] .es-connected-nav{
+  background:#142c25;color:#e9f3ec;border-color:#2c5143;min-width:0;
+  padding:.35rem clamp(.8rem,2vw,1.6rem) .55rem
+}
+.es-connected[data-guided] .es-connected-nav nav{gap:.25rem .65rem}
+.es-connected[data-guided] .es-connected-nav nav button{
+  color:#bed0c4;min-height:46px;min-width:0;background:transparent;box-shadow:none;
+  border-radius:.25rem;border-bottom:3px solid transparent;padding:.4rem .5rem
+}
+.es-connected[data-guided] .es-connected-nav nav button small{color:inherit}
+.es-connected[data-guided] .es-connected-nav nav button[aria-current=page]{color:#f7ffec;border-bottom-color:#d6f476}
+.es-connected[data-guided] .es-connected-nav nav button:hover{background:#25473b}
+.es-connected[data-guided] .es-connected-single,.es-connected[data-guided] .es-connected-div{color:#e8f0e7}
+.es-connected[data-guided] .es-connected-state{background:#d6f476;color:#233b25}
+.es-connected[data-guided][data-mode=rehearse] .es-connected-state{background:#ffedc9;color:#573709}
+.es-connected[data-guided] .es-connected-body{background:#f7f7ee;border-radius:0 0 1.05rem 1.05rem;padding:clamp(.8rem,2.3vw,1.75rem)}
+.es-studio-section-marker{display:flex;align-items:center;gap:.55rem;font-size:.8rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#3b5b49;margin-bottom:.6rem}
+.es-studio-section-marker b{border:1px solid #c6d7c5;border-radius:.35rem;padding:.17rem .3rem}
+.es-studio-section-marker span:last-child{margin-inline-start:auto;color:#3d5648}
+.es-connected[data-guided] .es-connected-guide{
+  background:#fff5dc;border:1px solid #d7bf91;border-inline-start:5px solid #a8792f;
+  padding:.85rem 1rem;margin:.1rem 0 1rem;border-radius:.85rem
+}
+.es-connected[data-guided] .es-connected-guide h2{font-size:clamp(1.18rem,2.5vw,1.55rem);letter-spacing:-.032em}
+.es-connected[data-guided] .es-connected-guide .es-secondary{background:#183a2c;color:#f9fff2;border-color:#183a2c}
+.es-connected[data-guided] :is(.es-connected-surface,.es-court-summary-card,.es-pool-card,.es-division-format-card,.es-run-card){background:#fffef8}
+@media(max-width:850px){
+  .es-connected[data-guided] .es-connected-head{grid-template-columns:minmax(0,1fr) auto}
+  .es-studio-brand{grid-column:1/-1}
+  .es-connected[data-guided] .es-connected-main{grid-area:2/1;display:flex;align-items:baseline}
+  .es-connected[data-guided] .es-connected-options{grid-area:2/2}
+  .es-connected[data-guided] .es-connected-modes{grid-area:3/1/4/3}
+}
+@media(max-width:640px){
+  .es-connected[data-guided] .es-connected-head{gap:.2rem .4rem}
+  .es-connected[data-guided] .es-connected-main{display:grid;justify-items:start}
+  .es-connected[data-guided] .es-connected-main .es-connected-back{order:3}
+  .es-connected[data-guided] .es-connected-nav :is(.es-connected-mobile-view,.es-connected-div){color:#e8f0e7}
+  .es-connected[data-guided] .es-connected-nav .es-connected-state{color:#e8f0e7;background:none}
+  .es-connected[data-guided] .es-connected-guide{padding:.65rem .75rem;gap:.45rem}
+}
