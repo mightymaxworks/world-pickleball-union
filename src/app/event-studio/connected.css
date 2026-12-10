@@ -524,9 +524,6 @@
 .es-connected[data-guided] .es-connected-nav button[aria-current=page]{
   color:#133f2d;background:#e4f1e5;box-shadow:inset 0 -2px #488866
 }
-.es-connected[data-guided] .es-studio-preview-tag{
-  color:#e7f5da;background:#294738;border-radius:1em;padding:.2rem .55rem;font-size:.74rem;font-weight:730
-}
 .es-studio-status-row{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:baseline;gap:.15rem .7rem;margin:0 0 .55rem}
 .es-studio-status-row:has(.es-board-status:empty):not(:has(.es-guide-save)){display:none}
 .es-connected[data-guided] .es-studio-status-row :is(.es-board-status,.es-guide-save){margin:0;font-size:.82rem}
@@ -555,7 +552,6 @@
 .es-connected[data-guided] .es-court-fixture-state{font-weight:760}
 @media(max-width:680px){
   .es-connected[data-guided] .es-connected-guide{align-items:stretch}
-  .es-connected[data-guided] .es-studio-preview-tag{justify-self:start;font-size:.7rem}
   .es-studio-milestones{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 .es-court-start-map{display:none}
@@ -599,7 +595,6 @@
 }
 .es-new-entrance .es-start-top h1{font-size:clamp(2.8rem,8vw,5.65rem);letter-spacing:-.06em;line-height:.95;margin:.7rem 0 1rem}
 .es-new-entrance .es-start-top h1 span{color:#d6f476}
-.es-entrance-badge{display:inline-block;background:#d6f476;color:#142722;border-radius:2rem;font-size:.8rem;font-weight:800;padding:.35rem .7rem;margin-bottom:.7rem}
 .es-new-entrance .es-saved{border:1px solid #ccd8cc;background:#fffef8;border-radius:1rem;padding:clamp(.8rem,2vw,1.4rem)}
 .es-new-entrance .es-saved h2{margin:0 0 .7rem}
 .es-new-entrance .es-existing{background:white;border-color:#d4e0d3}
@@ -659,11 +654,7 @@
 }
 .es-new-entrance .es-start-top{padding:clamp(.9rem,2.6vw,1.8rem)}
 .es-new-entrance .es-start-top h1{font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.04em;margin:.35rem 0}
-.es-new-entrance .es-start-top .es-studio-classic-link{
-  display:inline-flex;align-items:center;min-height:44px;padding:.25rem .4rem;
-  color:#f2f9ec;background:transparent;text-decoration:underline;text-underline-offset:.25em;
-}
-.es-new-entrance .es-start-top .es-studio-classic-link:focus-visible,.es-connected[data-guided] .es-connected-nav button:focus-visible{
+.es-connected[data-guided] .es-connected-nav button:focus-visible{
   outline:2px solid #eafa99;outline-offset:2px;
 }
 .es-connected[data-guided] .es-connected-nav .es-connected-state{font-weight:800}

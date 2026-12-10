@@ -6,8 +6,8 @@ import { residenceCountries as countries } from "@/lib/passport/regions";
 import "./membership.css";
 
 const localities:Record<string,string[]>={BT:["Thimphu","Paro","Punakha","Phuentsholing","Gelephu","Trongsa","Trashigang","Samdrup Jongkhar"],SG:["Singapore"],CN:["Beijing","Shanghai","Guangzhou","Shenzhen","Chengdu","Hangzhou","Hohhot"],MY:["Kuala Lumpur","Johor Bahru","George Town","Ipoh","Kuching","Kota Kinabalu"]};
-export default function MembershipForm({ federation, eventStudio, guidedStudio=false, entryPath, passportClaim=false, initialMode }: { federation: string | null; eventStudio: boolean; guidedStudio?: boolean; entryPath: string|null; passportClaim?:boolean; initialMode: "register" | "login" }) {
- const studioPath=guidedStudio?"/event-studio?workspace=guided":"/event-studio";
+export default function MembershipForm({ federation, eventStudio, entryPath, passportClaim=false, initialMode }: { federation: string | null; eventStudio: boolean; entryPath: string|null; passportClaim?:boolean; initialMode: "register" | "login" }) {
+ const studioPath="/event-studio";
  const [mode,setMode]=useState(initialMode);
  const [step,setStep]=useState<"details"|"code">("details");
  const [email,setEmail]=useState(""); const [givenName,setGivenName]=useState(""); const [familyName,setFamilyName]=useState(""); const [city,setCity]=useState(""); const [other,setOther]=useState("");

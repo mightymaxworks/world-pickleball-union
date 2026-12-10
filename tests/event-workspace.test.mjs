@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {connectedWorkspaceIsDefault,readWorkspacePosition,workspaceDivisionId} from "../src/lib/events/workspace.ts";
-
-test("the new Studio is the standard route, with only an explicit classic fallback",()=>{
- assert.equal(connectedWorkspaceIsDefault(undefined),true);
- assert.equal(connectedWorkspaceIsDefault("connected"),true);
- assert.equal(connectedWorkspaceIsDefault("classic"),false);
- assert.equal(connectedWorkspaceIsDefault(["classic","connected"]),true);
-});
+import {readWorkspacePosition,workspaceDivisionId} from "../src/lib/events/workspace.ts";
 
 test("restore view preferences without reopening an unpublished event in Live",()=>{
  const last={mode:"live",view:"courts",division:"open"};
