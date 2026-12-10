@@ -18,7 +18,7 @@ export const workspaceNavigation=[
 ] as const;
 export const displayedWorkspaceView=(view:View):View=>view==="groups"?"draw":view;
 export type LiveProgress={checked:number;pairs:number;pools:number;scheduled:number;matches:number;scored:number;qualifiers:number;published:boolean;correction:boolean;awaitingKnockout?:boolean};
-export type PracticeProgress={entries:number;groups:number;issues:number;scored:number};
+export type PracticeProgress={entries:number;groups:number;issues:number;blockers?:number;scored:number;manual?:number};
 export type EntryProgress={confirmed:number;capacity:number;open:boolean};
 export function liveProgressLabel(p:LiveProgress) {
   const items=[p.checked+" pairs checked in"];

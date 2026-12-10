@@ -1,0 +1,9 @@
+# Event Studio rehearsal and Go Live
+
+- Prepare remains private. Publishing the public event page and opening registration are independent of launch approval.
+- Rehearse persists three event-level, organiser-attested checks: review the practice draw, review court timings and enter a practice score. The UI requires a manually entered score, not batch simulation. Checkpoints contain only configuration hashes, actor and launch time, never scores, rosters or session content.
+- Live desk access remains available for the real check-in, draw lock and court setup. The first real start or score is blocked server-side until there is a scheduled opening fixture and an explicit Go Live review. Existing validation still checks court/participant collisions and rest rules when attempting to start. No practice booking or result is promoted.
+- Unstarted singles and doubles events are covered, including both connected and classic desks using the same Run API. An event with a real match already started or scored is not blocked mid-tournament. The separately flagged private team pilot uses its own run workflow and is not migrated by this release.
+- The fingerprints track meaningful draw, timing and scoring settings independently; changing only the event title does not reset a checkpoint. A real draw or schedule change after confirmation but before first play requires another launch confirmation. Rehearsal warnings aggregated from hypothetical bracket paths do not claim to be actual court conflicts.
+- Deploy the additive `wpu-event-launch-v1.sql` migration via the existing Event Studio schema release workflow. Until the migration exists the application keeps the old operational behaviour. The migration alone publishes nothing.
+- Test in an isolated event with `WPU_QA_LAUNCH=1 WPU_QA_NATIVE_D1=1 WPU_QA_MANSHI_BROWSER=1 npm run solo:tournament -- --verify-manshi`.

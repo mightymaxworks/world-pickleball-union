@@ -13,8 +13,6 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
 }){
   const options=useRef<HTMLDetailsElement>(null);
   const shownView=displayedWorkspaceView(view);
-  const modeLabel=workspaceModes.find(m=>m.id===mode)?.label;
-  const stageLabel=rehearsalNeedsSetup?"Set up rehearsal":workspaceNavigation.find(m=>m.view===shownView)?.label;
   const boardViews=workspaceNavigation.map(item=>({...item,detail:milestones.find(m=>m.view===(item.view==="draw"?"groups":item.view))?.detail}));
   function select(action:()=>void){if(options.current)options.current.open=false;action();}
   return <GuidedStudioContext.Provider value={guided}><div className="es-connected" data-mode={mode} data-guided={guided?"true":undefined}>
@@ -63,7 +61,6 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
       <span className="es-connected-state">{mode==="rehearse"?"Practice only":mode==="live"?"Real event":visibility}</span>
     </div>
     <div className="es-connected-body">
-      {guided&&<div className="es-studio-section-marker" aria-hidden="true"><b>{String(workspaceNavigation.findIndex(m=>m.view===shownView)+1).padStart(2,"0")}</b><span>{stageLabel}</span><span>{modeLabel}</span></div>}
       <div className={guided?"es-studio-status-row":undefined}>
         <div className="es-connected-context es-board-status" role="status" aria-atomic="true">{view!=="groups"?progress:null}</div>
         {saveStatus&&<p className="es-guide-save" role="status" data-attention={saveStatus==="Draft not saved"||saveStatus==="Draft needs attention"}>{saveStatus}</p>}

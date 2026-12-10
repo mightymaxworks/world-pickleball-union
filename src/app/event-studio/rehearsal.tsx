@@ -126,8 +126,10 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const fixture=lab?.fixture;
   const reportProgress=connected?.onProgress;
   const practiceEntries=current?.entries.length??0,groupCount=groups.length,scoreCount=played.size;
-  useEffect(()=>{reportProgress?.(lab?{entries:practiceEntries,groups:groupCount,issues:remaining,scored:scoreCount}:undefined);},
-    [reportProgress,lab,practiceEntries,groupCount,remaining,scoreCount]);
+  const practiceBlockers=issues.length+hard.length+blockedDraws.length;
+  const manualScores=lab?.manual?.size??0;
+  useEffect(()=>{reportProgress?.(lab?{entries:practiceEntries,groups:groupCount,issues:remaining,blockers:practiceBlockers,scored:scoreCount,manual:manualScores}:undefined);},
+    [reportProgress,lab,practiceEntries,groupCount,remaining,practiceBlockers,scoreCount,manualScores]);
   const nameOf=(d:string)=>lab?.draw.divisions.find(x=>x.id===d)?.name??"Division";
 
   const [poolStages,setPoolStages]=useState<Record<string,BuilderView>>({});

@@ -1,8 +1,8 @@
-import type { LiveProgress, Mode, View } from "./workspace.ts";
+import type { LiveProgress, Mode, PracticeProgress, View } from "./workspace.ts";
 
 export type GuideDestination = {view:View; mode?:Mode};
 export type GuideStep = {title:string; detail:string; action?:string; to?:GuideDestination};
-type Input = {mode:Mode;view:View;hasDivisions:boolean;published:boolean;practiceReady:boolean;live?:LiveProgress};
+type Input = {mode:Mode;view:View;hasDivisions:boolean;published:boolean;practiceReady:boolean;practice?:PracticeProgress;live?:LiveProgress};
 const guide = (input:Input,title:string,detail:string,action?:string,to?:GuideDestination):GuideStep => {
   const view=input.view==="groups"?"draw":input.view;
   return to && (to.mode??input.mode)===input.mode && to.view===view ? {title,detail} : {title,detail,action,to};
@@ -22,6 +22,9 @@ export function workspaceGuide(input:Input):GuideStep {
   }
   if(input.mode==="rehearse"){
     if(!input.practiceReady)return g("Set up a private rehearsal","Choose entries and timing below. Rehearsal stays separate from the real event.");
+    if(v==="results"&&input.practice&&!input.practice.scored)
+      return input.practice.blockers?g("Check practice court conflicts","No practice matches are scored. Review the scheduling issues before trying a practice score.","Review court conflicts",{view:"courts"}):
+        g("No practice matches scored yet","Enter a sample score to see how it appears here. Nothing is recorded in Live.","Open a practice match",{view:"home"});
     if(v==="results")return g("Review rehearsal results","These scores do not affect the real event or player records.","Back to rehearsal overview",{view:"home"});
     if(v==="courts")return g("Try a court disruption","Preview the effect of new times here. Rehearsal does not move any real match.");
     if(v==="entries")return g("Check practice entries","Use practice entries to check how the event runs, then review the draw.","Open rehearsal draw",{view:"draw"});

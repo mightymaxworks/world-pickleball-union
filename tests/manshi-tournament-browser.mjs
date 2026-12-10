@@ -310,12 +310,18 @@ export async function verifyGuidedWorkspace({base,organiser,title}){
       assert.equal(await back.getAttribute("href"),"/event-studio?workspace=guided");
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
       await page.goto(base+"/event-studio?workspace=guided");
-      await page.getByRole("heading",{name:/Match day, in focus/}).waitFor();
+      await page.getByRole("heading",{name:"Your events",exact:true}).waitFor();
+      const classic=page.getByRole("link",{name:"Switch to classic workspace"});
+      assert.equal(await classic.evaluate(el=>getComputedStyle(el).color),"rgb(242, 249, 236)");
+      assert.equal(await classic.evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
       await page.getByRole("button",{name:new RegExp(title)}).click();
       const header=page.locator("[data-guided] .es-connected-head");
       const nav=page.locator("[data-guided] .es-connected-nav");
       assert.equal(await header.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 37)");
       assert.equal(await nav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 37)");
+      const activeTab=nav.locator('button[aria-current="page"]');
+      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(37, 71, 59)");
+      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).color),"rgb(247, 255, 236)");
       const guide=page.locator(".es-connected-guide");
       const writes=[];
       page.on("request",r=>{if(r.method()==="POST")writes.push(r.url());});
@@ -334,5 +340,48 @@ export async function verifyGuidedWorkspace({base,organiser,title}){
       await page.context().close();
     }
     console.log("Guided Event Studio: phone and desktop moved through Players, Draw, Courts and Live without document navigation or writes.");
+  }finally{await browser.close();}
+}
+
+export async function verifyGuidedLaunch({base,organiser,title}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:900}});
+    page.setDefaultTimeout(15000);
+    const split=organiser.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio?workspace=guided");
+    await page.getByRole("button",{name:new RegExp(title)}).click();
+    const mode=name=>page.getByRole("button",{name,exact:true});
+    await mode("Live").click();
+    await page.getByRole("button",{name:"Continue rehearsal",exact:true}).click();
+    await page.getByRole("button",{name:"Start rehearsal",exact:true}).click();
+    const checklist=page.getByRole("region",{name:"Rehearsal checklist"});
+    for(const [open,confirm,count] of [
+      ["Open practice draw","Confirm draw review",1],["Open practice courts","Confirm court review",2],
+    ]){
+      await checklist.getByRole("button",{name:open,exact:true}).click();
+      await checklist.getByRole("button",{name:confirm,exact:true}).click();
+      await checklist.getByText(count+" of 3 complete",{exact:true}).waitFor();
+    }
+    await checklist.getByRole("button",{name:"Open a practice match",exact:true}).click();
+    await page.getByRole("button",{name:"Enter score",exact:true}).first().click();
+    const score=page.getByRole("dialog",{name:"Enter score"});
+    const inputs=score.getByRole("spinbutton");
+    await inputs.nth(0).fill("11");await inputs.nth(1).fill("6");
+    await score.getByRole("button",{name:"Save score",exact:true}).click();
+    await checklist.getByRole("button",{name:"Confirm practice score",exact:true}).click();
+    await checklist.getByText("3 of 3 complete",{exact:true}).waitFor();
+    await page.reload();
+    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await mode("Live").click();
+    await page.getByRole("button",{name:"Review Go Live",exact:true}).click();
+    const review=page.getByRole("dialog",{name:"Go Live review"});
+    assert.equal(await review.getByRole("button",{name:"Go Live",exact:true}).isEnabled(),false);
+    await review.getByRole("checkbox").check();
+    await review.getByRole("button",{name:"Go Live",exact:true}).click();
+    await page.getByText("Live play authorised.",{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    console.log("Mobile checklist: draw, courts, manual score, persisted progress and explicit Go Live confirmed.");
   }finally{await browser.close();}
 }

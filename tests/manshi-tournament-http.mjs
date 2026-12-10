@@ -134,7 +134,44 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   const firstCourt=orderedCourt(await board(),"Court 1");
   const inPlay=firstCourt[0], anchor=firstCourt[1];
   assert.equal(inPlay.division,singles.id);
+  if(process.env.WPU_QA_LAUNCH==="1"){
+    const scoped=getRun(event.id,{view:"launch"});
+    const launch=async()=>(await request(scoped,{cookie:organiser})).data.readiness;
+    const record=(readiness,steps)=>post(runApi,{event:event.id,action:"save-rehearsal",basis:readiness.basis,steps});
+    const confirm=(readiness,status)=>post(runApi,{event:event.id,action:"confirm-launch",basis:readiness.basis,launchBasis:readiness.launchBasis,confirmed:true},status);
+    const first=state(singles).matches.find(m=>m.id===inPlay.id.split(":")[1]);
+    const before=await board();
+    await request(scoped,{cookie:captains[0].cookie,status:404});
+    assert.match((await act(singles,"start-match",{match:first.id},409)).error,/Complete the rehearsal/);
+    assert.match((await act(singles,"score",{match:first.id,outcome:outcome(first,first.a)},409)).error,/Complete the rehearsal/);
+    const readiness=await launch();
+    assert.deepEqual(readiness.checks,{draw:false,courts:false,score:false});
+    await confirm(readiness,409);
+    if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
+      const {verifyGuidedLaunch}=await import("./manshi-tournament-browser.mjs");
+      await verifyGuidedLaunch({base,organiser,title:draft.title});
+    }else{
+      await record(readiness,["draw","courts","score"]);
+      await confirm(await launch(),200);
+    }
+    assert.equal((await launch()).confirmed,true);
+    assert.deepEqual(await board(),before,"Launch review must not start a match or change any court booking.");
+    await query("UPDATE wpu_studio_events SET draft_json=json_set(draft_json,'$.title',?) WHERE id=?", "Copy typo corrected",event.id);
+    assert.equal((await launch()).confirmed,true,"Title edits do not require a repeat rehearsal.");
+    await query("UPDATE wpu_studio_events SET draft_json=json_set(draft_json,'$.timezone','UTC') WHERE id=?",event.id);
+    const stale=await launch();
+    assert.deepEqual(stale.checks,{draw:false,courts:false,score:true});
+    assert.equal(stale.confirmed,false);
+    await confirm(readiness,409);
+    await act(singles,"start-match",{match:first.id},409);
+    await query("UPDATE wpu_studio_events SET draft_json=? WHERE id=?",JSON.stringify(draft),event.id);
+    assert.equal((await launch()).confirmed,true);
+    console.log("Launch gate blocked direct starts and scores, kept practice out of the real schedule, and rejected stale checks.");
+  }
   await act(singles,"start-match",{match:inPlay.id.split(":")[1]});
+  if(process.env.WPU_QA_LAUNCH==="1"){
+    assert.equal((await request(getRun(event.id,{view:"launch"}),{cookie:organiser})).data.readiness.active,true);
+  }
   const delay={action:"event-court-delay",event:event.id,anchor:anchor.id,minutes:5};
   await request(runApi,{body:{...delay,preview:true},status:401});
   await request(runApi,{cookie:captains[0].cookie,body:{...delay,preview:true},status:404});
