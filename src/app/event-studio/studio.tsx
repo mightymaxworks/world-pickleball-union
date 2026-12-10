@@ -303,13 +303,12 @@ export default function Studio({organisations,initialEvents,connected=false,guid
       eventFilter==="past"&&e.publishedRevision!==null&&!!e.draft.date&&e.draft.date<localDate)&&
       (e.draft.title||"Untitled event").toLowerCase().includes(eventSearch.trim().toLowerCase()));
     return <div className={"es-start es-workspace-home"+(connected?" es-connected-lobby":"")+(guided?" es-new-entrance":"")}>
-      <section className="es-start-top"><div>{guided&&<span className="es-entrance-badge">New workspace</span>}<p className="es-kicker">Event Studio · <strong>{organiser.name}</strong></p><h1>Your events</h1>
+      <section className="es-start-top"><div><p className="es-kicker">Event Studio · <strong>{organiser.name}</strong></p><h1>Your events</h1>
         <p>Pick up where you left off, or start a new event.</p>
         {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
         <div className="es-actions"><button className="es-primary" onClick={()=>start([],true)}>Create a tournament</button>
         <button className="es-secondary" aria-expanded={occasionTemplates} onClick={()=>setOccasionTemplates(v=>!v)}>Other event types</button>
-        {connected&&!guided&&<Link className="es-secondary" href="/event-studio?workspace=guided">Try the new workspace</Link>}
-        {guided&&<Link className="es-studio-classic-link" href="/event-studio">Switch to classic workspace</Link>}</div></div>
+        </div></div>
         {organisations.length>1&&<div className="es-org-switch"><label htmlFor="es-organisation">Hosting organisation</label>
           <select id="es-organisation" value={organisation} onChange={e=>setOrganisation(e.target.value)}>
             {organisations.map(o=><option value={o.id} key={o.id}>{o.name}</option>)}

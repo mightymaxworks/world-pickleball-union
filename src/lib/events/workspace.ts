@@ -34,7 +34,6 @@ export function liveProgressLabel(p:LiveProgress) {
 
 export type WorkspaceDivision={id:string;name:string};
 export type WorkspacePosition={mode:Mode;view:View;division:string};
-export const connectedWorkspaceIsDefault=(value:string|string[]|undefined)=>value!=="classic";
 export function readWorkspacePosition(raw:string|null,published:boolean):WorkspacePosition|null {
   if(!raw)return null;
   try{

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-const guidedParity=process.env.WPU_QA_GUIDED_PARITY==="1";
-const studioRoute=guidedParity?"/event-studio?workspace=guided":"/event-studio";
+const studioRoute="/event-studio";
 
 export async function verifyManshiBrowser({base,organiser,title,expectAlternatives=false}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
@@ -22,7 +21,7 @@ export async function verifyManshiBrowser({base,organiser,title,expectAlternativ
       const board=page.getByRole("region",{name:"All division courts"});
       await board.getByText("Men’s Singles",{exact:true}).first().waitFor();
       const court=board.getByRole("article",{name:"Court 1",exact:true});
-      if(guidedParity&&width===1440){
+      if(width===1440){
         const map=board.getByRole("region",{name:"Start times across courts"});
         const show=map.getByRole("button",{name:"Show schedule for Court 1",exact:true});
         await show.click();
@@ -302,18 +301,19 @@ export async function verifyGuidedWorkspace({base,organiser,title}){
       const page=await browser.newPage({viewport:{width,height:900}});
       page.setDefaultTimeout(12000);
       const split=organiser.indexOf("=");
-      await page.goto(base+"/event-studio?workspace=guided");
+      const oldLink=width===390?"?workspace=classic":"?workspace=guided";
+      await page.goto(base+studioRoute+oldLink);
+      await page.waitForURL(base+studioRoute);
       const returnLink=page.getByRole("link",{name:"Sign in to WPU"});
-      assert.match(await returnLink.getAttribute("href"),/workspace=guided/);
+      assert.equal(await returnLink.getAttribute("href"),"/join?mode=login&from=event-studio");
       await returnLink.click();
       const back=page.getByRole("link",{name:/Back to Event Studio/});
-      assert.equal(await back.getAttribute("href"),"/event-studio?workspace=guided");
+      assert.equal(await back.getAttribute("href"),studioRoute);
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
-      await page.goto(base+"/event-studio?workspace=guided");
+      await page.goto(base+studioRoute+oldLink);
+      await page.waitForURL(base+studioRoute);
       await page.getByRole("heading",{name:"Your events",exact:true}).waitFor();
-      const classic=page.getByRole("link",{name:"Switch to classic workspace"});
-      assert.equal(await classic.evaluate(el=>getComputedStyle(el).color),"rgb(242, 249, 236)");
-      assert.equal(await classic.evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
+      assert.equal(await page.getByRole("link",{name:/classic workspace|try the new workspace/i}).count(),0);
       await page.getByRole("button",{name:new RegExp(title)}).click();
       const header=page.locator("[data-guided] .es-connected-head");
       const nav=page.locator("[data-guided] .es-connected-nav");
@@ -350,7 +350,7 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     page.setDefaultTimeout(15000);
     const split=organiser.indexOf("=");
     await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
-    await page.goto(base+"/event-studio?workspace=guided");
+    await page.goto(base+studioRoute);
     await page.getByRole("button",{name:new RegExp(title)}).click();
     const mode=name=>page.getByRole("button",{name,exact:true});
     await mode("Rehearse").click();

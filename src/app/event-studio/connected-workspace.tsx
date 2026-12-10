@@ -22,7 +22,6 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
         <button className="es-connected-back" type="button" onClick={onBack} disabled={busy}>All events</button>
         <strong className="es-connected-title">{title}</strong>
 
-        {guided&&<span className="es-studio-preview-tag">New workspace</span>}
       </div>
       <div className="es-connected-modes" role="group" aria-label="Event mode">
         {workspaceModes.map(m=><button type="button" key={m.id} aria-pressed={mode===m.id} disabled={busy} onClick={()=>onMode(m.id)}>{m.label}</button>)}
