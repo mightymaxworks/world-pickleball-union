@@ -23,6 +23,7 @@ import { getPublicEvent } from "../events/service.ts";
 import { calculateProvisionalAwards, markBestTen, pilotDiscipline, PROVISIONAL_POLICY, verifiedPlacements, type AwardEdition, type RankingPolicyInput, type SportingRecord, type SportingResult } from "./sporting-record.ts";
 import { projectRoundPoints } from "./round-ranking-preview.ts";
 import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
+import { liveDeskFormats } from "./live-availability.ts";
 import { registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
 import { createStandaloneKnockout, MAX_KNOCKOUT_ENTRANTS, MIN_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
 import { assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
@@ -32,9 +33,8 @@ const rosterType=(kind:EntrantKind)=>kind==="singles"?"r.kind='singles'":"r.kind
 const entryShape=(kind:EntrantKind)=>kind==="singles"?"t.partner_id IS NULL":"t.partner_id IS NOT NULL";
 const eligible=(kind:EntrantKind,standalone=false)=>standalone?
   `${rosterType(kind)} AND r.fee_minor=0 AND r.capacity BETWEEN ${MIN_KNOCKOUT_ENTRANTS} AND ${MAX_KNOCKOUT_ENTRANTS} AND json_extract(r.division_json,'$.format')='single-elimination'` :
-  `${rosterType(kind)} AND (
-  (r.fee_minor=0 AND r.capacity BETWEEN ${MIN_PAIRS} AND ${MAX_PAIRS} AND json_extract(r.division_json,'$.format')='round-robin') OR
-  (r.capacity BETWEEN ${MIN_POOL_PAIRS} AND ${MAX_POOL_PAIRS} AND ${poolFormat}))`;
+  `${rosterType(kind)} AND (${Object.entries(liveDeskFormats).map(([format,rule])=>
+    `(${rule.freeOnly?"r.fee_minor=0 AND ":""}r.capacity BETWEEN ${rule.min} AND ${rule.max} AND json_extract(r.division_json,'$.format')='${format}')`).join(" OR ")})`;
 const fromRegistration="FROM wpu_event_registration r JOIN wpu_studio_events e ON e.id=r.event_id";
 const runScope=(kind:EntrantKind,standalone=false)=>`r.event_id=? AND e.published_json IS NOT NULL AND ${eligible(kind,standalone)} AND ${organiserPredicate("e.organisation_id")}`;
 const activeOffers="EXISTS(SELECT 1 FROM wpu_event_entries t WHERE t.event_id=r.event_id AND t.division_id=r.division_id AND t.status='offered' AND t.hold_until>unixepoch())";

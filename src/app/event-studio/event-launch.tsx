@@ -1,12 +1,12 @@
-import { drawFormats, isSinglesKind } from "@/lib/events/competition";
+import { divisionLiveAvailability } from "@/lib/tournaments/live-availability";
 import { registrationStage } from "@/lib/entries/workspace";
 import type { EventRecord } from "@/lib/events/model";
 import { WorkspaceNext } from "../workspace-ui/workspace";
 import { unavailableReason, type EntryWorkspace } from "./entries";
 
-export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false,onReview,onSetup,onEntries,onLive}:{
+export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false,onReview,onSetup,onEntries,onLive,onFormat}:{
   event:EventRecord;workspace?:EntryWorkspace;dirty:boolean;issues:string[];liveOnly?:boolean;
-  onReview:()=>void;onSetup:()=>void;onEntries:(id?:string)=>void;onLive:(id:string)=>void;
+  onReview:()=>void;onSetup:()=>void;onEntries:(id?:string)=>void;onLive:(id:string)=>void;onFormat:(id:string)=>void;
 }) {
   const isPublic=event.publishedRevision!==null;
   const page={date:event.draft.date,timezone:event.draft.timezone,publishedCurrent:event.revision===event.publishedRevision&&!dirty,payments:workspace?.payments===true};
@@ -14,15 +14,15 @@ export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false
     const registration=workspace?.registered.find(r=>r.divisionId===d.id);
     const status=registrationStage({live:registration,settings:workspace?.setups.find(s=>s.divisionId===d.id)?.settings,unavailable:unavailableReason(d),page});
     const live=workspace?.live?.find(x=>x.id===d.id);
-    const liveBlocker=d.kind==="team"?"Team divisions do not run in this live desk yet.":
-      isSinglesKind(d.kind)&&workspace?.singlesLive===false?"Live singles isn’t enabled for this event.":
-      d.format!=="pools"&&d.format!=="round-robin"?drawFormats[d.format]+" isn’t supported in this live desk.":
-      registration&&workspace?.live&&!live?"This division’s saved registration rules aren’t supported in Live. Check its format, fee and entry limit.":
-      !registration?"Registration has not been opened.":undefined;
-    return {division:d,registration,status,live,liveBlocker};
+    const availability=divisionLiveAvailability(d,{singlesLive:workspace?.singlesLive,
+      fee:registration?.fee.amount??workspace?.setups.find(s=>s.divisionId===d.id)?.settings.amount});
+    const liveBlocker=availability.status!=="supported"?availability.reason:
+      registration&&workspace?.live&&!live?"The saved registration doesn’t match what the Live desk supports. Review the published division setup.":
+      !registration?"Set up Passport registration or add an organiser roster before going live.":undefined;
+    return {division:d,registration,status,live,liveBlocker,availability};
   });
-  const opening=rows.find(r=>r.status.stage==="ready");
-  const setup=rows.find(r=>["new","incomplete","blocked","saved"].includes(r.status.stage));
+  const opening=rows.find(r=>r.availability.status!=="rehearsal-only"&&r.availability.fix!=="draw"&&r.status.stage==="ready");
+  const setup=rows.find(r=>r.availability.status!=="rehearsal-only"&&r.availability.fix!=="draw"&&["new","incomplete","blocked","saved"].includes(r.status.stage));
   const actionable=opening??setup;
   const complete=rows.find(r=>r.live&&r.registration?.ended&&!r.live.published);
   const active=rows.find(r=>r.live&&r.registration);
@@ -49,12 +49,13 @@ export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false
       detail={isPublic?"No division can run in this desk yet. Check the reasons below.":"Publishing the page and opening registration are separate steps."}
       action={<button className="es-primary" type="button" onClick={isPublic?()=>onEntries():onReview}>{isPublic?"Review registration":"Review & publish"}</button>}/>:
       <WorkspaceNext title={next.title} detail={next.detail} action={<button className="es-primary" type="button" onClick={next.action}>{next.label}</button>}/>}
-    {workspace&&!!rows.length&&<ul className="es-launch-divisions" aria-label="Division readiness">{rows.map(({division,registration,status,live,liveBlocker})=><li key={division.id}>
+    {!!rows.length&&<ul className="es-launch-divisions" aria-label="Division readiness">{rows.map(({division,registration,status,live,liveBlocker,availability})=><li key={division.id}>
       <div><strong>{division.name}</strong><p>{status.label}{registration?" · "+(registration.counts?.confirmed??0)+" confirmed":""}</p>
-        {liveOnly&&liveBlocker&&<p>{liveBlocker}{status.detail?" "+status.detail:""}</p>}
+        {liveBlocker&&<p>{availability.status==="rehearsal-only"&&<strong>Rehearsal only · </strong>}{liveBlocker}</p>}
       </div>
       {live&&!liveOnly&&<button className="es-secondary" type="button" onClick={()=>onLive(division.id)}>{live.started?"Open live overview":"Open live check-in"}</button>}
-      {(!live||liveOnly)&&status.stage!=="unavailable"&&<button className="es-secondary" type="button" onClick={()=>onEntries(division.id)}>
+      {availability.fix==="draw"&&<button className="es-secondary" type="button" onClick={()=>onFormat(division.id)}>Review division setup</button>}
+      {(!live||liveOnly)&&availability.fix!=="draw"&&availability.status!=="rehearsal-only"&&status.stage!=="unavailable"&&<button className="es-secondary" type="button" onClick={()=>onEntries(division.id)}>
         {status.stage==="ready"?"Review opening":registration?"Manage entries":"Review setup"}</button>}
     </li>)}</ul>}
   </section>;

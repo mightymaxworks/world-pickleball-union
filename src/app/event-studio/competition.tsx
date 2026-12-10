@@ -81,7 +81,7 @@ export function divisionFormatPatch(division:Division,format:DrawFormat):Partial
 
 export function DivisionDrawFormat({division,onChange}:{division:Division;onChange:(format:DrawFormat)=>void}) {
   return <label>Format<select aria-label="Format" value={division.format} onChange={e=>onChange(e.target.value as DrawFormat)}>
-    {Object.entries(drawFormats).map(([value,name])=><option key={value} value={value}>{name}</option>)}
+    {Object.entries(drawFormats).map(([value,name])=><option key={value} value={value}>{name}{division.kind==="team"||value==="double-elimination"||value==="single-elimination"?" — rehearsal only":""}</option>)}
   </select></label>;
 }
 

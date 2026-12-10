@@ -80,6 +80,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
   const [settings,setSettings]=useState(false);
   const [liveProgress,setLiveProgress]=useState<LiveProgress>();
   const [launchRefresh,setLaunchRefresh]=useState(0);
+  const [readinessDivision,setReadinessDivision]=useState<string>();
   const [practiceProgress,setPracticeProgress]=useState<PracticeProgress>();
   const [entryProgress,setEntryProgress]=useState<EntryProgress>();
   const [entryWorkspace,setEntryWorkspace]=useState<EntryWorkspace>();
@@ -383,7 +384,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
     mode==="rehearse"?"":
     mode==="prepare"&&practiceVisible&&practiceProgress?practiceProgress.groups+" practice pools · "+practiceProgress.issues+" court issues":
     entryProgress?entryProgress.confirmed+" of "+entryProgress.capacity+" entries confirmed · "+(entryProgress.open?"Entries open":"Entries closed"):"";
-  const eventSetup=(value:"competition"|"programme")=>{setSection(value);setSettings(true);};
+  const eventSetup=(value:"competition"|"programme")=>{setReadinessDivision(undefined);setSection(value);setSettings(true);};
   const draftFeedback=draftSaveError||(!cleanDraft?"Check your draft fields before saving.":savingDraft||dirty?"Saving to draft…":"Saved to draft");
   const drawEditorVisible=view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="draw"&&!!draft.divisions.length;
   function reviewEntries(id?:string){
@@ -398,10 +399,13 @@ export default function Studio({organisations,initialEvents,connected=false,guid
     closeReview();chooseMode("prepare");chooseView("home");
     requestAnimationFrame(()=>document.getElementById("es-event-share-heading")?.scrollIntoView({block:"nearest"}));
   }
+  function reviewDivisionSetup(id:string){
+    closeReview();chooseMode("prepare");setDivision(id);eventSetup("competition");setReadinessDivision(id);
+  }
   const launch=current?<EventLaunch event={current} workspace={entryWorkspace} issues={issues} dirty={dirty}
-    onReview={openReview} onSetup={()=>{chooseMode("prepare");eventSetup("competition");}} onEntries={reviewEntries} onLive={openLiveDivision}/>:null;
+    onReview={openReview} onSetup={()=>{chooseMode("prepare");eventSetup("competition");}} onEntries={reviewEntries} onLive={openLiveDivision} onFormat={reviewDivisionSetup}/>:null;
   const liveLaunch=current?<EventLaunch event={current} workspace={entryWorkspace} issues={issues} dirty={dirty} liveOnly
-    onReview={()=>{chooseMode("prepare");chooseView("home");openReview();}} onSetup={()=>{chooseMode("prepare");eventSetup("competition");}} onEntries={reviewEntries} onLive={openLiveDivision}/>:null;
+    onReview={()=>{chooseMode("prepare");chooseView("home");openReview();}} onSetup={()=>{chooseMode("prepare");eventSetup("competition");}} onEntries={reviewEntries} onLive={openLiveDivision} onFormat={reviewDivisionSetup}/>:null;
   const share=isPublic&&current?<EventShare key={current.slug} event={current.id} slug={current.slug} workspace={entryWorkspace}/>:null;
   const ordered=[...draft.activities].sort((a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99"));
   const editor=<div className="es-studio">
@@ -467,7 +471,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
       </section> : section==="competition" ? <fieldset className="es-comp-shell" disabled={busy}><Competition key={useConnected?divisionId:undefined} draft={draft} change={change} isPublic={current?.publishedRevision!=null} preview={preview}
         event={current} ready={!!current && !dirty && !issues.length} workspace={sanction?.workspace}
         updateSanction={workspace=>setSanctions({key:sanctionKey,workspace})} refreshSanction={()=>setSanctionReload(n=>n+1)}
-        sanctionError={sanction?.error??""}/></fieldset> : section==="registration" ?
+        sanctionError={sanction?.error??""} selectedDivision={readinessDivision} onSelectDivision={setReadinessDivision}/></fieldset> : section==="registration" ?
       <fieldset className="es-comp-shell" disabled={busy}><Entries key={current?.id??"new"} event={current} dirty={dirty}
         saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")} reviewEvent={openReview}/></fieldset> : section==="run" ?
       <fieldset className="es-comp-shell" disabled={busy}><RunTournament key={current?.id??"new"} event={current}/></fieldset> :

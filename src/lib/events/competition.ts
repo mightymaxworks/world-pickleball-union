@@ -74,7 +74,7 @@ export const tracksFor:Record<DivisionKind, readonly RankingTrack[]> = {
 
 export function newDivision(kind:DivisionKind,id:string,existing:readonly Division[]):Division {
   const name=nextDivisionName(divisionKinds[kind].preset,existing);
-  return {id,kind,name,format:kind==="team"?"round-robin":"double-elimination",capacity:divisionKinds[kind].capacity,entry:{mode:"open"}};
+  return {id,kind,name,format:kind==="team"?"round-robin":"pools",capacity:divisionKinds[kind].capacity,entry:{mode:"open"}};
 }
 
 export function planDivisions(kinds:readonly DivisionKind[],ages:readonly (number|null)[],existing:readonly Division[]) {
