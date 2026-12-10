@@ -11,17 +11,32 @@ try{
     await page.goto(base+"/event-studio/workspace-practice");
     await page.getByRole("button",{name:"Courts",exact:true}).click();
     await page.getByRole("button",{name:"Courts",exact:true,pressed:true}).waitFor();
-    const options=page.getByRole("button",{name:"Compare options",exact:true});
-    const dialog=page.getByRole("dialog",{name:"Compare court recommendations"});
-    for(const [scenario,winner,delta] of [["rescue",/Move courts.*Recommended/,18],["early",/Offer an earlier start.*Recommended/,22],["hold",/Keep court open.*Recommended/,0]]){
+    const timeline=page.getByRole("region",{name:"Recommendation timeline"});
+    const card=timeline.getByRole("complementary",{name:"Court recommendation"});
+    for(const [scenario,heading,line] of [
+      ["rescue",/Move Kai vs Ali to Court 2/,"Same start time · 11:15"],
+      ["early",/Possible early start for Kai vs Ali/,"Players must agree. Check-in is not consent."],
+      ["hold",/Keep court open/,"Some nearby matches are still waiting for check-in."]
+    ]){
       await page.getByLabel("Scenario",{exact:true}).selectOption(scenario);
-      await options.click();
-      await dialog.getByRole("button",{name:winner}).waitFor();
-      await dialog.getByText(delta+" min less estimated delay",{exact:true}).waitFor();
-      await dialog.getByText(/See every match on this day/).click();
-      await dialog.getByText(/Jo vs Nia/).waitFor();
-      assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-      await dialog.getByRole("button",{name:"Close",exact:true}).click();
+      await card.getByRole("heading",{name:heading}).waitFor();
+      await card.getByText(line,{exact:true}).waitFor();
+      assert.equal(await timeline.getByRole("complementary",{name:"Court recommendation"}).count(),1);
+      assert.equal(await card.getByText("Compare alternatives",{exact:true}).isVisible(),false);
+      await card.getByText("See impact",{exact:true}).click();
+      if(scenario==="rescue"){
+        await card.getByRole("heading",{name:"Affected matches"}).waitFor();
+        await card.getByText(/Court 3 · 11:50/).waitFor();
+        assert.equal(await card.getByText("Jo vs Nia",{exact:true}).isVisible(),false);
+        await card.getByText(/See every match on this day/).click();
+        await card.getByText("Jo vs Nia",{exact:true}).waitFor();
+        assert.equal(await card.getByRole("button",{name:/Offer an earlier start/}).isVisible(),false);
+        await card.getByText("Compare alternatives",{exact:true}).click();
+        await card.getByRole("button",{name:/Offer an earlier start/}).click();
+        await card.getByRole("region",{name:"Offer an earlier start",exact:true}).getByText(/11:10 instead of 11:15/).waitFor();
+      }
+      assert.equal(await card.getByRole("button",{name:/book|apply|confirm|notify/i}).count(),0);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
     }
     assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
     await page.close();
