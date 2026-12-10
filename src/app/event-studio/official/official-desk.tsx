@@ -1,0 +1,122 @@
+"use client";
+
+import {useCallback,useEffect,useRef,useState} from "react";
+import ScoreEditor from "../score-editor";
+import {officialFlagLabel,outcomeText,type Outcome,type OfficialFlag} from "@/lib/tournaments/round-robin";
+import type {OfficialFixture} from "@/lib/tournaments/official-reporting";
+import {displayDate} from "@/lib/events/model";
+
+const endpoint="/api/event-studio/official";
+const key=(m:OfficialFixture)=>m.event+":"+m.division+":"+m.id;
+type Pending={target:string;receipt:string;outcome:Outcome};
+const statuses={upcoming:"Upcoming",playing:"In play","court-free":"Court free · Score needed",reported:"With tournament desk",verified:"Verified"};
+
+export default function OfficialDesk({account}:{account:string}){
+  const storageKey="wpu:official-pending:"+account;
+  const [fixtures,setFixtures]=useState<OfficialFixture[]>();
+  const [selected,setSelected]=useState("");
+  const [editing,setEditing]=useState(false);
+  const [pending,setPending]=useState<Pending>();
+  const [notice,setNotice]=useState("");
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const lock=useRef(false);
+  const load=useCallback(async (quiet=false)=>{
+    try{
+      const res=await fetch(endpoint,{cache:"no-store"});
+      const data=await res.json();
+      if(!res.ok)throw Error(data.error??"Couldn’t load your matches.");
+      if(!lock.current){
+        setFixtures(data.fixtures);
+        if(!quiet)setError("");
+      }
+    }catch(e){if(!quiet)setError(e instanceof Error?e.message:"Couldn’t load your matches.");}
+  },[]);
+  useEffect(()=>{
+    queueMicrotask(()=>{
+      try{
+        const saved=localStorage.getItem(storageKey);
+        if(saved){const draft=JSON.parse(saved) as Pending;setPending(draft);setSelected(draft.target);}
+      }catch{/* An unavailable local store never prevents live reporting. */}
+      void load();
+    });
+    const timer=window.setInterval(()=>{if(!document.hidden&&!lock.current)void load(true);},12000);
+    return ()=>window.clearInterval(timer);
+  },[load,storageKey]);
+  const match=fixtures?.find(m=>key(m)===selected);
+  function clearPending(){
+    try{localStorage.removeItem(storageKey);}catch{}
+    setPending(undefined);
+  }
+  async function send(action:string,m:OfficialFixture,more:Record<string,unknown>={}){
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setError("");setNotice("");
+    let refresh=false;
+    try{
+      const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({event:m.event,division:m.division,match:m.id,revision:m.revision,action,...more})});
+      const data=await response.json();
+      if(!response.ok){
+        setError(data.error??"Couldn’t send this update.");
+        refresh=response.status===409||response.status===404;
+        return;
+      }
+      setFixtures(old=>old?.map(x=>key(x)===key(m)?data.match:x));
+      if(action==="official-report"){clearPending();setEditing(false);}
+      setNotice(action==="start-match"?"Match started. The desk can see that the court is occupied.":
+        action==="official-finish"?"Court marked free. You can submit the score when ready.":
+        action==="official-report"?"Score sent to the desk for verification.":"Update sent to the tournament desk.");
+    }catch{
+      setError(action==="official-report"?"Score not confirmed as sent. Reconnect and retry the saved report.":"Update not confirmed as sent. Refresh and check before retrying.");
+    }finally{
+      lock.current=false;setBusy(false);
+      if(refresh)void load(true);
+    }
+  }
+  function submit(m:OfficialFixture,outcome:Outcome){
+    if(lock.current||pending)return;
+    const draft={target:key(m),receipt:crypto.randomUUID(),outcome};
+    try{localStorage.setItem(storageKey,JSON.stringify(draft));}catch{}
+    setPending(draft);
+    void send("official-report",m,draft);
+  }
+  return <>
+    {notice&&<p className="es-message" role="status">{notice}</p>}
+    {error&&<p className="es-error" role="alert">{error}</p>}
+    <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy} onClick={()=>void load()}>Refresh matches</button>
+      {selected&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>{setSelected("");setEditing(false);}}>All assigned matches</button>}</div>
+    {pending&&<section className="es-run-card" aria-label="Saved score to sync">
+      <h2>Saved score to sync</h2><p>{outcomeText(pending.outcome)} · Waiting for confirmation from WPU.</p>
+      <button type="button" disabled={busy||!fixtures?.some(m=>key(m)===pending.target)} className="es-primary" onClick={()=>{
+        const target=fixtures?.find(m=>key(m)===pending.target);
+        if(target)void send("official-report",target,pending);
+      }}>Retry saved score</button>
+      <details><summary>Discard local copy</summary><p>This does not change anything already received by the tournament desk.</p>
+        <button type="button" className="es-secondary" disabled={busy} onClick={clearPending}>Discard saved copy</button></details>
+    </section>}
+    {!match?<section aria-label="Assigned matches">
+      {!fixtures?<p role="status">Loading your assignments…</p>:!fixtures.length?<p>No matches assigned. Give your WPU Passport ID to the tournament desk.</p>:
+        <ul className="es-run-matches">{fixtures.map(m=><li key={key(m)}><div><strong>{m.names.join(" vs ")}</strong>
+          <p>{m.title} · {m.divisionName}</p><p>{displayDate(m.day)} · {m.time} · {m.court} · {statuses[m.status]}</p></div>
+          <button type="button" className="es-secondary" onClick={()=>{setSelected(key(m));setEditing(false);}}>Open match</button></li>)}</ul>}
+    </section>:<section className="es-run-card" aria-label="Assigned match">
+      <h2>{match.names.join(" vs ")}</h2><p>{match.title} · {match.divisionName}</p>
+      <p>{displayDate(match.day)} · {match.time} · {match.court} · {match.timezone}</p>
+      <p><strong>{statuses[match.status]}</strong>{match.flag?" · Desk update: "+officialFlagLabel[match.flag]:null}</p>
+      {match.note&&<p className="es-message">From the desk · {match.note}</p>}
+      {match.outcome&&<p>{outcomeText(match.outcome)}</p>}{match.report&&<p>Reported · {outcomeText(match.report)}</p>}
+      <div className="es-reg-actions">
+        {match.status==="upcoming"&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("start-match",match)}>Start match</button>}
+        {match.status==="playing"&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("official-finish",match)}>Court free</button>}
+        {(match.status==="playing"||match.status==="court-free")&&!editing&&!pending&&
+          <button type="button" className="es-primary" disabled={busy} onClick={()=>setEditing(true)}>Report game scores</button>}
+      </div>
+      {editing&&!pending&&(match.status==="playing"||match.status==="court-free")&&<ScoreEditor key={key(match)} names={match.names}
+        format={match.format} reportOnly busy={busy} onCancel={()=>setEditing(false)} onSave={outcome=>submit(match,outcome)}/>}
+      {match.status!=="verified"&&<details><summary>Report a court issue</summary><div className="es-reg-actions">
+        {(Object.entries(officialFlagLabel) as [OfficialFlag,string][]).filter(([flag])=>!match.finishedAt||flag==="call-desk").map(([flag,label])=>
+          <button type="button" className="es-secondary" key={flag} disabled={busy} onClick={()=>void send("official-flag",match,{flag})}>{label}</button>)}</div>
+        <p>A missing player report alerts the desk. It does not record a walkover.</p></details>}
+    </section>}
+  </>;
+}

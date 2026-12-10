@@ -10,7 +10,7 @@ export type PlayerMatch={
 export function nextPlayerMatch(state:RunState,entryId:string,context?:{eventDay:string;today:string;plan?:Plan}):PlayerMatch|undefined {
   const position=state.pairs.findIndex(pair=>pair.id===entryId);
   if(position<0)return;
-  const open=state.matches.filter(m=>!m.outcome&&(m.a===position||m.b===position)&&
+  const open=state.matches.filter(m=>!m.outcome&&!m.finishedAt&&(m.a===position||m.b===position)&&
     (!context||!!m.startedAt||(m.date??context.eventDay)>=context.today));
   const known=open.filter(m=>m.a>=0&&m.b>=0&&state.pairs[m.a]&&state.pairs[m.b]);
   const scheduled=known.flatMap(m=>m.court&&m.time?[{...m,court:m.court,time:m.time}]:[])

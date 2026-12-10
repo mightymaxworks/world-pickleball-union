@@ -26,7 +26,7 @@ import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
 import { liveDeskFormats } from "./live-availability.ts";
 import { registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
 import { createStandaloneKnockout, MAX_KNOCKOUT_ENTRANTS, MIN_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
-import { assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
+import { assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, matchInPlay, officialFlagLabel, officialFlags, type OfficialFlag, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
 const poolFormat="json_extract(r.division_json,'$.format')='pools'";
 const rosterType=(kind:EntrantKind)=>kind==="singles"?"r.kind='singles'":"r.kind IN ('doubles','mens-doubles','womens-doubles','mixed')";
@@ -87,8 +87,9 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
         match:m.id,day:m.date??String(row.event_date),timezone:String(row.time_zone),court:resource?.name??m.court,
         courtId:m.courtId??resource?.id,time:m.time,minutes:courtMinutes(state,m),revision:Number(row.revision),
         startedAt:m.startedAt,finishedAt:m.finishedAt,estimatedFinishAt:m.estimatedFinishAt,
+        deskNote:m.officialFlag?officialFlagLabel[m.officialFlag.kind]:m.officialReport?"Score awaiting verification":undefined,
         title:matchTitle(state,m.a,m.b),movable:!courtMatchLocked(state,m),
-        state:m.outcome?"Finished" as const:m.startedAt?"In play" as const:"Upcoming" as const,
+        state:m.outcome?"Finished" as const:m.finishedAt?"Awaiting score" as const:matchInPlay(m)?"In play" as const:"Upcoming" as const,
       };
     });
   });
@@ -128,7 +129,7 @@ export async function eventCourtRecommendations(account:string,event:string,incl
         expected:entries.length===2?2:0,
         rosterSize:entries.length===2?(state.entrantKind==="singles"?2:4):0,
         fixed:!targets.has(division)||courtMatchLocked(state,m)||pinned.has(id(m))||pinned.has(m.id),
-        state:m.outcome?"finished" as const:m.startedAt?"playing" as const:"upcoming" as const,
+        state:m.outcome||m.finishedAt?"finished" as const:matchInPlay(m)?"playing" as const:"upcoming" as const,
         actualStart:actual?.date===matchDay?actual.minute:undefined,
         finished:finish?.date===matchDay?finish.minute:undefined,estimatedFinish:eta?.date===matchDay?eta.minute:undefined,rest,
         feeder:m.stage==="knockout"?state.matches.filter(n=>n.stage!=="knockout"||n.round<m.round).map(id):undefined};
@@ -485,7 +486,7 @@ export async function changeEventCourtDelay(account:string,event:string,command:
     if(current&&(day<current.date||day===current.date&&start+offset<current.minute))
       return {issue:"Choose a new start time that’s still ahead."} as const;
     if(current&&current.date===day){
-      const playing=all.flatMap(r=>r.state.matches.filter(m=>m.startedAt&&!m.outcome&&(m.date??r.day)===day&&sameScheduledCourt(plan,{court:targetCourt},m)).map(m=>({r,m})));
+      const playing=all.flatMap(r=>r.state.matches.filter(m=>matchInPlay(m)&&(m.date??r.day)===day&&sameScheduledCourt(plan,{court:targetCourt},m)).map(m=>({r,m})));
       for(const {r,m} of playing){
         const forecast=m.estimatedFinishAt??new Date(Date.parse(m.startedAt!)+(courtMinutes(r.state,m)??0)*60000).toISOString();
         const end=venueMinute(new Date(Math.ceil(Date.parse(forecast)/60000)*60000).toISOString(),r.timezone);
@@ -573,12 +574,17 @@ export async function changeEventCourtDelay(account:string,event:string,command:
   return {ok:true as const,applied:review.changes.length};
 }
 
-export async function changeRun(account:string,event:string,division:string,command:Record<string,unknown>,entrantKind:EntrantKind="doubles",standalone=false) {
+export async function changeRun(account:string,event:string,division:string,command:Record<string,unknown>,entrantKind:EntrantKind="doubles",standalone=false,officialActor?:string) {
+  const delegated=["start-match","official-finish","official-report","official-flag"].includes(String(command.action));
+  if(officialActor&&!delegated||!officialActor&&command.action!=="start-match"&&delegated)return fail(403,"This action isn’t available to this role.");
   const scoped=runScope(entrantKind,standalone);
   const unit=entrantKind==="singles"?"player":"pair";
   const run=await runWorkspace(account,event,division,entrantKind,standalone);
   if(!run)return fail(404,"This division is not available in Run tournament.");
   if(command.revision!==run.revision)return fail(409,"This division changed. Reload before saving.");
+  const officialMatch=officialActor?run.state.matches.find(m=>m.id===command.match&&m.official?.account===officialActor&&m.official.assignedBy===account):undefined;
+  if(officialActor&&!officialMatch)return fail(404,"This match is not assigned to you.");
+  const actor=officialActor??account;
   let state=run.state;
   const nextRevision=run.revision+1;
   let action=command.action;
@@ -586,7 +592,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   let planGuard:{event:number;schedule:number;single?:boolean}|null=null;
   let peerGuard:string|null=null, teamGuard:number|null=null;
   const teamCourts=sharedCourtsEnabled();
-  const initial=run.hasOrganiserRoster||teamCourts||singlesRunEnabled(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
+  const initial=officialActor||state.matches.some(m=>m.finishedAt)||run.hasOrganiserRoster||teamCourts||singlesRunEnabled(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
   async function checkEventRecovery(next:RunState,operation=command.action){
     if(!initial||(!initial.matches.some(m=>m.court)&&!next.matches.some(m=>m.court)))return;
     const [team,players,live]=await Promise.all([
@@ -608,7 +614,67 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(operation==="start-match")return changed.map(slot=>startRecoveryIssue(slot,all,new Date().toISOString())).find(Boolean)??planned;
     return planned??(operation==="score"?undefined:moveRecoveryIssue(changed,all,run!.timezone));
   }
-  if(action==="set-match-formats"){
+  if(action==="official-assign"){
+    if(standalone)return fail(422,"Official reporting isn’t enabled for this format.");
+    const match=state.matches.find(m=>m.id===command.match);
+    if(!match?.court||!match.time||!state.pairs[match.a]||!state.pairs[match.b]||match.outcome||match.officialReport)
+      return fail(422,"Choose an assigned-court match without a submitted result.");
+    const code=typeof command.playerCode==="string"?command.playerCode.trim().toUpperCase():null;
+    if(code===null)return fail(400,"Enter a WPU Passport ID, or remove the assignment.");
+    const old=match.official;
+    if(code){
+      if(!/^WPU-[A-F0-9]{32}$/.test(code))return fail(422,"Enter the official’s complete WPU Passport ID.");
+      const [person]=await queryD1(`SELECT a.id,n.display_name FROM wpu_player_profiles p
+        JOIN wpu_persons n ON n.id=p.person_id JOIN wpu_accounts a ON a.person_id=n.id AND a.status='active'
+        WHERE p.public_player_code=? AND EXISTS(SELECT 1 FROM wpu_auth_emails x WHERE x.account_id=a.id AND x.verified_at IS NOT NULL)
+        ORDER BY a.id LIMIT 1`,[code]);
+      if(!person)return fail(422,"No active verified Passport matches this ID.");
+      const official=String(person.id);
+      const identities=await divisionBookingPlayers(event,state);
+      const [id]=await queryD1("SELECT person_id FROM wpu_accounts WHERE id=?",[official]);
+      if([match.a,match.b].some(i=>identities.get(state.pairs[i].id)?.includes(String(id?.person_id))))
+        return fail(422,"Assign an official who is not playing in this match.");
+      match.official={account:official,assignedBy:account,name:String(person.display_name)};
+    }else delete match.official;
+    action="schedule";detail={kind:"official-assignment",match:match.id,previous:old?.account,assigned:match.official?.account};
+  }else if(action==="official-finish"||action==="official-report"||action==="official-flag"){
+    const match=officialMatch!;
+    if(match.outcome||!match.court||!match.time)return fail(409,"This match is no longer open for reporting.");
+    const at=new Date().toISOString();
+    if(action==="official-flag"){
+      if(!officialFlags.includes(command.flag as OfficialFlag))return fail(422,"Choose a court update to report.");
+      if(match.finishedAt&&command.flag!=="call-desk")return fail(409,"This court has already been released.");
+      match.officialFlag={kind:command.flag as OfficialFlag,at};
+    }else{
+      if(!match.startedAt)return fail(409,"Start the match before marking the court free or reporting scores.");
+      if(action==="official-finish"&&match.finishedAt)return {ok:true as const,run};
+      if(action==="official-report"){
+        const outcome=parseOutcome(command.outcome,match.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool);
+        if(!outcome||outcome.kind==="walkover"||typeof command.receipt!=="string"||!/^[a-f0-9-]{36}$/.test(command.receipt))
+          return fail(422,"Enter the scores of the completed games. Ask the desk to record a walkover.");
+        if(match.officialReport)return fail(409,"A report is already waiting for the desk.");
+        match.officialReport={id:command.receipt,outcome,at,name:match.official!.name};
+        delete match.officialNote;
+      }
+      match.finishedAt??=at;delete match.estimatedFinishAt;
+    }
+    detail={kind:action,match:match.id,report:action==="official-report"?match.officialReport:undefined,flag:match.officialFlag};
+    action="schedule";
+  }else if(action==="official-return"||action==="official-clear-flag"){
+    const match=state.matches.find(m=>m.id===command.match);
+    if(!match||match.outcome||action==="official-return"&&(!match.officialReport||match.officialReport.id!==command.receipt))
+      return fail(409,"This report changed. Reload before reviewing it.");
+    if(action==="official-return"){
+      const reason=typeof command.reason==="string"?command.reason.trim():"";
+      if(!reason||reason.length>300)return fail(422,"Tell the official what to check before submitting again.");
+      detail={kind:action,match:match.id,report:match.officialReport,reason};
+      match.officialNote=reason;match.returnedOfficialReceipt=match.officialReport?.id;delete match.officialReport;
+    }else{
+      detail={kind:action,match:match.id,flag:match.officialFlag};
+      delete match.officialFlag;
+    }
+    action="schedule";
+  }else if(action==="set-match-formats"){
     if(state.matches.some(m=>m.startedAt||m.outcome)||state.pools?.knockout)return fail(409,"Match formats are locked once play starts.");
     const formats=parseMatchFormats(command.formats);
     if(!formats||!standalone&&!run.poolFormat&&formats.knockout!==1)return fail(422,"Choose one game or best of three for each available stage.");
@@ -722,13 +788,18 @@ export async function changeRun(account:string,event:string,division:string,comm
     const match=state.matches.find(m=>m.id===command.match);
     if(!match?.court||!match.time||match.outcome||match.a<0||match.b<0)return fail(422,"Choose a scheduled match with both entries assigned.");
     if(match.startedAt)return {ok:true as const,run};
+    if(officialActor){
+      const clock=venueMinute(new Date().toISOString(),run.timezone),day=match.date??run.eventDate;
+      if(!clock||clock.date<day||clock.date===day&&clock.minute<timeMinutes(match.time))
+        return fail(409,"This match is not due yet. Ask the desk to approve an earlier start.");
+    }
     const {peers,players,guard,check,workspace}=await liveCourtContext(account,event,division,state,run.eventDate);
     if(workspace)planGuard={event:workspace.eventRevision,schedule:workspace.revision};
-    const other=state.matches.find(m=>m.id!==match.id&&m.startedAt&&!m.outcome&&
+    const other=state.matches.find(m=>m.id!==match.id&&matchInPlay(m)&&
       (sameScheduledCourt(check.plan,m,match)||[m.a,m.b].some(i=>i===match.a||i===match.b)));
     if(other)return fail(422,"Another match is already in play on that court or for one of these "+unit+"s.");
     const playing=[match.a,match.b].flatMap(i=>players.get(state.pairs[i].id)??[]);
-    for(const peer of peers)if(peer.state.matches.some(m=>m.startedAt&&!m.outcome&&
+    for(const peer of peers)if(peer.state.matches.some(m=>matchInPlay(m)&&
       (sameScheduledCourt(check.plan,m,match)||
         participantOverlap(playing,[m.a,m.b].flatMap(i=>players.get(peer.state.pairs[i]?.id)??[])))))
       return fail(422,"This court or one of the players is already in play in "+peer.name+".");
@@ -753,14 +824,17 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else if(action==="court-estimate"){
     const match=state.matches.find(m=>m.id===command.match);
     const minutes=command.minutes;
-    if(!match?.startedAt||match.outcome)return fail(409,"This match is no longer in play.");
+    if(!match||!matchInPlay(match))return fail(409,"This match is no longer in play.");
     if(minutes!==null&&(typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<1||minutes>120))
       return fail(400,"Enter 1 to 120 minutes remaining, or clear the estimate.");
     match.estimatedFinishAt=minutes===null?undefined:new Date(Date.now()+minutes*60000).toISOString();
     action="schedule";detail={kind:"court-estimate",match:match.id,estimatedFinishAt:match.estimatedFinishAt};
   }else if(action==="score"){
     const match=state.matches.find(m=>m.id===command.match);
-    const outcome=parseOutcome(command.outcome,match?.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool);
+    const reported=match?.officialReport;
+    if(reported&&command.officialReceipt!==reported.id)return fail(409,"Review or return the official’s report before entering a different score.");
+    if(command.officialReceipt!==undefined&&reported?.id!==command.officialReceipt)return fail(409,"This score report changed before verification.");
+    const outcome=parseOutcome(reported?.outcome??command.outcome,match?.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool);
     if(!match?.court||!outcome||match.a<0||match.b<0)return fail(422,"Choose a scheduled match with both entries assigned, and enter a valid completed score or walkover.");
     if(JSON.stringify(match.outcome)===JSON.stringify(outcome))return {ok:true as const,run};
     if(state.pools?.knockout&&match.stage!=="knockout")return fail(409,"Pool results are locked because the knockout draw is official.");
@@ -774,8 +848,10 @@ export async function changeRun(account:string,event:string,division:string,comm
         return fail(409,"A later knockout round has already started or been scored. This correction needs an official review.");
       action="correct";
       detail={match:match.id,previous,outcome,reason};
-    }else detail={match:match.id,outcome};
-    if(!previous&&match.startedAt)match.finishedAt=new Date().toISOString();
+    }else detail={match:match.id,outcome,...(reported?{kind:"official-score-verified",report:reported}: {})};
+    if(!previous&&match.startedAt)match.finishedAt??=new Date().toISOString();
+    if(reported)match.acceptedOfficialReceipt=reported.id;
+    delete match.officialReport;delete match.officialNote;delete match.officialFlag;
     match.estimatedFinishAt=undefined;
     match.outcome=outcome;
     if(match.stage==="knockout")state.matches=[...state.matches.filter(m=>m.stage!=="knockout"),...knockoutMatches(state)];
@@ -795,6 +871,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     const issue=await checkEventRecovery(state);
     if(issue)return fail(422,issue);
   }
+  const activeOfficial=officialActor?"AND EXISTS(SELECT 1 FROM wpu_accounts official JOIN wpu_auth_emails email ON email.account_id=official.id AND email.verified_at IS NOT NULL WHERE official.id=? AND official.status='active')":"";
   const currentTeams=teamGuard!==null?`AND ${teamCourtRevisionGuard("e.id")}=?`:"";
   const currentPlan=planGuard?`AND e.revision=? AND coalesce((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=?
     ${planGuard.single?`AND json_array_length(e.published_json,'$.programme.divisions')=1 AND
@@ -812,7 +889,7 @@ export async function changeRun(account:string,event:string,division:string,comm
        AND t.status='confirmed' AND ${entryShape(entrantKind)} AND t.id IN (SELECT value FROM json_each(?))`;
   const rows=await queryD1(`INSERT INTO wpu_tournament_runs(event_id,division_id,revision,state_json,public_json,public_revision,actor_account_id,action,detail_json)
     SELECT r.event_id,r.division_id,?,?,?,?,?,?,? ${fromRegistration}
-    WHERE ${scoped} AND r.division_id=? ${currentPlan} ${currentPeers} ${currentTeams} AND
+    WHERE ${scoped} AND r.division_id=? ${currentPlan} ${currentPeers} ${currentTeams} ${activeOfficial} AND
       (? IS NULL OR (r.closes_at<=unixepoch() AND NOT ${activeOffers} AND
         (${lockedEntries})=?
         ${run.externalRoster?"AND (? IS NULL OR (SELECT receipt FROM wpu_event_external_rosters WHERE event_id=r.event_id AND division_id=r.division_id)=?)":""}))
@@ -821,7 +898,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       public_revision=coalesce(excluded.public_revision,wpu_tournament_runs.public_revision),
       actor_account_id=excluded.actor_account_id,action=excluded.action,detail_json=excluded.detail_json
     WHERE wpu_tournament_runs.revision=? RETURNING revision`,
-    [nextRevision,JSON.stringify(state),publish,publish?nextRevision:null,account,action,JSON.stringify(detail),event,account,division,...(planGuard?[planGuard.event,planGuard.schedule]:[]),...(peerGuard!==null?[peerGuard]:[]),...(teamGuard!==null?[teamGuard]:[]),
+    [nextRevision,JSON.stringify(state),publish,publish?nextRevision:null,actor,action,JSON.stringify(detail),event,account,division,...(planGuard?[planGuard.event,planGuard.schedule]:[]),...(peerGuard!==null?[peerGuard]:[]),...(teamGuard!==null?[teamGuard]:[]),...(officialActor?[officialActor]:[]),
       lockIds?1:null,JSON.stringify(lockIds??[]),lockIds?.length??0,...(run.externalRoster?[externalReceipt?.receipt??null,externalReceipt?.receipt??null]:[]),run.revision]);
   if(!rows.length)return fail(409,"The roster or workspace changed. Reload before saving.");
   return {ok:true as const,run:await runWorkspace(account,event,division,entrantKind,standalone)};
