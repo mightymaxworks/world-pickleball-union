@@ -310,7 +310,12 @@ export async function verifyGuidedWorkspace({base,organiser,title}){
       assert.equal(await back.getAttribute("href"),"/event-studio?workspace=guided");
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
       await page.goto(base+"/event-studio?workspace=guided");
+      await page.getByRole("heading",{name:/Match day, in focus/}).waitFor();
       await page.getByRole("button",{name:new RegExp(title)}).click();
+      const header=page.locator("[data-guided] .es-connected-head");
+      const nav=page.locator("[data-guided] .es-connected-nav");
+      assert.equal(await header.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 37)");
+      assert.equal(await nav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 37)");
       const guide=page.locator(".es-connected-guide");
       const writes=[];
       page.on("request",r=>{if(r.method()==="POST")writes.push(r.url());});

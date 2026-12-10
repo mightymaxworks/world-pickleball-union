@@ -298,12 +298,14 @@ export default function Studio({organisations,initialEvents,connected=false,guid
       eventFilter==="public"&&e.publishedRevision!==null||
       eventFilter==="past"&&e.publishedRevision!==null&&!!e.draft.date&&e.draft.date<localDate)&&
       (e.draft.title||"Untitled event").toLowerCase().includes(eventSearch.trim().toLowerCase()));
-    return <div className={"es-start es-workspace-home"+(connected?" es-connected-lobby":"")}>
-      <section className="es-start-top"><div><p className="es-kicker">Event Studio · <strong>{organiser.name}</strong></p><h1>Your events</h1>
+    return <div className={"es-start es-workspace-home"+(connected?" es-connected-lobby":"")+(guided?" es-new-entrance":"")}>
+      <section className="es-start-top"><div>{guided&&<span className="es-entrance-badge">New workspace</span>}<p className="es-kicker">Event Studio · <strong>{organiser.name}</strong></p><h1>{guided?<><span>Match day,</span><br/>in focus.</>:"Your events"}</h1>
         <p>Pick up where you left off, or start a new event.</p>
         {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
         <div className="es-actions"><button className="es-primary" onClick={()=>start([],true)}>Create a tournament</button>
-        <button className="es-secondary" aria-expanded={occasionTemplates} onClick={()=>setOccasionTemplates(v=>!v)}>Other event types</button></div></div>
+        <button className="es-secondary" aria-expanded={occasionTemplates} onClick={()=>setOccasionTemplates(v=>!v)}>Other event types</button>
+        {connected&&!guided&&<Link className="es-secondary" href="/event-studio?workspace=guided">Try the new workspace</Link>}
+        {guided&&<Link className="es-secondary" href="/event-studio">Use the current workspace</Link>}</div></div>
         {organisations.length>1&&<div className="es-org-switch"><label htmlFor="es-organisation">Hosting organisation</label>
           <select id="es-organisation" value={organisation} onChange={e=>setOrganisation(e.target.value)}>
             {organisations.map(o=><option value={o.id} key={o.id}>{o.name}</option>)}
@@ -312,6 +314,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
       {occasionTemplates&&<section><h2>Start with an event type</h2><div className="es-templates">{templates.slice(1).map(t=><button className="es-template" key={t.title} onClick={()=>start(t.kinds)}>
         <strong>{t.title}</strong><span>{t.description}</span></button>)}</div></section>}
       <section className="es-saved" aria-label="Your event list">
+        {guided&&<h2>Your events</h2>}
         <div className="es-home-filters"><nav className="es-studio-sections" aria-label="Filter events">
           {([["all","All events"],["draft","Drafts"],["public","Published"],["past","Past"],["archived","Deleted"]] as const).map(([key,label])=><button key={key} type="button" className="es-section-tab" aria-pressed={eventFilter===key} onClick={()=>setEventFilter(key)}>{label}</button>)}
         </nav><label>Find an event<input type="search" value={eventSearch} onChange={e=>setEventSearch(e.target.value)} placeholder="Event name"/></label></div>
