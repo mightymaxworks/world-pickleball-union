@@ -68,10 +68,10 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
       {guide&&<aside className="es-connected-guide" aria-labelledby="es-guide-heading">
         <div><p className="es-guide-kicker">Workspace guide · {workspaceModes.find(m=>m.id===mode)?.label}</p>
           <h2 id="es-guide-heading" tabIndex={-1}>{guide.title}</h2><p>{guide.detail}</p></div>
-        {guide.action&&guide.to&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>onGuide?.(guide.to!)}>{guide.action}</button>}
+        {guide.action&&guide.to&&<button className={guide.to.setup?"es-primary":"es-secondary"} type="button" disabled={busy} onClick={()=>onGuide?.(guide.to!)}>{guide.action}</button>}
       </aside>}
-      {guided&&view==="home"&&milestones.some(m=>m.detail)&&<section className="es-studio-milestones" aria-label="Event at a glance">
-        {boardViews.filter(m=>m.view!=="home"&&m.detail).map(m=><button key={m.view} type="button" disabled={busy} onClick={()=>onView(m.view)}>
+      {guided&&!rehearsalNeedsSetup&&view==="home"&&milestones.some(m=>m.detail&&(mode!=="rehearse"||m.view!=="results"))&&<section className="es-studio-milestones" aria-label="Event at a glance">
+        {boardViews.filter(m=>m.view!=="home"&&m.detail&&(mode!=="rehearse"||m.view!=="results")).map(m=><button key={m.view} type="button" disabled={busy} onClick={()=>onView(m.view)}>
           <span>{m.label}</span><strong>{m.detail}</strong>
         </button>)}
       </section>}

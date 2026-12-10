@@ -1,6 +1,6 @@
 import type { LiveProgress, Mode, PracticeProgress, View } from "./workspace.ts";
 
-export type GuideDestination = {view:View; mode?:Mode};
+export type GuideDestination = {view:View; mode?:Mode; setup?:boolean};
 export type GuideStep = {title:string; detail:string; action?:string; to?:GuideDestination};
 type Input = {mode:Mode;view:View;hasDivisions:boolean;published:boolean;practiceReady:boolean;practice?:PracticeProgress;live?:LiveProgress};
 const guide = (input:Input,title:string,detail:string,action?:string,to?:GuideDestination):GuideStep => {
@@ -21,7 +21,7 @@ export function workspaceGuide(input:Input):GuideStep {
       g("Finish preparing the event","There are no real results yet. Use Rehearse to practise scoring without publishing anything.","Open Rehearse",{mode:"rehearse",view:"results"});
   }
   if(input.mode==="rehearse"){
-    if(!input.practiceReady)return g("Set up a private rehearsal","Choose entries and timing below. Rehearsal stays separate from the real event.");
+    if(!input.practiceReady)return {title:"Set up a private rehearsal",detail:"Choose your entries and timing to begin. Nothing goes live.",action:"Set up rehearsal",to:{view:v,setup:true}};
     if(v==="results"&&input.practice&&!input.practice.scored)
       return input.practice.blockers?g("Check practice court conflicts","No practice matches are scored. Review the scheduling issues before trying a practice score.","Review court conflicts",{view:"courts"}):
         g("No practice matches scored yet","Enter a sample score to see how it appears here. Nothing is recorded in Live.","Open a practice match",{view:"home"});

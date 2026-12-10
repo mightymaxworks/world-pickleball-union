@@ -11,6 +11,7 @@ import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
 import Entries, { type EntryTarget, type EntryWorkspace } from "./entries";
 import EventShare from "./event-share";
+import type { PracticeScoreHandle } from "./rehearsal";
 import LaunchReadiness from "./launch-readiness";
 import EventLaunch from "./event-launch";
 import RunTournament from "./run-tournament";
@@ -84,6 +85,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
   const [entryWorkspace,setEntryWorkspace]=useState<EntryWorkspace>();
   const [entryTarget,setEntryTarget]=useState<EntryTarget>();
   const [entryRefresh,setEntryRefresh]=useState(0);
+  const rehearsalScore=useRef<PracticeScoreHandle>(null);
   const overviewHeading=useRef<HTMLHeadingElement>(null);
   const [audience,setAudience]=useState<"player"|"spectator">("player");
   const [openActivity,setOpenActivity]=useState<string|null>(null);
@@ -506,10 +508,16 @@ export default function Studio({organisations,initialEvents,connected=false,guid
     view={workspaceView} rehearsalNeedsSetup={rehearsalNeedsSetup} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
     milestones={summary} showNewton={!teamPractice}
     guided={guided}
-    guide={guided&&view==="edit"&&!settings&&!review&&!teamPractice&&!rehearsalCopyOpen&&!courtFocus?workspaceGuide({
+    guide={guided&&view==="edit"&&!settings&&!review&&!teamPractice&&!rehearsalCopyOpen&&!courtFocus&&(mode!=="rehearse"||rehearsalNeedsSetup||!draft.divisions.some(d=>d.kind!=="team"))?workspaceGuide({
       mode,view:workspaceView,hasDivisions:!!draft.divisions.length,published:isPublic,practiceReady:!rehearsalNeedsSetup,practice:practiceProgress,live:liveProgress,
     }):undefined}
     onGuide={target=>{
+      if(target.setup){
+        const section=document.getElementById("es-rehearsal-setup");
+        section?.focus({preventScroll:true});
+        section?.scrollIntoView({block:"start"});
+        return;
+      }
       if(target.mode==="rehearse"&&scheduleDirty&&!liveCourtCopy){chooseMode("rehearse");return;}
       if(target.mode&&target.mode!==mode)chooseMode(target.mode);
       chooseView(target.view);
@@ -528,7 +536,10 @@ export default function Studio({organisations,initialEvents,connected=false,guid
     {current.draft.divisions.some(d=>d.kind!=="team")&&view==="edit"&&!settings&&!review&&!rehearsalCopyOpen&&!teamPractice&&
       <LaunchReadiness key={current.id} event={current.id} mode={mode} view={workspaceView} busy={busy||savingDraft||dirty||scheduleDirty}
         refresh={[current.revision,planningRefresh,entryRefresh,launchRefresh,scheduleDirty,liveProgress?.scheduled,liveProgress?.scored].join(":")}
-        practice={practiceProgress} openView={chooseView} startRehearsal={()=>{chooseMode("rehearse");chooseView("home");}}/>}
+        guided={guided} practice={practiceProgress} openView={chooseView}
+        openPracticeMatch={()=>{if(!rehearsalScore.current?.open())return false;chooseView("home");return true;}}
+        startRehearsal={target=>{chooseMode("rehearse");if(!scheduleDirty)chooseView(target);}}
+        reviewLive={()=>{chooseMode("live");chooseView("home");}}/>}
     {editor}
     {settings&&section==="competition"&&view==="edit"&&<p className="es-format-save" role="status">{draftFeedback}</p>}
     {drawEditorVisible&&<section className="es-draw-format es-division-formats" aria-label="Division draw formats">
@@ -609,14 +620,14 @@ export default function Studio({organisations,initialEvents,connected=false,guid
       onExit={()=>{setLiveCourtProposal(undefined);setLiveDivision(liveCourtCopy.snapshot.division);chooseView("courts");chooseMode("live");}}
       onReview={proposal=>{setLiveCourtProposal(proposal);setLiveDivision(proposal.division);chooseView("courts");chooseMode("live");}}
       onFullRehearsal={()=>{setPracticeStarted(true);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);chooseView("courts");}}/>}
-    {practiceVisible&&mode==="rehearse"&&!rehearsalCopyOpen&&!teamPractice&&(!guided||workspaceView==="home")&&<div className="es-team-launch">
+    {practiceVisible&&mode==="rehearse"&&!rehearsalCopyOpen&&!teamPractice&&(!guided||workspaceView==="home"&&draft.divisions.some(d=>d.kind==="team"))&&<div className="es-team-launch">
       <button type="button" className="es-secondary" onClick={()=>{setTeamRehearsal("open");setNewton(false);chooseView("home");}}>
         {teamRehearsal==="closed"?"Resume team event rehearsal":"Try team event rehearsal"}
       </button>
     </div>}
     {teamRehearsal!=="never"&&<div hidden={!teamPractice}><TeamRehearsal key={current.id} view={workspaceView} onView={chooseView}
       onExit={()=>{setTeamRehearsal("closed");chooseView("home");}}/></div>}
-    {practiceStarted&&<div hidden={!practiceVisible||rehearsalCopyOpen||teamPractice}><RehearsalWorkspace key={current.id+":"+(schedulePreview?.version??0)} initialPlan={schedulePreview?.plan} initialPreview={schedulePreview?.initial} draft={draft} event={!dirty?current:undefined}
+    {practiceStarted&&<div id={rehearsalNeedsSetup?"es-rehearsal-setup":undefined} tabIndex={rehearsalNeedsSetup?-1:undefined} hidden={!practiceVisible||rehearsalCopyOpen||teamPractice}><RehearsalWorkspace scoreRequestRef={rehearsalScore} key={current.id+":"+(schedulePreview?.version??0)} initialPlan={schedulePreview?.plan} initialPreview={schedulePreview?.initial} draft={draft} event={!dirty?current:undefined}
       onSaveEvent={()=>void save("save")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}
       onOpenSchedule={()=>{chooseMode("prepare");chooseView("courts");}} onClose={()=>chooseMode("prepare")}
       connected={{onManagePlayers:()=>{chooseMode("prepare");chooseView("entries");},destination:rehearsalNeedsSetup?workspaceView:undefined,visible:practiceVisible&&!rehearsalCopyOpen&&!teamPractice,view:practiceView(workspaceView),changeView:v=>chooseView(rehearsalView(v)),division:divisionId,onDivision:setDivision,day:practiceDay,onDay:setPracticeDay,allCourts:allPracticeCourts,onAllCourts:setAllPracticeCourts,

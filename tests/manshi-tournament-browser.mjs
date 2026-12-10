@@ -353,28 +353,37 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     await page.goto(base+"/event-studio?workspace=guided");
     await page.getByRole("button",{name:new RegExp(title)}).click();
     const mode=name=>page.getByRole("button",{name,exact:true});
-    await mode("Live").click();
-    await page.getByRole("button",{name:"Continue rehearsal",exact:true}).click();
+    await mode("Rehearse").click();
+    await page.getByLabel("View",{exact:true}).selectOption("draw");
+    const setup=page.getByRole("button",{name:"Set up rehearsal",exact:true});
+    await setup.waitFor();
+    assert.equal(await setup.isEnabled(),true);
+    assert.equal(await page.getByRole("button",{name:"Open practice draw",exact:true}).count(),0,"Setup must not show disabled task buttons");
+    assert.equal(await page.getByRole("button",{name:"Try team event rehearsal",exact:true}).count(),0);
+    await setup.click();
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),"es-rehearsal-setup");
+    await page.getByText(/You’ll go straight there after setup/).filter({hasText:"Draw"}).waitFor();
     await page.getByRole("button",{name:"Start rehearsal",exact:true}).click();
     const checklist=page.getByRole("region",{name:"Rehearsal checklist"});
-    for(const [open,confirm,count] of [
-      ["Open practice draw","Confirm draw review",1],["Open practice courts","Confirm court review",2],
-    ]){
-      await checklist.getByRole("button",{name:open,exact:true}).click();
-      await checklist.getByRole("button",{name:confirm,exact:true}).click();
-      await checklist.getByText(count+" of 3 complete",{exact:true}).waitFor();
-    }
+    await checklist.getByRole("button",{name:"Confirm draw review",exact:true}).click();
+    await checklist.getByText("1 of 3 complete",{exact:true}).waitFor();
+    await page.reload();
+    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await mode("Live").click();
+    await page.getByRole("button",{name:"Continue rehearsal",exact:true}).click();
+    await page.getByText(/You’ll go straight there after setup/).filter({hasText:"Courts"}).waitFor();
+    await page.getByRole("button",{name:"Start rehearsal",exact:true}).click();
+    await checklist.getByRole("button",{name:"Confirm court review",exact:true}).click();
+    await checklist.getByText("2 of 3 complete",{exact:true}).waitFor();
     await checklist.getByRole("button",{name:"Open a practice match",exact:true}).click();
-    await page.getByRole("button",{name:"Enter score",exact:true}).first().click();
     const score=page.getByRole("dialog",{name:"Enter score"});
     const inputs=score.getByRole("spinbutton");
     await inputs.nth(0).fill("11");await inputs.nth(1).fill("6");
     await score.getByRole("button",{name:"Save score",exact:true}).click();
+    await checklist.getByText(/won · 11–6/).waitFor();
     await checklist.getByRole("button",{name:"Confirm practice score",exact:true}).click();
     await checklist.getByText("3 of 3 complete",{exact:true}).waitFor();
-    await page.reload();
-    await page.getByRole("button",{name:new RegExp(title)}).click();
-    await mode("Live").click();
+    await checklist.getByRole("button",{name:"Open Live readiness",exact:true}).click();
     await page.getByRole("button",{name:"Review Go Live",exact:true}).click();
     const review=page.getByRole("dialog",{name:"Go Live review"});
     assert.equal(await review.getByRole("button",{name:"Go Live",exact:true}).isEnabled(),false);

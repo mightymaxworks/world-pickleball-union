@@ -22,7 +22,7 @@ import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import {compareCourtSlots,type CourtImpact,type CourtSlotChange,type PracticeProgress,type PracticeView,type View} from "@/lib/events/workspace.ts";
 
 import TimeSelect from "./time-select";
-import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, type Ref, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { formatLabels, gameLines, isActive, makeDraw, readyWave, playersOnLine, resolve, slotId, standings, eligibleStandings, type Division, type Draw, type Entry, type Game, type Group, type Result, type Source } from "@/lib/rehearsal/draw";
 import { courtHours, playerLabel, sample, type Fixture, type Settings } from "@/lib/rehearsal/fixture";
 import { absolute, clock, courtDropTarget, dayLabel, makeRoom, minute, moveSlots, scanConflicts, suggestTimes, type Schedule, type Slot } from "@/lib/rehearsal/schedule";
@@ -62,9 +62,10 @@ function clearDrop(e:DragEvent<HTMLElement>){
 }
 function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
 
+export type PracticeScoreHandle={open:()=>boolean};
 type ConnectedPractice={onManagePlayers:()=>void;destination?:View;visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
   allCourts:boolean;onAllCourts:(enabled:boolean)=>void;preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
-export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected,initialPlan,initialPreview}:{initialPlan?:string;initialPreview?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean};draft?:EventDraft;event?:EventRecord;
+export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected,initialPlan,initialPreview,scoreRequestRef}:{scoreRequestRef?:Ref<PracticeScoreHandle>;initialPlan?:string;initialPreview?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean};draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
   const [lab,setLab]=useState<Rehearsal|null>(()=>initialPreview?createRehearsal(initialPreview.fixture):null);
   const [source,setSource]=useState<DraftSource|undefined>(initialPreview?.source);
@@ -128,8 +129,20 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const practiceEntries=current?.entries.length??0,groupCount=groups.length,scoreCount=played.size;
   const practiceBlockers=issues.length+hard.length+blockedDraws.length;
   const manualScores=lab?.manual?.size??0;
-  useEffect(()=>{reportProgress?.(lab?{entries:practiceEntries,groups:groupCount,issues:remaining,blockers:practiceBlockers,scored:scoreCount,manual:manualScores}:undefined);},
-    [reportProgress,lab,practiceEntries,groupCount,remaining,practiceBlockers,scoreCount,manualScores]);
+  const lastManual=lab?.manual&&[...lab.manual.keys()].at(-1);
+  const lastScore=lastManual===undefined?undefined:played.get(lastManual);
+  const sampleScore=lastScore?(lastScore.walkover?lastScore.winner.name+" · Walkover":lastScore.winner.name+" won · "+lastScore.scores.map(line=>line.join("–")).join(", ")):undefined;
+  useImperativeHandle(scoreRequestRef,()=>({open(){
+    if(!lab||!current||!connected)return false;
+    for(const division of [current,...lab.draw.divisions.filter(d=>d.id!==current.id)]){
+      if(division.unit==="teams")continue;
+      const match=readyWave(lab.draw,division.id,played).find(game=>!(game.group&&division.poolPlan?.certified)&&!("error" in rehearsalMatchStatus(lab,game.id,played)));
+      if(match){connected.onDivision(division.id);setShowMatchFormats(false);setScoreError("");setScoreMatch(match.id);return true;}
+    }
+    return false;
+  }}),[lab,current,connected,played]);
+  useEffect(()=>{reportProgress?.(lab?{entries:practiceEntries,groups:groupCount,issues:remaining,blockers:practiceBlockers,scored:scoreCount,manual:manualScores,sampleScore}:undefined);},
+    [reportProgress,lab,practiceEntries,groupCount,remaining,practiceBlockers,scoreCount,manualScores,sampleScore]);
   const nameOf=(d:string)=>lab?.draw.divisions.find(x=>x.id===d)?.name??"Division";
 
   const [poolStages,setPoolStages]=useState<Record<string,BuilderView>>({});

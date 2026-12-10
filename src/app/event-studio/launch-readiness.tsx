@@ -6,16 +6,15 @@ import type { Mode, PracticeProgress, View } from "@/lib/events/workspace";
 import WorkspacePanel from "./workspace-panel";
 
 const endpoint="/api/event-studio/run";
-export default function LaunchReadiness({event,mode,view,busy,refresh,practice,openView,startRehearsal}:{
+export default function LaunchReadiness({event,mode,view,busy,refresh,practice,openView,openPracticeMatch,startRehearsal,reviewLive,guided}:{
   event:string;mode:Mode;view:View;busy:boolean;refresh:string;practice?:PracticeProgress;
-  openView:(view:View)=>void;startRehearsal:()=>void;
+  openView:(view:View)=>void;openPracticeMatch:()=>boolean;startRehearsal:(target:View)=>void;reviewLive:()=>void;guided:boolean;
 }){
   const [status,setStatus]=useState<Readiness|null>();
   const [problem,setProblem]=useState("");
   const [working,setWorking]=useState(false);
   const [review,setReview]=useState(false);
   const [confirmed,setConfirmed]=useState(false);
-  const [seen,setSeen]=useState<Partial<Record<RehearsalStep,string>>>({});
   const [retry,setRetry]=useState(0);
   const [loaded,setLoaded]=useState("");
   const active=mode==="rehearse"||mode==="live";
@@ -47,25 +46,35 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
     }catch(e){setProblem(e instanceof Error?e.message:"Couldn’t save. Try again.");}
     finally{setWorking(false);}
   }
-  function visit(step:RehearsalStep,target:View){
-    if(!status||!fresh)return;
-    setSeen(previous=>({...previous,[step]:status.basis[step]}));openView(target);
+  const next=incomplete[0];
+  const target:View=next==="score"?"home":next??"home";
+  const canRecord=!!practice&&(next==="score"?Boolean(practice.sampleScore):view===target||next==="draw"&&view==="groups");
+  const label=next==="draw"?"Open practice draw":next==="courts"?"Open practice courts":"Open a practice match";
+  function openNext(){
+    setProblem("");
+    if(next!=="score"){openView(target);return;}
+    if(!openPracticeMatch())setProblem("No practice match is ready to score. Check the draw or choose another division.");
   }
   if(status.confirmed)return <p role="status" className="es-launch-ready"><strong>Live play authorised.</strong> No rehearsal scores were carried over.</p>;
+  if(rehearsal&&!practice)return <p className="es-rehearsal-check-preview">
+    <strong>{3-incomplete.length} of 3 rehearsal checks complete.</strong>{" "}
+    {next?<>Next after setup: {rehearsalLabels[next]}.</>:
+      <>You can go straight to review. <button type="button" className="es-secondary" onClick={reviewLive}>Open Live readiness</button></>}
+    {!guided&&next&&<> <a href="#es-rehearsal-setup">Set up rehearsal</a></>}
+  </p>;
   return <section className="es-launch-checklist" aria-label={rehearsal?"Rehearsal checklist":"Live launch readiness"}>
     <header><div><h2>{rehearsal?"Rehearsal checklist":"Before live play"}</h2>
       <p>{rehearsal?"Private practice only. Complete the three checks to unlock Go Live review.":"You can check in players and prepare the real draw and courts. Starting or scoring a real match requires Go Live confirmation."}</p></div>
-      <span>{3-incomplete.length} of 3 complete</span></header>
-    {rehearsal?<ol>{rehearsalSteps.map(step=>{
-      const target=step==="score"?"home":step;
-      const canRecord=!!practice&&(step==="score"?Boolean(practice.manual):seen[step]===status.basis[step]&&view===target);
-      const label=step==="draw"?"Open practice draw":step==="courts"?"Open practice courts":"Open a practice match";
-      return <li key={step}><span><strong>{rehearsalLabels[step]}</strong> · {status.checks[step]?"Complete":"To do"}</span>
-        {!status.checks[step]&&(canRecord?<button type="button" className="es-secondary" disabled={controlsDisabled}
-          onClick={()=>void save("save-rehearsal",[step])}>Confirm {step==="score"?"practice score":step==="draw"?"draw review":"court review"}</button>:
-          <button type="button" className="es-secondary" disabled={controlsDisabled||!practice} onClick={()=>visit(step,target)}>{label}</button>)}</li>;
-    })}</ol>:incomplete.length?<button type="button" className="es-primary" onClick={startRehearsal}>Continue rehearsal</button>:
-      status.blockers.length?<ul>{status.blockers.map(blocker=><li key={blocker}>{blocker}</li>)}</ul>:
+      <span aria-live="polite">{3-incomplete.length} of 3 complete</span></header>
+    {rehearsal?<><ol>{rehearsalSteps.map(step=><li key={step}><span><strong>{rehearsalLabels[step]}</strong> · {status.checks[step]?"Complete":step===next?"Up next":"Later"}</span>
+      {step===next&&(canRecord?<div className="es-rehearsal-check-action">
+        {step==="score"&&<p role="status">Practice result: <strong>{practice?.sampleScore}</strong></p>}
+        <button type="button" className="es-primary" disabled={controlsDisabled}
+          onClick={()=>void save("save-rehearsal",[step])}>Confirm {step==="score"?"practice score":step==="draw"?"draw review":"court review"}</button>
+      </div>:<button type="button" className="es-primary" disabled={controlsDisabled} onClick={openNext}>{label}</button>)}</li>)}</ol>
+      {!next&&<button type="button" className="es-primary" disabled={controlsDisabled} onClick={reviewLive}>Open Live readiness</button>}</>:
+      next?<button type="button" className="es-primary" onClick={()=>startRehearsal(target)}>Continue rehearsal</button>:
+        status.blockers.length?<ul>{status.blockers.map(blocker=><li key={blocker}>{blocker}</li>)}</ul>:
         <button type="button" className="es-primary" disabled={controlsDisabled} onClick={()=>{setReview(true);setConfirmed(false);}}>Review Go Live</button>}
     {problem&&<p className="es-error" role="alert">{problem}</p>}
     {review&&<WorkspacePanel title="Go Live review" onClose={()=>{if(!working){setReview(false);setConfirmed(false);}}} busy={working}>
