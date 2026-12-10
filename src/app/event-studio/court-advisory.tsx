@@ -6,13 +6,18 @@ import type {recommendOpenCourt} from "@/lib/scheduling/court-recommendations";
 type Advice=ReturnType<typeof recommendOpenCourt>;
 type Option=Advice["keep"];
 type Kind=Advice["recommendation"];
-const title={keep:"Keep court open","same-time":"Move courts, same time",early:"Offer an earlier start"} as const;
-const timing=(court?:string,time?:string)=>time?[court,time].filter(Boolean).join(" · "):"Time not forecast";
+const title={keep:"Leave the court free","same-time":"Change courts, keep the start time",early:"Ask to start earlier"} as const;
+function clock(time?:string){
+  if(!time)return "Start time unknown";
+  const hour=Number(time.slice(0,2));
+  return (hour%12||12)+time.slice(2)+" "+(hour%24<12?"AM":"PM");
+}
+const timing=(court?:string,time?:string)=>time?clock(time)+(court?" on "+court:""):"Start time unknown";
 const optionsFor=(data:Advice)=>[["keep",data.keep],["same-time",data.sameTime],["early",data.early]] as const;
 
-function forecastLine(option:Option){
-  const delta=option.lateBefore-option.lateAfter;
-  return delta>0?"About "+delta+" min less combined delay across "+option.improved+" "+(option.improved===1?"match":"matches")+".":"No projected reduction in delay.";
+function benefit(option:Option){
+  const count=option.improved;
+  return count===0?"No matches are expected to start sooner.":count===1?"1 match could start sooner.":count+" matches could start sooner.";
 }
 
 export function CourtRecommendation({data}:{data:Advice}){
@@ -21,32 +26,33 @@ export function CourtRecommendation({data}:{data:Advice}){
   const active=options.find(([kind])=>kind===data.recommendation)?.[1]??data.keep;
   const comparison=options.find(([kind])=>kind===alternative)?.[1];
   const move=active.move;
-  const keepReason=data.blockedBy.checkIn?"Some nearby matches are still waiting for check-in.":
-    data.blockedBy.unknown||data.keep.unknown?"Some nearby match times or lineups couldn’t be verified.":
-      "No checked move would reduce the projected delay.";
+  const keepReason=data.blockedBy.checkIn?"Some players have not checked in yet.":
+    data.blockedBy.unknown||data.keep.unknown?"We don’t know all the match times or who will play yet.":
+      "Moving a match wouldn’t make it start sooner.";
   return <aside className="es-court-recommendation" aria-label="Court recommendation">
-    <p className="es-kicker">Court recommendation · Read-only</p>
-    <h3>{move?active.kind==="early"?"Possible early start for "+move.title:"Move "+move.title+" to "+move.court:"Keep court open"}</h3>
-    {move?<><p><strong>{active.kind==="early"?move.court+" · "+move.start+" instead of "+move.published:"Same start time · "+move.start}</strong></p>
-      {active.kind==="early"&&<p>Players must agree. Check-in is not consent.</p>}
-      <p>{forecastLine(active)}</p></>:<p>{keepReason}</p>}
-    <details className="es-advice-details"><summary>See impact</summary>
+    <p className="es-court-advice-status">Suggestion only. Nothing has changed.</p>
+    <h3>{move?active.kind==="early"?"Ask to start earlier":"Try "+move.court+" instead":"Leave the court free"}</h3>
+    {move?<><p>{move.title}</p>
+      <p className="es-court-advice-time">{active.kind==="early"?timing(move.court,move.start):clock(move.start)+" · Same start time"}</p>
+      {active.kind==="early"&&<p>Currently booked for {clock(move.published)}. Every player must agree first.</p>}
+      <p>{benefit(active)}</p></>:<p>{keepReason}</p>}
+    <details className="es-advice-details"><summary>See who’s affected</summary>
       <Impact option={active}/>
-      <details className="es-advice-details"><summary>Compare alternatives</summary>
+      <details className="es-advice-details"><summary>Other options</summary>
         <div className="es-advice-options" role="group" aria-label="Alternative options">
           {options.filter(([kind])=>kind!==data.recommendation).map(([kind,option])=><button key={kind} type="button" className="es-secondary"
             disabled={!option} aria-pressed={alternative===kind} onClick={()=>setAlternative(kind)}>
-            <strong>{title[kind]}</strong><small>{option?"Compare impact":"No suitable match"}</small>
+            <strong>{title[kind]}</strong><small>{option?"See what would happen":"No match fits this option"}</small>
           </button>)}
         </div>
         {comparison&&<section className="es-advice" aria-label={title[comparison.kind]}>
-          {comparison.move&&<p><strong>{comparison.move.title}</strong> · {comparison.move.court} at {comparison.move.start}
-            {comparison.kind==="early"?" instead of "+comparison.move.published+". Players must agree.":". Same start time."}</p>}
-          <p>{forecastLine(comparison)}</p>
+          {comparison.move&&<p><strong>{comparison.move.title}</strong>. {timing(comparison.move.court,comparison.move.start)}
+            {comparison.kind==="early"?". Currently booked for "+clock(comparison.move.published)+". Every player must agree first.":". Same start time."}</p>}
+          <p>{benefit(comparison)}</p>
           <Impact option={comparison}/>
         </section>}
       </details>
-      <p className="es-note">Forecast from {data.from}. Estimated delay is added across affected matches. Nothing is moved or sent to players.</p>
+      <p className="es-note">These are estimated start times, checked at {clock(data.from)}. No matches move and no messages are sent.</p>
     </details>
   </aside>;
 }
@@ -54,9 +60,9 @@ export function CourtRecommendation({data}:{data:Advice}){
 function Impact({option}:{option:Option}){
   const affected=option.impact.filter(r=>r.before!==r.after||r.beforeCourt!==r.afterCourt);
   return <section className="es-advice" aria-label="Schedule impact">
-    {affected.length>0?<><h4>Affected matches</h4><ImpactRows rows={affected}/></>:<p>No match changes in this forecast.</p>}
-    {option.unknown>0&&<p>{option.unknown} match {option.unknown===1?"time couldn’t":"times couldn’t"} be forecast.</p>}
-    <details><summary>See every match on this day ({option.impact.length})</summary>
+    {affected.length>0?<><h4>Matches that could change</h4><ImpactRows rows={affected}/></>:<p>No match is expected to change.</p>}
+    {option.unknown>0&&<p>{option.unknown} {option.unknown===1?"match does":"matches do"} not have a reliable start estimate.</p>}
+    <details><summary>See all matches ({option.impact.length})</summary>
       <ImpactRows rows={option.impact}/>
     </details>
   </section>;
@@ -64,8 +70,8 @@ function Impact({option}:{option:Option}){
 
 function ImpactRows({rows}:{rows:Option["impact"]}){
   return <ul className="es-run-matches es-advice-impact">{rows.map(row=><li key={row.id}>
-    <div><strong>{row.title}</strong><p>{row.division}{row.published?" · Booked "+row.published:" · Unassigned"}</p>
-      {row.state==="upcoming"?<p>Keep open · {timing(row.beforeCourt,row.before)}<br/>This option · {timing(row.afterCourt,row.after)}</p>:<p>{row.state==="playing"?"In play":"Finished"} · unchanged</p>}
+    <div><strong>{row.title}</strong><p>{row.division}{row.published?" · Booked for "+clock(row.published):" · Unassigned"}</p>
+      {row.state==="upcoming"?<dl className="es-advice-times"><div><dt>If nothing changes</dt><dd>{timing(row.beforeCourt,row.before)}</dd></div><div><dt>With this suggestion</dt><dd>{timing(row.afterCourt,row.after)}</dd></div></dl>:<p>{row.state==="playing"?"In play":"Finished"} · unchanged</p>}
     </div>
   </li>)}</ul>;
 }
@@ -87,7 +93,7 @@ export default function CourtAdvisory({event,day,reload}:{event:string;day:strin
   },[event,day,key]);
   const view=response?.key===key?response:undefined;
   if(view?.unavailable)return null;
-  if(view?.error)return <p role="status">Court recommendation unavailable. <button type="button" className="es-secondary" onClick={()=>setRefresh(n=>n+1)}>Retry forecast</button></p>;
-  if(!view?.data)return <p role="status" className="es-note">Checking for a court recommendation…</p>;
+  if(view?.error)return <p role="status">Court recommendation unavailable. <button type="button" className="es-secondary" onClick={()=>setRefresh(n=>n+1)}>Check again</button></p>;
+  if(!view?.data)return <p role="status" className="es-note">Checking the schedule for a suggestion…</p>;
   return <CourtRecommendation key={key} data={view.data}/>;
 }
