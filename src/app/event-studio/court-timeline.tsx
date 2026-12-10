@@ -28,7 +28,7 @@ function subscribeToWidth(listener:()=>void){
 const isCompact=()=>window.matchMedia(compactQuery).matches;
 const serverWidth=()=>false;
 
-export default function CourtTimeline({items}:{items:TimelineItem[]}){
+export default function CourtTimeline({items,advisory,label="Court timeline"}:{items:TimelineItem[];advisory?:ReactNode;label?:string}){
   const guided=useContext(GuidedStudioContext);
   const [court,setCourt]=useState("");
   const compact=useSyncExternalStore(subscribeToWidth,isCompact,serverWidth);
@@ -38,7 +38,7 @@ export default function CourtTimeline({items}:{items:TimelineItem[]}){
   const explicit=courts.includes(court);
   const chosen=explicit?court:courts[0];
   const oneCourtMobile=compact&&!guided;
-  if(!items.length)return <p>No scheduled matches in this view.</p>;
+
   const byCourt=new Map<string,TimelineItem[]>();
   for(const item of items){
     const list=byCourt.get(keyFor(item));
@@ -46,7 +46,9 @@ export default function CourtTimeline({items}:{items:TimelineItem[]}){
   }
   const visible=courts.filter(name=>!explicit||chosen===name);
   if(guided&&compact)visible.sort((a,b)=>Number(byCourt.get(b)!.some(m=>m.state==="In play"))-Number(byCourt.get(a)!.some(m=>m.state==="In play")));
-  return <section className="es-day-timeline" aria-label="Court timeline" data-guided-courts={guided||undefined}>
+  return <section className="es-day-timeline" aria-label={label} data-guided-courts={guided||undefined}>
+    {advisory}
+    {!items.length&&<p>No scheduled matches in this view.</p>}
     {guided&&!compact&&courts.length>1&&<CourtStartMap lanes={courts.map(id=>({id,name:labels.get(id)!,items:byCourt.get(id)!}))}
       onCourt={id=>setCourt(previous=>previous===id?"":id)}/>}
     {courts.length>1&&<div className="es-court-timeline-toolbar">

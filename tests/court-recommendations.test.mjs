@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {recommendOpenCourt,venueMinute} from "../src/lib/scheduling/court-recommendations.ts";
+import {recommendOpenCourt,recommendOnTimeline,venueMinute} from "../src/lib/scheduling/court-recommendations.ts";
 import {courtAdvisoryPractice} from "../src/lib/scheduling/court-advisory-practice.ts";
 const edit=(b,id,x)=>({...b,matches:b.matches.map(m=>m.id===id?{...m,...x}:m)});
 
@@ -44,4 +44,14 @@ test("actual finish, longer cross-division rest, and venue timezone count",()=>{
   const a=recommendOpenCourt(n,"c2");
   assert.equal(a.sameTime,undefined);assert.equal(a.early,undefined);
   assert.deepEqual(venueMinute("2027-05-08T16:10:00Z","Asia/Hong_Kong"),{date:"2027-05-09",minute:10});
+});
+
+
+test("timeline picks the useful court even when the first court is busy and preserves same-time preference",()=>{
+  const board=courtAdvisoryPractice("rescue");
+  const advice=recommendOnTimeline(board,["c1","c3","c2"]);
+  assert.equal(advice.court,"Court 2");
+  assert.equal(advice.recommendation,"same-time");
+  assert.deepEqual(advice,recommendOpenCourt(board,"c2"));
+  assert.equal(recommendOnTimeline(board,[]),undefined);
 });

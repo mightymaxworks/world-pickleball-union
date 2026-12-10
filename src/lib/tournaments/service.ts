@@ -1,4 +1,4 @@
-import { recommendOpenCourt,venueMinute,type AdvisoryMatch } from "../scheduling/court-recommendations.ts";
+import { recommendOnTimeline,recommendOpenCourt,venueMinute,type AdvisoryMatch } from "../scheduling/court-recommendations.ts";
 import { eventBookingPlayers } from "../scheduling/event-booking-players.ts";
 import { isSourceMarker,participantOverlap } from "../scheduling/participant-overlap.ts";
 import type { DivisionCloseout } from "./closeout.ts";
@@ -96,13 +96,13 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
 }
 
 /** Organiser-only snapshot. Identity keys stay on the server and are used only for conflict checks. */
-export async function eventCourtRecommendations(account:string,event:string,includeSingles:boolean,date:string,court:string){
+export async function eventCourtRecommendations(account:string,event:string,includeSingles:boolean,date:string,court:string|null){
   const [eligibleRows,snapshot,teamTable]=await Promise.all([
     eventCourtRows(account,event,includeSingles),liveBookingsForTeams(account,event),
     queryD1("SELECT name FROM sqlite_master WHERE type='table' AND name='wpu_private_team_editions'"),
   ]);
   const plan=snapshot.workspace?.revision?snapshot.workspace.book.plans[0]:undefined;
-  if(!plan?.days.includes(date)||!plan.courts.some(c=>c.id===court)||!eligibleRows.length)return;
+  if(!plan?.days.includes(date)||court!==null&&!plan.courts.some(c=>c.id===court)||!eligibleRows.length)return;
   const zones=new Set(snapshot.rows.map(r=>String(r.time_zone)));
   if(zones.size!==1)return;
   const zone=[...zones][0], clock=venueMinute(new Date().toISOString(),zone);
@@ -141,10 +141,11 @@ export async function eventCourtRecommendations(account:string,event:string,incl
         finished:finish?.date===b.date?finish.minute:undefined};
     }));
   }
-  const windows=plan.windows.filter(w=>w.date===date&&w.court===court);
+  const windows=plan.windows.filter(w=>w.date===date&&(court===null||w.court===court));
   if(date<clock.date||!windows.length)return;
   const now=date===clock.date?clock.minute:Math.min(...windows.map(w=>w.start));
-  return recommendOpenCourt({date,now,plan,matches:matchList},court);
+  const board={date,now,plan,matches:matchList};
+  return court===null?recommendOnTimeline(board,[...new Set(windows.map(w=>w.court))]):recommendOpenCourt(board,court);
 }
 
 export async function eventCourtBoard(account:string,event:string,includeSingles:boolean) {

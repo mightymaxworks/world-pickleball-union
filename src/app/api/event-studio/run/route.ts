@@ -45,7 +45,7 @@ export async function GET(request:Request) {
     if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,includeSingles)});
     if(q.get("view")==="court-recommendations"){
       const date=q.get("date"),court=q.get("court");
-      if(!date||!isCalendarDate(date)||!court||!/^[a-zA-Z0-9_-]{1,48}$/.test(court))
+      if(!date||!isCalendarDate(date)||court!==null&&!/^[a-zA-Z0-9_-]{1,48}$/.test(court))
         return controlError(400,"Choose an event day and court.");
       const result=await eventCourtRecommendations(ctx.account,ctx.event,includeSingles,date,court);
       return result?controlJson(result):controlError(422,"No advisory view for this court and day. Check your saved venue hours and booked divisions.");

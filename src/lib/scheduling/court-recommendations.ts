@@ -16,10 +16,9 @@ const abs=(day:string,m:number)=>Date.parse(day+"T00:00:00Z")/60000+m;
 const display=(n:number|undefined)=>n===undefined?undefined:timeText(n);
 const overlaps=(a:Gap,b:Gap)=>a.start<b.end&&b.start<a.end;
 
-export function recommendOpenCourt(board:AdvisoryBoard,court:string){
+function prepareOpenCourt(board:AdvisoryBoard){
   const {date,now,plan}=board;
   const day=board.matches.filter(m=>m.day===date);
-  const venue=plan.courts.find(c=>c.id===court);
   const windows=(id:string)=>plan.windows.filter(w=>w.date===date&&w.court===id);
   const reserved=(id:string)=>plan.bookings.filter(b=>b.date===date&&b.court===id).map(b=>({start:b.start,end:b.start+b.minutes}));
   const otherDay=board.matches.filter(m=>m.day!==date&&Math.abs(abs(m.day,0)-abs(date,0))<=1440);
@@ -71,26 +70,6 @@ export function recommendOpenCourt(board:AdvisoryBoard,court:string){
   }
 
   const baseline=project();
-  const idle:Gap[]=[];
-  if(venue&&!blocked(court)){
-    const occupied=[...reserved(court),...day.flatMap(m=>{
-      if(m.court!==court||m.state==="finished")return [];
-      const estimate=baseline.get(m.id);
-      // A delayed booking holds its projected slot, not just its published slot.
-      return estimate?[estimate]:valid(m.start)&&m.minutes?[{start:m.start,end:m.start+m.minutes}]:[];
-    })].sort((a,b)=>a.start-b.start);
-    for(const w of windows(court)){
-      let at=Math.max(now,w.start);
-      for(const b of occupied){
-        if(b.start>=w.end)break;
-        if(b.end<=at)continue;
-        if(b.start>at)idle.push({start:at,end:b.start});
-        at=Math.max(at,b.end);
-      }
-      if(at<w.end)idle.push({start:at,end:w.end});
-    }
-  }
-  const gaps=idle.filter(g=>g.start<=now+LOOKAHEAD&&g.end-g.start>=TURNOVER+5);
   function comparison(kind:"keep"|"same-time"|"early", projected:Map<string,Timing>,move?:{id:string;court:string;start:number}){
     const moved=day.find(m=>m.id===move?.id);
     let lateBefore=0,lateAfter=0,improved=0,worse=0,unknown=0;
@@ -108,49 +87,91 @@ export function recommendOpenCourt(board:AdvisoryBoard,court:string){
       checked:moved.checked,expected:moved.expected}:undefined,lateBefore,lateAfter,improved,worse,unknown,impact};
   }
   const keep=comparison("keep",baseline);
-  const result={court:venue?.name??court,from:timeText(now),window:LOOKAHEAD,keep,sameTime:undefined as ReturnType<typeof comparison>|undefined,
-    early:undefined as ReturnType<typeof comparison>|undefined,blockedBy:{checkIn:0,unknown:0},recommendation:"keep" as "keep"|"same-time"|"early"};
-  if(!gaps.length)return result;
-  const nearby=knownUpcoming.filter(m=>m.start!>=now&&m.start!<=now+LOOKAHEAD&&m.court!==court&&!m.fixed).sort(ordered);
-  for(const m of nearby){
-    const identities=m.players.filter(id=>!isSourceMarker(id));
-    if(!m.expected||m.checked!==m.expected){result.blockedBy.checkIn++;continue;}
-    if(new Set(identities).size!==(m.rosterSize??m.expected)||m.players.includes(unknownImported)||!baseline.has(m.id)||blocked(m.court!)){
-      result.blockedBy.unknown++;continue;
-    }
-    for(const kind of ["same-time","early"] as const){
-      const starts=kind==="same-time"?[m.start!]:gaps.map(g=>Math.max(g.start,now+NOTICE));
-      for(const start of starts){
-        if(kind==="early"&&start>m.start!-5||!gaps.some(g=>start>=g.start&&start+m.minutes!+TURNOVER<=g.end))continue;
-        // Unresolved lineups inside the rest window mean the player impact cannot be verified.
-        if(day.some(n=>{
-          if(n.id===m.id||n.state==="finished"||n.expected&&!n.players.includes(unknownImported))return false;
-          const when=baseline.get(n.id), rest=Math.max(n.rest,m.rest);
-          return n.state==="playing"||when&&overlaps({start,end:start+m.minutes!},{start:when.start-rest,end:when.end+rest})||
-            !when&&valid(n.start)&&overlaps({start,end:start+m.minutes!},{start:n.start-rest,end:n.start+(n.minutes??120)+rest});
-        })){result.blockedBy.unknown++;continue;}
-        if((peers.get(m.id)??[]).some(n=>n.state==="upcoming"&&valid(n.start)&&n.start<m.start!&&n.start>=start))continue;
-        if(otherDay.some(n=>{
-          if(!participantOverlap(n.players,m.players))return false;
-          const finish=n.state==="finished"?n.finished:valid(n.start)&&n.minutes?n.start+n.minutes:undefined;
-          if(!valid(n.start)||!valid(finish)||n.state==="playing")return true;
-          const rest=Math.max(n.rest,m.rest);
-          return overlaps({start:abs(date,start),end:abs(date,start+m.minutes!)},{start:abs(n.day,n.start)-rest,end:abs(n.day,finish)+rest});
-        }))continue;
-        const move={id:m.id,court,start},projected=project(move);
-        if(projected.get(m.id)?.start!==start)continue;
-        const option=comparison(kind,projected,move);
-        if(option.worse>0)continue;
-        const score=option.lateBefore-option.lateAfter,prior=kind==="early"?result.early:result.sameTime;
-        if(!prior||score>prior.lateBefore-prior.lateAfter){if(kind==="early")result.early=option;else result.sameTime=option;}
+  return (court:string)=>{
+    const venue=plan.courts.find(c=>c.id===court);
+    const idle:Gap[]=[];
+    if(venue&&!blocked(court)){
+      const occupied=[...reserved(court),...day.flatMap(m=>{
+        if(m.court!==court||m.state==="finished")return [];
+        const estimate=baseline.get(m.id);
+        // A delayed booking holds its projected slot, not just its published slot.
+        return estimate?[estimate]:valid(m.start)&&m.minutes?[{start:m.start,end:m.start+m.minutes}]:[];
+      })].sort((a,b)=>a.start-b.start);
+      for(const w of windows(court)){
+        let at=Math.max(now,w.start);
+        for(const b of occupied){
+          if(b.start>=w.end)break;
+          if(b.end<=at)continue;
+          if(b.start>at)idle.push({start:at,end:b.start});
+          at=Math.max(at,b.end);
+        }
+        if(at<w.end)idle.push({start:at,end:w.end});
       }
     }
+    const gaps=idle.filter(g=>g.start<=now+LOOKAHEAD&&g.end-g.start>=TURNOVER+5);
+    const result={court:venue?.name??court,from:timeText(now),window:LOOKAHEAD,keep,sameTime:undefined as ReturnType<typeof comparison>|undefined,
+      early:undefined as ReturnType<typeof comparison>|undefined,blockedBy:{checkIn:0,unknown:0},recommendation:"keep" as "keep"|"same-time"|"early"};
+    if(!gaps.length)return result;
+    const nearby=knownUpcoming.filter(m=>m.start!>=now&&m.start!<=now+LOOKAHEAD&&m.court!==court&&!m.fixed).sort(ordered);
+    for(const m of nearby){
+      const identities=m.players.filter(id=>!isSourceMarker(id));
+      if(!m.expected||m.checked!==m.expected){result.blockedBy.checkIn++;continue;}
+      if(new Set(identities).size!==(m.rosterSize??m.expected)||m.players.includes(unknownImported)||!baseline.has(m.id)||blocked(m.court!)){
+        result.blockedBy.unknown++;continue;
+      }
+      for(const kind of ["same-time","early"] as const){
+        const starts=kind==="same-time"?[m.start!]:gaps.map(g=>Math.max(g.start,now+NOTICE));
+        for(const start of starts){
+          if(kind==="early"&&start>m.start!-5||!gaps.some(g=>start>=g.start&&start+m.minutes!+TURNOVER<=g.end))continue;
+          // Unresolved lineups inside the rest window mean the player impact cannot be verified.
+          if(day.some(n=>{
+            if(n.id===m.id||n.state==="finished"||n.expected&&!n.players.includes(unknownImported))return false;
+            const when=baseline.get(n.id), rest=Math.max(n.rest,m.rest);
+            return n.state==="playing"||when&&overlaps({start,end:start+m.minutes!},{start:when.start-rest,end:when.end+rest})||
+              !when&&valid(n.start)&&overlaps({start,end:start+m.minutes!},{start:n.start-rest,end:n.start+(n.minutes??120)+rest});
+          })){result.blockedBy.unknown++;continue;}
+          if((peers.get(m.id)??[]).some(n=>n.state==="upcoming"&&valid(n.start)&&n.start<m.start!&&n.start>=start))continue;
+          if(otherDay.some(n=>{
+            if(!participantOverlap(n.players,m.players))return false;
+            const finish=n.state==="finished"?n.finished:valid(n.start)&&n.minutes?n.start+n.minutes:undefined;
+            if(!valid(n.start)||!valid(finish)||n.state==="playing")return true;
+            const rest=Math.max(n.rest,m.rest);
+            return overlaps({start:abs(date,start),end:abs(date,start+m.minutes!)},{start:abs(n.day,n.start)-rest,end:abs(n.day,finish)+rest});
+          }))continue;
+          const move={id:m.id,court,start},projected=project(move);
+          if(projected.get(m.id)?.start!==start)continue;
+          const option=comparison(kind,projected,move);
+          if(option.worse>0)continue;
+          const score=option.lateBefore-option.lateAfter,prior=kind==="early"?result.early:result.sameTime;
+          if(!prior||score>prior.lateBefore-prior.lateAfter){if(kind==="early")result.early=option;else result.sameTime=option;}
+        }
+      }
+    }
+    const gain=(option?:ReturnType<typeof comparison>)=>option?option.lateBefore-option.lateAfter:0;
+    // An unknown projection cannot justify a recommended improvement over keeping the buffer.
+    const same=result.sameTime?.unknown===0?gain(result.sameTime):0,early=result.early?.unknown===0?gain(result.early):0;
+    result.recommendation=same>0&&same>=early?"same-time":early>0?"early":"keep";
+    return result;
+  };
+}
+
+export function recommendOpenCourt(board:AdvisoryBoard,court:string){return prepareOpenCourt(board)(court);}
+
+export function recommendOnTimeline(board:AdvisoryBoard,courts:readonly string[]){
+  const evaluate=prepareOpenCourt(board);
+  let best:ReturnType<typeof evaluate>|undefined;
+  const score=(result:ReturnType<typeof evaluate>)=>{
+    const option=result.recommendation==="same-time"?result.sameTime:result.recommendation==="early"?result.early:undefined;
+    return option?option.lateBefore-option.lateAfter:0;
+  };
+  for(const court of courts){
+    const result=evaluate(court);
+    if(!best||score(result)>score(best)||score(result)===score(best)&&
+      (result.recommendation==="same-time"&&best.recommendation==="early"||
+        result.recommendation==="keep"&&best.recommendation==="keep"&&!best.blockedBy.checkIn&&!best.blockedBy.unknown&&
+          (result.blockedBy.checkIn||result.blockedBy.unknown)))best=result;
   }
-  const gain=(option?:ReturnType<typeof comparison>)=>option?option.lateBefore-option.lateAfter:0;
-  // An unknown projection cannot justify a recommended improvement over keeping the buffer.
-  const same=result.sameTime?.unknown===0?gain(result.sameTime):0,early=result.early?.unknown===0?gain(result.early):0;
-  result.recommendation=same>0&&same>=early?"same-time":early>0?"early":"keep";
-  return result;
+  return best;
 }
 
 export function venueMinute(instant:string,zone:string){

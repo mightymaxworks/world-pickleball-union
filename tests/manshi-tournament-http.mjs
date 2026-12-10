@@ -129,6 +129,12 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.deepEqual(new Set(advisory.keep.impact.map(m=>m.division)),new Set(divisions.map(d=>d.name)));
   assert.equal(advisory.keep.impact.length,24);
   assert.doesNotMatch(JSON.stringify(advisory),/"players"|"receipt"/);
+  const timelineAdvice=getRun(event.id,{view:"court-recommendations",date});
+  await request(timelineAdvice,{status:401});
+  await request(timelineAdvice,{cookie:captains[0].cookie,status:404});
+  const {data:timeline}=await request(timelineAdvice,{cookie:organiser});
+  assert.equal(timeline.keep.impact.length,24);
+  assert.ok(["Court 1","Court 2"].includes(timeline.court));
   assert.deepEqual(await board(),both,"Advisory reads must not change any bookings.");
   assert.deepEqual((await request(schedulePath,{cookie:organiser})).data,savedPlan);
   await query("DELETE FROM wpu_event_schedule_drafts WHERE event_id=?",event.id);
