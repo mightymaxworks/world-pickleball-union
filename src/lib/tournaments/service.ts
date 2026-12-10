@@ -1,3 +1,4 @@
+import { recommendOpenCourt,venueMinute,type AdvisoryMatch } from "../scheduling/court-recommendations.ts";
 import { eventBookingPlayers } from "../scheduling/event-booking-players.ts";
 import { isSourceMarker,participantOverlap } from "../scheduling/participant-overlap.ts";
 import type { DivisionCloseout } from "./closeout.ts";
@@ -92,6 +93,58 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
   const basis=plan&&workspace&&rows.length&&rows.every(r=>Number(r.event_revision)===workspace.eventRevision)?
     courtPlanBasis(account,event,workspace.eventRevision,workspace.revision,rows):undefined;
   return {matches,basis,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
+}
+
+/** Organiser-only snapshot. Identity keys stay on the server and are used only for conflict checks. */
+export async function eventCourtRecommendations(account:string,event:string,includeSingles:boolean,date:string,court:string){
+  const [eligibleRows,snapshot,teamTable]=await Promise.all([
+    eventCourtRows(account,event,includeSingles),liveBookingsForTeams(account,event),
+    queryD1("SELECT name FROM sqlite_master WHERE type='table' AND name='wpu_private_team_editions'"),
+  ]);
+  const plan=snapshot.workspace?.revision?snapshot.workspace.book.plans[0]:undefined;
+  if(!plan?.days.includes(date)||!plan.courts.some(c=>c.id===court)||!eligibleRows.length)return;
+  const zones=new Set(snapshot.rows.map(r=>String(r.time_zone)));
+  if(zones.size!==1)return;
+  const zone=[...zones][0], clock=venueMinute(new Date().toISOString(),zone);
+  if(!clock)return;
+  const targets=new Set(eligibleRows.map(r=>String(r.division_id)));
+  const pinned=new Set(plan.placements.filter(p=>p.pinned).map(p=>p.match));
+  const matchList:AdvisoryMatch[]=snapshot.rows.flatMap(row=>{
+    const division=String(row.division_id), name=String(row.division_name), day=String(row.event_date);
+    const state=JSON.parse(String(row.state_json)) as RunState;
+    const id=(m:{id:string})=>division+":"+m.id;
+    return state.matches.map(m=>{
+      const matchDay=m.date??day, entries=[state.pairs[m.a],state.pairs[m.b]].filter(Boolean);
+      const actual=m.startedAt?venueMinute(m.startedAt,zone):undefined;
+      const finish=m.finishedAt?venueMinute(m.finishedAt,zone):undefined;
+      const rule=plan.rules.find(r=>r.division===division), rest=rule?.rest??plan.timing?.rest??0;
+      return {id:id(m),title:matchTitle(state,m.a,m.b),division,divisionName:name,day:matchDay,
+        court:resolveCourt(plan,m)?.id,start:m.time?timeMinutes(m.time):undefined,minutes:courtMinutes(state,m),
+        players:entries.flatMap(p=>snapshot.players.get(p.id)??[]),
+        checked:entries.filter(p=>state.checkedIn.includes(p.id)).length,
+        expected:entries.length===2?2:0,
+        rosterSize:entries.length===2?(state.entrantKind==="singles"?2:4):0,
+        fixed:!targets.has(division)||courtMatchLocked(state,m)||pinned.has(id(m))||pinned.has(m.id),
+        state:m.outcome?"finished" as const:m.startedAt?"playing" as const:"upcoming" as const,
+        actualStart:actual?.date===matchDay?actual.minute:undefined,
+        finished:finish?.date===matchDay?finish.minute:undefined,rest,
+        feeder:m.stage==="knockout"?state.matches.filter(n=>n.stage!=="knockout"||n.round<m.round).map(id):undefined};
+    });
+  });
+  if(teamTable.length){
+    const team=await teamBookingsForLive(event);
+    matchList.push(...team.bookings.map(b=>{
+      const finish=b.finishedAt?venueMinute(b.finishedAt,zone):undefined;
+      return {id:"team:"+b.id,title:"Private team match",division:b.division,divisionName:"Team event",day:b.date,
+        court:resolveCourt(plan,b)?.id,start:b.start,minutes:b.minutes,rest:b.rest,players:b.players,checked:0,
+        expected:b.players.length, fixed:true, state:b.status==="complete"?"finished" as const:b.status==="playing"?"playing" as const:"upcoming" as const,
+        finished:finish?.date===b.date?finish.minute:undefined};
+    }));
+  }
+  const windows=plan.windows.filter(w=>w.date===date&&w.court===court);
+  if(date<clock.date||!windows.length)return;
+  const now=date===clock.date?clock.minute:Math.min(...windows.map(w=>w.start));
+  return recommendOpenCourt({date,now,plan,matches:matchList},court);
 }
 
 export async function eventCourtBoard(account:string,event:string,includeSingles:boolean) {

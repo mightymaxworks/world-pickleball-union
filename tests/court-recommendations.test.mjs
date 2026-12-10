@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {recommendOpenCourt,venueMinute} from "../src/lib/scheduling/court-recommendations.ts";
+import {courtAdvisoryPractice} from "../src/lib/scheduling/court-advisory-practice.ts";
+const edit=(b,id,x)=>({...b,matches:b.matches.map(m=>m.id===id?{...m,...x}:m)});
+
+test("same-time wins on a tie, projects a second division, and never mutates the actual schedule",()=>{
+  const b=courtAdvisoryPractice("rescue"), saved=structuredClone(b);
+  const advice=recommendOpenCourt(b,"c2");
+  assert.equal(advice.recommendation,"same-time");
+  assert.equal(advice.sameTime.move.start,"11:15");
+  assert.equal(advice.sameTime.lateBefore-advice.sameTime.lateAfter,18);
+  assert.equal(advice.sameTime.impact.length,b.matches.length);
+  assert.deepEqual(advice.sameTime.impact.filter(r=>r.before!==r.after).map(r=>[r.id,r.before,r.after]),
+    [["main","11:24","11:15"],["later","11:50","11:41"]]);
+  assert.deepEqual(b,saved);
+  assert.ok(!JSON.stringify(advice).includes('"players"'));
+});
+test("early wins only when it reduces another delay beyond a court-only move",()=>{
+  const a=recommendOpenCourt(courtAdvisoryPractice("early"),"c2");
+  assert.equal(a.recommendation,"early");
+  assert.equal(a.early.move.start,"11:10");
+  assert.equal(a.early.lateBefore-a.early.lateAfter,22);
+  assert.equal(a.sameTime.lateBefore-a.sameTime.lateAfter,18);
+});
+test("missing check-in, missing identity, pinned matches and a court still in play are not offered",()=>{
+  const b=courtAdvisoryPractice("rescue");
+  for(const state of [courtAdvisoryPractice("hold"),edit(b,"main",{players:["kai"]}),edit(b,"main",{fixed:true}),
+    edit(b,"active",{court:"c2",actualStart:630})]){
+    const a=recommendOpenCourt(state,"c2");
+    assert.equal(a.recommendation,"keep");assert.equal(a.early,undefined);assert.equal(a.sameTime,undefined);
+  }
+});
+test("keeps useful idle capacity and will not worsen a following booking",()=>{
+  const b=courtAdvisoryPractice("rescue");
+  const keep=edit(b,"active",{state:"finished",finished:655});
+  assert.equal(recommendOpenCourt(keep,"c2").recommendation,"keep");
+  const reserved=edit(b,"reserved",{start:680});
+  assert.equal(recommendOpenCourt(reserved,"c2").sameTime,undefined);
+});
+test("actual finish, longer cross-division rest, and venue timezone count",()=>{
+  const b=courtAdvisoryPractice("rescue");
+  const n=edit(b,"active",{players:["ali","mei"],state:"finished",finished:658,rest:25});
+  const a=recommendOpenCourt(n,"c2");
+  assert.equal(a.sameTime,undefined);assert.equal(a.early,undefined);
+  assert.deepEqual(venueMinute("2027-05-08T16:10:00Z","Asia/Hong_Kong"),{date:"2027-05-09",minute:10});
+});

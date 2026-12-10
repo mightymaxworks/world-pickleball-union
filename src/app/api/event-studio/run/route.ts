@@ -1,4 +1,5 @@
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
+import { isCalendarDate } from "@/lib/events/competition";
 import { isEventId } from "@/lib/events/model";
 import { readLaunchReadiness, saveLaunchReadiness } from "@/lib/events/launch-service";
 import { getEvent } from "@/lib/events/service";
@@ -7,7 +8,7 @@ import { externalSinglesInUse } from "@/lib/entries/external-roster";
 import { privateRankingPreview } from "@/lib/tournaments/ranking-preview-service";
 import { eventCloseoutReady, readEventCloseout, signEventCloseout } from "@/lib/tournaments/event-closeout-service";
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
-import { applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
+import { applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventCourtRecommendations, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Run tournament is temporarily unavailable.");
@@ -42,6 +43,13 @@ export async function GET(request:Request) {
     }
     const includeSingles=singlesRunEnabled(ctx.event)||await externalSinglesInUse(ctx.event);
     if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,includeSingles)});
+    if(q.get("view")==="court-recommendations"){
+      const date=q.get("date"),court=q.get("court");
+      if(!date||!isCalendarDate(date)||!court||!/^[a-zA-Z0-9_-]{1,48}$/.test(court))
+        return controlError(400,"Choose an event day and court.");
+      const result=await eventCourtRecommendations(ctx.account,ctx.event,includeSingles,date,court);
+      return result?controlJson(result):controlError(422,"No advisory view for this court and day. Check your saved venue hours and booked divisions.");
+    }
     if(q.get("view")==="schedule")return controlJson(await eventScheduleBoard(ctx.account,ctx.event,includeSingles));
     if(q.get("view")==="courts")return controlJson({slots:await eventCourtBoard(ctx.account,ctx.event,includeSingles)});
     const entrantKind=entrant(q.get("entrantKind"),includeSingles);

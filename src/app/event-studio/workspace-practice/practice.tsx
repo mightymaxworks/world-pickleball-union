@@ -5,6 +5,7 @@ import {sample} from "@/lib/rehearsal/fixture";
 import type {PracticeView} from "@/lib/events/workspace";
 import {GuidedStudioContext} from "../connected-workspace";
 import CourtDelayDrill from "../court-delay-rehearsal/drill";
+import CourtAdvisoryDrill from "./court-advisory-drill";
 import OpenCourtDrill from "./open-court-drill";
 import RehearsalWorkspace from "../rehearsal";
 
@@ -36,7 +37,7 @@ export default function WorkspacePractice(){
             onKeepPlan:noChange,canKeepPlan:false,onProposal:noChange,onReviewLive:noChange}}/>
         <button type="button" className="es-secondary" onClick={()=>{setView("groups");setPractice(p=>p+1);}}>Reset pool practice</button>
       </div>
-      <div hidden={exercise!=="courts"}><OpenCourtDrill/><CourtDelayDrill/></div>
+      <div hidden={exercise!=="courts"}><CourtAdvisoryDrill/><OpenCourtDrill/><CourtDelayDrill/></div>
     </section>
   </GuidedStudioContext.Provider>;
 }

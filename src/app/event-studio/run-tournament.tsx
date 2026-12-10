@@ -8,6 +8,7 @@ import TimeSelect from "./time-select";
 import { useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { GuidedStudioContext } from "./connected-workspace";
+import CourtAdvisory from "./court-advisory";
 import CourtTimeline from "./court-timeline";
 import CourtDelayPanel, {type DelayResult, type DelayReview} from "./court-delay-panel";
 import {delayEdit,delayReview} from "./court-delay-run";
@@ -660,6 +661,8 @@ export default function RunTournament({event,active=true,division,view,onView,on
 function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;reload:number;onChanged:()=>void;openDivision:(id:string)=>void}){
   type Board=Awaited<ReturnType<typeof eventScheduleBoard>>;
   type Slot=Board["matches"][number];
+  const guided=useContext(GuidedStudioContext);
+  const [advice,setAdvice]=useState(false);
   const [board,setBoard]=useState<Board>();
   const [rehearsal,setRehearsal]=useState<Board>();
   const [placing,setPlacing]=useState<string>();
@@ -689,11 +692,13 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
   const unassigned=board?.matches.filter(m=>m.movable&&(!m.time||!m.court))??[];
   const canPlace=!!board?.windows.length;
   const selected=days.includes(day)?day:days[0];
+  const advisorCourts=board?.courts.filter(c=>board.windows.some(w=>w.court===c.id&&w.date===selected))??[];
   return <section className="es-run-card" aria-label="All division courts">
     <h2>All division courts</h2><p>Assign and move matches across divisions and event days. Open a division to start or score a match.</p>
     {notice&&<p className="es-message" role="status">{notice}</p>}
     {error?<p className="es-error" role="alert">{error}</p>:!board?<p role="status">Loading court bookings…</p>:<>
       {!canPlace&&<p>Save court names and opening hours in Prepare → Courts to assign matches here or move them between days.</p>}
+      {guided&&advisorCourts.length>0&&<button type="button" className="es-secondary" onClick={()=>setAdvice(true)}>Fill an open court</button>}
       {board.basis&&canPlace&&board.matches.some(m=>m.movable)&&<button className="es-secondary" type="button" onClick={()=>setRehearsal(board)}>Rehearse across divisions</button>}
       {days.length>0&&<label htmlFor="es-shared-event-day">Event day</label>}
       {days.length>0&&<select id="es-shared-event-day" value={selected} onChange={e=>{setDay(e.target.value);setNotice("");}}>
@@ -709,6 +714,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
           {canPlace&&<button className="es-secondary" type="button" onClick={()=>setPlacing(s.id)}>Assign court</button>}</li>)}
       </ul></details>}
     </>}
+    {advice&&selected&&advisorCourts.length>0&&<CourtAdvisory event={event} day={selected} courts={advisorCourts} close={()=>setAdvice(false)}/>}
     {rehearsal&&<EventCourtRehearsal event={event} board={rehearsal} close={()=>{setRehearsal(undefined);onChanged();}} applied={count=>{
       setRehearsal(undefined);setNotice(count+(count===1?" booking applied to Live.":" bookings applied to Live."));onChanged();
     }}/> }
