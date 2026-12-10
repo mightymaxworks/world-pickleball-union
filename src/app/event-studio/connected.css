@@ -678,3 +678,10 @@
 .es-launch-checklist > button{margin-top:.5rem}
 .es-launch-confirm{display:flex;align-items:center;gap:.5rem;min-height:44px;margin:.5rem 0}
 .es-launch-confirm input{width:1.2rem;height:1.2rem}
+
+/* Setup preview is passive. The guide and active rehearsal each have one next action. */
+#es-rehearsal-setup{scroll-margin-block-start:.75rem}
+#es-rehearsal-setup:focus-visible{outline:2px solid #326747;outline-offset:4px}
+.es-rehearsal-check-preview{margin:.3rem 0 .85rem;color:#365044}
+.es-rehearsal-check-action{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;min-width:0}
+.es-rehearsal-check-action p{overflow-wrap:anywhere}
