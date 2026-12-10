@@ -5,7 +5,7 @@ import { GuidedStudioContext } from "./connected-workspace";
 import PlayerLabel from "./player-label";
 import { useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 
-export type TimelineItem={id:string;time:string;end?:string;court:string;courtId?:string;title:string;division?:string;note?:string;state:"Upcoming"|"In play"|"Finished";action?:ReactNode;delay?:()=>void};
+export type TimelineItem={id:string;time:string;end?:string;court:string;courtId?:string;title:string;division?:string;note?:string;state:"Upcoming"|"In play"|"Finished"|"Awaiting score";action?:ReactNode;delay?:()=>void};
 
 function MatchLine({item,next=false,guided=false}:{item:TimelineItem;next?:boolean;guided?:boolean}){
   return <li className="es-timeline-match" data-state={item.state} data-time={item.time}>
@@ -62,6 +62,7 @@ export default function CourtTimeline({items,advisory,label="Court timeline"}:{i
         const ordered=byCourt.get(name)!.sort((a,b)=>a.time.localeCompare(b.time));
         const inPlay=ordered.filter(item=>item.state==="In play");
         const [next,...later]=ordered.filter(item=>item.state==="Upcoming");
+        const awaiting=ordered.filter(item=>item.state==="Awaiting score");
         const finished=ordered.filter(item=>item.state==="Finished").reverse();
         return <article className="es-court-summary-card" key={name} data-selected={chosen===name} aria-label={labels.get(name)}>
           <header><h3>{labels.get(name)}</h3>{next?.delay&&<button className="es-secondary es-court-delay-trigger" type="button" onClick={next.delay}>Running late?</button>}</header>
@@ -70,6 +71,7 @@ export default function CourtTimeline({items,advisory,label="Court timeline"}:{i
           {later.length>0&&<details><summary>{later.length} later {later.length===1?"match":"matches"}</summary><ul className="es-court-match-list">
             {later.map(item=><MatchLine item={item} key={item.id}/>)}
           </ul></details>}
+          {awaiting.length>0&&<ul className="es-court-match-list" aria-label="Waiting for scores">{awaiting.map(item=><MatchLine item={item} guided={guided} key={item.id}/>)}</ul>}
           {finished.length>0&&<details><summary>{finished.length} finished</summary><ul className="es-court-match-list">
             {finished.map(item=><MatchLine item={item} key={item.id}/>)}
           </ul></details>}

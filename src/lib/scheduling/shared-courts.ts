@@ -1,7 +1,7 @@
 import { participantOverlap,unresolvedCrossEntry } from "./participant-overlap.ts";
 import { timeMinutes, type Plan } from "./planner.ts";
 import { courtMinutes, resolveCourt, sameScheduledCourt } from "../tournaments/court-board.ts";
-import type { RunState } from "../tournaments/round-robin.ts";
+import {matchInPlay,type RunState} from "../tournaments/round-robin.ts";
 import type { PrivateRun } from "../team-events/private-run.ts";
 
 export type CourtBooking={
@@ -17,7 +17,7 @@ export function divisionBookings(division:string,date:string,state:RunState,play
   return state.matches.flatMap(m=>m.court&&m.time?[{
     id:m.id,division,date:m.date??date,court:resolveCourt(plan,m)?.name??m.court,courtId:m.courtId??resolveCourt(plan,m)?.id,start:timeMinutes(m.time),minutes:courtMinutes(state,m),rest,
     players:[m.a,m.b].flatMap(i=>players.get(state.pairs[i]?.id)??[]).sort(),
-    finishedAt:m.finishedAt,status:m.outcome?"complete":m.startedAt?"playing":"scheduled",
+    finishedAt:m.finishedAt,status:m.outcome||m.finishedAt?"complete":matchInPlay(m)?"playing":"scheduled",
   }]:[]);
 }
 

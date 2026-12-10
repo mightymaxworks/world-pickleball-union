@@ -3,7 +3,7 @@ import { gamesWon, outcomeGames, outcomeText, outcomeWinner, parseOutcome, valid
 import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
 
-export default function ScoreEditor({names,previous,format=1,busy,onCancel,onSave}:{names:[string,string];previous?:Outcome;format?:MatchFormat;busy:boolean;onCancel:()=>void;onSave:(outcome:Outcome,reason:string)=>void}) {
+export default function ScoreEditor({names,previous,format=1,busy,onCancel,onSave,reportOnly=false}:{names:[string,string];previous?:Outcome;format?:MatchFormat;busy:boolean;reportOnly?:boolean;onCancel:()=>void;onSave:(outcome:Outcome,reason:string)=>void}) {
   const [kind,setKind]=useState<"games"|"walkover">(previous?.kind==="walkover"?"walkover":"games");
   const [rows,setRows]=useState<[string,string][]>(()=>previous&&previous.kind!=="walkover"?outcomeGames(previous).map(([a,b])=>[String(a),String(b)]):[["",""]]);
   const [winner,setWinner]=useState<"a"|"b"| "">(previous?.kind==="walkover"?previous.winner:"");
@@ -23,7 +23,7 @@ export default function ScoreEditor({names,previous,format=1,busy,onCancel,onSav
   }}>
     <fieldset className="es-fields es-setup-fields" disabled={busy}>
       <legend>{format===3?"Best of three · First to two games":"One game to 11"}</legend>
-      <label>Outcome<select value={kind} onChange={e=>{setKind(e.target.value==="walkover"?"walkover":"games");setError("");}}><option value="games">Played match</option><option value="walkover">Walkover</option></select></label>
+      {!reportOnly&&<label>Outcome<select value={kind} onChange={e=>{setKind(e.target.value==="walkover"?"walkover":"games");setError("");}}><option value="games">Played match</option><option value="walkover">Walkover</option></select></label>}
       {kind==="games"?<>
         {rows.map((row,i)=><div key={i} className="es-score-game">
           <strong>Game {i+1}</strong>
@@ -40,6 +40,6 @@ export default function ScoreEditor({names,previous,format=1,busy,onCancel,onSav
     {outcome&&<MatchWinner name={names[outcomeWinner(outcome)==="a"?0:1]} detail={outcomeText(outcome)} preview/>}
     {error&&<p className="es-error" role="alert">{error}</p>}
     <div className="es-reg-actions"><button className="es-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-      <button className="es-primary" type="submit" disabled={busy}>{previous?"Save correction":"Save score"}</button></div>
+      <button className="es-primary" type="submit" disabled={busy}>{previous?"Save correction":reportOnly?"Submit result":"Save score"}</button></div>
   </form>;
 }

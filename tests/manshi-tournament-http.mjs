@@ -198,6 +198,68 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   const swapped=(await board()).find(m=>m.id===suggest.move.id);
   assert.deepEqual([swapped.court,swapped.time],["Court 2",fixtureTime(17)]);
   console.log("Live court recovery passed with an ETA, stale review, early consent, walkover protection, Passport update, and a same-time move.");
+  const officialPath=studio+"/official";
+  const official=await signIn("court-official","Court Official QA",39);
+  const [{id:reporterId,code:passport}]=await query(`SELECT a.id,p.public_player_code AS code FROM wpu_accounts a
+    JOIN wpu_auth_emails e ON e.account_id=a.id JOIN wpu_player_profiles p ON p.person_id=a.person_id
+    WHERE e.email_normalized='court-official@solo.wpu.test'`);
+  const [{code:playerPassport}]=await query(`SELECT p.public_player_code AS code FROM wpu_event_entries t JOIN wpu_player_profiles p ON p.person_id=t.lead_id
+    WHERE t.id=?`,seeded.pairs[candidate.a].id);
+  const candidateFixture={...fixtureState.matches[1],court:"Court 2",courtId:"court-2",time:fixtureTime(-3)};
+  await writeRun(doubles,{...fixtureState,matches:[fixtureState.matches[0],candidateFixture]});
+  await load(doubles);
+  await request(officialPath,{status:401});
+  await act(doubles,"official-assign",{match:candidate.id,playerCode:playerPassport},422);
+  await act(doubles,"official-assign",{match:candidate.id,playerCode:passport});
+  const watch=async(cookie=official.cookie)=>(await request(officialPath,{cookie})).data.fixtures;
+  assert.deepEqual(await watch(captains[0].cookie),[]);
+  const detail=async()=>(await watch())[0];
+  assert.equal((await detail()).status,"upcoming");
+  assert.doesNotMatch(JSON.stringify(await watch()),/assignedBy|actor_account_id|public_player_code/);
+  const submitOfficial=async(action,extra={},status=200,cookie=official.cookie)=>{
+    const {revision}=await detail();
+    return (await request(officialPath,{cookie,status,body:{event:event.id,division:doubles.id,match:candidate.id,revision,action,...extra}})).data;
+  };
+  await submitOfficial("start-match",{},404,captains[0].cookie);
+  await submitOfficial("official-flag",{flag:"player-missing"});
+  assert.equal((await detail()).flag,"player-missing");
+  await submitOfficial("official-report",{outcome:{kind:"walkover",winner:"a"},receipt:randomUUID()},422);
+  if(process.env.WPU_QA_OFFICIAL_BROWSER==="1"||process.env.WPU_QA_MANSHI_BROWSER==="1"){
+    const {verifyOfficialScoring}=await import("./official-reporting-browser.mjs");
+    await verifyOfficialScoring({base,cookie:official.cookie});
+  }else{
+    await submitOfficial("start-match");
+    await submitOfficial("official-finish");
+  }
+  assert.equal((await detail()).status,"court-free");
+  const matches=async()=>(await request(getRun(event.id,{view:"schedule"}),{cookie:organiser})).data.matches;
+  assert.equal((await matches()).find(m=>m.id===suggest.move.id).state,"Awaiting score");
+  const beforeReport=await detail();
+  const scoreResult={kind:"score",a:11,b:7}, first={outcome:scoreResult,receipt:randomUUID()};
+  await submitOfficial("official-report",first);
+  assert.equal((await detail()).status,"reported");
+  await load(doubles);
+  assert.equal(state(doubles).matches.find(m=>m.id===candidate.id).outcome,undefined,"Unverified result must not affect competition state.");
+  assert.equal(state(doubles).matches.find(m=>m.id===candidate.id).finishedAt,beforeReport.finishedAt);
+  await act(doubles,"score",{match:candidate.id,outcome:scoreResult},409);
+  await act(doubles,"official-return",{match:candidate.id,receipt:first.receipt,reason:"Check the first game."});
+  assert.equal((await detail()).note,"Check the first game.");
+  await submitOfficial("official-report",first,409);
+  const retry={outcome:scoreResult,receipt:randomUUID()};
+  await submitOfficial("official-report",retry);
+  const acceptedRevision=(await detail()).revision;
+  await submitOfficial("official-report",{...retry,revision:acceptedRevision-1});
+  assert.equal((await detail()).revision,acceptedRevision,"Retry should not write twice.");
+  await load(doubles);
+  await act(doubles,"score",{match:candidate.id,officialReceipt:retry.receipt});
+  assert.equal((await detail()).status,"verified");
+  assert.deepEqual((await detail()).outcome,scoreResult);
+  assert.equal((await detail()).finishedAt,beforeReport.finishedAt,"Desk verification must not restart the rest clock.");
+  await submitOfficial("official-report",retry);
+  const reports=await query(`SELECT actor_account_id FROM wpu_tournament_run_audit WHERE event_id=? AND division_id=?
+    AND json_extract(detail_json,'$.kind')='official-report'`,event.id,doubles.id);
+  assert.deepEqual(reports.map(r=>r.actor_account_id),[reporterId,reporterId]);
+  console.log("Officials pilot passed: assigned-only access, court release, report return, retry protection and desk verification.");
   await writeRun(singles,previousSingles);
   await writeRun(doubles,seeded);
   await query("UPDATE wpu_event_registration SET time_zone=? WHERE event_id=?",draft.timezone,event.id);
