@@ -4,6 +4,7 @@ import { gamesWon } from "@/lib/tournaments/round-robin";
 import { buildBracket, openingByes, seededRanks } from "@/lib/rehearsal/pool-draw";
 import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
+import { GuidedStudioContext } from "./connected-workspace";
 import CourtTimeline from "./court-timeline";
 import CourtDelayPanel from "./court-delay-panel";
 import RehearsalMatchFormats from "./rehearsal-match-formats";
@@ -22,7 +23,7 @@ import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import {compareCourtSlots,type CourtImpact,type CourtSlotChange,type PracticeProgress,type PracticeView,type View} from "@/lib/events/workspace.ts";
 
 import TimeSelect from "./time-select";
-import { useEffect, useImperativeHandle, type Ref, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { useContext, useEffect, useImperativeHandle, type Ref, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { formatLabels, gameLines, isActive, makeDraw, readyWave, playersOnLine, resolve, slotId, standings, eligibleStandings, type Division, type Draw, type Entry, type Game, type Group, type Result, type Source } from "@/lib/rehearsal/draw";
 import { courtHours, playerLabel, sample, type Fixture, type Settings } from "@/lib/rehearsal/fixture";
 import { absolute, clock, courtDropTarget, dayLabel, makeRoom, minute, moveSlots, scanConflicts, suggestTimes, type Schedule, type Slot } from "@/lib/rehearsal/schedule";
@@ -65,7 +66,7 @@ function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:tru
 export type PracticeScoreHandle={open:()=>boolean};
 type ConnectedPractice={onManagePlayers:()=>void;destination?:View;visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
   allCourts:boolean;onAllCourts:(enabled:boolean)=>void;preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
-export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected,initialPlan,initialPreview,scoreRequestRef}:{scoreRequestRef?:Ref<PracticeScoreHandle>;initialPlan?:string;initialPreview?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean};draft?:EventDraft;event?:EventRecord;
+export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected,initialPlan,initialPreview,scoreRequestRef}:{scoreRequestRef?:Ref<PracticeScoreHandle>;initialPlan?:string;initialPreview?:{fixture:Fixture;source?:DraftSource;useDivisionTiming:boolean};draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
   const [lab,setLab]=useState<Rehearsal|null>(()=>initialPreview?createRehearsal(initialPreview.fixture):null);
   const [source,setSource]=useState<DraftSource|undefined>(initialPreview?.source);
@@ -960,6 +961,10 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
   const [pool,setPool]=useState(0);
   const [allPools,setAllPools]=useState(false);
   const [poolFocus,setPoolFocus]=useState("");
+  const guided=useContext(GuidedStudioContext)&&connected;
+  const [editing,setEditing]=useState(false);
+  const canEdit=!locked&&groups.length>1&&groups.filter(g=>!keptGroups.has(g.id)).length>1;
+  const editOverview=!guided||canEdit&&editing;
   const poolLabels=groups.map(g=>g.name);
   const current=Math.min(connected&&poolFocus?Number(poolFocus):pool,Math.max(0,groups.length-1)), group=groups[current];
   let detail:ReactNode=null;
@@ -995,17 +1000,17 @@ function GroupsPanel({groups,played,onEntrant,onDrop,onTimes,keptGroups,onKeepGr
     if(!connected)return detail;
   }
   const n=8;
-  return <section className={connected?"es-pool-board":"rh-panel"}><div className="rh-toolbar"><h2>{connected?(format==="round-robin"?"One round-robin group":"All pools"):"Groups"}</h2>{connected&&groups.length>0&&<PoolPicker pools={poolLabels} selected={poolFocus} onSelect={setPoolFocus}/>} {compact&&<button type="button" className="es-secondary" onClick={()=>setAllPools(false)}>Show one pool</button>}</div>
+  return <section className={connected?"es-pool-board":"rh-panel"}><div className="rh-toolbar"><h2>{connected?(format==="round-robin"?"One round-robin group":"All pools"):"Groups"}</h2>{connected&&groups.length>0&&<PoolPicker pools={poolLabels} selected={poolFocus} onSelect={setPoolFocus}/>} {guided&&canEdit&&<button type="button" className="es-secondary es-pool-edit" aria-pressed={editing} onClick={()=>setEditing(v=>!v)}>{editing?"Done editing":"Edit groups"}</button>} {compact&&<button type="button" className="es-secondary" onClick={()=>setAllPools(false)}>Show one pool</button>}</div>
     {!groups.length?<p>{format==="pools"||format==="round-robin"?"There aren’t enough entries to form a group yet. Check the rehearsal entries.":"This division goes straight into a knockout draw. Choose Draws to see it."}</p>:<>
-      <p>{format==="round-robin"&&connected?"This division plays in one group. There are no separate pools.":locked?"Pool assignments are locked because play has started or the draw is locked.":connected?"Compare standings across groups. Select Move to transfer or swap an entry.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
-      {groups[0]?.scoring&&<p className="es-pool-summary-note">{poolPointsRule(groups[0].scoring)}</p>}
+      <p>{format==="round-robin"&&connected?"This division plays in one group. There are no separate pools.":locked?"Pool assignments are locked because play has started or the draw is locked.":guided?(editing?"Select Move to transfer or swap an entry. Dragging is also available.":groups.some(g=>g.games.some(m=>played.has(m.id)))?"Compare standings across groups.":"See who is in each pool."):connected?"Compare standings across groups. Select Move to transfer or swap an entry.":"Move or swap entries from the list. Drag onto another pool to move, or onto another entry to swap."}</p>
+      {groups[0]?.scoring&&(!guided||groups.some(g=>g.games.some(m=>played.has(m.id))))&&<p className="es-pool-summary-note">{poolPointsRule(groups[0].scoring)}</p>}
       {connected&&<PoolJumps pools={poolLabels} prefix="es-practice-pool"/>}
       <div className="rh-group-grid">{(connected?groups:groups.slice(page*n,(page+1)*n)).map((g,i)=>{
         const rows=standings(g,played),complete=g.games.every(m=>played.has(m.id)), advances=new Set(eligibleStandings(g,played).slice(0,g.qualify).map(r=>r.entry.id));
         return <article className={"rh-card"+(connected?" es-pool-card":"")} key={g.id} id={connected?"es-practice-pool-"+i:undefined} tabIndex={connected?-1:undefined} onDragOver={locked||keptGroups.has(g.id)?undefined:e=>markDrop(e,"entrant")} onDragLeave={clearDrop} onDrop={locked||keptGroups.has(g.id)?undefined:e=>{delete e.currentTarget.dataset.dropReady;onDrop(e,(connected?0:page*n)+i);}}>
-          {connected?<><PoolCardHeading name={g.name} entries={g.entries.length} advances={g.qualify} played={g.games.filter(m=>played.has(m.id)).length} total={g.games.length}/>
-            <PoolStandingsSummary name={g.name} rows={rows} players={players} leaguePoints={!!g.scoring} advances={complete?advances:undefined} provisional={!complete?new Set(rows.filter(r=>r.entry.id!==g.ineligible&&r.place<=g.qualify&&rows.filter(x=>x.entry.id!==g.ineligible&&x.place<=r.place).length<=g.qualify).map(r=>r.entry.id)):undefined} ineligible={g.ineligible}
-              action={!locked&&!keptGroups.has(g.id)&&groups.length>1?row=><button type="button" className="es-secondary" onClick={()=>onEntrant(row.entry,i)} aria-label={"Move "+row.entry.name}>Move</button>:undefined}
+          {connected?<><PoolCardHeading name={g.name} entries={g.entries.length} advances={g.qualify} played={g.games.filter(m=>played.has(m.id)).length} total={g.games.length} simplified={guided}/>
+            <PoolStandingsSummary name={g.name} rows={rows} simplified={guided} players={players} leaguePoints={!!g.scoring} advances={complete?advances:undefined} provisional={!complete?new Set(rows.filter(r=>r.entry.id!==g.ineligible&&r.place<=g.qualify&&rows.filter(x=>x.entry.id!==g.ineligible&&x.place<=r.place).length<=g.qualify).map(r=>r.entry.id)):undefined} ineligible={g.ineligible}
+              action={editOverview&&!locked&&!keptGroups.has(g.id)&&groups.length>1?row=><button type="button" className="es-secondary" onClick={()=>onEntrant(row.entry,i)} aria-label={"Move "+row.entry.name}>Move</button>:undefined}
               dragRow={row=>({className:moved?.includes(row.entry.id)?"es-connected-picked":undefined,draggable:!locked&&!keptGroups.has(g.id),onDragStart:e=>startDrag(e,"entrant",row.entry.id),
                 onDragOver:locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();markDrop(e,"entrant");},onDragLeave:clearDrop,
                 onDrop:locked||keptGroups.has(g.id)?undefined:e=>{e.stopPropagation();delete e.currentTarget.dataset.dropReady;onDrop(e,i,row.entry.id);}})}/>
