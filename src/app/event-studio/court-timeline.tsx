@@ -1,7 +1,9 @@
 "use client";
 
+import CourtStartMap from "./court-start-map";
+import { GuidedStudioContext } from "./connected-workspace";
 import PlayerLabel from "./player-label";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 
 export type TimelineItem={id:string;time:string;end?:string;court:string;courtId?:string;title:string;division?:string;note?:string;state:"Upcoming"|"In play"|"Finished";action?:ReactNode;delay?:()=>void};
 
@@ -27,6 +29,7 @@ const isCompact=()=>window.matchMedia(compactQuery).matches;
 const serverWidth=()=>false;
 
 export default function CourtTimeline({items}:{items:TimelineItem[]}){
+  const guided=useContext(GuidedStudioContext);
   const [court,setCourt]=useState("");
   const compact=useSyncExternalStore(subscribeToWidth,isCompact,serverWidth);
   const keyFor=(item:TimelineItem)=>item.courtId??item.court;
@@ -41,6 +44,8 @@ export default function CourtTimeline({items}:{items:TimelineItem[]}){
     if(list)list.push(item);else byCourt.set(keyFor(item),[item]);
   }
   return <section className="es-day-timeline" aria-label="Court timeline">
+    {guided&&!compact&&courts.length>1&&<CourtStartMap lanes={courts.map(id=>({id,name:labels.get(id)!,items:byCourt.get(id)!}))}
+      onCourt={id=>setCourt(previous=>previous===id?"":id)}/>}
     {courts.length>1&&<div className="es-court-timeline-toolbar">
       <label><span>Court</span><select value={explicit||compact?chosen:""} onChange={e=>setCourt(e.target.value)}>
         {!compact&&<option value="">All courts</option>}

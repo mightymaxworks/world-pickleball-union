@@ -21,6 +21,7 @@ import type { Fixture } from "@/lib/rehearsal/fixture";
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import ConnectedWorkspace from "./connected-workspace";
+import { workspaceGuide } from "@/lib/events/workspace-guide";
 import WorkspacePanel from "./workspace-panel";
 import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
 import Competition, { CompetitionStatus, DivisionDrawFormat, divisionFormatPatch, EventDetails } from "./competition";
@@ -40,7 +41,7 @@ function activity(kind: ActivityKind):Activity {
   return {id:crypto.randomUUID(),kind,title:kinds[kind].example,time:"",location:"",description:""};
 }
 
-export default function Studio({organisations,initialEvents,connected=false,privateTeamCourts=false}:{organisations:Organisation[];initialEvents:EventRecord[];connected?:boolean;privateTeamCourts?:boolean}) {
+export default function Studio({organisations,initialEvents,connected=false,guided=false,privateTeamCourts=false}:{organisations:Organisation[];initialEvents:EventRecord[];connected?:boolean;guided?:boolean;privateTeamCourts?:boolean}) {
   const [events,setEvents]=useState(initialEvents);
   const [eventFilter,setEventFilter]=useState<"all"|"draft"|"public"|"past"|"archived">("all");
   const [eventSearch,setEventSearch]=useState("");
@@ -499,6 +500,17 @@ export default function Studio({organisations,initialEvents,connected=false,priv
   return <ConnectedWorkspace title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions} mode={mode}
     view={workspaceView} rehearsalNeedsSetup={rehearsalNeedsSetup} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
     milestones={summary} showNewton={!teamPractice}
+    guided={guided}
+    guide={guided&&view==="edit"&&!settings&&!review&&!teamPractice&&!rehearsalCopyOpen&&!courtFocus?workspaceGuide({
+      mode,view:workspaceView,hasDivisions:!!draft.divisions.length,published:isPublic,practiceReady:!rehearsalNeedsSetup,live:liveProgress,
+    }):undefined}
+    onGuide={target=>{
+      if(target.mode==="rehearse"&&scheduleDirty&&!liveCourtCopy){chooseMode("rehearse");return;}
+      if(target.mode&&target.mode!==mode)chooseMode(target.mode);
+      chooseView(target.view);
+      requestAnimationFrame(()=>document.querySelector<HTMLElement>(".es-connected-guide h2, .es-event-progress [aria-current=page], .es-connected-mobile-view select")?.focus({preventScroll:true}));
+    }}
+    saveStatus={guided?(draftSaveError?"Draft not saved":!cleanDraft?"Draft needs attention":savingDraft?"Saving draft…":dirty?"Draft changes pending":scheduleDirty?"Court plan changes pending":mode==="prepare"?"Draft saved":undefined):undefined}
     canEditPage={mode==="prepare"} onPreview={preview} onReview={openReview}
     onDelete={()=>{setError("");setConfirmDelete(true);}}
     onSettings={()=>{setView("edit");chooseMode("prepare");eventSetup("competition");}}

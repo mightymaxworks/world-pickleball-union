@@ -5,8 +5,9 @@ import type { CourtChange, CourtEdit, CourtRehearsalProposal, CourtRehearsalSnap
 import MatchCourtEditor from "./match-court-editor";
 import { CourtChangeList } from "./live-court-rehearsal";
 import TimeSelect from "./time-select";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { GuidedStudioContext } from "./connected-workspace";
 import CourtTimeline from "./court-timeline";
 import CourtDelayPanel, {type DelayResult, type DelayReview} from "./court-delay-panel";
 import {delayEdit,delayReview} from "./court-delay-run";
@@ -146,6 +147,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
     ...(pools?[["knockout","Knockout"] as const]:[]),["results","Results"]];
   const poolMatches=matches.filter(m=>m.stage!=="knockout");
   const knockout=matches.filter(m=>m.stage==="knockout");
+  const guided=useContext(GuidedStudioContext);
   const complete=matches.filter(m=>m.outcome).length;
   const scheduled=poolMatches.every(m=>m.time&&m.court);
   const closeoutLink=(file:"csv"|"json")=>eventId?endpoint+"?"+new URLSearchParams({event:eventId,division:run.divisionId,entrantKind:run.entrantKind,
@@ -413,6 +415,11 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
     </section>}
     {view==="results"&&<section className="es-run-card" id="es-selected-division-results" tabIndex={-1}>
       <h2>{correctionMode?"Review corrected results":"Review final results"}</h2>
+      {guided&&<dl className="es-studio-facts" aria-label="Results at a glance">
+        <div><dt>Matches scored</dt><dd>{complete} of {matches.length}</dd></div>
+        <div><dt>Public record</dt><dd>{correctionMode?"Previous results still public":run.publishedRevision!==null?"Results public":"Not published"}</dd></div>
+        <div><dt>Next step</dt><dd>{canPublish?"Verify and publish":run.publishedRevision!==null?"Review closeout":"Finish competition"}</dd></div>
+      </dl>}
       {connected&&correctionMode&&<div className="es-connected-columns">
         <section className="es-connected-surface"><h3>Live record</h3><p>Corrections saved, not public yet.</p>
           {result?.outcome&&<RecordedWinner match={result} pairs={pairs}/>}</section>
@@ -544,7 +551,8 @@ export default function RunTournament({event,active=true,division,view,onView,on
     onProgress({checked:state.checkedIn.length,pairs:state.pairs.length,pools:tables.length,
       matches:state.matches.length,scheduled:state.matches.filter(m=>m.court).length,scored:state.matches.filter(m=>m.outcome).length,
       qualifiers:tables.length&&tables.every(t=>t.complete)?tables.reduce((n,t)=>n+t.advances,0):0,
-      published:run.publishedRevision!==null,correction:run.publishedRevision!==null&&run.revision!==run.publishedRevision});
+      published:run.publishedRevision!==null,correction:run.publishedRevision!==null&&run.revision!==run.publishedRevision,
+      awaitingKnockout:!!state.pools&&!state.pools.knockout&&tables.length>0&&tables.every(t=>t.complete)});
   },[active,onProgress,run]);
   useEffect(()=>()=>snapshotRequest.current?.abort(),[active,id,selected]);
   useEffect(()=>{

@@ -165,7 +165,8 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.deepEqual(await board(),updated);
   for(const d of divisions)await load(d);
   if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
-    const {verifyManshiBrowser}=await import("./manshi-tournament-browser.mjs");
+    const {verifyGuidedWorkspace,verifyManshiBrowser}=await import("./manshi-tournament-browser.mjs");
+    await verifyGuidedWorkspace({base,organiser,title:draft.title});
     await verifyManshiBrowser({base,organiser,title:draft.title});
     for(const d of divisions)await load(d);
   }

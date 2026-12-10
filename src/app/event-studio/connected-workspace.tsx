@@ -1,23 +1,27 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { createContext, useRef, type ReactNode } from "react";
 import Link from "next/link";
+import type { GuideDestination, GuideStep } from "@/lib/events/workspace-guide";
 import { workspaceModes, workspaceNavigation, displayedWorkspaceView, type Mode, type View, type WorkspaceMilestone } from "@/lib/events/workspace.ts";
 
-export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,children}:{
+export const GuidedStudioContext=createContext(false);
+
+export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,guided=false,guide,onGuide,saveStatus,children}:{
   title:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;rehearsalNeedsSetup?:boolean;progress:string;visibility:string;busy:boolean;
-  onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;children:ReactNode;
+  onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;guided?:boolean;guide?:GuideStep;onGuide?:(target:GuideDestination)=>void;saveStatus?:string;children:ReactNode;
 }){
   const options=useRef<HTMLDetailsElement>(null);
   const shownView=displayedWorkspaceView(view);
   const boardViews=workspaceNavigation.map(item=>({...item,detail:milestones.find(m=>m.view===(item.view==="draw"?"groups":item.view))?.detail}));
   function select(action:()=>void){if(options.current)options.current.open=false;action();}
-  return <div className="es-connected" data-mode={mode}>
+  return <GuidedStudioContext.Provider value={guided}><div className="es-connected" data-mode={mode} data-guided={guided?"true":undefined}>
     <header className="es-connected-head">
       <div className="es-connected-main">
         <button className="es-connected-back" type="button" onClick={onBack} disabled={busy}>All events</button>
         <strong className="es-connected-title">{title}</strong>
 
+        {guided&&<span className="es-studio-preview-tag">New workspace</span>}
       </div>
       <div className="es-connected-modes" role="group" aria-label="Event mode">
         {workspaceModes.map(m=><button type="button" key={m.id} aria-pressed={mode===m.id} disabled={busy} onClick={()=>onMode(m.id)}>{m.label}</button>)}
@@ -33,6 +37,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
             <button type="button" disabled={busy} onClick={()=>select(onDelete)}>Delete event</button>
           </>}
           <Link href="/passport">Player Passport</Link>
+          {guided&&<Link href="/event-studio" target="_blank" rel="noopener">Open current workspace (new tab)</Link>}
         </div>
       </details>
     </header>
@@ -55,8 +60,21 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
       <span className="es-connected-state">{mode==="rehearse"?"Practice only":mode==="live"?"Real event":visibility}</span>
     </div>
     <div className="es-connected-body">
-      <div className="es-connected-context es-board-status" role="status" aria-atomic="true">{view!=="groups"?progress:null}</div>
+      <div className={guided?"es-studio-status-row":undefined}>
+        <div className="es-connected-context es-board-status" role="status" aria-atomic="true">{view!=="groups"?progress:null}</div>
+        {saveStatus&&<p className="es-guide-save" role="status" data-attention={saveStatus==="Draft not saved"||saveStatus==="Draft needs attention"}>{saveStatus}</p>}
+      </div>
+      {guide&&<aside className="es-connected-guide" aria-labelledby="es-guide-heading">
+        <div><p className="es-guide-kicker">Workspace guide · {workspaceModes.find(m=>m.id===mode)?.label}</p>
+          <h2 id="es-guide-heading" tabIndex={-1}>{guide.title}</h2><p>{guide.detail}</p></div>
+        {guide.action&&guide.to&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>onGuide?.(guide.to!)}>{guide.action}</button>}
+      </aside>}
+      {guided&&view==="home"&&milestones.some(m=>m.detail)&&<section className="es-studio-milestones" aria-label="Event at a glance">
+        {boardViews.filter(m=>m.view!=="home"&&m.detail).map(m=><button key={m.view} type="button" disabled={busy} onClick={()=>onView(m.view)}>
+          <span>{m.label}</span><strong>{m.detail}</strong>
+        </button>)}
+      </section>}
       {children}
     </div>
-  </div>;
+  </div></GuidedStudioContext.Provider>;
 }

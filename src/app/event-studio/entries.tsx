@@ -1,9 +1,10 @@
+import { GuidedStudioContext } from "./connected-workspace";
 import PassportClaims from "./passport-claims";
 import ExternalRosterEditor from "./external-roster-editor";
 import ExternalRosterImport from "./external-roster-import";
 import type { EntryProgress } from "@/lib/events/workspace.ts";
 import TimeSelect from "./time-select";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { canRegisterDivision, feeUnit, formatFee, registrationStatus, toMinorUnits, type Currency, type EntryStatus, type PilotKind, type Registration, type RegistrationSetup, type RegistrationSetupChange, type SavedRegistrationSetup } from "@/lib/entries/model";
 import { registrationStage } from "@/lib/entries/workspace";
 import type { EventRecord } from "@/lib/events/model";
@@ -232,8 +233,9 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     });
   }
   function backToDivisions(){setSelecting(false);setSelection([]);show({kind:"overview"});}
+  const guided=useContext(GuidedStudioContext);
   const title=panel.kind==="edit"?editing.length===1?editing[0].name:"Edit selected divisions":
-    panel.kind==="claims"?"Passport claims":panel.kind==="import"?"Import external roster":panel.kind==="add"?"Add entry":panel.kind==="roster"?"Edit event roster":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":"Registration & payments";
+    panel.kind==="claims"?"Passport claims":panel.kind==="import"?"Import external roster":panel.kind==="add"?"Add entry":panel.kind==="roster"?"Edit event roster":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":(guided?"Players":"Registration & payments");
   return <section className="es-comp es-registration" aria-labelledby="es-registration-title">
     <header className="es-reg-head">
       {panel.kind!=="overview"&&<button className="es-back" type="button" disabled={busy} onClick={backToDivisions}>← All divisions</button>}
@@ -241,6 +243,11 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       <h1 id="es-registration-title" ref={heading} tabIndex={-1}>{title}</h1>
       {panel.kind==="overview"&&<p>Manage settings and entry status for each division.</p>}
     </header>
+    {guided&&panel.kind==="overview"&&workspace&&fresh&&<dl className="es-studio-facts" aria-label="Entries at a glance">
+      <div><dt>Divisions</dt><dd>{rows.length}</dd></div>
+      <div><dt>Confirmed entries</dt><dd>{workspace.registered.reduce((n,d)=>n+(d.counts?.confirmed??0),0)}</dd></div>
+      <div><dt>Entry routes</dt><dd>{workspace.externalImport?"Passport or organiser roster":"Passport registration"}</dd></div>
+    </dl>}
     {feedback.text&&<p ref={feedbackRef} tabIndex={-1} role={feedback.error?"alert":"status"} className={feedback.error?"es-error":"es-message"}>{feedback.text}</p>}
     {opened&&onShare&&<div className="es-reg-context">
       <div><strong>Ready to invite players</strong><p>Copy the updated announcement or registration link.</p></div>

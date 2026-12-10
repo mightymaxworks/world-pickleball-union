@@ -25,10 +25,10 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
   const [state,params]=await Promise.all([loadStudio(),searchParams]);
   const content=state.status==="signed-out" ? <section className="es-gate"><p className="es-kicker">Organiser workspace</p>
     <h1>Make it an event.</h1><p>Sign in with your WPU account to find your organisation’s workspace.</p>
-    <Link className="es-primary" href="/join?mode=login&from=event-studio">Sign in to WPU</Link></section>
+    <Link className="es-primary" href={params.workspace==="guided"?"/join?mode=login&from=event-studio&workspace=guided":"/join?mode=login&from=event-studio"}>Sign in to WPU</Link></section>
     : state.status==="pending" ? <section className="es-gate"><h1>Event Studio is not available yet.</h1><p>Please check back shortly.</p></section>
     : state.status==="unavailable" ? <section className="es-gate"><h1>Event Studio is temporarily unavailable.</h1><p>Reload the page to try again.</p></section>
-    : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} connected={connectedWorkspaceIsDefault(params.workspace)} privateTeamCourts={sharedCourtsEnabled()}/>
+    : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} connected={connectedWorkspaceIsDefault(params.workspace)} guided={params.workspace==="guided"} privateTeamCourts={sharedCourtsEnabled()}/>
     : <section className="es-gate"><p className="es-kicker">Organiser access</p><h1>No workspace assigned.</h1>
       <p>You’re signed in. Ask WPU to enable organiser access for your organisation.</p>
       <Link className="es-secondary" href="/passport">Go to Player Passport</Link></section>;
