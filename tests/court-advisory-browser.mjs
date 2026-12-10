@@ -26,7 +26,7 @@ try{
       await card.getByText("See impact",{exact:true}).click();
       if(scenario==="rescue"){
         await card.getByRole("heading",{name:"Affected matches"}).waitFor();
-        await card.getByText(/Court 3 · 11:50/).waitFor();
+        await card.getByText(/Court 3 · 11:50/).first().waitFor();
         assert.equal(await card.getByText("Jo vs Nia",{exact:true}).isVisible(),false);
         await card.getByText(/See every match on this day/).click();
         await card.getByText("Jo vs Nia",{exact:true}).waitFor();
