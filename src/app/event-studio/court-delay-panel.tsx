@@ -9,14 +9,14 @@ export type DelayReview={changes:DelayChange[];receipt:string;note?:string;
 export type DelayAlternative=DelayReview&{option:NonNullable<DelayReview["option"]>};
 export type DelayResult<T>={value:T}|{error:string;stale?:boolean;alternatives?:DelayAlternative[]};
 
-export default function CourtDelayPanel({court,time,scope,practice=false,preview,confirm,onClose}:{
-  court:string;time:string;scope:string;practice?:boolean;
+export default function CourtDelayPanel({court,time,scope,practice=false,initialMinutes=15,preview,confirm,onClose}:{
+  court:string;time:string;scope:string;practice?:boolean;initialMinutes?:number;
   preview:(minutes:number)=>Promise<DelayResult<DelayReview>>;
   confirm:(minutes:number,review:DelayReview)=>Promise<DelayResult<undefined>>;
   onClose:()=>void;
 }){
-  const [minutes,setMinutes]=useState(15);
-  const [custom,setCustom]=useState(false);
+  const [minutes,setMinutes]=useState(initialMinutes);
+  const [custom,setCustom]=useState(![5,10,15].includes(initialMinutes));
   const amountRef=useRef<HTMLInputElement>(null),reviewRef=useRef<HTMLDivElement>(null);
   const [review,setReview]=useState<DelayReview>();
   const [busy,setBusy]=useState(false);

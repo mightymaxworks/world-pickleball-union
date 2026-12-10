@@ -3,7 +3,7 @@ import {timeText,type Plan} from "./planner.ts";
 
 export type AdvisoryMatch={
   id:string;title:string;division:string;divisionName:string;day:string;court?:string;start?:number;minutes?:number;
-  players:string[];checked:number;expected:number;rosterSize?:number;state:"upcoming"|"playing"|"finished";actualStart?:number;finished?:number;
+  players:string[];checked:number;expected:number;rosterSize?:number;state:"upcoming"|"playing"|"finished";actualStart?:number;finished?:number;estimatedFinish?:number;
   fixed?:boolean;feeder?:string[];rest:number;
 };
 export type AdvisoryBoard={date:string;now:number;plan:Plan;matches:AdvisoryMatch[]};
@@ -16,14 +16,21 @@ const abs=(day:string,m:number)=>Date.parse(day+"T00:00:00Z")/60000+m;
 const display=(n:number|undefined)=>n===undefined?undefined:timeText(n);
 const overlaps=(a:Gap,b:Gap)=>a.start<b.end&&b.start<a.end;
 
-function prepareOpenCourt(board:AdvisoryBoard){
+type RequestedMove={id:string;start:number;kind:"same-time"|"early"};
+
+function prepareOpenCourt(board:AdvisoryBoard,requested?:RequestedMove){
   const {date,now,plan}=board;
   const day=board.matches.filter(m=>m.day===date);
   const windows=(id:string)=>plan.windows.filter(w=>w.date===date&&w.court===id);
   const reserved=(id:string)=>plan.bookings.filter(b=>b.date===date&&b.court===id).map(b=>({start:b.start,end:b.start+b.minutes}));
   const otherDay=board.matches.filter(m=>m.day!==date&&Math.abs(abs(m.day,0)-abs(date,0))<=1440);
+  const playingEnd=(m:AdvisoryMatch)=>{
+    if(!valid(m.actualStart))return;
+    const end=m.estimatedFinish??(m.minutes?m.actualStart+m.minutes:undefined);
+    return valid(end)&&end>now?end:undefined;
+  };
   const uncertainty=day.filter(m=>m.state!=="finished"&&(!m.court||!valid(m.start)||!m.minutes||
-    m.state==="playing"&&(!valid(m.actualStart)||m.actualStart+m.minutes<=now)));
+    m.state==="playing"&&playingEnd(m)===undefined));
   const blocked=(id:string)=>uncertainty.some(m=>m.court===id||!m.court&&m.state==="playing");
   const knownUpcoming=day.filter(m=>m.state==="upcoming"&&m.court&&valid(m.start)&&m.minutes);
   const peers=new Map(day.map(m=>[m.id,day.filter(n=>n.id!==m.id&&participantOverlap(m.players,n.players))]));
@@ -33,8 +40,8 @@ function prepareOpenCourt(board:AdvisoryBoard){
     const facts=new Map<string,Timing>(),courtEnd=new Map<string,number>();
     for(const m of day){
       if(m.state==="finished"&&valid(m.finished))facts.set(m.id,{start:m.actualStart??m.start??m.finished,end:m.finished});
-      if(m.state==="playing"&&valid(m.actualStart)&&m.minutes&&m.actualStart+m.minutes>now&&m.court){
-        const end=m.actualStart+m.minutes;
+      const end=m.state==="playing"?playingEnd(m):undefined;
+      if(end!==undefined&&m.actualStart!==undefined&&m.court){
         facts.set(m.id,{start:m.actualStart,end});courtEnd.set(m.court,Math.max(end,courtEnd.get(m.court)??0));
       }
     }
@@ -71,6 +78,7 @@ function prepareOpenCourt(board:AdvisoryBoard){
 
   const baseline=project();
   function comparison(kind:"keep"|"same-time"|"early", projected:Map<string,Timing>,move?:{id:string;court:string;start:number}){
+    const finish=(projection:Map<string,Timing>)=>projection.size?Math.max(...[...projection.values()].map(t=>t.end)):undefined;
     const moved=day.find(m=>m.id===move?.id);
     let lateBefore=0,lateAfter=0,improved=0,worse=0,unknown=0;
     const impact:Change[]=day.map(m=>{
@@ -78,15 +86,21 @@ function prepareOpenCourt(board:AdvisoryBoard){
       if(m.state==="upcoming"){
         if(before===undefined||after===undefined){unknown++;if(before!==undefined)worse++;}
         else {const b=Math.max(0,before-m.start!),a=Math.max(0,after-m.start!);
-          lateBefore+=b;lateAfter+=a;if(a<b)improved++;if(a>b)worse++;}
+          lateBefore+=b;lateAfter+=a;if(after<before)improved++;if(after>before)worse++;}
       }
       return {id:m.id,title:m.title,division:m.divisionName,published:display(m.start),before:display(before),after:display(after),
         beforeCourt:courtName(m.court),afterCourt:courtName(m.id===move?.id?move.court:m.court),state:m.state};
     });
-    return {kind,move:moved&&move?{id:moved.id,title:moved.title,published:display(moved.start),start:display(move.start),court:courtName(move.court),
-      checked:moved.checked,expected:moved.expected}:undefined,lateBefore,lateAfter,improved,worse,unknown,impact};
+    return {kind,move:moved&&move?{id:moved.id,title:moved.title,published:display(moved.start),start:display(move.start),court:courtName(move.court),courtId:move.court,
+      checked:moved.checked,expected:moved.expected}:undefined,lateBefore,lateAfter,improved,worse,unknown,finishBefore:unknown?undefined:display(finish(baseline)),
+      finishAfter:unknown?undefined:display(finish(projected)),impact};
   }
   const keep=comparison("keep",baseline);
+  const late = knownUpcoming.filter(m=>!m.fixed&&day.some(n=>n.court===m.court&&n.state==="playing"))
+    .map(m=>({id:m.id,title:m.title,court:courtName(m.court),booked:display(m.start),
+      expected:display(baseline.get(m.id)?.start),minutes:Math.max(0,(baseline.get(m.id)?.start??now+1)-m.start!)}))
+    .filter(m=>m.minutes>0&&m.minutes<=180).sort((a,b)=>(a.booked??"").localeCompare(b.booked??""));
+  const recovery=late[0];
   return (court:string)=>{
     const venue=plan.courts.find(c=>c.id===court);
     const idle:Gap[]=[];
@@ -109,10 +123,10 @@ function prepareOpenCourt(board:AdvisoryBoard){
       }
     }
     const gaps=idle.filter(g=>g.start<=now+LOOKAHEAD&&g.end-g.start>=TURNOVER+5);
-    const result={court:venue?.name??court,from:timeText(now),window:LOOKAHEAD,keep,sameTime:undefined as ReturnType<typeof comparison>|undefined,
+    const result={recovery,court:venue?.name??court,from:timeText(now),window:LOOKAHEAD,keep,sameTime:undefined as ReturnType<typeof comparison>|undefined,
       early:undefined as ReturnType<typeof comparison>|undefined,blockedBy:{checkIn:0,unknown:0},recommendation:"keep" as "keep"|"same-time"|"early"};
     if(!gaps.length)return result;
-    const nearby=knownUpcoming.filter(m=>m.start!>=now&&m.start!<=now+LOOKAHEAD&&m.court!==court&&!m.fixed).sort(ordered);
+    const nearby=knownUpcoming.filter(m=>m.start!>=now&&m.start!<=now+LOOKAHEAD&&m.court!==court&&!m.fixed&&(!requested||requested.id===m.id)).sort(ordered);
     for(const m of nearby){
       const identities=m.players.filter(id=>!isSourceMarker(id));
       if(!m.expected||m.checked!==m.expected){result.blockedBy.checkIn++;continue;}
@@ -120,9 +134,10 @@ function prepareOpenCourt(board:AdvisoryBoard){
         result.blockedBy.unknown++;continue;
       }
       for(const kind of ["same-time","early"] as const){
-        const starts=kind==="same-time"?[m.start!]:gaps.map(g=>Math.max(g.start,now+NOTICE));
+        if(requested&&requested.kind!==kind)continue;
+        const starts=kind==="same-time"?[m.start!]:requested?[requested.start]:gaps.map(g=>Math.max(g.start,now+NOTICE));
         for(const start of starts){
-          if(kind==="early"&&start>m.start!-5||!gaps.some(g=>start>=g.start&&start+m.minutes!+TURNOVER<=g.end))continue;
+          if(kind==="same-time"&&requested&&requested.start!==start||kind==="early"&&(start<now+NOTICE||start>m.start!-5)||!gaps.some(g=>start>=g.start&&start+m.minutes!+TURNOVER<=g.end))continue;
           // Unresolved lineups inside the rest window mean the player impact cannot be verified.
           if(day.some(n=>{
             if(n.id===m.id||n.state==="finished"||n.expected&&!n.players.includes(unknownImported))return false;
@@ -141,7 +156,7 @@ function prepareOpenCourt(board:AdvisoryBoard){
           const move={id:m.id,court,start},projected=project(move);
           if(projected.get(m.id)?.start!==start)continue;
           const option=comparison(kind,projected,move);
-          if(option.worse>0)continue;
+          if(option.worse>0||option.finishBefore&&option.finishAfter&&option.finishAfter>option.finishBefore)continue;
           const score=option.lateBefore-option.lateAfter,prior=kind==="early"?result.early:result.sameTime;
           if(!prior||score>prior.lateBefore-prior.lateAfter){if(kind==="early")result.early=option;else result.sameTime=option;}
         }
@@ -155,7 +170,7 @@ function prepareOpenCourt(board:AdvisoryBoard){
   };
 }
 
-export function recommendOpenCourt(board:AdvisoryBoard,court:string){return prepareOpenCourt(board)(court);}
+export function recommendOpenCourt(board:AdvisoryBoard,court:string,requested?:RequestedMove){return prepareOpenCourt(board,requested)(court);}
 
 export function recommendOnTimeline(board:AdvisoryBoard,courts:readonly string[]){
   const evaluate=prepareOpenCourt(board);

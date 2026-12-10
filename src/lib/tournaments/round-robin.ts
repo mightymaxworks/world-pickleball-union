@@ -8,7 +8,7 @@ export type MatchFormat=1|3;
 export type MatchFormats={pool:MatchFormat;knockout:MatchFormat};
 export type GameScore=[number,number];
 export type Outcome={kind:"series";games:GameScore[]}|{kind:"score";a:number;b:number}|{kind:"walkover";winner:"a"|"b"};
-export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;outcome?:Outcome;pool?:number;stage?:"knockout"};
+export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;estimatedFinishAt?:string;walkoverNotBefore?:{date:string;time:string};outcome?:Outcome;pool?:number;stage?:"knockout"};
 export type RunState={checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;matchFormats?:MatchFormats;pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
 export const emptyRun=():RunState=>({checkedIn:[],pairs:[],matches:[]});
 

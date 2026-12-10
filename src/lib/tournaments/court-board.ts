@@ -1,3 +1,4 @@
+import {venueMinute} from "../scheduling/court-recommendations.ts";
 import { participantOverlap,unresolvedCrossEntry } from "../scheduling/participant-overlap.ts";
 import { isCalendarDate } from "../events/competition.ts";
 import { timeMinutes, timeText, type Plan } from "../scheduling/planner.ts";
@@ -13,7 +14,7 @@ export type CourtEdit={match:string;court:string;courtId?:string;date?:string;ti
 type Slot={court:string;time:string;courtId?:string;date?:string};
 export type CourtChange={id:string;a:number;b:number;before?:Slot;after:Slot};
 export type CourtPeer={division?:string;name:string;day?:string;state:RunState};
-type Check={day:string;division:string;plan?:Plan;peers?:CourtPeer[];players?:Map<string,string[]>};
+type Check={day:string;division:string;plan?:Plan;peers?:CourtPeer[];players?:Map<string,string[]>;observedTimezone?:string};
 const slot=(match:Match):Slot|undefined=>match.time&&match.court?{time:match.time,court:match.court,
   ...(match.date?{date:match.date}:{}),...(match.courtId?{courtId:match.courtId}:{})}:undefined;
 export const courtNameKey=(name:string)=>name.trim().toLowerCase();
@@ -150,6 +151,11 @@ function validateCourtChanges(state:RunState,changed:Map<string,Match>,check:Che
   const overlaps=(s:number,e:number,ns:number,ne:number,rest=0)=>s<ne+rest&&ns<e+rest;
   const players=(s:RunState,m:Match)=>[m.a,m.b].flatMap(i=>check.players?.get(s.pairs[i]?.id)??[]);
   const rest=rule?.rest??check.plan?.timing?.rest??0;
+  function completedEnd(match:Match){
+    if(!check.observedTimezone||!match.outcome||!match.finishedAt)return;
+    const finish=venueMinute(new Date(Math.ceil(Date.parse(match.finishedAt)/60000)*60000).toISOString(),check.observedTimezone);
+    return finish?absolute(finish.date,finish.minute):undefined;
+  }
   for(const m of changed.values()){
     const length=durationFor(m);
     const day=dayOf(m,check.day),local=timeMinutes(m.time!),localEnd=local+(length??0);
@@ -171,7 +177,8 @@ function validateCourtChanges(state:RunState,changed:Map<string,Match>,check:Che
       const nDay=dayOf(n,check.day),sameResource=day===nDay&&sameScheduledCourt(check.plan,m,n);
       if(!ordered&&(!shared||Math.abs(absolute(nDay,0)-absolute(day,0))>1440)&&!sameResource)continue;
       if(!otherLength)return fail("An existing fixture has an unknown slot length, so this change cannot be checked.");
-      const ns=absolute(nDay,timeMinutes(n.time)),ne=ns+otherLength;
+      const ns=absolute(nDay,timeMinutes(n.time)),finished=completedEnd(n),ne=finished??ns+otherLength;
+      if(finished!==undefined&&finished<=begin&&(!ordered||stage(m)!==stage(n)&&m.stage==="knockout"||m.stage==="knockout"&&m.round>n.round))continue;
       if(ordered){
         const first=stage(n)!==stage(m)?m.stage!=="knockout":m.round<n.round;
         if(first?end>ns:ne>begin)return fail("Keep pool play and knockout rounds in order.");
@@ -190,6 +197,8 @@ function validateCourtChanges(state:RunState,changed:Map<string,Match>,check:Che
       const length=courtMinutes(peer.state,n);
       if(!length)return fail("There is a fixture with an unknown slot length in "+peer.name+".");
       const ns=absolute(otherDay,timeMinutes(n.time));
+      const finished=completedEnd(n);
+      if(finished!==undefined&&finished<=begin)continue;
       if(court&&overlaps(begin,end,ns,ns+length))return fail("This court is occupied by "+peer.name+".");
       if(common&&overlaps(begin,end,ns,ns+length,Math.max(rest,check.plan?.rules.find(r=>r.division===peer.division)?.rest??0)))return fail(unresolvedCrossEntry(own,other)?"Unlinked organiser players need a separate time from Passport matches in "+peer.name+".":"A player has another match or needs more rest in "+peer.name+".");
     }

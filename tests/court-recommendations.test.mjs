@@ -55,3 +55,24 @@ test("timeline picks the useful court even when the first court is busy and pres
   assert.deepEqual(advice,recommendOpenCourt(board,"c2"));
   assert.equal(recommendOnTimeline(board,[]),undefined);
 });
+
+test("an early real finish clears the court; an overrun needs a current estimate",()=>{
+  const b=courtAdvisoryPractice("rescue");
+  const early=edit(b,"active",{state:"finished",finished:659});
+  assert.equal(recommendOpenCourt(early,"c2").recommendation,"keep");
+  const overrun={...b,now:660};
+  const unknown=edit(overrun,"active",{actualStart:630});
+  assert.equal(recommendOpenCourt(unknown,"c2").recommendation,"keep");
+  const estimated=edit(unknown,"active",{estimatedFinish:687,actualStart:630});
+  const advice=recommendOpenCourt(estimated,"c2");
+  assert.equal(advice.recovery.booked,"11:15");
+  assert.equal(advice.recovery.expected,"11:27");
+  assert.equal(advice.recommendation,"same-time");
+});
+
+test("rechecking an early offer preserves the exact time only while notice and readiness still permit it",()=>{
+  const b=courtAdvisoryPractice("early"), offer={id:"main",start:670,kind:"early"};
+  assert.equal(recommendOpenCourt(b,"c2",offer).early.move.courtId,"c2");
+  assert.equal(recommendOpenCourt({...b,now:661},"c2",offer).early,undefined);
+  assert.equal(recommendOpenCourt(edit(b,"main",{checked:1}),"c2",offer).early,undefined);
+});

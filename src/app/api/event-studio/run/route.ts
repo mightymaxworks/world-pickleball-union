@@ -8,7 +8,7 @@ import { externalSinglesInUse } from "@/lib/entries/external-roster";
 import { privateRankingPreview } from "@/lib/tournaments/ranking-preview-service";
 import { eventCloseoutReady, readEventCloseout, signEventCloseout } from "@/lib/tournaments/event-closeout-service";
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
-import { applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventCourtRecommendations, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
+import { updateLiveCourtEstimate, reviewLiveCourtRecommendation, applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventCourtRecommendations, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Run tournament is temporarily unavailable.");
@@ -107,6 +107,14 @@ export async function POST(request:Request) {
       return "status" in result?controlError(result.status,result.error):controlJson({closeout:result.closeout});
     }
     const includeSingles=singlesRunEnabled(ctx.event)||await externalSinglesInUse(ctx.event);
+    if(body.action==="event-court-suggestion"){
+      const result=await reviewLiveCourtRecommendation(ctx.account,ctx.event,body,includeSingles);
+      return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({applied:result.applied})):controlError(result.status,result.error);
+    }
+    if(body.action==="event-court-estimate"){
+      const result=await updateLiveCourtEstimate(ctx.account,ctx.event,body,includeSingles);
+      return result.ok?controlJson({saved:true}):controlError(result.status,result.error);
+    }
     if(body.action==="event-court-plan"){
       const result=await applyEventCourtPlan(ctx.account,ctx.event,body,includeSingles);
       return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({applied:result.applied})):controlError(result.status,result.error);

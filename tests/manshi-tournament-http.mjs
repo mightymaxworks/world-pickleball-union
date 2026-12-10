@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { newDivision } from "../src/lib/events/competition.ts";
 import { emptyDraft } from "../src/lib/events/model.ts";
-import { timeMinutes } from "../src/lib/scheduling/planner.ts";
+import { venueMinute } from "../src/lib/scheduling/court-recommendations.ts";
+import { timeMinutes, timeText } from "../src/lib/scheduling/planner.ts";
 import { liveKnockoutQualifiers } from "../src/lib/tournaments/live-pools.ts";
 
 const studio="/api/event-studio", runApi=studio+"/run";
@@ -137,6 +138,65 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.ok(["Court 1","Court 2"].includes(timeline.court));
   assert.deepEqual(await board(),both,"Advisory reads must not change any bookings.");
   assert.deepEqual((await request(schedulePath,{cookie:organiser})).data,savedPlan);
+  // Real Live handlers on a temporary fixture. Shift fixture dates only inside
+  // this disposable database so the production clock and safety checks stay active.
+  const now=Date.now(), utcHour=new Date(now).getUTCHours(), shift=((10-utcHour+36)%24)-12;
+  const zone=shift===0?"UTC":"Etc/GMT"+(shift>0?"-":"+")+Math.abs(shift);
+  const local=venueMinute(new Date(now).toISOString(),zone);
+  const fixtureDay=local.date, minute=local.minute, fixtureTime=n=>timeText(minute+n);
+  const seeded=state(doubles);
+  const candidate=seeded.matches.find(m=>[m.a,m.b].some(i=>seeded.pairs[i].label.startsWith(captains[0].name+" / ")));
+  const unrelated=seeded.matches.find(m=>![m.a,m.b].some(i=>i===candidate.a||i===candidate.b));
+  const fixtureState={...seeded,courtMinutes:{...seeded.courtMinutes,play:24},matches:[
+    {...unrelated,court:"Court 1",courtId:"court-1",date:fixtureDay,time:fixtureTime(-20),startedAt:new Date(now-6*60000).toISOString()},
+    {...candidate,court:"Court 1",courtId:"court-1",date:fixtureDay,time:fixtureTime(17)},
+  ]};
+  const previousSingles=state(singles);
+  const writeRun=(d,s)=>query("UPDATE wpu_tournament_runs SET revision=revision+1,state_json=? WHERE event_id=? AND division_id=?",
+    JSON.stringify(s),event.id,d.id);
+  await writeRun(singles,{...previousSingles,matches:[]});
+  await writeRun(doubles,fixtureState);
+  await query("UPDATE wpu_event_registration SET time_zone=? WHERE event_id=?",zone,event.id);
+  const fixturePlan={...savedPlan.book.plans[0],days:[fixtureDay],rules:[],bookings:[],placements:[],
+    windows:savedPlan.book.plans[0].courts.map(c=>({date:fixtureDay,court:c.id,start:minute-60,end:minute+100}))};
+  await query("UPDATE wpu_event_schedule_drafts SET plan_json=? WHERE event_id=?",JSON.stringify({plans:[fixturePlan]}),event.id);
+  await load(doubles);
+  const estimate=(minutes)=>post(runApi,{event:event.id,action:"event-court-estimate",id:doubles.id+":"+unrelated.id,revision:runs.get(doubles.id).revision,minutes});
+  await estimate(29);
+  await load(doubles);
+  assert.ok(state(doubles).matches.find(m=>m.id===unrelated.id).estimatedFinishAt);
+  const suggest={event:event.id,action:"event-court-suggestion",kind:"early",
+    move:{id:doubles.id+":"+candidate.id,date:fixtureDay,courtId:"court-2",time:fixtureTime(12)}};
+  const getReview=async()=>(await post(runApi,{...suggest,preview:true})).data.preview;
+  const liveOriginal=await board(), firstReview=await getReview();
+  assert.equal(firstReview.changes.length,1);
+  assert.deepEqual(await board(),liveOriginal);
+  await post(runApi,{...suggest,confirmed:true,receipt:firstReview.receipt},422);
+  await estimate(28);
+  await post(runApi,{...suggest,confirmed:true,receipt:firstReview.receipt,allPlayersAgreed:true},409);
+  const secondReview=await getReview();
+  await post(runApi,{...suggest,confirmed:true,receipt:secondReview.receipt,allPlayersAgreed:true});
+  assert.deepEqual((await board()).filter(m=>m.id!==suggest.move.id),liveOriginal.filter(m=>m.id!==suggest.move.id));
+  await load(doubles);
+  const protectedStart=state(doubles).matches.find(m=>m.id===candidate.id).walkoverNotBefore;
+  assert.deepEqual([protectedStart.date,protectedStart.time],[fixtureDay,fixtureTime(17)]);
+  assert.match((await act(doubles,"score",{match:candidate.id,outcome:{kind:"walkover",winner:"a"}},422)).error,/original booked start/i);
+  const playerView=await request("/passport/entries",{cookie:captains[0].cookie});
+  assert.match(playerView.data,/Schedule update/);
+  const auditUpdate=(await query("SELECT detail_json FROM wpu_tournament_run_audit WHERE event_id=? AND json_extract(detail_json,'$.receipt')=?",event.id,secondReview.receipt)).map(r=>JSON.parse(r.detail_json));
+  assert.deepEqual(auditUpdate[0].notices[0].entries,[seeded.pairs[candidate.a].id,seeded.pairs[candidate.b].id]);
+  await post(runApi,{...suggest,confirmed:true,receipt:secondReview.receipt,allPlayersAgreed:true},409);
+  await writeRun(doubles,fixtureState);
+  const sameTime={...suggest,kind:"same-time",move:{...suggest.move,time:fixtureTime(17)}};
+  const {data:{preview:swapReview}}=await post(runApi,{...sameTime,preview:true});
+  await post(runApi,{...sameTime,confirmed:true,receipt:swapReview.receipt});
+  const swapped=(await board()).find(m=>m.id===suggest.move.id);
+  assert.deepEqual([swapped.court,swapped.time],["Court 2",fixtureTime(17)]);
+  console.log("Live court recovery passed with an ETA, stale review, early consent, walkover protection, Passport update, and a same-time move.");
+  await writeRun(singles,previousSingles);
+  await writeRun(doubles,seeded);
+  await query("UPDATE wpu_event_registration SET time_zone=? WHERE event_id=?",draft.timezone,event.id);
+  await load(singles);await load(doubles);
   await query("DELETE FROM wpu_event_schedule_drafts WHERE event_id=?",event.id);
   const sharedSingles=state(singles).pairs.findIndex(p=>p.label===captains[0].name);
   const sharedDoubles=state(doubles).pairs.findIndex(p=>p.label.startsWith(captains[0].name+" / "));
