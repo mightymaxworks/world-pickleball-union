@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+
+const base=process.env.WPU_QA_BASE??"http://127.0.0.1:3104";
+const path="/event-studio/workspace-practice";
+const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+try{
+  for(const width of [320,390,1440]){
+    const page=await browser.newPage({viewport:{width,height:760},hasTouch:width<700});
+    const errors=[],writes=[];
+    page.setDefaultTimeout(15000);
+    page.on("pageerror",e=>errors.push(e.message));
+    page.on("request",r=>{if(!["GET","HEAD","OPTIONS"].includes(r.method()))writes.push(r.url());});
+    await page.goto(base+path);
+    await page.getByRole("heading",{name:"Practise All Pools and Courts"}).waitFor();
+    const groupA=page.locator("#es-practice-pool-0"), groupB=page.locator("#es-practice-pool-1");
+    const names=group=>group.locator(".es-pool-identity").allTextContents();
+    const a=await names(groupA), b=await names(groupB);
+    assert.equal(a.length,4);assert.equal(b.length,4);
+    assert.equal(await groupA.getByRole("columnheader",{name:"Pts"}).count(),0);
+    assert.equal(await groupA.getByRole("button",{name:/^Move /}).count(),0);
+    await page.getByRole("button",{name:"Edit groups",exact:true}).click();
+    await groupA.getByRole("button",{name:/^Move /}).first().click();
+    const edit=page.getByRole("dialog",{name:"Move or swap a pair"});
+    await edit.getByLabel("Move to").selectOption("1");
+    await edit.locator('select[name="swap"]').selectOption({index:1});
+    await edit.getByRole("button",{name:"Review group change"}).click();
+    const review=page.getByRole("dialog",{name:"Swap group places"});
+    await review.getByText(/will trade places/).waitFor();
+    assert.deepEqual(await names(groupA),a);
+    assert.deepEqual(await names(groupB),b);
+    await review.getByRole("button",{name:"Apply change"}).click();
+    await review.waitFor({state:"hidden"});
+    const afterA=await names(groupA),afterB=await names(groupB);
+    assert.equal(afterA.length,a.length);assert.equal(afterB.length,b.length);
+    assert.ok(b.some(name=>afterA.includes(name))&&a.some(name=>afterB.includes(name)));
+    await page.getByRole("button",{name:"Courts",exact:true}).click();
+    const board=page.getByRole("region",{name:"Court timeline",exact:true});
+    await board.getByText("In play · locked",{exact:true}).waitFor();
+    const times=()=>board.locator(".es-timeline-match").evaluateAll(nodes=>nodes.map(el=>el.getAttribute("data-time")));
+    const before=await times();
+    const trigger=board.getByRole("button",{name:"Running late?",exact:true});
+    const panel=page.getByRole("dialog",{name:"Running late?",exact:true});
+    await trigger.click();
+    await panel.getByRole("button",{name:"Preview delay",exact:true}).click();
+    const diff=panel.getByRole("region",{name:"Matches that will move"});
+    await diff.getByText(/Nothing has changed yet/).waitFor();
+    assert.equal(await diff.locator("li").count(),4);
+    assert.match(await diff.locator("li").first().innerText(),/Before\s+\d\d:\d\d[\s\S]*After\s+\d\d:\d\d/);
+    assert.deepEqual(await times(),before);
+    await panel.getByRole("button",{name:"Close",exact:true}).click();
+    assert.deepEqual(await times(),before);
+    await trigger.click();
+    await panel.getByRole("button",{name:"Preview delay",exact:true}).click();
+    const apply=panel.getByRole("button",{name:"Apply in rehearsal",exact:true});
+    await apply.waitFor();
+    assert.ok(await apply.evaluate(el=>el.getBoundingClientRect().bottom<=window.innerHeight+1));
+    await apply.click();
+    await page.getByRole("status").filter({hasText:"Rehearsal delay confirmed. 4 matches moved."}).waitFor();
+    const after=await times();
+    assert.equal(after[0],before[0]);
+    assert.notDeepEqual(after.slice(1),before.slice(1));
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+    assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
+    await page.close();
+    console.log("Pool swap and court delay passed at "+width+"px with no server writes.");
+  }
+}finally{await browser.close();}

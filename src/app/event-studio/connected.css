@@ -685,3 +685,31 @@
 .es-rehearsal-check-preview{margin:.3rem 0 .85rem;color:#365044}
 .es-rehearsal-check-action{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;min-width:0}
 .es-rehearsal-check-action p{overflow-wrap:anywhere}
+
+/* Guided tournament operations. Keep the legacy layout available outside the guided workspace. */
+.es-connected[data-guided=true] .es-pool-board :is(.rh-group-grid,.es-connected-pools){grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.es-pool-summary-table[data-simplified=true]{table-layout:auto}
+.es-pool-summary-table[data-simplified=true] :is(th.es-pool-players,th[scope=row]){text-align:left}
+.es-pool-card .es-pool-summary-table[data-simplified=true] .es-player-label-part{padding-inline-start:0;align-items:start}
+.es-pool-card .es-pool-summary-table[data-simplified=true] .es-player-separator{display:none}
+.es-pool-card .es-pool-summary-table[data-simplified=true] .es-secondary{min-height:44px}
+.es-connected[data-guided=true] .es-pool-edit[aria-pressed=true]{background:#dceee1;color:#183f30;border-color:#86ab96}
+.es-day-timeline[data-guided-courts=true] .es-court-summary-card>header{gap:.35rem}
+.es-day-timeline[data-guided-courts=true] .es-court-summary-card .es-timeline-match{gap:.22rem}
+.es-day-timeline[data-guided-courts=true] .es-court-fixture-state{margin-inline-start:auto}
+@media(max-width:760px){
+  .es-connected[data-guided=true] .es-pool-board :is(.rh-group-grid,.es-connected-pools){grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:640px){
+  .es-day-timeline[data-guided-courts=true] .es-court-summary-card[data-selected=false]{display:block}
+  .es-day-timeline[data-guided-courts=true] .es-court-summary-grid{display:grid;gap:.6rem}
+}
+.es-workspace-practice{padding:clamp(.75rem,3vw,1.5rem)}
+.es-workspace-practice .es-court-drill-intro .rh-actions{margin-top:.7rem}
+.es-workspace-practice .es-court-drill-intro [aria-pressed=true]{background:#dceee1;color:#183f30;border-color:#86ab96}
+.es-workspace-practice>div>button{margin-top:.8rem}
+@media(min-width:641px){
+  .es-court-map-track span[data-window=true]{height:1.4rem;top:.3rem;transform:none;border-radius:.25rem;min-width:.25rem;overflow:hidden;white-space:nowrap;padding-inline:.15rem;background:#dcece0;color:#1a4937;font-size:.65rem;font-weight:750;line-height:1.25rem}
+  .es-court-map-track span[data-window=true][data-state="In play"]{background:#f5e2ba;color:#56380d}
+  .es-court-map-track span[data-window=true][data-state="Finished"]{background:#e3eaeb;color:#3d535a}
+}

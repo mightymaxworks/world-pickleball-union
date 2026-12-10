@@ -73,3 +73,16 @@ test("the result names the winning pair and distinguishes an unsaved score previ
   assert.match(view(false),/>Winner<.*Yara.*Ali.*Walkover/);
   assert.doesNotMatch(view(false),/preview|role="status"/);
 });
+
+test("guided pools hide empty stats before play and show provisional standings when scoring starts",()=>{
+  const setup=render({simplified:true,leaguePoints:true,rows:leagueStandings(entries,[],{complete:false})});
+  assert.match(setup,/>Pool A entries<\/caption>/);
+  assert.doesNotMatch(setup,/Place|Pool points|Wins and losses|Total point difference/);
+  const rows=leagueStandings(entries,[{a:"a",b:"b",winner:"b",pointsA:7,pointsB:11}],{
+    complete:false,scoring:{mode:"league",win:3,loss:0}
+  });
+  const scores=render({simplified:true,leaguePoints:true,rows,provisional:new Set(["b"])});
+  assert.match(scores,/Pool points.*Wins and losses.*Total point difference/);
+  assert.match(scores,/Provisional qualifier.*>3<\/td>/);
+  assert.doesNotMatch(scores,/>Advances</);
+});

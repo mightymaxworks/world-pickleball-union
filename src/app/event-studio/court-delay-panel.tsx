@@ -59,7 +59,7 @@ export default function CourtDelayPanel({court,time,scope,practice=false,preview
       </fieldset>:
       <div ref={reviewRef} className="es-court-change-review es-delay-review" role="region" aria-label="Matches that will move" tabIndex={0}>
         <p role="status"><strong>{review.changes.length} {review.changes.length===1?"match":"matches"} will move.</strong> Nothing has changed yet.</p>
-        <p>Matches in play stay where they are.</p>
+        <p>Matches in play and completed matches stay where they are. {practice?"Applying this keeps the real event unchanged.":"The live schedule only changes after you confirm."}</p>
         {review.option&&<p><strong>{review.option.court} · First match at {review.option.firstTime}</strong> ({review.option.minutes} min later)</p>}
         {review.note&&<p>{review.note}</p>}
         <ul>{review.changes.map(change=><li key={change.id}>
