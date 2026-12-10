@@ -110,7 +110,7 @@ test("each preset sets an open entry, an editable format and capacity in the rig
  const d4=newDivision("team",crypto.randomUUID(),[]);
  assert.deepEqual([d1,d2,d3,d4].map(d=>d.entry.mode),["open","open","open","open"]);
  assert.deepEqual([d1,d2,d3,d4].map(d=>d.capacity),[16,16,16,8]);
- assert.equal(d1.format,"double-elimination");
+ assert.equal(d1.format,"pools");
  assert.equal(d4.format,"round-robin");
  assert.equal(nextDivisionName("Open singles",[d1]),"Open singles 2");
  assert.equal(describeEntry(d1,displayDate),"No WPU ranking required.");

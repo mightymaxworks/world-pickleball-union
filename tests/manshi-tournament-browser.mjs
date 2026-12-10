@@ -294,7 +294,7 @@ export async function verifyManshiCloseout({base,organiser,title}){
   }finally{await browser.close();}
 }
 
-export async function verifyGuidedWorkspace({base,organiser,title}){
+export async function verifyGuidedWorkspace({base,organiser,title,unsupportedTitle}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
     for(const width of [390,1440]){
@@ -337,6 +337,15 @@ export async function verifyGuidedWorkspace({base,organiser,title}){
       assert.equal(await page.evaluate(()=>performance.getEntriesByType("navigation").length),navCount);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.deepEqual(writes,[]);
+      if(unsupportedTitle){
+        await page.goto(base+studioRoute);
+        await page.getByRole("button",{name:new RegExp(unsupportedTitle)}).click();
+        const readiness=page.getByRole("list",{name:"Division readiness"});
+        await readiness.getByText(/Double elimination can be rehearsed/).waitFor();
+        await readiness.getByRole("button",{name:"Review division setup"}).click();
+        await page.getByRole("heading",{name:"Divisions",exact:true}).waitFor();
+        assert.equal(await page.getByRole("combobox",{name:"Format",exact:true}).inputValue(),"double-elimination");
+      }
       await page.context().close();
     }
     console.log("Guided Event Studio: phone and desktop moved through Players, Draw, Courts and Live without document navigation or writes.");

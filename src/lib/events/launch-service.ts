@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "./organiser-scope.ts";
 import { parseDraft } from "./model.ts";
+import { divisionLiveAvailability } from "../tournaments/live-availability.ts";
+import { singlesRunEnabled } from "../tournaments/entrant.ts";
+import { externalSinglesInUse } from "../entries/external-roster.ts";
 import { loadSchedule, scheduleReady } from "../scheduling/service.ts";
 import { rehearsalSteps, type Readiness, type RehearsalStep } from "./launch-readiness.ts";
 
@@ -14,9 +17,11 @@ export async function readLaunchReadiness(account:string,event:string):Promise<R
   const [row]=await queryD1(`SELECT e.draft_json,e.published_json,x.* FROM wpu_studio_events e
     LEFT JOIN wpu_event_launch_readiness x ON x.event_id=e.id WHERE e.id=? AND ${organiserPredicate("e.organisation_id")}`,[event,account]);
   if(!row)return null;
-  const [runs,plan]=await Promise.all([
+  const [runs,plan,registrations,singlesLive]=await Promise.all([
     queryD1("SELECT state_json,division_id FROM wpu_tournament_runs WHERE event_id=? ORDER BY division_id",[event]),
     scheduleReady().then(ready=>ready?loadSchedule(account,event):null),
+    queryD1("SELECT division_id,fee_minor FROM wpu_event_registration WHERE event_id=?",[event]),
+    singlesRunEnabled(event)||externalSinglesInUse(event),
   ]);
   const saved=runs.map(r=>({id:String(r.division_id),state:JSON.parse(String(r.state_json)) as {matches:Match[];matchFormats?:unknown}}));
   const fixtures=saved.flatMap(r=>r.state.matches);
@@ -31,9 +36,14 @@ export async function readLaunchReadiness(account:string,event:string):Promise<R
     score:digest([divisions.map(d=>[d.id,d.kind,d.format]),formats]),
   };
   const checks={draw:row.draw_check===basis.draw,courts:row.courts_check===basis.courts,score:row.score_check===basis.score};
+  const fees=new Map(registrations.map(r=>[String(r.division_id),Number(r.fee_minor)]));
+  const desk=draft.divisions.map(d=>({name:d.name,availability:divisionLiveAvailability(d,{singlesLive,fee:fees.get(d.id)})}));
+  const openingMatch=fixtures.some(m=>m.court&&m.time&&m.a>=0&&m.b>=0);
   const blockers=[
     ...(!row.published_json?["Publish the event page before opening live play."]:[]),
-    ...(!fixtures.some(m=>m.court&&m.time&&m.a>=0&&m.b>=0)?["Check in players, lock the draw and assign a court and start time to an opening match in Live."]:[]),
+    ...(!openingMatch?(desk.length&&!desk.some(d=>d.availability.status==="supported")?
+      desk.map(d=>d.name+" · "+d.availability.reason):
+      ["Check in players, lock the draw and assign a court and start time to an opening match in Live."]):[]),
   ];
   const launchBasis=digest([basis,saved.map(({id,state})=>[id,state.matches.map(m=>[m.id,m.a,m.b,m.date,m.courtId??m.court,m.time])])]);
   return {basis,launchBasis,checks,active,confirmed:row.confirmed_basis===launchBasis,blockers};

@@ -53,6 +53,11 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   const {data:{closeout:unsupportedCloseout}}=await request(getRun(unsupported.id,{view:"event-closeout"}),{cookie:organiser});
   assert.equal(unsupportedCloseout.divisions[0].block,"unsupported");
   assert.equal(unsupportedCloseout.basis,null);
+  assert.deepEqual((await request(getRun(unsupported.id,{view:"desk"}),{cookie:organiser})).data.divisions,[]);
+  if(process.env.WPU_QA_LAUNCH==="1"){
+    const {data:{readiness}}=await request(getRun(unsupported.id,{view:"launch"}),{cookie:organiser});
+    assert.ok(readiness.blockers.some(text=>text.includes("Double elimination")&&text.includes("can’t run in the Live desk")));
+  }
   const registration={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:"organiser@solo.wpu.test",terms:"Fictional pilot only."};
   for(const d of divisions){
     const ids={event:event.id,division:d.id};
@@ -284,7 +289,7 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   for(const d of divisions)await load(d);
   if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
     const {verifyGuidedWorkspace,verifyManshiBrowser}=await import("./manshi-tournament-browser.mjs");
-    await verifyGuidedWorkspace({base,organiser,title:draft.title});
+    await verifyGuidedWorkspace({base,organiser,title:draft.title,unsupportedTitle:unsupported.draft.title});
     await verifyManshiBrowser({base,organiser,title:draft.title});
     for(const d of divisions)await load(d);
   }
