@@ -1,6 +1,6 @@
 "use client";
 
-import {useState} from "react";
+import {useState,useSyncExternalStore} from "react";
 import {sample} from "@/lib/rehearsal/fixture";
 import type {PracticeView} from "@/lib/events/workspace";
 import {GuidedStudioContext} from "../connected-workspace";
@@ -11,8 +11,11 @@ import RehearsalWorkspace from "../rehearsal";
 
 const fixture=sample("small");
 const noChange=()=>{};
+const hydrationSubscribe=()=>noChange;
+const inBrowser=()=>true, onServer=()=>false;
 
 export default function WorkspacePractice(){
+  const hydrated=useSyncExternalStore(hydrationSubscribe,inBrowser,onServer);
   const [exercise,setExercise]=useState<"pools"|"courts">("pools");
   const [view,setView]=useState<PracticeView>("groups");
   const [day,setDay]=useState(0);
@@ -25,8 +28,8 @@ export default function WorkspacePractice(){
         <h1>Practise All Pools and Courts</h1>
         <p>This workspace uses sample players. It cannot change any real event.</p>
         <div className="rh-actions" role="group" aria-label="Practice exercise">
-          <button type="button" className="es-secondary" aria-pressed={exercise==="pools"} onClick={()=>{setExercise("pools");setView("groups");}}>All Pools</button>
-          <button type="button" className="es-secondary" aria-pressed={exercise==="courts"} onClick={()=>setExercise("courts")}>Courts</button>
+          <button type="button" className="es-secondary" disabled={!hydrated} aria-pressed={exercise==="pools"} onClick={()=>{setExercise("pools");setView("groups");}}>All Pools</button>
+          <button type="button" className="es-secondary" disabled={!hydrated} aria-pressed={exercise==="courts"} onClick={()=>setExercise("courts")}>Courts</button>
         </div>
       </div>
       <div hidden={exercise!=="pools"}>
