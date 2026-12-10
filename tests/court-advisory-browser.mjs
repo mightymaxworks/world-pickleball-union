@@ -14,29 +14,42 @@ try{
     const timeline=page.getByRole("region",{name:"Recommendation timeline"});
     const card=timeline.getByRole("complementary",{name:"Court recommendation"});
     for(const [scenario,heading,line] of [
-      ["rescue",/Move Kai vs Ali to Court 2/,"Same start time · 11:15"],
-      ["early",/Possible early start for Kai vs Ali/,"Players must agree. Check-in is not consent."],
-      ["hold",/Keep court open/,"Some nearby matches are still waiting for check-in."]
+      ["rescue",/Try Court 2 instead/,"11:15 AM · Same start time"],
+      ["early",/Ask to start earlier/,"Currently booked for 11:15 AM. Every player must agree first."],
+      ["hold",/Leave the court free/,"Some players have not checked in yet."]
     ]){
       await page.getByLabel("Scenario",{exact:true}).selectOption(scenario);
       await card.getByRole("heading",{name:heading}).waitFor();
       await card.getByText(line,{exact:true}).waitFor();
+      await card.getByText("Suggestion only. Nothing has changed.",{exact:true}).waitFor();
       assert.equal(await timeline.getByRole("complementary",{name:"Court recommendation"}).count(),1);
-      assert.equal(await card.getByText("Compare alternatives",{exact:true}).isVisible(),false);
-      await card.getByText("See impact",{exact:true}).click();
+      assert.equal(await card.getByText("Other options",{exact:true}).isVisible(),false);
+      await card.getByText("See who’s affected",{exact:true}).click();
       if(scenario==="rescue"){
-        await card.getByRole("heading",{name:"Affected matches"}).waitFor();
-        await card.getByText(/Court 3 · 11:50/).first().waitFor();
+        await card.getByRole("heading",{name:"Matches that could change"}).waitFor();
+        await card.getByText("If nothing changes",{exact:true}).first().waitFor();
+        await card.getByText("With this suggestion",{exact:true}).first().waitFor();
+        await card.getByText(/11:50 AM on Court 3/).first().waitFor();
         assert.equal(await card.getByText("Jo vs Nia",{exact:true}).isVisible(),false);
-        await card.getByText(/See every match on this day/).click();
+        await card.getByText(/See all matches/).click();
         await card.getByText("Jo vs Nia",{exact:true}).waitFor();
-        assert.equal(await card.getByRole("button",{name:/Offer an earlier start/}).isVisible(),false);
-        await card.getByText("Compare alternatives",{exact:true}).click();
-        await card.getByRole("button",{name:/Offer an earlier start/}).click();
-        await card.getByRole("region",{name:"Offer an earlier start",exact:true}).getByText(/11:10 instead of 11:15/).waitFor();
+        assert.equal(await card.getByRole("button",{name:/Ask to start earlier/}).isVisible(),false);
+        await card.getByText("Other options",{exact:true}).click();
+        await card.getByRole("button",{name:/Ask to start earlier/}).click();
+        await card.getByRole("region",{name:"Ask to start earlier",exact:true}).getByText(/11:10 AM on Court 2.*Currently booked for 11:15 AM/).waitFor();
       }
       assert.equal(await card.getByRole("button",{name:/book|apply|confirm|notify/i}).count(),0);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+    }
+    if(width===390){
+      await page.getByLabel("Scenario",{exact:true}).selectOption("rescue");
+      const impact=card.getByText("See who’s affected",{exact:true});
+      assert.ok((await impact.boundingBox()).height>=44,"Impact must be an easy tap target");
+      await page.addStyleTag({content:"html { font-size: 200% !important; }"});
+      await impact.focus();
+      await impact.press("Enter");
+      await card.getByRole("heading",{name:"Matches that could change"}).waitFor();
+      assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Enlarged card text must wrap");
     }
     assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
     await page.close();
