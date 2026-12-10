@@ -669,6 +669,11 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
   const [error,setError]=useState("");
   const [day,setDay]=useState("");
   const [delay,setDelay]=useState<Slot>();
+  const [suggestedDelay,setSuggestedDelay]=useState(15);
+  const [estimate,setEstimate]=useState<Slot>();
+  const [estimateMinutes,setEstimateMinutes]=useState("10");
+  const [estimateBusy,setEstimateBusy]=useState(false);
+  const [estimateError,setEstimateError]=useState("");
   const [notice,setNotice]=useState("");
   useEffect(()=>{
     const abort=new AbortController();
@@ -687,6 +692,18 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
     const data=await response.json();
     return {response,data};
   }
+  async function saveEstimate(clear=false){
+    if(!estimate||estimateBusy)return;
+    setEstimateBusy(true);setEstimateError("");
+    try{
+      const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({event,action:"event-court-estimate",id:estimate.id,revision:estimate.revision,minutes:clear?null:Number(estimateMinutes)})});
+      const data=await response.json();
+      if(!response.ok){setEstimateError(data.error??"Couldn’t update the finish estimate.");return;}
+      setEstimate(undefined);setNotice(clear?"Finish estimate cleared.":"Finish estimate updated. No matches were moved.");onChanged();
+    }catch{setEstimateError("Couldn’t update the finish estimate. Try again.");}
+    finally{setEstimateBusy(false);}
+  }
   const days=board?.days??[];
   const unassigned=board?.matches.filter(m=>m.movable&&(!m.time||!m.court))??[];
   const canPlace=!!board?.windows.length;
@@ -701,9 +718,12 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
       {days.length>0&&<label htmlFor="es-shared-event-day">Event day</label>}
       {days.length>0&&<select id="es-shared-event-day" value={selected} onChange={e=>{setDay(e.target.value);setNotice("");}}>
         {days.map(d=><option key={d} value={d}>{displayDate(d)}</option>)}</select>}
-      <CourtTimeline advisory={hasAdvisory?<CourtAdvisory event={event} day={selected} reload={reload}/>:undefined} items={board.matches.flatMap(s=>s.day===selected&&s.court&&s.time?[{...s,court:s.court,time:s.time,
-        delay:s.movable?()=>{setNotice("");setDelay(s);}:undefined,action:<>
+      <CourtTimeline advisory={hasAdvisory?<CourtAdvisory event={event} day={selected} reload={reload} onChanged={onChanged} onDelay={(id,minutes)=>{
+        const target=board.matches.find(m=>m.id===id&&m.movable);if(target){setNotice("");setSuggestedDelay(minutes);setDelay(target);}
+      }}/>:undefined} items={board.matches.flatMap(s=>s.day===selected&&s.court&&s.time?[{...s,court:s.court,time:s.time,
+        delay:s.movable?()=>{setNotice("");setSuggestedDelay(15);setDelay(s);}:undefined,action:<>
           <small>{s.divisionName}</small>
+          {s.state==="In play"&&<button className="es-secondary" type="button" onClick={()=>{setEstimateError("");setEstimateMinutes("10");setEstimate(s);}}>Update finish estimate</button>}
           {canPlace&&s.movable&&<button className="es-secondary" type="button" onClick={()=>setPlacing(s.id)}>Move match</button>}
           <button className="es-secondary" type="button" onClick={()=>openDivision(s.division)}>Open division</button>
         </>}]:[])}/>
@@ -712,6 +732,17 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
           {canPlace&&<button className="es-secondary" type="button" onClick={()=>setPlacing(s.id)}>Assign court</button>}</li>)}
       </ul></details>}
     </>}
+    {estimate&&<aside className="es-court-recommendation" aria-label="Update finish estimate">
+      <h3>Update finish estimate</h3><p>{estimate.title} · {estimate.court}</p>
+      <form onSubmit={e=>{e.preventDefault();void saveEstimate();}}>
+        <label>Minutes left in this match<input type="number" value={estimateMinutes} min={1} max={120} required onChange={e=>setEstimateMinutes(e.target.value)}/></label>
+        <p>This updates suggestions only. It does not move any matches.</p>
+        {estimateError&&<p role="alert">{estimateError}</p>}
+        <div className="es-reg-actions"><button type="submit" className="es-primary" disabled={estimateBusy}>Update estimate</button>
+          {estimate.estimatedFinishAt&&<button type="button" className="es-secondary" disabled={estimateBusy} onClick={()=>void saveEstimate(true)}>Clear estimate</button>}
+          <button type="button" className="es-secondary" onClick={()=>setEstimate(undefined)} disabled={estimateBusy}>Cancel</button></div>
+      </form>
+    </aside>}
     {rehearsal&&<EventCourtRehearsal event={event} board={rehearsal} close={()=>{setRehearsal(undefined);onChanged();}} applied={count=>{
       setRehearsal(undefined);setNotice(count+(count===1?" booking applied to Live.":" bookings applied to Live."));onChanged();
     }}/> }
@@ -723,7 +754,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
         const data=await response.json();
         return response.ok?{ok:true,preview:data.preview,receipt:data.receipt}:{ok:false,error:data.error??"Couldn’t save the booking.",stale:response.status===409};
       }}/>}
-    {delay?.court&&delay.time&&<CourtDelayPanel key={delay.id} court={delay.court} time={delay.time}
+    {delay?.court&&delay.time&&<CourtDelayPanel key={delay.id} court={delay.court} time={delay.time} initialMinutes={suggestedDelay}
       scope="Preview a delay to this match and later matches on this court, across divisions. Other courts won’t move."
       preview={async minutes=>{
         const {response,data}=await sendDelay(minutes);
@@ -735,7 +766,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision}:{event:string;rel
           if(response.status===409)onChanged();
           return {error:data.error??"Couldn’t apply this event delay.",stale:response.status===409};
         }
-        setNotice(data.applied===1?"1 match moved.":data.applied+" matches moved.");
+        setNotice((data.applied===1?"1 match moved.":data.applied+" matches moved.")+" Registered players can see the updates in Player Passport. No messages were sent.");
         onChanged();
         return {value:undefined};
       }} onClose={()=>setDelay(undefined)}/>}
