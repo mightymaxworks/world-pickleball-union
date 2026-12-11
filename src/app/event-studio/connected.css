@@ -745,3 +745,7 @@
 .es-event-setup-tools .es-secondary{text-decoration:none;display:inline-flex;align-items:center}
 .es-wpu-studio .es-connected[data-guided="true"] .es-studio-brand span:first-child{color:var(--wpu-lime)}
 .es-wpu-studio .es-connected[data-guided="true"] .es-connected-nav nav button:is([aria-current="page"],:hover){background:#1d3d75;border-bottom-color:var(--wpu-lime);color:#fff}
+
+.es-publication-status{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .85rem;padding:.55rem .75rem;margin-bottom:.6rem;border:1px solid var(--es-line);border-radius:.6rem;background:var(--es-pale)}
+.es-publication-status a{text-decoration:underline;font-weight:700;min-height:44px;display:inline-flex;align-items:center;color:var(--es-ink)}
+.es-publication-status small{color:#46576b}

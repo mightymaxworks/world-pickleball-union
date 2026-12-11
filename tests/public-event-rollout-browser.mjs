@@ -199,6 +199,47 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     assert.equal((await singleEntry(player,"enter")).data.entry.status,"confirmed");
     assert.equal((await singleEntry(official,"enter")).data.entry.status,"confirmed");
     assert.equal((await singleEntry(waitlist,"enter")).data.entry.status,"waitlisted");
+    const getRoster=async(id=division)=>(await request(setupPath+"?event="+event.id+"&division="+id,{cookie:organiser})).data.roster.items;
+    const first=(await getRoster())[0];
+    assert.equal(first.status,"confirmed");
+    assert.match(first.version,/^[a-f0-9]{64}$/);
+    const manage=(action,row=first,extra={})=>request(setupPath,{cookie:organiser,
+      body:{event:event.id,division,action,entry:row.id,version:row.version},...extra});
+    await manage("replace-partner",first,{cookie:player,status:404});
+    await org.goto(base+"/event-studio");
+    await org.getByRole("button",{name:new RegExp(title)}).click();
+    await org.getByLabel("Public event page status").getByText("Event page · Published",{exact:true}).waitFor();
+    await org.getByRole("link",{name:"View public event page",exact:true}).waitFor();
+    if(targetWidth===390){
+      const view=org.getByLabel("View",{exact:true});
+      await view.selectOption({label:"Players"});
+    }else await org.getByRole("button",{name:/^Players/}).click();
+    await exact(org,"Manage entries for Open Doubles").click();
+    await org.getByRole("button",{name:/^Replace partner for /}).click();
+    await exact(org,"Create replacement invitation").click();
+    await org.getByText("Partner removed. The lead can now share a new invitation from My entries.",{exact:true}).waitFor();
+    await layout(org,"Entry management");
+    const refreshed=(await getRoster())[0];
+    assert.equal(refreshed.status,"invited");
+    assert.equal(refreshed.partner,null);
+    assert.match((await manage("withdraw-entry",first,{status:409})).data.error,/changed since/);
+    const {data:{entry:replacement}}=await request("/api/events/entries?event="+event.slug+"&division="+division,{cookie:player});
+    assert.ok(replacement.invite&&replacement.invite!==invited.invite);
+    assert.equal((await wpuEntry(official,"accept",{invite:replacement.invite})).data.entry.status,"confirmed");
+    const current=(await getRoster())[0];
+    await manage("withdraw-entry",current);
+    assert.equal((await getRoster()).some(r=>r.id===first.id),false);
+    assert.equal((await query("SELECT status FROM wpu_event_entries WHERE id=?",first.id))[0].status,"withdrawn");
+    assert.deepEqual((await query("SELECT action,from_status FROM wpu_entry_admin_audit WHERE entry_id=? ORDER BY rowid",first.id)).map(({action,from_status})=>[action,from_status]),
+      [["replace-partner","confirmed"],["withdraw-entry","confirmed"]]);
+    const singlesRow=(await getRoster(singles)).find(r=>r.status==="confirmed");
+    await query("INSERT INTO wpu_tournament_runs(event_id,division_id,revision,state_json,actor_account_id,action,detail_json) SELECT ?,?,1,?,actor,'lock','{}' FROM wpu_entry_admin_audit WHERE entry_id=? LIMIT 1",event.id,singles,'{"pairs":[{}]}',first.id);
+    const result=await request(setupPath,{cookie:organiser,status:409,body:{event:event.id,division:singles,action:"withdraw-entry",entry:singlesRow.id,version:singlesRow.version}});
+    assert.match(result.data.error,/draw is locked/i);
+    const selfBlocked=await request("/api/events/entries",{cookie:player,status:409,body:{event:event.slug,division:singles,action:"withdraw",id:singlesRow.id}});
+    assert.match(selfBlocked.data.error,/draw is locked/i);
+    assert.equal((await getRoster(singles)).find(r=>r.id===singlesRow.id).status,"confirmed");
+    console.log("Verified persisted publication status, organiser permission, partner replacement and reconfirmation, stale edit rejection, withdrawal audit and locked draw protection.");
     console.log("Verified public calendar, artwork draft/publish, community moderation/cancellation, official interest/approval without match access, Passport credential, doubles partner confirmation and singles waitlisting. No layout overflow at 390px and 1440px.");
   } finally {await browser.close();}
 }

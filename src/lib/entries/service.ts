@@ -1,6 +1,6 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readExternalRoster } from "./external-roster.ts";
-import { queryD1 } from "../supporters-db.ts";
+import { batchD1, queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { parseDraft } from "../events/model.ts";
 import { isSinglesKind, validMinimumAge } from "../events/competition.ts";
@@ -150,6 +150,58 @@ export async function organiserRegistrations(account:string,eventId:string) {
   }
   return [...result.values()];
 }
+const entryAdminLocked=(t:string)=>`EXISTS(SELECT 1 FROM wpu_tournament_runs x
+  WHERE x.event_id=${t}.event_id AND x.division_id=${t}.division_id AND json_array_length(x.state_json,'$.pairs')>0)`;
+const adminEntryVersion=(row:Record<string,unknown>)=>createHash("sha256").update(JSON.stringify([
+  row.status,row.partner_id,row.invite,row.payment_ref,row.checkout_attempt])).digest("hex");
+export async function entryAdminReady(){
+  const [row]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_entry_admin_audit','wpu_tournament_runs')");
+  return row?.n===2;
+}
+type EntryAdminAction="withdraw-entry"|"replace-partner";
+function entryAdminBlock(row:Record<string,unknown>,action:EntryAdminAction,time:number){
+  if(row.locked===1)return "The draw is locked. Leave this entry in the draw and use the Live desk to handle a match that cannot be played.";
+  if(row.payment_ref||row.checkout_attempt||row.status==="paying")return "This entry has a payment or checkout in progress. Contact the event team before changing it. No payment was changed.";
+  if(action==="replace-partner"){
+    if(row.kind==="singles"||!row.partner_id||row.status!=="confirmed")return "Only a confirmed doubles pair can receive a replacement invitation.";
+    if(row.fee_minor!==0)return "Partner replacement is only available for free divisions.";
+    if(row.paused===1||Number(row.closes_at)<=time)return "Registration is closed or paused. A new partner must be able to accept before registration closes.";
+  }
+  if(!["invited","waitlisted","offered","ready","confirmed"].includes(String(row.status)))return "This entry is no longer active. Refresh the entry list.";
+  return null;
+}
+export async function managePassportEntry(account:string,eventId:string,divisionId:string,id:string,action:EntryAdminAction,version:string){
+  if(!await entryAdminReady())return {status:503,error:"Organiser entry changes are not available yet. No entry was changed."} as const;
+  const scope=`t.id=? AND t.event_id=? AND t.division_id=? AND r.closes_at>0
+    AND NOT EXISTS(SELECT 1 FROM wpu_studio_event_archives a WHERE a.event_id=e.id)
+    AND ${organiserPredicate("e.organisation_id")}`;
+  const joins=`FROM wpu_event_entries t JOIN wpu_studio_events e ON e.id=t.event_id
+    JOIN wpu_event_registration r ON r.event_id=t.event_id AND r.division_id=t.division_id`;
+  const params=[id,eventId,divisionId,account];
+  const [row]=await queryD1(`SELECT t.*,r.closes_at,r.kind,r.fee_minor,r.paused,${entryAdminLocked("t")} AS locked ${joins} WHERE ${scope}`,params);
+  if(!row)return {status:404,error:"This Passport entry is not in the selected division. No entry was changed."} as const;
+  const time=now();
+  const error=entryAdminBlock(row,action,time);
+  if(error)return {status:409,error} as const;
+  if(adminEntryVersion(row)!==version)return {status:409,error:"This entry changed since you opened it. Refresh the entries and review the latest details. Nothing was changed."} as const;
+  const auditId=randomUUID(), replace=action==="replace-partner", invite=replace?randomBytes(24).toString("hex"):null;
+  const check=`${scope} AND NOT ${entryAdminLocked("t")} AND t.status=? AND t.partner_id IS ?
+    AND t.invite IS ? AND t.payment_ref IS NULL AND t.checkout_attempt IS NULL
+    ${replace?"AND r.fee_minor=0 AND r.paused=0 AND r.closes_at>unixepoch()":""}`;
+  await batchD1([
+    {sql:`INSERT INTO wpu_entry_admin_audit(id,entry_id,actor,action,from_status,former_partner)
+      SELECT ?,t.id,?,?,t.status,t.partner_id ${joins} WHERE ${check}`,
+     params:[auditId,account,action,...params,row.status,row.partner_id,row.invite]},
+    {sql:`UPDATE wpu_event_entries SET status=?,invite=?,reserved=${replace?"reserved":"0"},hold_until=?,
+        partner_id=${replace?"NULL":"partner_id"},queued_at=${replace?"NULL":"queued_at"}
+        WHERE id=? AND EXISTS(SELECT 1 FROM wpu_entry_admin_audit WHERE id=? AND entry_id=wpu_event_entries.id)`,
+     params:[replace?"invited":"withdrawn",invite,replace?Math.min(Number(row.closes_at),time+HOLD_SECONDS):null,id,auditId]}
+  ]);
+  const [applied]=await queryD1("SELECT 1 AS ok FROM wpu_entry_admin_audit WHERE id=?",[auditId]);
+  if(!applied)return {status:409,error:"The roster, entry or deadline changed before saving. Refresh entries and check the draw. Nothing was changed."} as const;
+  if(!replace)await reconcile(eventId,divisionId).catch(()=>undefined);
+  return {status:200,updated:true} as const;
+}
 export async function organiserEntryList(account:string,eventId:string,divisionId:string,offset:number) {
   const [scope]=await queryD1(`SELECT 1 AS ok FROM wpu_studio_events e WHERE e.id=? AND ${organiserPredicate("e.organisation_id")}`,[eventId,account]);
   if(!scope)return {more:false,items:[]};
@@ -160,13 +212,18 @@ export async function organiserEntryList(account:string,eventId:string,divisionI
       id:e.id,status:"confirmed" as const,lead:e.players[0].name,partner:e.players[1]?.name??null,holdUntil:null}))};
   }
   await reconcile(eventId,divisionId);
-  const rows=await queryD1(`SELECT t.id,t.status,t.hold_until,l.display_name AS lead,p.display_name AS partner
+  const editable=await entryAdminReady();
+  const rows=await queryD1(`SELECT t.id,t.status,t.hold_until,t.partner_id,t.invite,t.checkout_attempt,t.payment_ref,
+    r.kind,r.fee_minor,r.paused,r.closes_at,${editable?entryAdminLocked("t"):"0"} AS locked,l.display_name AS lead,p.display_name AS partner
     FROM wpu_event_entries t JOIN wpu_studio_events e ON e.id=t.event_id
+    JOIN wpu_event_registration r ON r.event_id=t.event_id AND r.division_id=t.division_id
     JOIN wpu_persons l ON l.id=t.lead_id LEFT JOIN wpu_persons p ON p.id=t.partner_id
     WHERE t.event_id=? AND t.division_id=? AND t.${active} AND ${organiserPredicate("e.organisation_id")}
     ORDER BY CASE t.status WHEN 'confirmed' THEN 0 WHEN 'waitlisted' THEN 2 ELSE 1 END,coalesce(t.queued_at,t.created_at),t.id LIMIT 51 OFFSET ?`,[eventId,divisionId,account,offset]);
   return {more:rows.length>50,items:rows.slice(0,50).map(r=>({id:String(r.id),status:r.status as EntryStatus,lead:String(r.lead),
-    partner:typeof r.partner==="string"?r.partner:null,holdUntil:r.hold_until===null?null:Number(r.hold_until)}))};
+    partner:typeof r.partner==="string"?r.partner:null,holdUntil:r.hold_until===null?null:Number(r.hold_until),
+    ...(editable?{version:adminEntryVersion(r),withdrawBlock:entryAdminBlock(r,"withdraw-entry",now()),
+      partnerBlock:r.kind!=="singles"&&r.status==="confirmed"?entryAdminBlock(r,"replace-partner",now()):undefined}:{})}))};
 }
 // Organiser-only read. Use rehearsal-local player numbers to join across
 // divisions without exposing person/account keys to this workspace.
@@ -309,10 +366,20 @@ export async function claimOffer(context:RegisterContext,playerId:string,id:stri
     [context.fee.amount?"ready":"confirmed",context.fee.amount?time+HOLD_SECONDS:null,id,context.eventId,context.divisionId,time,playerId,playerId]);
   return rows.length===1;
 }
+async function hasTournamentRuns(){
+  const [table]=await queryD1("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='wpu_tournament_runs'");
+  return !!table;
+}
+export async function passportDrawLocked(context:RegisterContext){
+  if(!await hasTournamentRuns())return false;
+  const [row]=await queryD1("SELECT 1 AS ok FROM wpu_tournament_runs WHERE event_id=? AND division_id=? AND json_array_length(state_json,'$.pairs')>0",[context.eventId,context.divisionId]);
+  return !!row;
+}
 export async function withdrawEntry(context:RegisterContext,playerId:string,id:string) {
+  const lockGuard=await hasTournamentRuns()? `AND NOT ${entryAdminLocked("wpu_event_entries")}`:"";
   const rows=await queryD1(`UPDATE wpu_event_entries SET status='withdrawn',invite=NULL,reserved=0,hold_until=NULL
     WHERE id=? AND event_id=? AND division_id=? AND (lead_id=? OR partner_id=?)
-    AND status IN ('invited','offered','waitlisted','ready','confirmed') AND payment_ref IS NULL RETURNING id`,
+    AND status IN ('invited','offered','waitlisted','ready','confirmed') AND payment_ref IS NULL AND checkout_attempt IS NULL ${lockGuard} RETURNING id`,
     [id,context.eventId,context.divisionId,playerId,playerId]);
   if (rows.length)await reconcile(context.eventId,context.divisionId);
   return rows.length===1;

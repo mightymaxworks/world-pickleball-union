@@ -7,8 +7,8 @@ import { workspaceModes, workspaceNavigation, displayedWorkspaceView, type Mode,
 
 export const GuidedStudioContext=createContext(false);
 
-export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,guided=false,guide,onGuide,saveStatus,children}:{
-  title:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;rehearsalNeedsSetup?:boolean;progress:string;visibility:string;busy:boolean;
+export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,publication,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,guided=false,guide,onGuide,saveStatus,children}:{
+  title:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;rehearsalNeedsSetup?:boolean;progress:string;visibility:string;publication?:{label:string;href?:string};busy:boolean;
   onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;guided?:boolean;guide?:GuideStep;onGuide?:(target:GuideDestination)=>void;saveStatus?:string;children:ReactNode;
 }){
   const options=useRef<HTMLDetailsElement>(null);
@@ -59,6 +59,12 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
       <span className="es-connected-state">{mode==="rehearse"?"Practice only":mode==="live"?"Real event":visibility}</span>
     </div>
     <div className="es-connected-body">
+      {publication&&<div className="es-publication-status" aria-label="Public event page status">
+        <strong>{publication.label}</strong>
+        {publication.href?<Link href={publication.href} target="_blank" rel="noopener">View public event page</Link>:
+          <button className="es-back" type="button" onClick={onReview} disabled={busy}>Review event publication</button>}
+        <small>Registration and Go Live are separate.</small>
+      </div>}
       <div className={guided?"es-studio-status-row":undefined}>
         <div className="es-connected-context es-board-status" role="status" aria-atomic="true">{view!=="groups"?progress:null}</div>
         {saveStatus&&<p className="es-guide-save" role="status" data-attention={saveStatus==="Draft not saved"||saveStatus==="Draft needs attention"}>{saveStatus}</p>}

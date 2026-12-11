@@ -128,7 +128,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const previewTiers=issues.length?{}:!dirty && sanction?.workspace ? sanction.workspace.preview : localTiers(draft);
   const hasLocal=Object.keys(localTiers(draft)).length>0;
   const status=!current ? "Event page · Unsaved" : current.publishedRevision===null ? dirty ? "Event page · Unsaved edits" : "Event page · Private" :
-    current.publishedRevision!==current.revision || dirty ? "Event page · Unpublished edits" : "Event page · Public";
+    current.publishedRevision!==current.revision || dirty ? "Event page · Published · draft changes" : "Event page · Published";
   const isPublic=current?.publishedRevision!=null;
   const isCurrent=!!current && isPublic && !dirty && current.publishedRevision===current.revision;
   useEffect(()=>{
@@ -225,7 +225,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       }
       setMessage(action==="publish"?"Published. The public page is ready to share.":action==="unpublish"?"Public page taken offline. The draft is still here.":"Draft saved.");
     } catch(err) {
-      const note=err instanceof Error&&!(err instanceof TypeError)?err.message:"Couldn’t confirm the save. Your edits are still here.";
+      const note=err instanceof Error&&!(err instanceof TypeError)&&!(err instanceof SyntaxError)?err.message:
+        isDraft?"Couldn’t confirm the draft save. Your edits are still here. Check the connection before retrying.":
+        "Couldn’t confirm the public page change. Open the public page or reload Event Studio to check its status before retrying.";
       if(isDraft)setDraftSaveError(note);else setError(note);
     }
     finally { mutation.current=false;if(background)setSavingDraft(false);else setBusy(false); }
@@ -329,7 +331,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
           <button className="es-secondary" type="button" disabled={busy} onClick={()=>void archiveEvent(e,true)}>Restore as draft</button>
         </article>:<button className="es-existing" key={e.id} onClick={()=>open(e)}>
           <span><strong>{e.draft.title||"Untitled event"}</strong><small>{displayDate(e.draft.date)}{e.draft.venue?" · "+e.draft.venue:""}</small></span>
-          <WorkspaceStatus tone={e.publishedRevision===e.revision?"ready":"neutral"}>{e.publishedRevision===null?"Continue draft":e.publishedRevision===e.revision?"Published · Open event":"Unpublished edits"}</WorkspaceStatus>
+          <WorkspaceStatus tone={e.publishedRevision===e.revision?"ready":"neutral"}>{e.publishedRevision===null?"Continue draft":e.publishedRevision===e.revision?"Published · Open event":"Published · draft changes"}</WorkspaceStatus>
         </button>)}
       </section>
       <details className="es-practice"><summary>Practise without changing an event</summary>
@@ -423,7 +425,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {review && <section id="es-publication-review" className="es-publish" aria-labelledby="es-review-heading"><div>
       <p className="es-kicker">Review &amp; publish</p>
       <h2 id="es-review-heading" ref={reviewHeading} tabIndex={-1}>Public event page</h2>
-      <p>{isPublic ? "People see the last version you published." : "Your event stays private until you publish it."}</p>
+      <p>{isPublic ? isCurrent?"Published. Visitors can see this version.":"Published. Visitors still see the previous version until you publish your draft changes." : "Not published. Visitors cannot see this event yet."}</p>
       <p>Publishing does not open registration. Eligible Local Open divisions are sanctioned at T5.</p>
       {issues.length>0 && <><h3>Before you can publish</h3><ul>{issues.map((i,index)=><li key={index}>{i}</li>)}</ul></>}
       {(!current || dirty) && <p>The event needs a saved draft before publishing.</p>}
@@ -510,6 +512,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   if(!useConnected)return editor;
   return <ConnectedWorkspace title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions} mode={mode}
     view={workspaceView} rehearsalNeedsSetup={rehearsalNeedsSetup} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
+    publication={{label:status,href:isPublic?"/events/"+current.slug:undefined}}
     milestones={summary} showNewton={!teamPractice}
     guided={guided}
     guide={guided&&view==="edit"&&!settings&&!review&&!teamPractice&&!rehearsalCopyOpen&&!courtFocus&&(mode!=="rehearse"||rehearsalNeedsSetup||!draft.divisions.some(d=>d.kind!=="team"))?workspaceGuide({

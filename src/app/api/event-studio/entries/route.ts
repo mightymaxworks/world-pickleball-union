@@ -8,7 +8,7 @@ import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, i
 import { passportClaimsReady } from "@/lib/entries/passport-claims";
 import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
-import { entriesReady, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
+import { entriesReady, managePassportEntry, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Registration is temporarily unavailable.");
@@ -85,6 +85,11 @@ export async function POST(request:Request) {
       return setups?controlJson(batch?{setups}:{setup:setups[0]}):controlError(409,"A setup changed or registration is already open. No settings were saved. Refresh and try again.");
     }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
+    if(body.action==="withdraw-entry"||body.action==="replace-partner"){
+      if(!isEventId(body.entry)||typeof body.version!=="string"||!/^[a-f0-9]{64}$/.test(body.version))return controlError(422,"Refresh entries, then select a Passport entry again.");
+      const result=await managePassportEntry(account,event.id,body.division,body.entry,body.action,body.version);
+      return result.status===200?controlJson(result):controlError(result.status,result.error);
+    }
     if(body.action==="save-external"||body.action==="remove-external"){
       const result=await editExternalRoster(account,event,body.division,body);
       return result.ok?controlJson(result):controlError(result.status,result.error);

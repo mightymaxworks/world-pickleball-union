@@ -52,7 +52,7 @@ export async function lockedExternalDivisions(event:string){
 const eventVersion=`(SELECT json_group_array(json_array(division_id,receipt)) FROM
   (SELECT division_id,receipt FROM wpu_event_external_rosters WHERE event_id=e.id ORDER BY division_id COLLATE BINARY))`;
 const rosterVersion=(rows:StoredRoster[])=>JSON.stringify(rows.map(r=>[r.divisionId,r.receipt]));
-const editableError="The roster, division or draw changed. Reload and try again. Locked draws cannot be edited.";
+const editableError="The roster or division changed while you were editing. Reopen the roster and review the latest entries. No change was saved.";
 const makeEntry=(players:PrivatePlayer[],id=randomUUID() as string,batch?:string):ExternalEntrant=>
   ({id,label:players.map(p=>p.name).join(" / "),players,...(batch?{batch}:{})});
 const present=(p:PrivatePlayer,q:PrivatePlayer)=>p.name===q.name&&
@@ -217,5 +217,8 @@ export async function editExternalRoster(account:string,event:EventRecord,divisi
     const entry=makeEntry(players,entries[index]?.id,entries[index]?.batch);
     if(index<0)next.push(entry);else next[index]=entry;
   }
-  return await writeRoster(account,event,divisionId,ctx.rows,next,randomUUID())?{ok:true as const}:bad(409,editableError);
+  if(await writeRoster(account,event,divisionId,ctx.rows,next,randomUUID()))return {ok:true as const};
+  const updated=await context(account,event,divisionId);
+  if(!updated.ok)return updated;
+  return bad(409,updated.locked?"The live draw has just been locked. The roster was not changed.":editableError);
 }
