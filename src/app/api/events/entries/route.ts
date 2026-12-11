@@ -3,7 +3,7 @@ import { isEventId, isEventSlug } from "@/lib/events/model";
 import { checkoutConfig, startCheckout } from "@/lib/entries/checkout";
 import { canJoinKind, isInvite, meetsMinimumAge, validBirthDate } from "@/lib/entries/model";
 import {
-  acceptEntry, claimOffer, entriesReady, entryFor, entryPlayer, invitation, registrationFor, saveBirthDate, startEntry, withdrawEntry,
+  acceptEntry, claimOffer, entriesReady, entryFor, entryPlayer, invitation, registrationFor, passportDrawLocked, saveBirthDate, startEntry, withdrawEntry,
 } from "@/lib/entries/service";
 
 export const dynamic="force-dynamic";
@@ -60,7 +60,10 @@ export async function POST(request:Request) {
         return "error" in state?controlError(409,state.error??"Checkout is unavailable."):controlJson(state);
       }
       const done=body.action==="claim"?await claimOffer(context,player.id,body.id):await withdrawEntry(context,player.id,body.id);
-      if(!done)return controlError(409,"This entry changed. Check your status before continuing.");
+      if(!done){
+        if(body.action==="withdraw"&&await passportDrawLocked(context))return controlError(409,"The draw is locked. Contact the organiser if you can’t play.");
+        return controlError(409,"This entry changed or has an active checkout. Check your entry status before trying again.");
+      }
     }else return controlError(400,"Invalid entry action.");
     return controlJson({entry:await entryFor(context,player.id)});
   }catch{return unavailable();}

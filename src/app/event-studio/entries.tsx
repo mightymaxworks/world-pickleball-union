@@ -11,7 +11,7 @@ import type { EventRecord } from "@/lib/events/model";
 import { isSinglesKind,type Division } from "@/lib/events/competition";
 
 type Choice={id:string;name:string;kind:PilotKind};
-type Roster={more:boolean;items:{id:string;status:EntryStatus;lead:string;partner:string|null}[]};
+type Roster={more:boolean;items:{id:string;status:EntryStatus;lead:string;partner:string|null;version?:string;withdrawBlock?:string|null;partnerBlock?:string|null}[]};
 export type EntryWorkspace={externalImport?:boolean;passportClaims?:boolean;externalDivisions?:string[];externalLocked?:string[];payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
   live?:{id:string;name:string;started:boolean;published:boolean}[]|null;singlesLive?:boolean;
   share?:{title:string;date:string;venue:string;divisions:string[];results:string[]}|null};
@@ -117,6 +117,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   const [offset,setOffset]=useState(0);
   const [load,setLoad]=useState(0);
   const [loaded,setLoaded]=useState<{key:string;scope:string;data?:EntryWorkspace;error?:string}>();
+  const [entryChange,setEntryChange]=useState<{id:string;division:string;label:string;version:string;action:"withdraw-entry"|"replace-partner"}>();
   const [feedback,setFeedback]=useState({error:false,text:""});
   const [opened,setOpened]=useState<string>();
   const [busy,setBusy]=useState(false);
@@ -214,7 +215,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     show({kind:"overview"});setSelecting(false);setSelection([]);
     setFeedback({error:false,text:message});setLoad(n=>n+1);
   }
-  async function mutate(payload:Record<string,unknown>,onSuccess:()=>void){
+  async function mutate(payload:Record<string,unknown>,onSuccess:()=>void,unknownMessage="Couldn’t confirm the change. Refresh before trying again."){
     if(!eventId||lock.current)return;
     lock.current=true;setBusy(true);setFeedback({error:false,text:""});
     try{
@@ -222,7 +223,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       const data=await r.json();
       if(!r.ok){setFeedback({error:true,text:data.error||"Couldn’t update registration."});return;}
       onSuccess();
-    }catch{setFeedback({error:true,text:"Couldn’t confirm the change. Refresh before trying again."});}
+    }catch{setFeedback({error:true,text:unknownMessage});}
     finally{lock.current=false;setBusy(false);}
   }
   function changeLive(action:"pause"|"resume"|"reset",registration:Registration){
@@ -347,10 +348,32 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       </div>
       {!active.ended&&published===null&&<p>Publish the event page before resuming entries.</p>}
       <div className="es-reg-roster-head"><h2>Entries</h2>
-        <button type="button" className="es-back" disabled={busy||!fresh} onClick={()=>setLoad(n=>n+1)}>Refresh entries</button></div>
+        <button type="button" className="es-back" disabled={busy||!fresh} onClick={()=>{setEntryChange(undefined);setFeedback({error:false,text:""});setLoad(n=>n+1);}}>Refresh entries</button></div>
+      {!active.external&&<p>Passport entries keep their history. To correct the division, withdraw the entry and ask the player to enter the correct division. Use the Live desk for matches in a locked draw.</p>}
       {!activeRoster?<p role="status">Loading entries…</p>:!activeRoster.items.length?<p>No entries yet.</p>:<ul className="es-entry-list">
-        {activeRoster.items.map(x=><li key={x.id}><strong>{x.lead}{x.partner?" / "+x.partner:""}</strong><span>{registrationStatus[x.status]}</span></li>)}
+        {activeRoster.items.map(x=>{
+          const label=x.lead+(x.partner?" / "+x.partner:"");
+          const start=(action:"withdraw-entry"|"replace-partner")=>{if(x.version){setEntryChange({id:x.id,division:active.divisionId,label,version:x.version,action});setFeedback({error:false,text:""});}};
+          return <li key={x.id}><div><strong>{label}</strong><p>{registrationStatus[x.status]}</p>
+            {x.withdrawBlock&&<small>{x.withdrawBlock}</small>}
+            {!x.withdrawBlock&&x.partnerBlock&&<small>{x.partnerBlock}</small>}</div>
+            {!active.external&&x.version&&<div className="es-reg-actions">
+              {!x.withdrawBlock&&<button type="button" className="es-secondary" disabled={busy} aria-label={"Withdraw "+label} onClick={()=>start("withdraw-entry")}>Withdraw entry</button>}
+              {x.partnerBlock===null&&<button type="button" className="es-secondary" disabled={busy} aria-label={"Replace partner for "+label} onClick={()=>start("replace-partner")}>Replace partner</button>}
+            </div>}</li>;
+        })}
       </ul>}
+      {!active.external&&activeRoster?.items.length&&activeRoster.items.every(x=>!x.version)?<p>Organiser changes are not available here yet.</p>:null}
+      {entryChange&&entryChange.division===active.divisionId&&<div className="es-confirm" role="group" aria-label="Confirm entry change">
+        <strong>{entryChange.action==="withdraw-entry"?"Withdraw "+entryChange.label+"?":"Replace the partner for "+entryChange.label+"?"}</strong>
+        <p>{entryChange.action==="withdraw-entry"?"The entry stays in the player’s history but will no longer count in this division. If entries are open, a freed place may go to the waitlist.":"The current partner leaves the entry. The lead can copy a new invitation from My entries. The pair is not confirmed until the new partner accepts."}</p>
+        <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy} onClick={()=>setEntryChange(undefined)}>Cancel</button>
+          <button type="button" className="es-primary" disabled={busy||!fresh} onClick={()=>void mutate({action:entryChange.action,division:entryChange.division,entry:entryChange.id,version:entryChange.version},()=>{
+            setFeedback({error:false,text:entryChange.action==="withdraw-entry"?"Entry withdrawn. The player’s history was kept.":"Partner removed. The lead can now share a new invitation from My entries."});
+            setEntryChange(undefined);setLoad(n=>n+1);
+          },"Couldn’t confirm the entry change. Refresh entries before retrying. Its current status will show whether it went through.")}>
+            {entryChange.action==="withdraw-entry"?"Confirm withdrawal":"Create replacement invitation"}</button></div>
+      </div>}
       {(offset>0||activeRoster?.more)&&<div className="es-reg-actions">
         <button type="button" className="es-secondary" disabled={busy||!fresh||offset===0} onClick={()=>setOffset(n=>n-50)}>Previous</button>
         <button type="button" className="es-secondary" disabled={busy||!fresh||!activeRoster?.more} onClick={()=>setOffset(n=>n+50)}>Next</button>

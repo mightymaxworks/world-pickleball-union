@@ -78,10 +78,16 @@ export async function changeEvent(account: string, id: string, revision: number,
   const result=await queryD1(`UPDATE wpu_studio_events SET ${mutation}, actor_account_id=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
     WHERE id=? AND revision=? AND published_revision IS ? AND ${eligible("wpu_studio_events.organisation_id")} RETURNING id`,
     [...params,account,id,revision,current.publishedRevision,account]).catch((error:unknown)=>{
-      if (error instanceof Error && (error.message.includes("locks published division rules")||error.message.includes("archived event cannot be published"))) return null;
+      if(error instanceof Error){
+        if(error.message.includes("archived event cannot be published"))return {issue:"This event is archived. Restore the event from Deleted before publishing."};
+        if(error.message.includes("imported roster locks published division rules"))return {issue:"This event has an imported roster. The existing public page was not changed."};
+        if(error.message.includes("locks published division rules"))return {issue:action==="unpublish"?
+          "The public page is still online. Pause new entries and resolve active entries before taking it offline.":
+          "The previous page is still public. Registration locks the division rules, date, venue and time zone. Keep those fields unchanged and publish again."};
+      }
       throw error;
     });
-  if (!result) return {status:"invalid" as const,issues:["Registration locks the published division, date and venue. An event with active entries cannot be taken offline."]};
+  if ("issue" in result) return {status:"invalid" as const,issues:[result.issue]};
   const event=await getEvent(account,id);
   if (!event) return { status:"missing" as const };
   return result.length ? {status:"ok" as const,event} : {status:"stale" as const};
