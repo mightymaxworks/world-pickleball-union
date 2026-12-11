@@ -209,7 +209,7 @@ try{
       }
       try{
         if(shared)globalThis.Date=AcceptanceDate;
-        await verifyPrivateTeam({...sandbox,clockControl});
+        await verifyPrivateTeam({...sandbox,clockControl,base});
       }finally{globalThis.Date=SystemDate;}
     }else{
       const {verifySingles}=await import("../tests/singles-tournament-http.mjs");

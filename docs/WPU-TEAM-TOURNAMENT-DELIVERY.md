@@ -1,0 +1,49 @@
+# Team tournament delivery
+
+The release sequence follows working product gates, not dates. Keep the
+existing Event Studio and avoid changing the actual Manshi Cup during
+testing. The pilot stays private until the go-live gates have been met.
+
+| Gate | Product outcome | 8/88 release check |
+| --- | --- | --- |
+| 1. Setup and wayfinding | Clear private setup, check-in and rehearsal in the current workspace. Online registration and public publication stay separate. | New organiser can configure a test team division, leave, resume and rehearse without help. Verify mobile, desktop, keyboard and larger text. |
+| 2. Saved team engine | Use the rehearsal rules in the saved six-team run. Preserve Manshi, add a singles/doubles preset and 3–30 custom lines. Expand to additional stage formats after the supported pool/knockout pathway is stable. | Keep the basic preset visible and put advanced match lines behind one disclosure. Reject impossible lineups before the draw with a workable explanation. |
+| 3. Captains and lineups | Provide scoped registration, a one-tap captain task link, reserves, blind/sequential reveal, deadlines and reviewed substitutions. | A captain finishes a valid lineup on a phone without navigating organiser settings. |
+| 4. Tie outcomes and advancement | Add pool draws, configurable clinch and tie rules, rotations, score review and safe downstream changes. | The tie board says what happens next. A published or started match is not silently replaced. |
+| 5. Court operations | Stress-test one court board across divisions, verified players, reserves, rest and real disruptions. | Preview repairs and name the affected matches. Never move a started match or double-book a player. |
+| 6. Officials and public views | Score reporting, reconnect, player next-court view, referee point scoring and broadcast. | A substitute official can find and report a match on mobile. Slow connections do not create lost or duplicate scores. |
+| 7. Federation and partner integrations | Passport ledger, ranking verification, courts and event feeds, scoped exports and webhooks. | Corrections reach partners without duplicate records or exposure of private roster details. |
+
+## First implementation slice
+
+- Saved rules share the rehearsal validator. A published page is not a
+  condition for setting up or testing this private pilot.
+- Manshi remains the default. Club three-line is an alternate preset.
+  Rules are saved with the existing revision history and inherited by
+  semifinals and the final. Changing rules before the draw asks teams to
+  check in again instead of changing an already locked draw.
+- A score from an offline deciding game is supported when all match
+  lines are tied. This does not yet implement draw points, configurable
+  tie rules, court assignment for a decider, or rotating shoot-offs.
+- Team check-in is still organiser-controlled. The pilot still uses six
+  fixed team names and pools into knockout. The captain invite and
+  verified result publication UX are not ready for a public team launch.
+
+Use synthetic events only. Do not enable the private pilot in production
+until the full captain-to-results path is verified. Scope tests by state
+and role, then run a five-line event, an even-line event, and a stress
+event with real venue constraints. A large field or more lines alone
+does not demonstrate ease of use.
+
+### Isolated checks
+
+```sh
+node --test tests/private-team-rules.test.mjs tests/team-fixture.test.mjs tests/team-tournament.test.mjs
+npm run build -- --webpack
+npm run solo:tournament -- --verify-private-team
+WPU_QA_TEAM_SETUP_BROWSER=1 WPU_QA_TEAM_WIDTH=390 npm run solo:tournament -- --verify-private-team
+```
+
+Set `WPU_SOLO_CHROMIUM` if a system browser is used in place of Playwright's
+bundled browser. Re-run the browser check at 1440 pixels. The test fixture
+must remain unpublished and should not change the main event or database.

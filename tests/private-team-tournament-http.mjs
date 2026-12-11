@@ -6,12 +6,21 @@ import { newFixture,suggestLineup } from "../src/lib/team-events/fixture.ts";
 
 const names=["Manshi","Summit","River","Hive","Metro","Horizon"];
 const api="/api/event-studio/private-team";
-export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen,shared=false,clockControl}){
+export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen,shared=false,clockControl,base}){
   const date=new Date(Date.now()+86400000*(shared?2:14)).toISOString().slice(0,10);
   const singles={...newDivision("singles",randomUUID(),[]),name:"Shared Singles",format:"round-robin",capacity:8};
   const doubles={...newDivision("doubles",randomUUID(),[]),name:"Shared Doubles",format:"round-robin",capacity:8};
   const {data:{event}}=await request("/api/event-studio",{cookie:organiser,
     body:{action:"create",organisation,draft:{...emptyDraft(),title:"Private Teams QA",date,timezone:"UTC",venue:"Sandbox Courts",divisions:shared?[singles,doubles]:[]}},status:201});
+  if(process.env.WPU_QA_TEAM_SETUP_BROWSER==="1"){
+    const division={...newDivision("team",randomUUID(),[]),name:"Club Teams",format:"pools",capacity:6};
+    const {data:{event:setup}}=await request("/api/event-studio",{cookie:organiser,status:201,
+      body:{action:"create",organisation,draft:{...emptyDraft(),title:"Team Setup Browser Test",date,timezone:"UTC",venue:"Sandbox Courts",divisions:[division]}}});
+    const {verifyPrivateTeamSetupBrowser}=await import("./private-team-setup-browser.mjs");
+    await verifyPrivateTeamSetupBrowser(base,setup.id,organiser);
+    assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",setup.id))[0].published_revision,null);
+    return;
+  }
   const id=event.id;
   let revision=0, run;
   async function cmd(action,focus={},cookie=organiser,status=200){

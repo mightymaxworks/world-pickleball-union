@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { View } from "@/lib/events/workspace";
-import { fixtureResult } from "@/lib/team-events/fixture";
+import { fixtureResult, type Rules } from "@/lib/team-events/fixture";
 import { advanceTournament, currentStage, fixtureLocked, fixtureWinner, knockoutBracket, newTournament, poolNames, pools, pointsPerPoolWin, replaceFixture, simulateStage,
   stageReady, standings, tournamentFormat, type Stage, type TournamentFixture } from "@/lib/team-events/tournament";
 import DrawLadder from "./draw-ladder";
@@ -14,8 +14,8 @@ const score=(fixture:TournamentFixture)=>{
   return complete?wins.a+"–"+wins.b+(fixture.state.verified?" · Verified":" · Awaiting verification"):"";
 };
 
-export default function TeamTournamentRehearsal({view,onView,onExit}:{view:View;onView:(v:View)=>void;onExit:()=>void}) {
-  const [event,setEvent]=useState(newTournament);
+export default function TeamTournamentRehearsal({rules,view,onView,onExit}:{rules?:Rules;view:View;onView:(v:View)=>void;onExit:()=>void}) {
+  const [event,setEvent]=useState(()=>newTournament(pools,rules));
   const [selected,setSelected]=useState<string>();
   const [notice,setNotice]=useState("");
   const stage=currentStage(event), finished=stageReady(event,"final");
@@ -70,7 +70,7 @@ export default function TeamTournamentRehearsal({view,onView,onExit}:{view:View;
     {view==="home"&&<section className="es-connected-surface">
       <h2>Run the team tournament</h2>
       <p>Each team meets both teams in its pool. The top two cross over in the semifinals, and the two winners meet in the final.</p>
-      <p>Each fixture has five matches. Play one by hand or simulate a stage with fictional rosters. This cannot change your event, entries or published results.</p>
+      <p>Each fixture has {event.rules?.slots.length??5} matches. Play one by hand or simulate a stage with fictional rosters. This cannot change your event, entries or published results.</p>
       <div className="es-reg-actions"><button type="button" className="es-primary" onClick={()=>onView("draw")}>Open tournament draw</button></div>
     </section>}
     {view==="entries"&&<section aria-label="Tournament rosters">

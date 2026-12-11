@@ -1,6 +1,6 @@
 import { outcomePoints } from "../tournaments/round-robin.ts";
-import { assignCourts, fixtureResult, lockLineups, newFixture, practicePlayers, simulateFixture, submitLineup,
-  suggestLineup, teams, verifyFixture, type FixtureSide, type FixtureState, type Team } from "./fixture.ts";
+import { assignCourts, fixtureResult, lockLineups, manshiRules, newFixture, practicePlayers, simulateFixture, submitLineup,
+  suggestLineup, teams, verifyFixture, type FixtureSide, type FixtureState, type Rules, type Team } from "./fixture.ts";
 
 export const tournamentFormat = "Pools + knockout";
 export const pointsPerPoolWin=3;
@@ -15,16 +15,16 @@ const field: readonly FixtureSide[]=[newFixture().sides.a,newFixture().sides.b,.
 export const pools: Readonly<Record<Pool,readonly FixtureSide[]>>={A:[field[0],field[2],field[3]],B:[field[1],field[4],field[5]]};
 
 export type TournamentFixture = { id:string; stage:Stage; label:string; pool?:Pool; practiceWinner:Team; state:FixtureState };
-export type Tournament = { groups:Readonly<Record<Pool,readonly FixtureSide[]>>; fixtures:TournamentFixture[] };
-function fixture(id:string,stage:Stage,label:string,a:FixtureSide,b:FixtureSide,practiceWinner:Team="a",pool?:Pool):TournamentFixture{
-  return {id,stage,label,pool,practiceWinner,state:newFixture(undefined,{a,b})};
+export type Tournament = { rules?:Rules; groups:Readonly<Record<Pool,readonly FixtureSide[]>>; fixtures:TournamentFixture[] };
+function fixture(id:string,stage:Stage,label:string,a:FixtureSide,b:FixtureSide,practiceWinner:Team="a",pool?:Pool,rules?:Rules):TournamentFixture{
+  return {id,stage,label,pool,practiceWinner,state:newFixture(rules,{a,b})};
 }
-export function newTournament(groups= pools):Tournament {
-  return {groups,fixtures:poolNames.flatMap(pool=>{
+export function newTournament(groups=pools,rules=manshiRules()):Tournament {
+  return {rules,groups,fixtures:poolNames.flatMap(pool=>{
     const [a,b,c]=groups[pool];
-    return [fixture(pool+"1","pool","Pool "+pool+" · Round 1",a,b,"a",pool),
-      fixture(pool+"2","pool","Pool "+pool+" · Round 2",b,c,"a",pool),
-      fixture(pool+"3","pool","Pool "+pool+" · Round 3",a,c,"a",pool)];
+    return [fixture(pool+"1","pool","Pool "+pool+" · Round 1",a,b,"a",pool,rules),
+      fixture(pool+"2","pool","Pool "+pool+" · Round 2",b,c,"a",pool,rules),
+      fixture(pool+"3","pool","Pool "+pool+" · Round 3",a,c,"a",pool,rules)];
   })};
 }
 export function currentStage(t:Tournament):Stage {
@@ -69,11 +69,11 @@ export function advanceTournament(t:Tournament):Tournament {
   if(stage==="final"||!stageReady(t,stage)) return t;
   if(stage==="pool"){
     const [a1,a2]=standings(t,"A"),[b1,b2]=standings(t,"B");
-    return {...t,fixtures:[...t.fixtures,fixture("S1","semi","Semifinal 1",a1.team,b2.team),
-      fixture("S2","semi","Semifinal 2",b1.team,a2.team)]};
+    return {...t,fixtures:[...t.fixtures,fixture("S1","semi","Semifinal 1",a1.team,b2.team,"a",undefined,t.rules),
+      fixture("S2","semi","Semifinal 2",b1.team,a2.team,"a",undefined,t.rules)]};
   }
   const [a,b]=t.fixtures.filter(f=>f.stage==="semi").map(f=>fixtureWinner(f.state)!);
-  return {...t,fixtures:[...t.fixtures,fixture("F1","final","Final",a,b)]};
+  return {...t,fixtures:[...t.fixtures,fixture("F1","final","Final",a,b,"a",undefined,t.rules)]};
 }
 
 function playSample(state:FixtureState,winner:Team):FixtureState {
