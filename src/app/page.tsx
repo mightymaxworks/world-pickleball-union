@@ -1,3 +1,4 @@
+import Link from "next/link";
 import SiteFooter from "@/components/SiteFooter";
 import Image from "next/image";
 import SiteHeader from "@/components/SiteHeader";
@@ -120,10 +121,10 @@ export default function Home() {
       <section className="section-shell wpu-home-tools" aria-labelledby="home-tools">
         <p className="eyebrow">Find your next step</p><h2 id="home-tools">Pickleball on WPU</h2>
         <div className="wpu-home-tool-grid">
-          <a href="/events"><strong>Find an event</strong><span>Browse WPU and community events.</span></a>
-          <a href="/event-studio"><strong>Open Event Studio</strong><span>Set up and run an event.</span></a>
-          <a href="/passport"><strong>My Passport</strong><span>See your entries and player record.</span></a>
-          <a href="/officiating"><strong>Become an official</strong><span>Apply as a Score Reporter or Referee.</span></a>
+          <Link href="/events"><strong>Find an event</strong><span>Browse WPU and community events.</span></Link>
+          <Link href="/event-studio"><strong>Open Event Studio</strong><span>Set up and run an event.</span></Link>
+          <Link href="/passport"><strong>My Passport</strong><span>See your entries and player record.</span></Link>
+          <Link href="/officiating"><strong>Become an official</strong><span>Apply as a Score Reporter or Referee.</span></Link>
         </div>
       </section>
 
