@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { readExternalRoster } from "./external-roster.ts";
+import { externalRosterReady, privateRosterReady, readExternalRoster } from "./external-roster.ts";
 import { batchD1, queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { parseDraft } from "../events/model.ts";
@@ -235,7 +235,7 @@ export async function rehearsalRoster(account:string,eventId:string) {
     WHERE t.event_id=? AND t.status='confirmed' AND (r.kind='singles' OR t.partner_id IS NOT NULL)
     AND ${organiserPredicate("e.organisation_id")} ORDER BY t.division_id,t.created_at,t.id LIMIT 6001`,[eventId,account]);
   const [hasExternal]=await queryD1("SELECT 1 AS found FROM wpu_event_registration WHERE event_id=? AND closes_at=0 LIMIT 1",[eventId]);
-  if(hasExternal){
+  if(hasExternal||await privateRosterReady()&&await externalRosterReady(eventId)){
     for(const division of await readExternalRoster(account,eventId))for(const entry of division.entries){
       const [lead,partner]=entry.players;
       rows.push({id:entry.id,division_id:division.divisionId,lead_id:lead.passport?.person??lead.key,partner_id:partner?.passport?.person??partner?.key,lead:lead.name,partner:partner?.name});

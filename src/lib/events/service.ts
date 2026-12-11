@@ -4,6 +4,7 @@ import { queryD1 } from "../supporters-db.ts";
 import { eventSlug, isEventSlug, parseDraft, publicProgramme, publishIssues, type EventDraft, type EventRecord, type Organisation, type PublicEvent, type PublishRecovery } from "./model.ts";
 
 import { organiserPredicate as eligible } from "./organiser-scope.ts";
+import { checkPrivateRosters, externalRosterReceiptSQL } from "../entries/external-roster.ts";
 import { LOCAL_SANCTION_POLICY } from "./sanction.ts";
 import { publishedSanctions } from "./sanction-service.ts";
 
@@ -109,6 +110,8 @@ export async function changeEvent(account: string, id: string, revision: number,
     if (current.publishedRevision===current.revision) return { status:"ok" as const,event:current };
   }
   if (action==="unpublish" && current.publishedRevision===null) return { status:"ok" as const,event:current };
+  const rosterCheck=action==="publish"?await checkPrivateRosters(account,id,(recover?restored!.draft:current.draft).divisions,(recover?restored!.draft:current.draft).date):undefined;
+  if(rosterCheck?.issues.length)return {status:"invalid" as const,issues:rosterCheck.issues};
   const mutation=action==="save" ? "draft_json=?, revision=revision+1"
     : action==="publish" ? (recover?"draft_json=?, revision=revision+1, published_revision=revision+1, ":"published_revision=revision, ")+"published_json=?, published_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
     : "published_json=NULL, published_revision=NULL, published_at=NULL";
@@ -117,8 +120,9 @@ export async function changeEvent(account: string, id: string, revision: number,
   // Revision protects concurrent edits, and the public version comparison protects
   // publish/unpublish races. Scope is checked in the write statement itself.
   const result=await queryD1(`UPDATE wpu_studio_events SET ${mutation}, actor_account_id=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-    WHERE id=? AND revision=? AND published_revision IS ? AND ${eligible("wpu_studio_events.organisation_id")} RETURNING id`,
-    [...params,account,id,revision,current.publishedRevision,account]).catch((error:unknown)=>{
+    WHERE id=? AND revision=? AND published_revision IS ? AND ${eligible("wpu_studio_events.organisation_id")}
+    ${rosterCheck?`AND ${externalRosterReceiptSQL("wpu_studio_events")}=?`:""} RETURNING id`,
+    [...params,account,id,revision,current.publishedRevision,account,...(rosterCheck?[rosterCheck.version]:[])]).catch((error:unknown)=>{
       if(error instanceof Error){
         if(error.message.includes("archived event cannot be published"))return {issue:"This event is archived. Restore the event from Deleted before publishing."};
         if(error.message.includes("imported roster locks published division rules"))return {issue:"This event has an imported roster. The existing public page was not changed."};

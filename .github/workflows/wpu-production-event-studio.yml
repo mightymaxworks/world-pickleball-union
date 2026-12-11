@@ -17,6 +17,8 @@ on:
       - scripts/wpu-community-cover-release.sh
       - database/wpu-entry-admin-v1.sql
       - scripts/wpu-entry-admin-release.sh
+      - database/wpu-private-roster-v1.sql
+      - scripts/wpu-private-roster-release.sh
       - scripts/wpu-public-tournament-release.sh
       - scripts/wpu-event-launch-release.sh
       - scripts/wpu-event-studio-release.sh
@@ -49,6 +51,8 @@ on:
       - scripts/wpu-community-cover-release.sh
       - database/wpu-entry-admin-v1.sql
       - scripts/wpu-entry-admin-release.sh
+      - database/wpu-private-roster-v1.sql
+      - scripts/wpu-private-roster-release.sh
       - scripts/wpu-public-tournament-release.sh
       - scripts/wpu-event-launch-release.sh
       - scripts/wpu-event-studio-release.sh
@@ -87,3 +91,4 @@ jobs:
           bash scripts/wpu-public-tournament-release.sh prepare
           bash scripts/wpu-community-cover-release.sh
           bash scripts/wpu-entry-admin-release.sh
+          bash scripts/wpu-private-roster-release.sh

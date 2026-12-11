@@ -55,7 +55,7 @@ export async function verifyOrganiserRosterBrowser({base,organiser,title,workboo
     await page.getByRole("button",{name:"Confirm roster import",exact:true}).click();
     await page.getByText("1 player imported into External Men.",{exact:true}).waitFor();
     await page.getByRole("button",{name:"Manage entries for External Men",exact:true}).click();
-    await page.getByRole("button",{name:"Edit event roster",exact:true}).click();
+    await page.getByRole("button",{name:"Edit player list",exact:true}).click();
     await page.getByRole("button",{name:"Edit Excel Player",exact:true}).click();
     await page.getByLabel("Last Name",{exact:true}).fill("Corrected");
     await page.getByRole("button",{name:"Save changes",exact:true}).click();
@@ -136,7 +136,7 @@ export async function verifyMixedEntriesBrowser({base,organiser,title,code}){
     await page.getByLabel("View",{exact:true}).selectOption("entries");
     await page.getByRole("button",{name:"Manage entries for Passport Entries",exact:true}).waitFor();
     await page.getByRole("button",{name:"Manage entries for Organiser Entries",exact:true}).click();
-    await page.getByRole("button",{name:"Edit event roster",exact:true}).click();
+    await page.getByRole("button",{name:"Edit player list",exact:true}).click();
     await page.getByRole("button",{name:"Edit Existing Passport",exact:true}).click();
     await page.getByRole("textbox",{name:/Passport player ID/}).fill(code);
     await page.getByRole("button",{name:"Save changes",exact:true}).click();

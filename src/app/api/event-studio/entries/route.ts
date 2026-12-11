@@ -4,7 +4,7 @@ import { MAX_DIVISIONS } from "@/lib/events/competition";
 import { getEvent, getPublicEvent } from "@/lib/events/service";
 import { singlesRunEnabled } from "@/lib/tournaments/entrant";
 import { eventRunChoices, publicResultIds } from "@/lib/tournaments/service";
-import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, mixedEntryReady, organiserRosterEditingReady, organiserExternalRoster, editExternalRoster, lockedExternalDivisions } from "@/lib/entries/external-roster";
+import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, mixedEntryReady, organiserRosterEditingReady, organiserExternalRoster, editExternalRoster, lockedExternalDivisions, privateRosterReady, readExternalRoster } from "@/lib/entries/external-roster";
 import { passportClaimsReady } from "@/lib/entries/passport-claims";
 import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
@@ -50,7 +50,8 @@ export async function GET(request:Request) {
     ]);
     const programme=publicEvent?.programme;
     const externalImport=await externalRosterReady(event.id)&&await organiserRosterEditingReady();
-    return controlJson({registered,setupReady,setups,externalImport,passportClaims:externalImport&&await passportClaimsReady(),externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(canImportExternalDivision).map(d=>d.id):[],
+    const privateRosters=externalImport&&await privateRosterReady()?(await readExternalRoster(account,event.id)).filter(x=>!registered.some(r=>r.divisionId===x.divisionId)).map(x=>({id:x.divisionId,count:x.entries.length})):[];
+    return controlJson({registered,setupReady,setups,externalImport,privateRosters,passportClaims:externalImport&&await passportClaimsReady(),externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(canImportExternalDivision).map(d=>d.id):[],
       live,singlesLive,share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
       payments:cfg?.host===event.organisation.id&&cfg?.origin===new URL(request.url).origin,
       divisions:event.draft.divisions.filter(canRegisterDivision).map(d=>({id:d.id,name:d.name,kind:d.kind})),
@@ -100,7 +101,8 @@ export async function POST(request:Request) {
     }
     if(body.action==="open"){
       const mixed=await mixedEntryReady();
-      if((await organiserRegistrations(account,event.id)).some(r=>r.external&&(!mixed||r.divisionId===body.division)))
+      if((await organiserRegistrations(account,event.id)).some(r=>r.external&&(!mixed||r.divisionId===body.division))||
+        await privateRosterReady()&&(await readExternalRoster(account,event.id,body.division)).length>0)
         return controlError(409,"This division uses organiser entries. Passport registration stays closed for this division.");
       if(!await registrationSetupReady())return unavailable();
       if(event.publishedRevision!==event.revision)return controlError(409,"Publish the current division rules before opening entries.");
