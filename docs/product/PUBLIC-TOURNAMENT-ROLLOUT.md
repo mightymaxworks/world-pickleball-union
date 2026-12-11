@@ -32,3 +32,13 @@ Ship and test the three phases together on an isolated environment with fictiona
 - Re-run the existing singles, doubles and court-sharing regression suites. Confirm community listings have no rights in WPU registration and approved officials do not gain match access automatically.
 
 Point-by-point referee scoring and court stream/media integration follow this release. They are separate modules and are not activated by official approval.
+
+## WPU shared navigation and setup refresh
+
+1. On mobile and desktop, start at the WPU homepage. Use **Events** to browse List and Calendar. Use **Workspaces** or the direct links to find Event Studio, Player Passport and officiating. Check that the public event card shows the published cover or the official WPU logo, and that a community listing still identifies the independent organiser.
+2. With an authorised organiser account, open a dedicated test event in Event Studio. In **Prepare → Overview → Set up your event**, use **Public page** to preview, upload, generate or reset a cover. On a published test event, **Save cover draft** is private until **Publish cover**. **Back to event setup** returns to the same event.
+3. Leave a cover draft unpublished. In **Officials**, open recruitment and check that the public event now shows **Volunteer to officiate** without changing the cover. Close recruitment, return to **Public page**, and publish the cover. Recruitment must still be closed and player registration must remain unchanged.
+4. In **Submit a community event**, use an optional cover or the WPU logo, preview the card, and submit it. The listing and its image must remain private until approved. From **My listings**, edit and resubmit or confirm cancellation. A cancelled listing and its image must no longer be public.
+5. On **Become a WPU Official**, check that roles are described before sign-in. Start volunteering from the public test event and check that sign-in keeps that event selected. A WPU reviewer approves the application. The credential should appear in Passport, without a match assignment appearing automatically.
+
+Run public acceptance in isolated D1 at 390px and 1440px. No real event or account is needed. The optional community artwork migration adds a nullable cover column without changing existing records.

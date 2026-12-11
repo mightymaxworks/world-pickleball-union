@@ -43,15 +43,16 @@ function activity(kind: ActivityKind):Activity {
   return {id:crypto.randomUUID(),kind,title:kinds[kind].example,time:"",location:"",description:""};
 }
 
-export default function Studio({organisations,initialEvents,connected=false,guided=false,privateTeamCourts=false}:{organisations:Organisation[];initialEvents:EventRecord[];connected?:boolean;guided?:boolean;privateTeamCourts?:boolean}) {
+export default function Studio({organisations,initialEvents,initialEventId,initialLive=false,connected=false,guided=false,privateTeamCourts=false}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialLive?:boolean;connected?:boolean;guided?:boolean;privateTeamCourts?:boolean}) {
+  const initialEvent=initialEvents.find(e=>initialEventId===e.id&&!e.archived);
   const [events,setEvents]=useState(initialEvents);
   const [eventFilter,setEventFilter]=useState<"all"|"draft"|"public"|"past"|"archived">("all");
   const [eventSearch,setEventSearch]=useState("");
   const [occasionTemplates,setOccasionTemplates]=useState(false);
-  const [organisation,setOrganisation]=useState(organisations[0].id);
-  const [current,setCurrent]=useState<EventRecord|null>(null);
-  const [draft,setDraft]=useState<EventDraft>(emptyDraft);
-  const [view,setView]=useState<"list"|"edit"|"preview">("list");
+  const [organisation,setOrganisation]=useState(initialEvent?.organisation.id??organisations[0].id);
+  const [current,setCurrent]=useState<EventRecord|null>(initialEvent??null);
+  const [draft,setDraft]=useState<EventDraft>(()=>initialEvent?.draft??emptyDraft());
+  const [view,setView]=useState<"list"|"edit"|"preview">(initialEvent?"edit":"list");
   const [starterKind,setStarterKind]=useState<DivisionKind>("doubles");
   const [section,setSection]=useState<"basics"|"overview"|"programme"|"competition"|"registration"|"schedule"|"run">("overview");
   const [scheduleDirty,setScheduleDirty]=useState(false);
@@ -60,7 +61,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
   const [courtImpact,setCourtImpact]=useState<CourtImpact>();
   const [courtFocus,setCourtFocus]=useState(false);
   const [showCourtImpact,setShowCourtImpact]=useState(false);
-  const [mode,setMode]=useState<Mode>("prepare");
+  const [mode,setMode]=useState<Mode>(initialEvent&&initialLive?"live":"prepare");
   const [workspaceView,setWorkspaceView]=useState<View>("home");
   const [division,setDivision]=useState("");
   const [liveDrawStages,setLiveDrawStages]=useState<Record<string,"pools"|"knockout">>({});
@@ -507,7 +508,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
     </fieldset>
   </div>;
   if(!useConnected)return editor;
-  return <ConnectedWorkspace presentationPath={current?"/event-studio/public-page/"+current.id:undefined} title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions} mode={mode}
+  return <ConnectedWorkspace title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions} mode={mode}
     view={workspaceView} rehearsalNeedsSetup={rehearsalNeedsSetup} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
     milestones={summary} showNewton={!teamPractice}
     guided={guided}
@@ -592,6 +593,14 @@ export default function Studio({organisations,initialEvents,connected=false,guid
         {launch}
         <div className="es-connected-lower"><button className="es-secondary" onClick={()=>eventSetup("competition")}>Event settings</button>
           <button className="es-secondary" onClick={()=>chooseView("courts")}>Plan courts</button></div>
+      </section>
+      <section className="es-connected-surface es-event-setup-tools" aria-label="Event setup tools">
+        <h2>Set up your event</h2>
+        <p>Choose artwork for your event listing. Manage officials separately.</p>
+        {dirty||savingDraft||scheduleDirty?<p>Save your current edits before opening either tool.</p>:<div className="es-connected-lower">
+          <Link className="es-secondary" href={"/event-studio/public-page/"+current.id}>Public page</Link>
+          <Link className="es-secondary" href={"/event-studio/officials/"+current.id}>Officials</Link>
+        </div>}
       </section>
       {share??<aside className="es-connected-surface"><h2>Private draft</h2>
         <p>Players can’t see this event yet. Publishing the page won’t open registration.</p>

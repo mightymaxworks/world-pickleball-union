@@ -48,6 +48,7 @@ export function PublicDesktopNavigation() {
     if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) closeGroups(event.currentTarget);
   }}>
     <nav className="public-main-nav" aria-label="Primary navigation">
+      <Link className="public-nav-direct" href="/events">Events</Link>
       <Groups name="wpu-desktop" close={() => { if (ref.current) closeGroups(ref.current); }} />
     </nav>
   </div>;
@@ -61,6 +62,7 @@ export function PublicMobileNavigation() {
     }}>
       <summary>Menu</summary>
       <nav aria-label="Mobile navigation">
+        <Link className="public-nav-direct public-mobile-events" href="/events" onNavigate={()=>{if(ref.current)closeGroups(ref.current);}}>Events</Link>
         <Groups name="wpu-mobile" close={() => { if (ref.current) closeGroups(ref.current); }} />
       </nav>
     </details>

@@ -601,3 +601,8 @@
 .es-event-closeout-divisions>li button{flex-shrink:0}
 .es-event-closeout details{margin:.7rem 0}
 .es-event-closeout-review{display:grid;gap:.5rem;justify-items:start}
+
+.es-wpu-header{background:var(--wpu-navy);color:#fff}
+.es-wpu-header strong{font-family:var(--font-montserrat),sans-serif}
+.es-wpu-studio{background:#f5f7fb;color:var(--wpu-navy)}
+.es-wpu-studio .es-primary{background:var(--wpu-lime);color:var(--wpu-navy);border-color:var(--wpu-navy)}

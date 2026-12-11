@@ -6,7 +6,8 @@ import { queryD1 } from "@/lib/supporters-db";
 import { publicPresentation,rolloutReady } from "@/lib/public-events/service";
 import { getPublicEvent } from "@/lib/events/service";
 import { applyOfficial } from "../public-event-tools/actions";
-import { Notice,PublicNav } from "../public-event-tools/components";
+import { PublicShell } from "../public-event-tools/public-shell";
+import { Notice } from "../public-event-tools/components";
 import "../public-event-tools/public-events.css";
 export const dynamic="force-dynamic";
 export const metadata:Metadata={title:"Become a WPU Official"};
@@ -26,11 +27,16 @@ export default async function Officiating({searchParams}:{searchParams:Promise<{
   ]):[[],[]];
   const application=applications[0];
   const expressed=interests.some(x=>x.slug===slug);
-  return <main className="wpu-public"><PublicNav/><header className="wpe-lead"><p className="wpe-kicker">WPU Officiating</p><h1>Become a WPU Official</h1>
+  return <PublicShell><header className="wpe-lead"><p className="wpe-kicker">WPU Officiating</p><h1>{event?"Volunteer to officiate":"Become a WPU Official"}</h1>
     {event?<p>Volunteer to officiate at <Link className="wpe-inline" href={"/events/"+slug}>{event.programme.title}</Link>.</p>:
     slug?<p>This event isn’t recruiting through WPU right now. You can still apply to become a WPU Official.</p>:
     <p>Apply with your WPU Passport, whether you’re new to officiating or already accredited.</p>}
-    <p>A score reporter submits completed match results. A referee is a separate credential. WPU reviews applications, and organisers assign matches separately.</p></header>
+    </header>
+    {!event&&<section className="wpe-card-grid wpe-stack" aria-label="Officiating roles">
+      <article className="wpe-panel wpe-stack"><p className="wpe-kicker">Report match results</p><h2>Score Reporter</h2><p>Submit completed scores for matches an organiser assigns to you.</p></article>
+      <article className="wpe-panel wpe-stack"><p className="wpe-kicker">Officiate a match</p><h2>Referee</h2><p>Apply for a separate credential to officiate matches. If already accredited, include the issuer and credential details.</p></article>
+    </section>}
+    <p className="wpe-muted">WPU reviews credentials. Event organisers assign matches separately.</p>
     <Notice value={q.notice}/>
     {!ready?<p>Applications aren’t available yet.</p>:!account?<Link className="wpe-button wpe-primary" href={"/join?from=official-application"+(event?"&event="+slug:"")}>Continue with WPU Passport</Link>:<section className="wpe-panel wpe-stack">
       {application&&<><h2>Your application</h2><p>{application.state==="approved"?"Approved · "+roleName(application.credential):application.state==="pending"?"Under review · "+roleName(application.requested_role):"Not approved"}</p>{!!application.review_note&&<p>{String(application.review_note)}</p>}</>}
@@ -45,5 +51,5 @@ export default async function Officiating({searchParams}:{searchParams:Promise<{
       {interests.length>0&&<><h2>Events you’ve volunteered for</h2><ul>{interests.map(x=><li key={String(x.slug)}><Link className="wpe-inline" href={"/events/"+x.slug}>{String(x.title)}</Link> · Interest recorded, not a match assignment</li>)}</ul></>}
       {application?.state==="approved"&&<Link className="wpe-inline" href="/event-studio/official">View assigned matches</Link>}
     </section>}
-  </main>;
+  </PublicShell>;
 }

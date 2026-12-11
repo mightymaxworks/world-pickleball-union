@@ -4,7 +4,8 @@ import Form from "next/form";
 import { displayDate } from "@/lib/events/model";
 import { calendar } from "@/lib/public-events/service";
 import { dateKey,eventTypes } from "@/lib/public-events/model";
-import { PublicNav } from "../public-event-tools/components";
+import { PublicShell } from "../public-event-tools/public-shell";
+import { EventImage } from "../public-event-tools/event-image";
 import "../public-event-tools/public-events.css";
 
 export const dynamic="force-dynamic";
@@ -36,9 +37,12 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
     if(target)args.set("month",target);
     return "/events?"+args;
   }
-  return <main className="wpu-public">
-    <PublicNav/><section className="wpe-lead"><p className="wpe-kicker">World Pickleball Union</p><h1>Find your next event</h1>
+  return <PublicShell>
+    <section className="wpe-lead"><p className="wpe-kicker">World Pickleball Union</p><h1>Find your next event</h1>
     <p>Browse WPU competitions and pickleball events listed by independent organisers.</p><div className="wpe-actions"><Link className="wpe-button" href="/events/submit">Submit a community event</Link></div></section>
+    <div className="wpe-calendar-toolbar"><nav className="wpe-actions" aria-label="Calendar layout"><Link className="wpe-button" aria-current={!isMonth?"page":undefined} href={url("list")}>List</Link><Link className="wpe-button" aria-current={isMonth?"page":undefined} href={url("month",month)}>Calendar</Link></nav><Link className="wpe-inline wpe-my-entries" href="/passport/entries">My entries</Link></div>
+    <details className="wpe-filter-box" open={location||type||source||open||single(q.from)||single(q.to)?true:undefined}>
+      <summary>Filter events</summary>
     <Form action="/events" className="wpe-panel wpe-form wpe-filters" aria-label="Filter events">
       {isMonth&&<><input type="hidden" name="view" value="month"/><input type="hidden" name="month" value={month}/></>}
       <label>Location<input name="location" defaultValue={location} placeholder="City or venue" maxLength={100}/></label>
@@ -48,8 +52,8 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
       <label>To<input type="date" name="to" defaultValue={single(q.to)}/></label>
       <label className="wpe-check"><input type="checkbox" name="open" value="yes" defaultChecked={open}/> Registration open</label>
       <div className="wpe-actions"><button className="wpe-button wpe-primary">Filter</button><Link className="wpe-inline" href="/events">Clear</Link></div>
-    </Form>
-    <div className="wpe-stack"><nav className="wpe-actions" aria-label="Calendar layout"><Link className="wpe-button" aria-current={!isMonth?"page":undefined} href={url("list")}>List</Link><Link className="wpe-button" aria-current={isMonth?"page":undefined} href={url("month",month)}>Calendar</Link></nav>
+    </Form></details>
+    <div className="wpe-stack">
     {isMonth&&<section className="wpe-panel wpe-stack" aria-label="Month grid"><div className="wpe-actions">
       {year>1900&&<Link className="wpe-button" href={url("month",new Date(Date.UTC(year,num-2,1)).toISOString().slice(0,7))}>Previous month</Link>}
       <h2>{new Intl.DateTimeFormat("en",{month:"long",year:"numeric",timeZone:"UTC"}).format(first)}</h2>
@@ -61,11 +65,12 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
         {matches.map(e=><Link key={e.source+e.id} className="wpe-day-title" href={e.link}>{e.title}</Link>)}</>}</div>;
       })}</div></section>}
     <h2>{isMonth?"Events this month":q.from?"Matching events":"Upcoming events"}</h2>
-    {!loaded?<p role="alert">The calendar couldn’t load. Please try again.</p>:events.length===0?<p>No events match these filters.</p>:events.filter(e=>!isMonth||e.date.startsWith(month)).map((e,i,all)=><article id={i===0||all[i-1].date!==e.date?"day-"+e.date:undefined} key={e.source+e.id} className="wpe-event">
-      <span className="wpe-tag">{e.source==="community"?"Community listing · independent organiser":"WPU event page"}</span>
+    {!loaded?<p role="alert">The calendar couldn’t load. Please try again.</p>:events.length===0?<p>No events match these filters.</p>:<div className="wpe-card-grid wpe-event-grid">{events.map((e,i,all)=><article id={i===0||all[i-1].date!==e.date?"day-"+e.date:undefined} key={e.source+e.id} className="wpe-event">
+      <Link className="wpe-card-image" href={e.link} aria-label={e.title}><EventImage src={e.image}/></Link>
+      <div className="wpe-card-body"><span className="wpe-tag">{e.source==="community"?"Community listing · independent organiser":"WPU event page"}</span>
       <h3>{e.title}</h3><p>{displayDate(e.date)} · {e.venue}</p>
       <p>{e.source==="community"?"Check the organiser’s site for entries. A listing does not imply WPU sanctioning.":e.open?"WPU registration open":e.compete?"WPU registration not open":"See the event programme."}{e.source==="community"&&e.open?" The organiser reported entries open.":""}</p>
       <div><Link className="wpe-inline" href={e.link}>{e.source==="community"?"Visit organiser’s website":"View event"}</Link></div>
-    </article>)}</div>
-  </main>;
+    </div></article>)}</div>}</div>
+  </PublicShell>;
 }

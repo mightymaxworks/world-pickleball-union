@@ -9,12 +9,19 @@ export const publicNavigation = [
   {
     label: "Competitions",
     links: [
-      ["Events calendar", "/events"],
       ["Competition overview", "/competitions"],
       ["Become a WPU Official", "/officiating"],
       ["Competition pathways", "/competitions#ecosystem"],
       ["Host a competition", "/competitions#competition-interest"],
       ["Standards & integrity", "/standards"],
+    ],
+  },
+  {
+    label: "Workspaces",
+    links: [
+      ["Open Event Studio", "/event-studio"],
+      ["My Passport", "/passport"],
+      ["My workspaces and tools", "/workspaces"],
     ],
   },
   {

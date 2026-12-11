@@ -31,12 +31,17 @@ export async function saveListing(form:FormData) {
   const title=field(form,"title",100), venue=field(form,"venue",130), date=dateKey(field(form,"date",10));
   const type=eventTypes.find(x=>x===field(form,"type",16)),link=externalLink(field(form,"website",500));
   if(!title||!venue||!date||!type||!link) return notice(community,"invalid");
+  const upload=form.get("cover");
+  const replaceCover=(upload instanceof File&&upload.size>0)||form.has("remove_cover");
+  const cover=upload instanceof File&&upload.size>0&&upload.size<=coverLimit?coverFrom(new Uint8Array(await upload.arrayBuffer())):null;
+  if(upload instanceof File&&upload.size>0&&!cover)return notice(community,"image");
   const values=[title,date,venue,type,link,form.has("registration_open")?1:0];
+  const media=replaceCover?[cover]:[];
   const rows=id?await queryD1(`UPDATE wpu_community_listings SET title=?,event_date=?,venue=?,event_type=?,website=?,registration_open=?,
-    state='pending',revision=revision+1,reviewer=NULL,review_note=NULL,updated_at=CURRENT_TIMESTAMP
-    WHERE id=? AND owner=? AND revision=? AND state<>'cancelled' RETURNING id`,[...values,id,account,revision]):
-    await queryD1(`INSERT INTO wpu_community_listings(id,owner,title,event_date,venue,event_type,website,registration_open,state)
-    VALUES(?,?,?,?,?,?,?,?,'pending') RETURNING id`,[crypto.randomUUID(),account,...values]);
+    state='pending',revision=revision+1,reviewer=NULL,review_note=NULL,updated_at=CURRENT_TIMESTAMP ${replaceCover?",cover=?":""}
+    WHERE id=? AND owner=? AND revision=? AND state<>'cancelled' RETURNING id`,[...values,...media,id,account,revision]):
+    await queryD1(`INSERT INTO wpu_community_listings(id,owner,title,event_date,venue,event_type,website,registration_open,state${replaceCover?",cover":""})
+    VALUES(?,?,?,?,?,?,?,?,'pending'${replaceCover?",?":""}) RETURNING id`,[crypto.randomUUID(),account,...values,...media]);
   notice(community,rows.length?"submitted":"stale");
 }
 
@@ -101,7 +106,7 @@ export async function savePresentation(form:FormData) {
   const scope=`SELECT e.id FROM wpu_studio_events e WHERE e.id=? AND ${organiserScope}`;
   if(action==="publish"){
     const rows=await queryD1(`UPDATE wpu_public_event_presentation SET public_cover=draft_cover,public_source=draft_source,
-      public_recruit=draft_recruit,public_revision=revision,actor=?
+      public_revision=revision,actor=?
       WHERE event_id IN (${scope} AND e.published_json IS NOT NULL) AND revision=? RETURNING event_id`,[account,id,account,rev]);
     return notice(path,rows.length?"published":"stale");
   }
@@ -128,11 +133,28 @@ export async function savePresentation(form:FormData) {
     source="illustration";
   }
   const replace=cover!==null||action==="reset";
-  const rows=await queryD1(`INSERT INTO wpu_public_event_presentation(event_id,actor,draft_cover,draft_source,draft_recruit)
-    SELECT e.id,?,?,?,? FROM wpu_studio_events e WHERE e.id=? AND ${organiserScope}
-    ON CONFLICT(event_id) DO UPDATE SET actor=excluded.actor,draft_recruit=excluded.draft_recruit,
+  const rows=await queryD1(`INSERT INTO wpu_public_event_presentation(event_id,actor,draft_cover,draft_source)
+    SELECT e.id,?,?,? FROM wpu_studio_events e WHERE e.id=? AND ${organiserScope}
+    ON CONFLICT(event_id) DO UPDATE SET actor=excluded.actor,
     draft_cover=CASE WHEN ? THEN excluded.draft_cover ELSE draft_cover END,
     draft_source=CASE WHEN ? THEN excluded.draft_source ELSE draft_source END,revision=revision+1
-    WHERE revision=? RETURNING event_id`,[account,cover,source,form.has("recruit")?1:0,id,account,replace?1:0,replace?1:0,rev]);
+    WHERE revision=? RETURNING event_id`,[account,cover,source,id,account,replace?1:0,replace?1:0,rev]);
   notice(path,rows.length?"saved":"stale");
+}
+
+export async function setEventRecruitment(form:FormData) {
+  const id=field(form,"id",36);
+  if(!caseIdPattern.test(id))redirect("/event-studio");
+  const path="/event-studio/officials/"+id, account=await member();
+  if(!account)redirect("/join?from=event-studio");
+  const action=field(form,"action",12);
+  if(action!=="open"&&action!=="close")return notice(path,"invalid");
+  const on=action==="open"?1:0;
+  // Recruitment never updates a cover or its revision.
+  const rows=await queryD1(`INSERT INTO wpu_public_event_presentation(event_id,actor,draft_recruit,public_recruit,revision)
+    SELECT e.id,?,?,?,0 FROM wpu_studio_events e WHERE e.id=? AND ${organiserScope}
+      AND (?=0 OR e.published_json IS NOT NULL)
+    ON CONFLICT(event_id) DO UPDATE SET draft_recruit=excluded.draft_recruit,public_recruit=excluded.public_recruit
+    WHERE public_recruit=? RETURNING event_id`,[account,on,on,id,account,on,action==="open"?0:1]);
+  notice(path,rows.length?(on?"recruit-open":"recruit-closed"):"stale");
 }

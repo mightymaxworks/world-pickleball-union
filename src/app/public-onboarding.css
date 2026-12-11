@@ -36,7 +36,7 @@
 .public-intake-form .public-primary { justify-self:start; }
 .public-intake-feedback { background:#e9f0fb; padding:1rem; border-radius:.5rem; overflow-wrap:anywhere; }
 .public-intake-feedback code { font-weight:700; }
-@media (max-width: 950px) {
+@media (max-width: 1100px) {
   .public-main-nav { display:none; }
   .public-mobile-menu { display:block; }
   .public-mobile-menu summary { cursor:pointer; padding-inline:.25rem; }
@@ -75,7 +75,7 @@
 .members-page .mem-intake-form { scroll-margin-top:6rem; }
 .members-page .mem-participant-links { margin:1.25rem 0 0; }
 .hero-actions .public-explore-link { display:inline-flex; min-height:44px; align-items:center; text-decoration:underline; text-underline-offset:.2em; font-weight:700; }
-@media (max-width: 950px) {
+@media (max-width: 1100px) {
   .public-desktop-menu { display:none; }
   .public-mobile-shell { display:block; }
   .public-mobile-menu > summary { list-style:none; }
@@ -88,3 +88,4 @@
 .public-directory-search { max-width:35rem; }
 .public-directory-search > div { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; }
 .public-directory-search a { color:#0e285d; font-weight:700; text-decoration:underline; }
+.public-mobile-menu .public-mobile-events{color:#fff;padding-inline:0}
