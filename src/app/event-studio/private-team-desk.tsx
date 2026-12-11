@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {slotName} from "@/lib/team-events/fixture";
-import {teamFormats} from "@/lib/team-events/tournament";
+import {stageLabels,teamFormats} from "@/lib/team-events/tournament";
 import {outcomeText,outcomeWinner} from "@/lib/tournaments/round-robin";
 import type {privateView} from "@/lib/team-events/private-run";
 import DrawLadder from "./draw-ladder";
@@ -8,7 +8,6 @@ import ScoreEditor from "./score-editor";
 
 type Run=ReturnType<typeof privateView>;
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
-const stageLabel={opening:"Opening round",pool:"Pool stage",semi:"Semifinals",final:"Final"} as const;
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
 export default function PrivateTeamDesk({run,busy,send}:{run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
   const [selection,setSelection]=useState<string>();
@@ -31,7 +30,7 @@ export default function PrivateTeamDesk({run,busy,send}:{run:Run;busy:boolean;se
   const body=(f:BoardFixture)=>({fixture:f.id});
   return <section className="es-fields" aria-label="Private team tournament desk">
     <h3>{open?open.teams.join(" vs "):"Run team ties"}</h3>
-    <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabel[run.phase]} · Private results</p>
+    <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · Private results</p>
     {pending&&<form className="es-connected-surface es-fields" onSubmit={e=>{
       e.preventDefault();
       void send("resolve-correction",{accept:true,note:reviewNote},"Correction accepted.").then(ok=>{if(ok)setReviewNote("");});
@@ -90,7 +89,7 @@ export default function PrivateTeamDesk({run,busy,send}:{run:Run;busy:boolean;se
       {currentDone&&!run.champion&&run.format!=="round-robin"&&run.phase!=="final"&&(confirm==="advance"?<div className="es-fields">
         <p>All ties in this stage are verified. Review the results before creating the next round.</p>
         <div className="es-reg-actions"><button type="button" className="es-secondary" onClick={()=>setConfirm(undefined)}>Cancel</button>
-          <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("advance",{},"Next round created.").then(ok=>{if(ok)setConfirm(undefined);})}>Create {run.phase==="semi"?"final":"semifinals"}</button></div>
+          <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("advance",{},"Next round created.").then(ok=>{if(ok)setConfirm(undefined);})}>Create {run.phase==="semi"?"final":run.phase==="round-of-16"?"quarterfinals":"semifinals"}</button></div>
       </div>:<button className="es-primary" type="button" onClick={()=>setConfirm("advance")}>Review next round</button>)}
       <ul className="es-team-list">{current.map(f=><li key={f.id}><h4>{f.teams.join(" vs ")}</h4>
         <p>{f.verified?"Verified":f.lineupsLocked?"Lineups locked":"Waiting for lineups"}</p>

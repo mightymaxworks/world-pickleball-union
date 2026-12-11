@@ -60,6 +60,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [section,setSection]=useState<"basics"|"overview"|"programme"|"competition"|"registration"|"schedule"|"run">("overview");
   const [scheduleDirty,setScheduleDirty]=useState(false);
   const [rehearsal,setRehearsal]=useState(false);
+  const [teamNames,setTeamNames]=useState<string[]>();
   const [teamFormat,setTeamFormat]=useState<TeamFormat>();
   const [teamRules,setTeamRules]=useState<TeamRules>();
   const [teamRehearsal,setTeamRehearsal]=useState<"never"|"open"|"closed">("never");
@@ -161,7 +162,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function resetWorkspace(){
     setEntryWorkspace(undefined);setEntryTarget(undefined);
-    setTeamRules(undefined);setTeamRehearsal("never");setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
+    setTeamRules(undefined);setTeamNames(undefined);setTeamFormat(undefined);setTeamRehearsal("never");setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
     setAllLiveCourts(false);setAllPracticeCourts(false);setSchedulePreview(undefined);setEditingDrawFormat(undefined);
     setCourtImpact(undefined);setShowCourtImpact(false);setCourtFocus(false);setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);setNewton(false);setSettings(false);setLiveDrawStages({});setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
   }
@@ -621,9 +622,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {hasTeamSetup&&view==="edit"&&!settings&&!review&&mode==="prepare"&&(workspaceView==="home"||workspaceView==="entries"||workspaceView==="draw")&&
       <PrivateTeamSetup key={current.id} event={current.id} published={isPublic} ready={!dirty&&!savingDraft&&!busy}
         view={workspaceView==="entries"?"players":workspaceView==="draw"?"draw":"overview"} onPlayers={()=>chooseView("entries")} onDraw={()=>chooseView("draw")}
-        onRehearse={(rules,format)=>{
+        onRehearse={(rules,format,names)=>{
           if(scheduleDirty){chooseMode("rehearse");return;}
-          setTeamRules(rules);setTeamFormat(format);setTeamRehearsal("open");chooseMode("rehearse");chooseView("home");
+          setTeamRules(rules);setTeamFormat(format);setTeamNames(names);setTeamRehearsal("open");chooseMode("rehearse");chooseView("home");
         }}/>}
     {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="home"&&<div className="es-connected-columns es-launch-overview">
       <section className="es-connected-surface"><h1 ref={overviewHeading} tabIndex={-1}>Overview</h1>
@@ -675,7 +676,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         {teamRehearsal==="closed"?"Resume team event rehearsal":"Try team event rehearsal"}
       </button>
     </div>}
-    {teamRehearsal!=="never"&&<div hidden={!teamPractice}><TeamRehearsal key={current.id+JSON.stringify([teamRules,teamFormat])} rules={teamRules} format={teamFormat} view={workspaceView} onView={chooseView}
+    {teamRehearsal!=="never"&&<div hidden={!teamPractice}><TeamRehearsal key={current.id+JSON.stringify([teamRules,teamFormat,teamNames])} rules={teamRules} format={teamFormat} names={teamNames} view={workspaceView} onView={chooseView}
       onExit={()=>{setTeamRehearsal("closed");chooseView("home");}}/></div>}
     {practiceStarted&&<div id={rehearsalNeedsSetup?"es-rehearsal-setup":undefined} tabIndex={rehearsalNeedsSetup?-1:undefined} hidden={!practiceVisible||rehearsalCopyOpen||teamPractice}><RehearsalWorkspace scoreRequestRef={rehearsalScore} key={current.id+":"+(schedulePreview?.version??0)} initialPlan={schedulePreview?.plan} initialPreview={schedulePreview?.initial} draft={draft} event={!dirty?current:undefined}
       onSaveEvent={()=>void save("save")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}

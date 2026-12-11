@@ -51,6 +51,23 @@ testing. The pilot stays private until the go-live gates have been met.
   released. The court and Passport regressions do not make those phases
   complete.
 
+## Third implementation slice
+
+- In private Team event setup, use **Change team rules → Teams and seed order**.
+  Name and rank 2–16 teams for round robin or elimination, or 4–16 for
+  two pools feeding semifinals. Teams that already contain registered
+  players cannot be removed or renamed. A locked draw cannot be reseeded.
+- Knockout puts seeds 1 and 2 in opposite halves, separates the top
+  four until the appropriate round and gives unused opening slots to the
+  highest seeds. The bracket labels those byes and never schedules them
+  as matches. Pools balance seeds and send the top two in each pool across.
+- The original six-team draw and its fixture IDs remain compatible.
+  Rehearsal uses the saved format, names and seed order with fictional
+  players. Large saved rounds do not repeat every full roster in every tie.
+- This is a bounded pilot, not yet a general qualifier builder. More
+  pools, independent seeding policies and fields larger than 16 are not
+  added here. The next phase adds reserves and lineup deadlines.
+
 Use synthetic events only. Do not enable the private pilot in production
 until the full captain-to-results path is verified. Scope tests by state
 and role, then run a five-line event, an even-line event, and a stress
@@ -60,7 +77,7 @@ does not demonstrate ease of use.
 ### Isolated checks
 
 ```sh
-node --test tests/private-team-rules.test.mjs tests/team-fixture.test.mjs tests/team-tournament.test.mjs
+node --test tests/team-field.test.mjs tests/private-team-rules.test.mjs tests/team-fixture.test.mjs tests/team-tournament.test.mjs
 npm run build -- --webpack
 npm run solo:tournament -- --verify-private-team
 WPU_QA_TEAM_SETUP_BROWSER=1 WPU_QA_TEAM_WIDTH=390 npm run solo:tournament -- --verify-private-team

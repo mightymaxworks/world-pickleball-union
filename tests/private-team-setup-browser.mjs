@@ -15,6 +15,11 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
     await setup.getByRole("button",{name:"Change team rules",exact:true}).click();
     await setup.getByLabel("Match lineup preset").selectOption("club");
     await setup.getByLabel("Competition format").selectOption("round-robin");
+    await setup.getByText("Teams and seed order · 6 teams",{exact:true}).click();
+    await setup.getByRole("button",{name:"Add team",exact:true}).click();
+    await setup.getByRole("textbox",{name:"Seed 7",exact:true}).fill("Harbour");
+    await setup.getByRole("button",{name:"Move seed 7 up",exact:true}).click();
+    assert.equal(await setup.getByRole("textbox",{name:"Seed 6",exact:true}).inputValue(),"Harbour");
     await setup.getByRole("button",{name:"Save private team rules",exact:true}).click();
     await setup.getByText(/3 match lines per team tie/).waitFor();
     await page.reload();
@@ -22,7 +27,8 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
     await setup.getByRole("button",{name:"Open Teams and check-in",exact:true}).click();
     const teams=page.getByRole("region",{name:"Teams and check-in",exact:true});
-    await teams.getByText(/0 of six teams checked in/).waitFor();
+    await teams.getByText(/0 of 7 teams checked in/).waitFor();
+    await teams.getByRole("heading",{name:"Harbour",exact:true}).waitFor();
     assert.equal(await teams.getByRole("button",{name:"Lock team draw",exact:true}).count(),0);
     if(width===390)await page.getByLabel("View",{exact:true}).selectOption({label:"Overview"});
     else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Overview/}).click();
@@ -30,9 +36,11 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
     await page.getByText(/Each fixture has 3 matches/).waitFor();
     await page.getByRole("heading",{name:"Round robin",exact:true}).waitFor();
     await page.getByRole("button",{name:"Open tournament draw",exact:true}).click();
-    await page.getByRole("table",{name:"Round robin standings"}).waitFor();
+    const standings=page.getByRole("table",{name:"Round robin standings"});
+    await standings.getByText("Harbour",{exact:false}).waitFor();
+    assert.equal(await standings.getByRole("row").count(),8);
     await page.getByRole("button",{name:"Simulate round robin",exact:true}).click();
-    await page.getByText(/Final|Tournament verified in rehearsal/).last().waitFor();
+    await page.getByText(/21 of 21 fixtures verified/).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
     console.log("Team presets, saved rules, check-in navigation and same-format rehearsal verified at "+width+" px.");
   } finally {await browser.close();}

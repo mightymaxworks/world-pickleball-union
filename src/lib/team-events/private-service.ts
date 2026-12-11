@@ -4,9 +4,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { isCalendarDate } from "../events/competition.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { queryD1 } from "../supporters-db.ts";
-import { isTeamFormat } from "./tournament.ts";
+import { defaultTeamFormat, isTeamFormat } from "./tournament.ts";
 import { parseTeamRules } from "./fixture.ts";
-import { createPrivateRun, privateView, RunError, runCommand, type Actor, type Command, type PrivateRun } from "./private-run.ts";
+import { createPrivateRun, deserializePrivateRun, privateView, readTeamField, RunError, runCommand, serializePrivateRun, type Actor, type Command, type PrivateRun } from "./private-run.ts";
 
 export function privateTeamPilotEnabled(){
   const context=(globalThis as unknown as Record<symbol,{env?:{WPU_PRIVATE_TEAM_PILOT_ENABLED?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
@@ -31,7 +31,7 @@ async function load(account:string,event:string):Promise<Context>{
     actor.passport={name:String(r.display_name),birthDate:r.birth_date,gender:r.gender==="male"?"men":"women"};
   }
   return {actor,eventDate:typeof r.event_date==="string"&&isCalendarDate(r.event_date)?r.event_date:undefined,published:r.published_revision!==null,
-    timezone:String(r.timezone??"UTC"),eventRevision:Number(r.event_revision),revision:Number(r.revision??0),state:r.state_json?JSON.parse(String(r.state_json)) as PrivateRun:undefined};
+    timezone:String(r.timezone??"UTC"),eventRevision:Number(r.event_revision),revision:Number(r.revision??0),state:r.state_json?deserializePrivateRun(String(r.state_json)):undefined};
 }
 async function runView(account:string,event:string,state:PrivateRun,actor:Actor){
   const view=privateView(state,actor);
@@ -62,7 +62,9 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     const rules=cmd.rules===undefined?undefined:parseTeamRules(cmd.rules);
     if(cmd.rules!==undefined&&!rules)throw new RunError(422,"Review the match lines, roster size, appearance limit, rest and courts.");
     if(cmd.format!==undefined&&!isTeamFormat(cmd.format))throw new RunError(422,"Choose a competition format.");
-    next=createPrivateRun(ctx.eventDate,rules,isTeamFormat(cmd.format)?cmd.format:undefined);
+    const format=isTeamFormat(cmd.format)?cmd.format:defaultTeamFormat;
+    const names=cmd.teamNames===undefined?undefined:readTeamField(cmd.teamNames,format);
+    next=createPrivateRun(ctx.eventDate,rules,format,names);
   }else{
     let secret:string|undefined;
     if(action==="invite"){invite=randomBytes(24).toString("hex");secret=digest(invite);}
@@ -111,7 +113,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
       AND COALESCE((SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id),0)=?
     ${guard} ${planGuard}
     ON CONFLICT(event_id,revision) DO NOTHING RETURNING revision`,[
-    ctx.revision+1,action,JSON.stringify(next),account,event,Number(organiserOnly),account,action,ctx.revision,
+    ctx.revision+1,action,serializePrivateRun(next),account,event,Number(organiserOnly),account,action,ctx.revision,
     ...(shared?[shared.guard]:[]),...(shared?.workspace?[shared.workspace.eventRevision,shared.workspace.revision]:[]),
   ]);
   if(!written.length)throw new RunError(409,"This tournament or your access changed. Reload before continuing.");

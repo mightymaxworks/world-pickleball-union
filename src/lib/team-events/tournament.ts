@@ -12,11 +12,26 @@ export const formatDetail:Record<TeamFormat,string>={
   "round-robin":"Every team plays every other team. The final table decides the winner.",
   "single-elimination":"Seeds 1 and 2 start in the semifinals. Other teams play one opening tie.",
 };
-export const teamFixtureCount=(format:TeamFormat)=>format==="round-robin"?15:format==="single-elimination"?5:9;
+const pairCount=(n:number)=>n*(n-1)/2;
+export const teamFixtureCount=(format:TeamFormat,n=6)=>format==="round-robin"?pairCount(n):format==="single-elimination"?n-1:pairCount(Math.ceil(n/2))+pairCount(Math.floor(n/2))+3;
+export function teamFormatDetail(format:TeamFormat,n:number){
+  return format==="pools-knockout"?"Pools of "+Math.ceil(n/2)+" and "+Math.floor(n/2)+". The top two in each pool reach the semifinals.":
+    format==="single-elimination"?n===2?"The two teams meet in the final.":(2**Math.ceil(Math.log2(n))===n?"Every team plays in the opening round.":(2**Math.ceil(Math.log2(n))-n)+" highest seeds advance without playing in the opening round."):
+    formatDetail[format];
+}
 export const pointsPerPoolWin=3;
 export const poolNames=["A","B"] as const;
 export type Pool = typeof poolNames[number];
-export type Stage = "pool" | "opening" | "semi" | "final";
+export type Stage = "pool" | "round-of-16" | "quarter" | "opening" | "semi" | "final";
+export const MAX_TEAM_FIELD=16;
+export const defaultTeamNames=["Manshi","Hive","Metro","Summit","River","Horizon"] as const;
+export function teamFieldIssue(names:readonly unknown[],format:TeamFormat):string|undefined{
+  const min=format==="pools-knockout"?4:2;
+  if(names.length<min||names.length>MAX_TEAM_FIELD)return "Choose "+min+" to "+MAX_TEAM_FIELD+" teams for "+teamFormats[format]+".";
+  if(names.some(name=>typeof name!=="string"||!name.trim()||name.trim().length>32||/[\p{Cc}\p{Cf}]/u.test(name)))return "Give every team a name of 1 to 32 characters.";
+  if(new Set((names as string[]).map(name=>name.trim().normalize("NFKC").toLowerCase())).size!==names.length)return "Use a different name for each team.";
+}
+export const stageLabels:Record<Stage,string>={pool:"Pool stage","round-of-16":"Round of 16",quarter:"Quarterfinals",opening:"Opening round",semi:"Semifinals",final:"Final"};
 const extraNames=["Summit","River","Metro","Horizon"] as const;
 const given=["Alex","Dylan","Evan","Jin","Max","Sam","Amara","Lina","Maya","Nina","Sofia","Tara"];
 const field: readonly FixtureSide[]=[newFixture().sides.a,newFixture().sides.b,...extraNames.map((name,index)=>({name,players:practicePlayers.a.map((player,i)=>({
@@ -25,7 +40,9 @@ const field: readonly FixtureSide[]=[newFixture().sides.a,newFixture().sides.b,.
 export const pools: Readonly<Record<Pool,readonly FixtureSide[]>>={A:[field[0],field[2],field[3]],B:[field[1],field[4],field[5]]};
 
 export type TournamentFixture = { id:string; stage:Stage; label:string; pool?:Pool; practiceWinner:Team; state:FixtureState };
-export type Tournament = { rules?:Rules; format?:TeamFormat; groups:Readonly<Record<Pool,readonly FixtureSide[]>>; fixtures:TournamentFixture[] };
+type BracketOrigin={seed?:number;from?:string};
+type BracketNode={id:string;label:string;stage:Stage;origins:[BracketOrigin,BracketOrigin]};
+export type Tournament = { seedOrder?:readonly FixtureSide[]; plan?:BracketNode[]; rules?:Rules; format?:TeamFormat; groups:Readonly<Record<Pool,readonly FixtureSide[]>>; fixtures:TournamentFixture[] };
 function fixture(id:string,stage:Stage,label:string,a:FixtureSide,b:FixtureSide,practiceWinner:Team="a",pool?:Pool,rules?:Rules):TournamentFixture{
   return {id,stage,label,pool,practiceWinner,state:newFixture(rules,{a,b})};
 }
@@ -52,8 +69,83 @@ export function newTournament(groups=pools,rules=manshiRules(),format:TeamFormat
       fixture(pool+"3","pool","Pool "+pool+" · Round 3",a,c,"a",pool,rules)];
   })};
 }
+function roundRobin(entries:readonly FixtureSide[],pool:Pool,prefix:string,poolLabel:string,rules:Rules){
+  const rotation:(FixtureSide|undefined)[]=[...entries], fixtures:TournamentFixture[]=[];
+  if(rotation.length%2)rotation.push(undefined);
+  for(let round=1;round<rotation.length;round++){
+    for(let i=0;i<rotation.length/2;i++){
+      const a=rotation[i],b=rotation[rotation.length-1-i];
+      if(a&&b)fixtures.push(fixture(prefix+(fixtures.length+1),"pool",poolLabel+"Round "+round,a,b,"a",pool,rules));
+    }
+    rotation.splice(1,0,rotation.pop());
+  }
+  return fixtures;
+}
+function makeBracket(n:number):BracketNode[]{
+  const size=2**Math.ceil(Math.log2(n));
+  let order=[1,2];
+  for(let width=4;width<=size;width*=2)order=order.flatMap(seed=>[seed,width+1-seed]);
+  let sources:(BracketOrigin|undefined)[]=order.map(seed=>seed<=n?{seed}:undefined);
+  const plan:BracketNode[]=[];
+  for(let width=size;width>=2;width/=2){
+    const stage:Stage=width===2?"final":width===4?"semi":width===8?"quarter":"round-of-16";
+    const prefix=width===2?"F":width===4?"S":width===8?"Q":"K",next:BracketOrigin[]=[];
+    let count=0;
+    for(let i=0;i<sources.length;i+=2){
+      const a=sources[i],b=sources[i+1];
+      if(!a||!b){next.push((a??b)!);continue;}
+      const number=++count,id=prefix+number;
+      const label=stage==="final"?"Final":stage==="semi"?"Semifinal "+number:stage==="quarter"?"Quarterfinal "+number:"Round of 16 · Tie "+number;
+      plan.push({id,label,stage,origins:[a,b]});
+      next.push({from:id});
+    }
+    sources=next;
+  }
+  return plan;
+}
+function bracketSide(t:Tournament,origin:BracketOrigin){
+  if(origin.seed!==undefined)return t.seedOrder?.[origin.seed-1];
+  const source=t.fixtures.find(f=>f.id===origin.from);
+  return source&&fixtureWinner(source.state);
+}
+function addBracketStage(t:Tournament,nodes:BracketNode[]):Tournament{
+  const fixtures=nodes.map(node=>{
+    const a=bracketSide(t,node.origins[0]),b=bracketSide(t,node.origins[1]);
+    return a&&b?fixture(node.id,node.stage,node.label,a,b,"a",undefined,t.rules):null;
+  });
+  if(fixtures.some(f=>!f))return t;
+  return {...t,fixtures:[...t.fixtures,...fixtures.filter(f=>f!==null)]};
+}
+export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules,format:TeamFormat):Tournament{
+  const issue=teamFieldIssue(seedOrder.map(team=>team.name),format);
+  if(issue)throw Error(issue);
+  const groups={A:seedOrder.filter((_,i)=>i%4===0||i%4===3),B:seedOrder.filter((_,i)=>i%4===1||i%4===2)};
+  // Preserve match IDs, order and correction semantics for the original pilot preset.
+  if(seedOrder.length===6&&seedOrder.every((team,i)=>team.name===defaultTeamNames[i])){
+    const preset={A:[seedOrder[0],seedOrder[3],seedOrder[4]],B:[seedOrder[1],seedOrder[2],seedOrder[5]]};
+    return newTournament(preset,rules,format);
+  }
+  const t:Tournament={seedOrder,groups,rules,format,fixtures:[]};
+  if(format==="single-elimination"){
+    t.plan=makeBracket(seedOrder.length);
+    return addBracketStage(t,t.plan.filter(n=>n.stage===t.plan![0].stage));
+  }
+  t.fixtures=format==="round-robin"?roundRobin(seedOrder,"A","R","",rules):
+    poolNames.flatMap(pool=>roundRobin(groups[pool],pool,pool,"Pool "+pool+" · ",rules));
+  return t;
+}
+export function practiceSeedOrder(names:readonly string[],rules:Rules):FixtureSide[]{
+  return names.map((name,index)=>{
+    const sample=field[index%field.length],size=Math.min(rules.maxRoster,Math.max(rules.minRoster,sample.players.length,rules.slots.length*2));
+    const oldest=Math.max(...rules.slots.map(slot=>slot.minAge));
+    return {name,players:Array.from({length:size},(_,i)=>{
+      const prototype=sample.players[i%sample.players.length];
+      return {...prototype,id:index*100+i+1,name:prototype.name+(i>=sample.players.length?" "+(i+1):""),age:Math.max(prototype.age,oldest)};
+    })};
+  });
+}
 export function currentStage(t:Tournament):Stage {
-  return t.fixtures.some(f=>f.stage==="final")?"final":t.fixtures.some(f=>f.stage==="semi")?"semi":t.format==="single-elimination"?"opening":"pool";
+  return t.fixtures.at(-1)?.stage??"pool";
 }
 export function fixtureLocked(t:Tournament,f:TournamentFixture):boolean {
   return f.stage!==currentStage(t);
@@ -69,7 +161,7 @@ export function fixtureWinner(state:FixtureState):FixtureSide|undefined {
 }
 
 export function standings(t:Tournament,pool:Pool) {
-  const rows=(t.format==="round-robin"?pool==="A"?seeded(t.groups):[]:t.groups[pool]).map((team,index)=>({team,seed:index+1,played:0,wins:0,points:0,matchDiff:0,pointDiff:0}));
+  const rows=(t.format==="round-robin"?pool==="A"?t.seedOrder??seeded(t.groups):[]:t.groups[pool]).map((team,index)=>({team,seed:t.seedOrder?t.seedOrder.findIndex(candidate=>candidate.name===team.name)+1:index+1,played:0,wins:0,points:0,matchDiff:0,pointDiff:0}));
   for(const {state} of t.fixtures.filter(f=>f.pool===pool)){
     const winner=fixtureWinner(state);
     if(!winner)continue;
@@ -87,11 +179,15 @@ export function standings(t:Tournament,pool:Pool) {
 
 export function stageReady(t:Tournament,stage:Stage) {
   const fixtures=t.fixtures.filter(f=>f.stage===stage);
-  return fixtures.length===(stage==="pool"?t.format==="round-robin"?15:6:stage==="semi"||stage==="opening"?2:1)&&fixtures.every(f=>!!fixtureWinner(f.state));
+  return fixtures.length>0&&fixtures.every(f=>!!fixtureWinner(f.state));
 }
 export function advanceTournament(t:Tournament):Tournament {
   const stage=currentStage(t);
   if(t.format==="round-robin"||stage==="final"||!stageReady(t,stage)) return t;
+  if(t.plan){
+    const next=t.plan.find(n=>!t.fixtures.some(f=>f.id===n.id));
+    return next?addBracketStage(t,t.plan.filter(n=>n.stage===next.stage)):t;
+  }
   if(stage==="opening"){
     const seed=seeded(t.groups);
     const [a,b]=t.fixtures.filter(f=>f.stage==="opening").map(f=>fixtureWinner(f.state)!);
@@ -147,7 +243,16 @@ export function knockoutBracket(event:Tournament) {
   const opening=(id:string,n:number,x:number,y:number):Node=>({id,label:"Opening tie "+n,round:"Opening round",fixture:match(id),
     origins:[{label:"Seed "+(x+1),winner:seed[x]},{label:"Seed "+(y+1),winner:seed[y]}]});
   const fromOpening=(id:string,n:number)=>{const row=match(id);return {label:"Winner of Opening tie "+n,from:id,winner:row&&fixtureWinner(row.state)};};
-  const sources:Node[]=[
+  const sources:Node[]=event.plan?event.plan.map(node=>({
+    id:node.id,label:node.label,round:stageLabels[node.stage],fixture:match(node.id),
+    origins:node.origins.map(origin=>{
+      const feeder=event.plan!.find(n=>n.id===origin.from);
+      const firstStage=event.plan![0].stage;
+      return {from:origin.from,winner:bracketSide(event,origin),
+        label:origin.seed!==undefined?"Seed "+origin.seed+(node.stage!==firstStage?" · Bye":""):"Winner of "+feeder?.label};
+    }),
+  })):[
+
     ...(elimination?[opening("Q1",1,3,4),opening("Q2",2,2,5)]:[]),
     {id:"S1",label:"Semifinal 1",round:"Semifinals",fixture:first,origins:elimination?[{label:"Seed 1 · Bye",winner:seed[0]},fromOpening("Q1",1)]:[{label:"Pool A #1"},{label:"Pool B #2"}]},
     {id:"S2",label:"Semifinal 2",round:"Semifinals",fixture:second,origins:elimination?[{label:"Seed 2 · Bye",winner:seed[1]},fromOpening("Q2",2)]:[{label:"Pool B #1"},{label:"Pool A #2"}]},

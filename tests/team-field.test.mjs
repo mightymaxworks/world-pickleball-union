@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {clubRules,suggestLineup} from "../src/lib/team-events/fixture.ts";
+import {advanceTournament,currentStage,knockoutBracket,newSeededTournament,practiceSeedOrder,simulateStage,standings,teamFixtureCount,tournamentWinner} from "../src/lib/team-events/tournament.ts";
+import {createPrivateRun,deserializePrivateRun,privateView,readTeamField,runCommand,serializePrivateRun} from "../src/lib/team-events/private-run.ts";
+
+const rules=clubRules();
+const namesFor=n=>Array.from({length:n},(_,i)=>"Team "+(i+1));
+const make=(n,format)=>newSeededTournament(practiceSeedOrder(namesFor(n),rules),rules,format);
+const finish=t=>{
+  for(let rounds=0;rounds<5;rounds++){
+    t=simulateStage(t);
+    if(tournamentWinner(t))return t;
+    const next=advanceTournament(t);
+    assert.notEqual(next,t);
+    t=next;
+  }
+  assert.fail("Competition never finished.");
+};
+
+test("all fields of 2 to 16 teams finish elimination with high seed byes, complete feeder paths, and no phantom matches",()=>{
+  for(let n=2;n<=16;n++){
+    const t=make(n,"single-elimination"),bracket=knockoutBracket(t);
+    const opening=t.fixtures.flatMap(f=>[f.state.sides.a.name,f.state.sides.b.name]);
+    const byes=2**Math.ceil(Math.log2(n))-n;
+    assert.deepEqual(namesFor(n).filter(name=>!opening.includes(name)),namesFor(byes));
+    assert.equal(bracket.length,n-1);
+    for(const node of bracket)for(const side of node.sides)if(side.from)assert.ok(bracket.some(n=>n.id===side.from));
+    assert.equal(currentStage(finish(t)),"final");
+    assert.equal(finish(t).fixtures.length,n-1);
+  }
+  const semifinal=knockoutBracket(make(8,"single-elimination")).filter(x=>x.round==="Semifinals");
+  const nodes=new Map(knockoutBracket(make(8,"single-elimination")).map(x=>[x.id,x]));
+  const path=m=>m.sides.flatMap(s=>s.from?path(nodes.get(s.from)):[s.name]);
+  assert.deepEqual(path(semifinal[0]).filter(x=>["Team 1","Team 2","Team 3","Team 4"].includes(x)),["Team 1","Team 4"]);
+  assert.deepEqual(path(semifinal[1]).filter(x=>["Team 1","Team 2","Team 3","Team 4"].includes(x)),["Team 2","Team 3"]);
+});
+
+test("odd and even round robin fields schedule each pair once, with at most one tie per team per round",()=>{
+  for(let n=2;n<=16;n++){
+    const t=make(n,"round-robin"),occupied=new Set();
+    assert.equal(new Set(t.fixtures.map(f=>[f.state.sides.a.name,f.state.sides.b.name].sort().join("|"))).size,teamFixtureCount("round-robin",n));
+    for(const f of t.fixtures)for(const side of Object.values(f.state.sides)){
+      const key=f.label+" "+side.name;
+      assert.ok(!occupied.has(key));occupied.add(key);
+    }
+    assert.ok(standings(finish(t),"A").every(row=>row.played===n-1));
+  }
+});
+
+test("pools distribute seeds into two balanced pools, cross over and preserve seed numbers after storage",()=>{
+  for(let n=4;n<=16;n++){
+    const t=make(n,"pools-knockout"), loaded=JSON.parse(JSON.stringify(t));
+    assert.ok(Math.abs(t.groups.A.length-t.groups.B.length)<=1);
+    assert.equal(t.groups.A[0].name,"Team 1");
+    assert.equal(t.groups.B[0].name,"Team 2");
+    assert.equal(standings(loaded,"B")[0].seed,2);
+    const completed=simulateStage(loaded);
+    const semifinals=advanceTournament(completed).fixtures.filter(f=>f.stage==="semi");
+    assert.deepEqual([semifinals[0].state.sides.a.name,semifinals[0].state.sides.b.name],
+      [standings(completed,"A")[0].team.name,standings(completed,"B")[1].team.name]);
+    assert.equal(finish(t).fixtures.length,teamFixtureCount("pools-knockout",n));
+  }
+});
+
+test("manual seeding protects real rosters and invites and freezes the teams after lock",()=>{
+  const org={organiser:true,person:"org"};
+  let state=createPrivateRun("2027-02-01",rules,"single-elimination",namesFor(5));
+  const act=(action,fields={},actor=org,token)=>{state=runCommand(state,actor,{action,...fields},token);};
+  assert.throws(()=>readTeamField(["Ａ","a"],"round-robin"),/different name/);
+  assert.throws(()=>readTeamField(["A","B","C"],"pools-knockout"),/4 to 16/);
+  assert.throws(()=>readTeamField(namesFor(17),"round-robin"),/2 to 16/);
+  for(const name of namesFor(5)){
+    act("invite",{team:name},org,"invite "+name);
+    for(let i=0;i<3;i++){
+      const person=name+" Player "+i;
+      act("join",{team:name},{organiser:false,person,passport:{name:person,birthDate:"1987-01-01",gender:"men"}},"invite "+name);
+    }
+    act("captain",{team:name,player:state.registration.find(r=>r.name===name).members[0].id});
+    act("check-in",{team:name});
+  }
+  assert.throws(()=>act("configure",{rules,teamNames:["Renamed",...namesFor(5).slice(1)]}),/registered players/);
+  const order=["Team 5","Team 1","Team 3","Team 4","Team 2"];
+  act("configure",{rules,teamNames:order});
+  assert.deepEqual(privateView(state,org).teams.map(r=>[r.name,r.seed,r.registered]),order.map((name,i)=>[name,i+1,3]));
+  act("lock-registration");
+  assert.throws(()=>act("configure",{rules,teamNames:namesFor(5)}),/locked/);
+  assert.deepEqual(privateView(state,org).fixtures[0].teams,["Team 4","Team 2"]);
+  assert.ok(suggestLineup(state.tournament.fixtures[0].state,"a"));
+});
+
+
+test("a large team snapshot reopens with full fixture rosters without duplicating them into every tie",()=>{
+  const names=namesFor(16);
+  const config={...rules, minRoster:60,maxRoster:60};
+  const seeds=practiceSeedOrder(names,config);
+  const run={...createPrivateRun("2027-02-01",config,"round-robin",names),tournament:newSeededTournament(seeds,config,"round-robin")};
+  const packed=serializePrivateRun(run);
+  assert.ok(Buffer.byteLength(packed)<Buffer.byteLength(JSON.stringify(run))/4);
+  const restored=deserializePrivateRun(packed);
+  assert.deepEqual(restored,run);
+  assert.ok(suggestLineup(restored.tournament.fixtures[119].state,"b"));
+});

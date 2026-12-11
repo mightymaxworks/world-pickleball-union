@@ -1,25 +1,26 @@
 import { useState } from "react";
 import type { View } from "@/lib/events/workspace";
-import { fixtureResult, type Rules } from "@/lib/team-events/fixture";
-import { advanceTournament, competitionPools, currentStage, defaultTeamFormat, fixtureLocked, formatDetail, knockoutBracket, newTournament, poolNames, pools, pointsPerPoolWin, replaceFixture, simulateStage,
+import { fixtureResult, manshiRules, type Rules } from "@/lib/team-events/fixture";
+import { advanceTournament, competitionPools, currentStage, defaultTeamFormat, defaultTeamNames, fixtureLocked, teamFormatDetail, knockoutBracket, newTournament, newSeededTournament, practiceSeedOrder, poolNames, pools, pointsPerPoolWin, stageLabels, replaceFixture, simulateStage,
   stageReady, standings, teamFixtureCount, teamFormats, tournamentWinner, type TeamFormat, type Stage, type TournamentFixture } from "@/lib/team-events/tournament";
 import DrawLadder from "./draw-ladder";
 import PlayerLabel from "./player-label";
 import { TeamFixtureWorkspace } from "./team-rehearsal";
 
-const stageName:Record<Stage,string>={pool:"Pools",opening:"Opening round",semi:"Semifinals",final:"Final"};
-const simulateLabel:Record<Stage,string>={pool:"Simulate pool stage",opening:"Simulate opening round",semi:"Simulate semifinals",final:"Simulate final"};
 const score=(fixture:TournamentFixture)=>{
   const {wins,complete}=fixtureResult(fixture.state);
   return complete?wins.a+"–"+wins.b+(fixture.state.verified?" · Verified":" · Awaiting verification"):"";
 };
 
-export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,view,onView,onExit}:{rules?:Rules;format?:TeamFormat;view:View;onView:(v:View)=>void;onExit:()=>void}) {
-  const [event,setEvent]=useState(()=>newTournament(pools,rules,format));
+export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,names,view,onView,onExit}:{rules?:Rules;format?:TeamFormat;names?:string[];view:View;onView:(v:View)=>void;onExit:()=>void}) {
+  const [event,setEvent]=useState(()=>!names||(names.length===6&&names.every((name,i)=>name===defaultTeamNames[i]))?
+    newTournament(pools,rules,format):newSeededTournament(practiceSeedOrder(names,rules??manshiRules()),rules??manshiRules(),format));
   const [selected,setSelected]=useState<string>();
   const [notice,setNotice]=useState("");
   const stage=currentStage(event), winner=tournamentWinner(event), finished=!!winner;
   const roundRobin=format==="round-robin", groupKeys=competitionPools(format), title=teamFormats[format];
+  const count=names?.length??6;
+  const nextLabel=stage==="semi"?"final":stage==="round-of-16"?"quarterfinals":"semifinals";
   const played=event.fixtures.filter(f=>f.state.verified).length;
   const opened=event.fixtures.find(f=>f.id===selected);
 
@@ -37,7 +38,7 @@ export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,
     const next=advanceTournament(event);
     if(next===event)return;
     setEvent(next);
-    setNotice(stage==="pool"?"The top two teams per pool advanced. Pool results are locked.":stage==="opening"?"Both opening winners advanced to the semifinals.":"Both semifinal winners advanced. Semifinal results are locked.");
+    setNotice(stage==="pool"?"The top two teams per pool advanced. Pool results are locked.":"Winners advanced to the "+nextLabel+". Results from the previous round are locked.");
     onView("draw");
   }
 
@@ -46,8 +47,8 @@ export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,
     view={view} onView={onView} onExit={()=>{setSelected(undefined);onView("draw");}}/>;
 
   const stageActions=<div className="es-reg-actions">
-    {!stageReady(event,stage)&&<button type="button" className="es-primary" onClick={simulate}>{roundRobin?"Simulate round robin":simulateLabel[stage]}</button>}
-    {!roundRobin&&stage!=="final"&&stageReady(event,stage)&&<button type="button" className="es-primary" onClick={nextStage}>{stage==="semi"?"Create final":"Create semifinals"}</button>}
+    {!stageReady(event,stage)&&<button type="button" className="es-primary" onClick={simulate}>{roundRobin?"Simulate round robin":"Simulate "+stageLabels[stage].toLowerCase()}</button>}
+    {!roundRobin&&stage!=="final"&&stageReady(event,stage)&&<button type="button" className="es-primary" onClick={nextStage}>{"Create "+nextLabel}</button>}
     {finished&&view!=="results"&&<button type="button" className="es-primary" onClick={()=>onView("results")}>View results</button>}
   </div>;
   function card(f:TournamentFixture){
@@ -61,21 +62,21 @@ export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,
 
   return <section className="es-team" aria-label="Team tournament rehearsal">
     <header className="es-team-head">
-      <div><p className="es-kicker">Team event rehearsal</p><h1>{title}</h1><p>6 teams · {formatDetail[format]}</p></div>
+      <div><p className="es-kicker">Team event rehearsal</p><h1>{title}</h1><p>{count} teams · {teamFormatDetail(format,count)}</p></div>
       <button className="es-secondary" type="button" onClick={onExit}>Division rehearsal</button>
     </header>
-    <p className="es-team-result" role="status"><strong>{winner?winner.name+" wins the tournament":roundRobin?title:stageName[stage]}</strong><span>{played} of {teamFixtureCount(format)} fixtures verified · Fictional rosters</span></p>
+    <p className="es-team-result" role="status"><strong>{winner?winner.name+" wins the tournament":roundRobin?title:stageLabels[stage]}</strong><span>{played} of {teamFixtureCount(format,count)} fixtures verified · Fictional rosters</span></p>
     {notice&&<p className="es-message es-team-notice" role="status">{notice}</p>}
     {view==="home"&&<section className="es-connected-surface">
       <h2>Run the team tournament</h2>
-      <p>{formatDetail[format]}</p>
+      <p>{teamFormatDetail(format,count)}</p>
       <p>Each fixture has {event.rules?.slots.length??5} matches. Play one by hand or simulate a stage with fictional rosters. This cannot change your event, entries or published results.</p>
       <div className="es-reg-actions"><button type="button" className="es-primary" onClick={()=>onView("draw")}>Open tournament draw</button></div>
     </section>}
     {view==="entries"&&<section aria-label="Tournament rosters">
       <h2>Practice teams</h2><p>Rosters are fictional. To build or edit a lineup, open that fixture and choose Players.</p>
       <div className="es-team-grid">{poolNames.map(pool=><section className="es-connected-surface" key={pool}>
-        <h3>{format==="pools-knockout"?"Pool "+pool:"Practice teams "+pool}</h3>{pools[pool].map(team=><details key={team.name}><summary>{team.name} · {team.players.length} players</summary>
+        <h3>{format==="pools-knockout"?"Pool "+pool:"Practice teams "+pool}</h3>{event.groups[pool].map(team=><details key={team.name}><summary>{team.name} · {team.players.length} players</summary>
           <ul>{team.players.map(player=><li key={player.id}><PlayerLabel name={player.name}/> <small>{player.age}</small></li>)}</ul>
         </details>)}
       </section>)}</div>
