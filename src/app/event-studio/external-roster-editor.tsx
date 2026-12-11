@@ -5,7 +5,7 @@ import { isSinglesKind } from "@/lib/events/competition";
 import type { PlayerDetails } from "@/lib/entries/external-csv";
 
 type Entry={id:string;label:string;players:{key:string;name:string;details?:PlayerDetails;passportCode?:string}[]};
-type Roster={version:string;locked:boolean;entries:Entry[];players:{key:string;name:string}[]};
+type Roster={version:string;locked:boolean;privateList?:boolean;entries:Entry[];players:{key:string;name:string}[]};
 type Draft={firstName:string;lastName:string;gender:string;birthDate:string;reference:string;existing:string;passportCode:string};
 const empty=():Draft=>({firstName:"",lastName:"",gender:"",birthDate:"",reference:"",existing:"",passportCode:""});
 const endpoint="/api/event-studio/entries";
@@ -30,7 +30,7 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
       .then(async r=>{
         const data=await r.json();
         if(!r.ok)throw new Error(data.error||"Couldn’t load the roster.");
-        if(!abort.signal.aborted)setRoster(data);
+        if(!abort.signal.aborted){setRoster(data);setError("");}
       }).catch(err=>{if(!abort.signal.aborted)setError(err instanceof Error?err.message:"Couldn’t load the roster.");});
     return ()=>abort.abort();
   },[event,division.id,reload]);
@@ -67,7 +67,7 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
   const editing=selection!==null&&selection!=="new";
   return <div className="es-reg-card es-fields">
     <h2>{division.name}</h2>
-    <p>Add, edit or remove players without asking them to create an account.</p>
+    <p>{roster?.privateList?"This list is private. You can add, edit or remove players now, without publishing the event page.":"Add, edit or remove players without publishing the event page."}</p>
     {message&&<p className="es-message" role="status">{message}</p>}
     {error&&<p role="alert" className="es-error">{error}</p>}
     {!roster&&!error&&<p role="status">Loading roster…</p>}

@@ -8,15 +8,14 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { canRegisterDivision, feeUnit, formatFee, registrationStatus, toMinorUnits, type Currency, type EntryStatus, type PilotKind, type Registration, type RegistrationSetup, type RegistrationSetupChange, type SavedRegistrationSetup } from "@/lib/entries/model";
 import { registrationStage } from "@/lib/entries/workspace";
 import type { EventRecord } from "@/lib/events/model";
-import { isSinglesKind,type Division } from "@/lib/events/competition";
+import { type Division } from "@/lib/events/competition";
 
 type Choice={id:string;name:string;kind:PilotKind};
 type Roster={more:boolean;items:{id:string;status:EntryStatus;lead:string;partner:string|null;version?:string;withdrawBlock?:string|null;partnerBlock?:string|null}[]};
-export type EntryWorkspace={externalImport?:boolean;passportClaims?:boolean;externalDivisions?:string[];externalLocked?:string[];payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
+export type EntryWorkspace={externalImport?:boolean;passportClaims?:boolean;externalDivisions?:string[];externalLocked?:string[];privateRosters?:{id:string;count:number}[];payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
   live?:{id:string;name:string;started:boolean;published:boolean}[]|null;singlesLive?:boolean;
   share?:{title:string;date:string;venue:string;divisions:string[];results:string[]}|null};
-export type RosterStep={id:string;name:string;kind:"roster"|"add"|"import"};
-export type EntryTarget={id?:string;nonce:number;roster?:RosterStep["kind"]};
+export type EntryTarget={id?:string;nonce:number};
 type Panel={kind:"overview"|"claims"}|{kind:"edit";ids:string[]}|{kind:"open"|"manage"|"import"|"roster"|"add";id:string};
 const endpoint="/api/event-studio/entries";
 const defaultSetup:RegistrationSetup={closesAt:null,amount:0,currency:"SGD",terms:"",contact:""};
@@ -108,8 +107,8 @@ function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
   </form>;
 }
 
-export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,reviewRoster,division,onProgress,onWorkspace,target,onShare,onLive,refreshKey=0}:{
-  event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;reviewRoster?:(step:RosterStep)=>void;division?:string;onProgress?:(p:EntryProgress|undefined)=>void;
+export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,division,onProgress,onWorkspace,target,onShare,onLive,refreshKey=0}:{
+  event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;division?:string;onProgress?:(p:EntryProgress|undefined)=>void;
   refreshKey?:number;onWorkspace?:(data:EntryWorkspace|undefined)=>void;target?:EntryTarget;onShare?:()=>void;onLive?:(id:string)=>void;
 }){
   const [panel,setPanel]=useState<Panel>({kind:"overview"});
@@ -194,9 +193,6 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   const openingSetup=selectedOpening?setups.get(selectedOpening.id):undefined;
   const active=roster?live.get(roster):undefined;
   const importChoice=panel.kind==="import"||panel.kind==="add"||panel.kind==="roster"?eligible.get(panel.id):undefined;
-  const rosterStep=importChoice&&(panel.kind==="roster"||panel.kind==="add"||panel.kind==="import")?
-    {id:importChoice.id,name:importChoice.name,kind:panel.kind}:undefined;
-  const rosterNeedsPublish=!!rosterStep&&!page.publishedCurrent;
   const activeRoster=fresh?workspace?.roster:undefined;
   const loadError=fresh?loaded?.error:undefined;
 
@@ -206,7 +202,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     const id=target.id;
     const setup=workspace?.setups.find(s=>s.divisionId===id)?.settings;
     const page={date:event?.draft.date??"",timezone:event?.draft.timezone??"UTC",publishedCurrent:!!event&&published===revision&&!dirty,payments:workspace?.payments===true};
-    const next:Panel=id&&target.roster&&workspace?.externalDivisions?.includes(id)?{kind:target.roster,id}:id&&workspace?.registered.some(r=>r.divisionId===id)?{kind:"manage",id}:
+    const next:Panel=id&&workspace?.registered.some(r=>r.divisionId===id)?{kind:"manage",id}:
       id&&workspace?.setupReady&&!dirty&&workspace.divisions.some(d=>d.id===id)?
         registrationStage({settings:setup,page}).stage==="ready"?{kind:"open",id}:{kind:"edit",ids:[id]}:{kind:"overview"};
     focusNext.current=true;setPanel(next);setOffset(0);setSelecting(false);setSelection([]);setFeedback({error:false,text:""});
@@ -264,8 +260,8 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       <button className="es-secondary" type="button" onClick={saveEvent}>Save event draft</button></div>:
       !workspace&&!loadError?<p role="status">Loading divisions…</p>:workspace&&panel.kind==="overview"?<>
       {(dirty||!page.publishedCurrent)&&<div className="es-reg-context">
-        <div><strong>{dirty?"Save your event changes":"Publish the event page before adding players"}</strong>
-          <p>{dirty?"Your latest changes need to be saved before you can publish.":"Publishing lets people see the event page. It doesn’t open registration or start the tournament."}</p></div>
+        <div><strong>{dirty?"Save your event changes":"Publish before opening online registration"}</strong>
+          <p>{dirty?"Your latest changes need to be saved before you can publish.":"You can edit player lists without publishing. Publishing won’t open registration or start the tournament."}</p></div>
         {dirty?<button className="es-secondary" type="button" onClick={saveEvent}>Save event draft</button>:
           !page.publishedCurrent&&<button className="es-secondary" type="button" onClick={reviewEvent}>Review event page</button>}
       </div>}
@@ -285,7 +281,8 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
           <button type="button" className="es-secondary" onClick={goCompetition}>Go to Competition</button></div>:
           <ul className="es-reg-divisions" aria-label="Divisions">{rows.map(d=>{
             const registration=live.get(d.id), setup=setups.get(d.id), choice=eligible.get(d.id);
-            const canEdit=canConfigure&&!registration&&!!choice;
+            const privateList=workspace.privateRosters?.find(r=>r.id===d.id);
+            const canEdit=canConfigure&&!registration&&!privateList&&!!choice;
             const {stage,label,detail}=registrationStage({live:registration,settings:setup?.settings,unavailable:d.unavailable,page});
             const fee=registration?.fee??(typeof setup?.settings.amount==="number"?{amount:setup.settings.amount,currency:setup.settings.currency}:undefined);
             const kind=registration?.kind??choice?.kind;
@@ -297,13 +294,13 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
               {selecting&&<div className="es-reg-select">{canEdit&&<input type="checkbox" aria-label={"Select "+d.name}
                 checked={chosen.includes(d.id)} onChange={e=>setSelection(e.target.checked?[...chosen,d.id]:chosen.filter(id=>id!==d.id))}/>}</div>}
               <div className="es-reg-row-name"><h3>{d.name||"Unnamed division"}</h3>
-                {registration?<p>{count?.confirmed??0} of {registration.capacity} confirmed{count?.waitlisted?" · "+count.waitlisted+" waitlisted":""}</p>:
+                {privateList?<p>{privateList.count} entries saved privately</p>:registration?<p>{count?.confirmed??0} of {registration.capacity} confirmed{count?.waitlisted?" · "+count.waitlisted+" waitlisted":""}</p>:
                   fee&&kind?<p>{formatFee(fee)}{fee.amount>0?" "+feeUnit(kind):""}</p>:null}</div>
-              <div className="es-reg-row-status"><span className="es-reg-badge" data-stage={stage}>{registration?.external?"Imported · check in":label}</span>{detail&&<p>{detail}</p>}</div>
+              <div className="es-reg-row-status"><span className="es-reg-badge" data-stage={stage}>{privateList?"Private player list":registration?.external?"Organiser entries":label}</span>{!privateList&&detail&&<p>{detail}</p>}</div>
               {!selecting&&<div className="es-reg-actions es-reg-row-actions">
                 {external&&!locked&&<>
-                  <button className="es-secondary" type="button" disabled={!fresh} aria-label={"Add "+(isSinglesKind(choice!.kind)?"player":"pair")+" to "+d.name}
-                    onClick={()=>show({kind:"add",id:d.id})}>{isSinglesKind(choice!.kind)?"Add player":"Add pair"}</button>
+                  <button className="es-primary" type="button" disabled={!fresh} aria-label={"Edit player list for "+d.name}
+                    onClick={()=>show({kind:"roster",id:d.id})}>Edit player list</button>
                   <button className="es-secondary" type="button" disabled={!fresh} aria-label={"Import external roster for "+d.name}
                     onClick={()=>show({kind:"import",id:d.id})}>Import roster</button>
                 </>}
@@ -316,12 +313,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
             </li>;
           })}</ul>}
       </div>
-    </>:rosterNeedsPublish&&rosterStep?<section className="es-reg-card" aria-labelledby="es-roster-publish">
-      <h2 id="es-roster-publish">Publish the event page first</h2>
-      <p>{published==null?"Your event page is private.":"Your event page is already public, but visitors can’t see your latest changes."} To {rosterStep.kind==="import"?"upload the player list":rosterStep.kind==="add"?"add players":"edit the player list"} for {rosterStep.name}, publish the latest event page.</p>
-      <p>Publishing won’t open registration or start the tournament.</p>
-      <div className="es-reg-actions"><button className="es-primary" type="button" onClick={()=>reviewRoster?reviewRoster(rosterStep):reviewEvent()}>Review and publish</button></div>
-    </section>:event&&workspace?.passportClaims&&panel.kind==="claims"?<PassportClaims key={event.id} event={event.id}/>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
+    </>:event&&workspace?.passportClaims&&panel.kind==="claims"?<PassportClaims key={event.id} event={event.id}/>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
         division={importChoice} onDone={done} onCancel={backToDivisions}/>:
       event&&workspace&&(panel.kind==="add"||panel.kind==="roster")&&importChoice?<ExternalRosterEditor key={importChoice.id+panel.kind}
         event={event.id} division={importChoice} startAdd={panel.kind==="add"} onDone={done} onClose={backToDivisions}/>:

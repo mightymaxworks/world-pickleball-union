@@ -19,6 +19,10 @@ export async function externalRosterReady(event:string) {
   const [schema]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('wpu_event_external_rosters','wpu_external_roster_attach','wpu_external_roster_no_mixed_registration','wpu_external_roster_keep_published')");
   return schema?.n===4;
 }
+export async function privateRosterReady(){
+  const [row]=await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='trigger' AND name='wpu_private_roster_attach_on_publish'");
+  return row?.ready===1;
+}
 export async function mixedEntryReady(){
   const [row]=await queryD1("SELECT 1 AS ok FROM sqlite_master WHERE type='trigger' AND name='wpu_external_roster_mode_update'");
   return row?.ok===1;
@@ -42,15 +46,15 @@ export function canImportExternalDivision(d:Division){
   return d.format==="pools"?d.capacity>=MIN_POOL_PAIRS&&d.capacity<=MAX_POOL_PAIRS:
     d.format==="round-robin"&&d.capacity>=MIN_PAIRS&&d.capacity<=MAX_PAIRS;
 }
-const scopedEvent=`e.id=? AND e.revision=? AND e.published_revision=e.revision AND ${organiserPredicate("e.organisation_id")}`;
+const scopedEvent=(privateEnabled:boolean)=>`e.id=? AND e.revision=? ${privateEnabled?"":"AND e.published_revision=e.revision"} AND ${organiserPredicate("e.organisation_id")}`;
 const ordinary=`EXISTS(SELECT 1 FROM wpu_event_registration r WHERE r.event_id=e.id AND r.closes_at>0 AND (r.division_id=? OR ?=0))`;
 const locked=`EXISTS(SELECT 1 FROM wpu_tournament_runs x WHERE x.event_id=e.id AND x.division_id=? AND json_array_length(x.state_json,'$.pairs')>0)`;
 export async function lockedExternalDivisions(event:string){
   const rows=await queryD1("SELECT division_id FROM wpu_tournament_runs WHERE event_id=? AND json_array_length(state_json,'$.pairs')>0",[event]);
   return rows.map(r=>String(r.division_id));
 }
-const eventVersion=`(SELECT json_group_array(json_array(division_id,receipt)) FROM
-  (SELECT division_id,receipt FROM wpu_event_external_rosters WHERE event_id=e.id ORDER BY division_id COLLATE BINARY))`;
+export const externalRosterReceiptSQL=(alias:string)=>`(SELECT json_group_array(json_array(division_id,receipt)) FROM
+  (SELECT division_id,receipt FROM wpu_event_external_rosters WHERE event_id=${alias}.id ORDER BY division_id COLLATE BINARY))`;
 const rosterVersion=(rows:StoredRoster[])=>JSON.stringify(rows.map(r=>[r.divisionId,r.receipt]));
 const editableError="The roster or division changed while you were editing. Reopen the roster and review the latest entries. No change was saved.";
 const makeEntry=(players:PrivatePlayer[],id=randomUUID() as string,batch?:string):ExternalEntrant=>
@@ -69,24 +73,45 @@ function validatePlayers(players:PrivatePlayer[],division:Division,date:string){
   if(division.kind==="mixed"&&(!players[0]?.details?.gender||!players[1]?.details?.gender||players[0].details.gender===players[1].details.gender))
     return "Mixed Doubles needs one Male and one Female player.";
 }
+// Preflight draft lists before they become eligible for live check-in.
+export async function checkPrivateRosters(account:string,event:string,divisions:Division[],date:string){
+  if(!await privateRosterReady())return;
+  const rows=await readExternalRoster(account,event);
+  if(!rows.length)return {version:rosterVersion(rows),issues:[]};
+  const active=new Set((await queryD1("SELECT division_id FROM wpu_event_registration WHERE event_id=?",[event])).map(r=>r.division_id));
+  const issues:string[]=[];
+  for(const row of rows){
+    if(active.has(row.divisionId))continue;
+    const division=divisions.find(d=>d.id===row.divisionId);
+    if(!division)continue; // The draft may omit this division. Its list stays private.
+    if(!canImportExternalDivision(division)||row.entries.length>division.capacity!||
+      row.entries.some(e=>e.players.length!==(kindOf(division)==="singles"?1:2)||validatePlayers(e.players,division,date)))
+      issues.push("Review the private player list for "+division.name+". Some entries no longer fit the division settings.");
+  }
+  return {version:rosterVersion(rows),issues};
+}
 async function context(account:string,event:EventRecord,divisionId:string){
   if(!await externalRosterReady(event.id)||!await organiserRosterEditingReady())return bad(404,"Organiser rosters are not enabled here.");
-  if(event.publishedRevision!==event.revision)return bad(409,"Publish the current division setup before entering a roster. WPU registration stays closed.");
-  const division=event.draft.divisions.find(d=>d.id===divisionId);
-  if(!division||!canImportExternalDivision(division))return bad(422,"Use a supported singles or doubles division in Round Robin or Pools + Knockout.");
+  const privateEnabled=await privateRosterReady();
+  if(!privateEnabled&&event.publishedRevision!==event.revision)return bad(409,"Player list editing is temporarily unavailable. Please try again shortly.");
   const mixed=await mixedEntryReady();
-  const [status]=await queryD1(`SELECT ${ordinary} AS ordinary,${locked} AS locked FROM wpu_studio_events e WHERE ${scopedEvent}`,
-    [divisionId,mixed?1:0,divisionId,event.id,event.revision,account]);
+  const [status]=await queryD1(`SELECT ${ordinary} AS ordinary,${locked} AS locked,r.division_json,r.event_date
+    FROM wpu_studio_events e LEFT JOIN wpu_event_registration r ON r.event_id=e.id AND r.division_id=? AND r.closes_at=0
+    WHERE ${scopedEvent(privateEnabled)}`,
+    [divisionId,mixed?1:0,divisionId,divisionId,event.id,event.revision,account]);
   if(!status)return bad(409,editableError);
-  if(status.ordinary)return bad(409,"This division uses Passport registration. Reset its unused registration before adding an organiser roster.");
+  if(status.ordinary)return bad(409,"This division uses Passport registration. Use Manage entries to change its player list.");
+  const division=typeof status.division_json==="string"?JSON.parse(status.division_json) as Division:event.draft.divisions.find(d=>d.id===divisionId);
+  if(!division||!canImportExternalDivision(division))return bad(422,"Use a supported singles or doubles division in Round Robin or Pools + Knockout.");
   const rows=await readExternalRoster(account,event.id);
   const current=rows.find(r=>r.divisionId===divisionId);
-  return {ok:true as const,division,rows,current,locked:status.locked===1};
+  return {ok:true as const,division,rows,current,date:typeof status.event_date==="string"?status.event_date:event.draft.date,
+    privateList:!status.division_json&&(!event.publishedRevision||event.publishedRevision!==event.revision),locked:status.locked===1};
 }
 async function writeRoster(account:string,event:EventRecord,division:string,read:StoredRoster[],entries:ExternalEntrant[],receipt:string){
   const rows=await queryD1(`INSERT INTO wpu_event_external_rosters(event_id,division_id,event_revision,receipt,entries_json,actor_account_id)
     SELECT e.id,?,e.revision,?,?,? FROM wpu_studio_events e
-    WHERE ${scopedEvent} AND NOT ${ordinary} AND NOT ${locked} AND ${eventVersion}=?
+    WHERE ${scopedEvent(await privateRosterReady())} AND NOT ${ordinary} AND NOT ${locked} AND ${externalRosterReceiptSQL("e")}=?
     ON CONFLICT(event_id,division_id) DO UPDATE SET event_revision=excluded.event_revision,receipt=excluded.receipt,
       entries_json=excluded.entries_json,actor_account_id=excluded.actor_account_id RETURNING division_id`,
     [division,receipt,JSON.stringify(entries),account,event.id,event.revision,account,division,(await mixedEntryReady())?1:0,division,rosterVersion(read)]);
@@ -125,7 +150,7 @@ export async function importExternalRoster(account:string,event:EventRecord,divi
           birthDate:existing.details.birthDate??p.details?.birthDate??null};
       }
     }
-    const reason=validatePlayers(e.players,division,event.draft.date);
+    const reason=validatePlayers(e.players,division,ctx.date);
     if(reason)return bad(422,reason);
   }
   const combined=[...current?.entries??[],...entries];
@@ -143,14 +168,14 @@ export async function organiserExternalRoster(account:string,event:EventRecord,d
   for(const row of ctx.rows)for(const entry of row.entries)for(const p of entry.players)players.set(p.key,p);
   const entries=(ctx.current?.entries??[]).map(e=>({id:e.id,label:e.label,players:e.players.map(({passport,...p})=>({
     ...p,...(passport?{passportCode:passport.code}:{})}))}));
-  return {ok:true as const,locked:ctx.locked,version:hash(rosterVersion(ctx.rows)),entries,
+  return {ok:true as const,locked:ctx.locked,privateList:ctx.privateList,version:hash([event.revision,rosterVersion(ctx.rows)]),entries,
     players:[...players.values()].map(({key,name})=>({key,name})).sort((a,b)=>a.name.localeCompare(b.name))};
 }
 export async function editExternalRoster(account:string,event:EventRecord,divisionId:string,command:Record<string,unknown>){
   const ctx=await context(account,event,divisionId);
   if(!ctx.ok)return ctx;
   if(ctx.locked)return bad(409,"The live draw is locked. The roster can no longer change.");
-  if(command.version!==hash(rosterVersion(ctx.rows)))return bad(409,editableError);
+  if(command.version!==hash([event.revision,rosterVersion(ctx.rows)]))return bad(409,editableError);
   const entries=ctx.current?.entries??[];
   const index=entries.findIndex(e=>e.id===command.entry);
   if((command.action==="remove-external"||command.entry!==undefined)&&index<0)return bad(404,"Find the entry in the current roster first.");
@@ -212,7 +237,7 @@ export async function editExternalRoster(account:string,event:EventRecord,divisi
       if(occupied.has(p.key)||players.some(x=>x.key===p!.key))return bad(422,p.name+" is already in this division.");
       players.push(p);
     }
-    const reason=validatePlayers(players,ctx.division,event.draft.date);
+    const reason=validatePlayers(players,ctx.division,ctx.date);
     if(reason)return bad(422,reason);
     const entry=makeEntry(players,entries[index]?.id,entries[index]?.batch);
     if(index<0)next.push(entry);else next[index]=entry;
