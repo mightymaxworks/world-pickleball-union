@@ -16,6 +16,7 @@ export type EventRecord = {
   id: string; organisation: Organisation; slug: string; revision: number; publishedRevision: number | null;
   draft: EventDraft; updatedAt: string; archived?: boolean;
 };
+export type PublishRecovery = { token: string; keep: string[] };
 export type PublicEvent = { organiser: string; programme: EventDraft; tiers?: TiersByDivision };
 export const MAX_ACTIVITIES = 16;
 

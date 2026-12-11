@@ -1,6 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { queryD1 } from "../supporters-db.ts";
-import { eventSlug, isEventSlug, parseDraft, publicProgramme, publishIssues, type EventDraft, type EventRecord, type Organisation, type PublicEvent } from "./model.ts";
+import { eventSlug, isEventSlug, parseDraft, publicProgramme, publishIssues, type EventDraft, type EventRecord, type Organisation, type PublicEvent, type PublishRecovery } from "./model.ts";
 
 import { organiserPredicate as eligible } from "./organiser-scope.ts";
 import { LOCAL_SANCTION_POLICY } from "./sanction.ts";
@@ -57,22 +58,62 @@ export async function createEvent(account: string, organisation: string, draft: 
   return rows.length ? getEvent(account,id) : null;
 }
 
-export async function changeEvent(account: string, id: string, revision: number, action: "save" | "publish" | "unpublish", draft?: EventDraft) {
+// Registration snapshots define what existing entrants signed up for.
+async function registeredPublishDraft(current:EventRecord){
+  if(current.publishedRevision===null)return;
+  const [table]=await queryD1("SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='wpu_event_registration'");
+  if(!table)return;
+  const rows=await queryD1(`SELECT division_id,division_name,division_json,event_date,venue,time_zone
+    FROM wpu_event_registration WHERE event_id=? ORDER BY division_id`,[current.id]);
+  if(!rows.length)return;
+  const [first]=rows;
+  if(rows.some(r=>r.event_date!==first.event_date||r.venue!==first.venue||r.time_zone!==first.time_zone))return;
+  const keep:string[]=[], d=current.draft;
+  if(d.date!==first.event_date)keep.push("Event date · "+String(first.event_date));
+  if(d.venue!==first.venue)keep.push("Venue · "+String(first.venue));
+  if(d.timezone!==first.time_zone)keep.push("Time zone · "+String(first.time_zone));
+  const published=publicProgramme(d).divisions;
+  const locked=new Map(rows.map(r=>[String(r.division_id),JSON.parse(String(r.division_json))]));
+  const divisions=d.divisions.map(x=>locked.get(x.id)??x);
+  for(const row of rows){
+    const original=published.find(x=>x.id===row.division_id);
+    if(!original)divisions.push(locked.get(String(row.division_id)));
+    if(!original||JSON.stringify(original)!==row.division_json)
+      keep.push(String(row.division_name)+(original?" · registered division settings":" · keep this division"));
+  }
+  if(!keep.length)return;
+  const draft=parseDraft({...d,date:first.event_date,venue:first.venue,timezone:first.time_zone,divisions});
+  if(!draft||publishIssues(draft).length)return;
+  const programme=publicProgramme(draft);
+  if(programme.divisions.some(x=>locked.has(x.id)&&!isDeepStrictEqual(x,locked.get(x.id))))return;
+  // Keep the original key order if an older public snapshot used a different order.
+  programme.divisions=programme.divisions.map(x=>locked.get(x.id)??x);
+  const token=createHash("sha256").update(JSON.stringify([current.id,current.revision,current.publishedRevision,rows])).digest("hex");
+  return {draft,programme,recovery:{token,keep} satisfies PublishRecovery};
+}
+
+export async function changeEvent(account: string, id: string, revision: number, action: "save" | "publish" | "unpublish", draft?: EventDraft, recoveryToken?:string) {
   const current=await getEvent(account,id);
   if (!current) return { status:"missing" as const };
   if (current.revision!==revision) return { status:"stale" as const };
   if (action==="save" && !draft) return { status:"invalid" as const, issues:["Draft is missing."] };
+  const restored=action==="publish"?await registeredPublishDraft(current):undefined;
+  if(action==="publish"&&restored&&!recoveryToken)
+    return {status:"invalid" as const,issues:["Some settings are locked because players already registered. The public page hasn’t changed."],recovery:restored.recovery};
+  if(recoveryToken&&restored?.recovery.token!==recoveryToken)
+    return {status:"invalid" as const,issues:["The settings changed since you reviewed them. No changes were published. Close this review and reopen it to see the latest settings."]};
+  const recover=!!(restored&&recoveryToken);
   if (action==="publish") {
-    const issues=publishIssues(current.draft);
+    const issues=publishIssues(recover?restored!.draft:current.draft);
     if (issues.length) return { status:"invalid" as const, issues };
     if (current.publishedRevision===current.revision) return { status:"ok" as const,event:current };
   }
   if (action==="unpublish" && current.publishedRevision===null) return { status:"ok" as const,event:current };
   const mutation=action==="save" ? "draft_json=?, revision=revision+1"
-    : action==="publish" ? "published_json=?, published_revision=revision, published_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+    : action==="publish" ? (recover?"draft_json=?, revision=revision+1, published_revision=revision+1, ":"published_revision=revision, ")+"published_json=?, published_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
     : "published_json=NULL, published_revision=NULL, published_at=NULL";
   const params=action==="save" ? [JSON.stringify(draft)] : action==="publish"
-    ? [JSON.stringify({organiser:current.organisation.name,programme:publicProgramme(current.draft),sanctionPolicy:LOCAL_SANCTION_POLICY})] : [];
+    ? [...(recover?[JSON.stringify(restored!.draft)]:[]),JSON.stringify({organiser:current.organisation.name,programme:recover?restored!.programme:publicProgramme(current.draft),sanctionPolicy:LOCAL_SANCTION_POLICY})] : [];
   // Revision protects concurrent edits, and the public version comparison protects
   // publish/unpublish races. Scope is checked in the write statement itself.
   const result=await queryD1(`UPDATE wpu_studio_events SET ${mutation}, actor_account_id=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
