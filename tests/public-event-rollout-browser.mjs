@@ -239,6 +239,36 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     const selfBlocked=await request("/api/events/entries",{cookie:player,status:409,body:{event:event.slug,division:singles,action:"withdraw",id:singlesRow.id}});
     assert.match(selfBlocked.data.error,/draw is locked/i);
     assert.equal((await getRoster(singles)).find(r=>r.id===singlesRow.id).status,"confirmed");
+    // An existing public event can have a new unpublished division. Opening its
+    // player list should give a next step without publishing or opening entries.
+    const mixed=randomUUID(), mixedName="Mixed Gender Doubles";
+    globalThis[Symbol.for("__cloudflare-context__")].env.WPU_EXTERNAL_ROSTER_EVENT_ID=event.id;
+    const draftUpdate=await request("/api/event-studio",{cookie:organiser,body:{action:"save",id:event.id,revision:event.revision,
+      draft:{...event.draft,divisions:[...event.draft.divisions,{id:mixed,name:mixedName,kind:"mixed",format:"pools",capacity:8,entry:{mode:"open"}}]}}});
+    const enterPlayers=async()=>{
+      if(targetWidth===390)await org.getByLabel("View",{exact:true}).selectOption({label:"Players"});
+      else await org.getByRole("button",{name:/^Players/}).click();
+    };
+    await org.goto(base+"/event-studio");
+    await org.getByRole("button",{name:new RegExp(title)}).click();
+    await enterPlayers();
+    await exact(org,"Add pair to "+mixedName).click();
+    await org.getByRole("heading",{name:"Publish the event page first",exact:true}).waitFor();
+    await exact(org,"Review and publish").click();
+    await org.getByRole("heading",{name:"Publish the latest event page",exact:true}).waitFor();
+    await exact(org,"Back to player list").click();
+    await org.getByRole("heading",{name:"Publish the event page first",exact:true}).waitFor();
+    await guest.goto(pub);
+    assert.equal(await guest.getByRole("heading",{name:mixedName,exact:true}).count(),0);
+    await exact(org,"Review and publish").click();
+    await exact(org,"Publish and return to players").click();
+    await org.getByRole("heading",{name:mixedName,exact:true}).waitFor();
+    await org.getByLabel("First Name",{exact:true}).first().waitFor();
+    await layout(org,"Player list after publishing");
+    assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",event.id))[0].published_revision,draftUpdate.data.event.revision);
+    assert.equal((await query("SELECT count(*) count FROM wpu_event_registration WHERE event_id=? AND division_id=?",event.id,mixed))[0].count,0);
+    await guest.reload();
+    await guest.getByRole("heading",{name:mixedName,exact:true}).waitFor();
     console.log("Verified persisted publication status, organiser permission, partner replacement and reconfirmation, stale edit rejection, withdrawal audit and locked draw protection.");
     console.log("Verified public calendar, artwork draft/publish, community moderation/cancellation, official interest/approval without match access, Passport credential, doubles partner confirmation and singles waitlisting. No layout overflow at 390px and 1440px.");
   } finally {await browser.close();}
