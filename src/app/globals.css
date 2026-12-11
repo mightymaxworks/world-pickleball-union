@@ -19300,3 +19300,6 @@ footer {
   }
 }
 
+
+.wpe-competition-nav{display:flex;flex-wrap:wrap;gap:.75rem 1.25rem;padding-block:1rem}
+.wpe-competition-nav a{color:inherit;text-decoration:underline;text-underline-offset:.2em}

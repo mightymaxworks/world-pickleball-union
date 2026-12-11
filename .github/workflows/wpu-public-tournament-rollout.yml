@@ -1,0 +1,24 @@
+name: WPU public events and officiating integration
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-rollout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build -- --webpack
+      - run: node --test tests/public-event-rollout.test.mjs
+      - run: node scripts/wpu-solo-tournament.mjs --verify-public-rollout
+        env:
+          WPU_QA_NATIVE_D1: '1'
+          WPU_QA_ART_AI: '1'

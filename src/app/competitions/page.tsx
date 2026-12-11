@@ -64,6 +64,7 @@ const categories = [
 export default function CompetitionsPage() {
   return (
     <main className="competitions-page">
+      <nav aria-label="Competition services" className="container wpe-competition-nav"><Link href="/events">Browse the events calendar</Link><Link href="/officiating">Become a WPU Official</Link></nav>
       <SiteHeader />
 
       {/* 01 — HERO */}

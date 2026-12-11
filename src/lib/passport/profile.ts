@@ -17,6 +17,7 @@ export type Passport = PassportProfile & {
   emailVerified: boolean;
   affiliationRequestsEnabled?: true;
   sportingRecord?: SportingRecord|null;
+  officiating?: {state:"pending"|"approved"|"declined"; credential:"score-reporter"|"referee"|null};
   affiliations: {
     organisationId: string;
     name: string;

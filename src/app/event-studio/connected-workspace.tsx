@@ -7,8 +7,8 @@ import { workspaceModes, workspaceNavigation, displayedWorkspaceView, type Mode,
 
 export const GuidedStudioContext=createContext(false);
 
-export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,guided=false,guide,onGuide,saveStatus,children}:{
-  title:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;rehearsalNeedsSetup?:boolean;progress:string;visibility:string;busy:boolean;
+export default function ConnectedWorkspace({title,presentationPath,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,guided=false,guide,onGuide,saveStatus,children}:{
+  title:string;presentationPath?:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;rehearsalNeedsSetup?:boolean;progress:string;visibility:string;busy:boolean;
   onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;guided?:boolean;guide?:GuideStep;onGuide?:(target:GuideDestination)=>void;saveStatus?:string;children:ReactNode;
 }){
   const options=useRef<HTMLDetailsElement>(null);
@@ -34,10 +34,10 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
           {canEditPage&&<>
             <button type="button" disabled={busy} onClick={()=>select(onPreview)}>Preview event page</button>
             <button type="button" disabled={busy} onClick={()=>select(onReview)}>Review &amp; publish</button>
+            {presentationPath&&<Link href={presentationPath}>Public page artwork &amp; officials</Link>}
             <button type="button" disabled={busy} onClick={()=>select(onDelete)}>Delete event</button>
           </>}
           <Link href="/passport">Player Passport</Link>
-          {guided&&<Link href="/event-studio" target="_blank" rel="noopener">Open current workspace (new tab)</Link>}
         </div>
       </details>
     </header>
