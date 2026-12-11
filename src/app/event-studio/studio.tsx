@@ -9,7 +9,7 @@ import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssu
 import { divisionKinds, drawFormats, isSinglesKind, newDivision, type DivisionKind } from "@/lib/events/competition";
 import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
-import Entries, { type EntryTarget, type EntryWorkspace } from "./entries";
+import Entries, { type RosterStep, type EntryTarget, type EntryWorkspace } from "./entries";
 import EventShare from "./event-share";
 import type { PracticeScoreHandle } from "./rehearsal";
 import LaunchReadiness from "./launch-readiness";
@@ -98,6 +98,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [error,setError]=useState("");
   const [confirmation,setConfirmation]=useState<"publish"|"unpublish"|null>(null);
   const [review,setReview]=useState(false);
+  const [rosterReview,setRosterReview]=useState<RosterStep>();
   const [confirmDelete,setConfirmDelete]=useState(false);
   const reviewHeading=useRef<HTMLHeadingElement>(null);
   const toolbar=useRef<HTMLDivElement>(null);
@@ -154,7 +155,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   },[connected,positionId,view,mode,workspaceView,division,liveDivision]);
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function resetWorkspace(){
-    setEntryWorkspace(undefined);setEntryTarget(undefined);
+    setEntryWorkspace(undefined);setEntryTarget(undefined);setRosterReview(undefined);
     setTeamRehearsal("never");setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
     setAllLiveCourts(false);setAllPracticeCourts(false);setSchedulePreview(undefined);setEditingDrawFormat(undefined);
     setCourtImpact(undefined);setShowCourtImpact(false);setCourtFocus(false);setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);setNewton(false);setSettings(false);setLiveDrawStages({});setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
@@ -220,10 +221,17 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       if(action==="create"){setDraft(event.draft);if(starting)setSection("overview");}
       if(background)return;
       if(connected&&action==="publish"){
-        setReview(false);setView("edit");setMode("prepare");setSettings(false);setWorkspaceView("home");
-        requestAnimationFrame(()=>{overviewHeading.current?.focus({preventScroll:true});overviewHeading.current?.scrollIntoView({block:"nearest"});});
+        setReview(false);setView("edit");setMode("prepare");setSettings(false);
+        if(rosterReview){
+          setWorkspaceView("entries");
+          setEntryTarget(previous=>({id:rosterReview.id,roster:rosterReview.kind,nonce:(previous?.nonce??0)+1}));
+          setRosterReview(undefined);
+        }else{
+          setWorkspaceView("home");
+          requestAnimationFrame(()=>{overviewHeading.current?.focus({preventScroll:true});overviewHeading.current?.scrollIntoView({block:"nearest"});});
+        }
       }
-      setMessage(action==="publish"?"Published. The public page is ready to share.":action==="unpublish"?"Public page taken offline. The draft is still here.":"Draft saved.");
+      setMessage(action==="publish"?rosterReview?"Event page updated. You can now work on the "+rosterReview.name+" player list.":"Published. The public page is ready to share.":action==="unpublish"?"Public page taken offline. The draft is still here.":"Draft saved.");
     } catch(err) {
       const note=err instanceof Error&&!(err instanceof TypeError)&&!(err instanceof SyntaxError)?err.message:
         isDraft?"Couldn’t confirm the draft save. Your edits are still here. Check the connection before retrying.":
@@ -251,12 +259,16 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     if(!connected)window.scrollTo({top:0});
   }
   function openReview() {
-    setReview(true);setConfirmation(null);
+    setRosterReview(undefined);setError("");setReview(true);setConfirmation(null);
     toolbar.current?.parentElement?.scrollIntoView({block:"start"});
     if(review) reviewHeading.current?.focus({preventScroll:true});
   }
+  function reviewRoster(step:RosterStep){
+    openReview();setRosterReview(step);
+  }
   function closeReview() {
-    setReview(false);setConfirmation(null);
+    if(rosterReview)requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>("#es-roster-publish")?.closest("section")?.querySelector("button")?.focus());
+    setRosterReview(undefined);setReview(false);setConfirmation(null);
     toolbar.current?.querySelector<HTMLButtonElement>(".es-review-trigger")?.focus({preventScroll:true});
   }
   function openRehearsal(plan?:string,initial?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean}){
@@ -424,18 +436,18 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {draftSaveError&&<p className="es-error" role="alert">{draftSaveError}</p>}
     {review && <section id="es-publication-review" className="es-publish" aria-labelledby="es-review-heading"><div>
       <p className="es-kicker">Review &amp; publish</p>
-      <h2 id="es-review-heading" ref={reviewHeading} tabIndex={-1}>Public event page</h2>
+      <h2 id="es-review-heading" ref={reviewHeading} tabIndex={-1}>{rosterReview?"Publish the latest event page":"Public event page"}</h2>
       <p>{isPublic ? isCurrent?"Published. Visitors can see this version.":"Published. Visitors still see the previous version until you publish your draft changes." : "Not published. Visitors cannot see this event yet."}</p>
-      <p>Publishing does not open registration. Eligible Local Open divisions are sanctioned at T5.</p>
+      {rosterReview?<p>This updates the public page for the whole event. You’ll return to {rosterReview.name}. Registration won’t change and the tournament won’t start.</p>:<p>Publishing does not open registration. Eligible Local Open divisions are sanctioned at T5.</p>}
       {issues.length>0 && <><h3>Before you can publish</h3><ul>{issues.map((i,index)=><li key={index}>{i}</li>)}</ul></>}
       {(!current || dirty) && <p>The event needs a saved draft before publishing.</p>}
       {isPublic && <Link className="es-live-link" href={"/events/"+current.slug} target="_blank" rel="noopener">Open public page</Link>}
     </div>
       <div className="es-publish-buttons">
-        <button className="es-back" disabled={busy} onClick={closeReview}>Close review</button>
-        {isPublic && <button className="es-secondary" disabled={busy} onClick={()=>setConfirmation("unpublish")}>Take offline</button>}
+        <button className="es-back" disabled={busy} onClick={closeReview}>{rosterReview?"Back to player list":"Close review"}</button>
+        {isPublic && !rosterReview && <button className="es-secondary" disabled={busy} onClick={()=>setConfirmation("unpublish")}>Take offline</button>}
         {!isCurrent && (!current || dirty) && <button className="es-secondary" disabled={busy} onClick={()=>void save(current?"save":"create")}>Save event draft</button>}
-        {!isCurrent && <button className="es-primary" disabled={busy || savingDraft || !current || dirty || !!issues.length} onClick={()=>setConfirmation("publish")}>{isPublic?"Publish changes":"Publish event page"}</button>}
+        {!isCurrent && <button className="es-primary" disabled={busy || savingDraft || !current || dirty || !!issues.length} onClick={()=>rosterReview?void save("publish"):setConfirmation("publish")}>{rosterReview?"Publish and return to players":isPublic?"Publish changes":"Publish event page"}</button>}
       </div>
       {confirmation && <div className="es-confirm" role="group" aria-label="Confirm publication change">
         <p ref={confirmPrompt} tabIndex={-1}>{confirmation==="publish" ? "Make this saved event page public under "+organiser.name+"? This does not open any new registrations." : "Take the public page offline? The draft will still be available here."}</p>
@@ -515,7 +527,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     publication={{label:status,href:isPublic?"/events/"+current.slug:undefined}}
     milestones={summary} showNewton={!teamPractice}
     guided={guided}
-    guide={guided&&view==="edit"&&!settings&&!review&&!teamPractice&&!rehearsalCopyOpen&&!courtFocus&&(mode!=="rehearse"||rehearsalNeedsSetup||!draft.divisions.some(d=>d.kind!=="team"))?workspaceGuide({
+    guide={guided&&view==="edit"&&!settings&&!review&&(mode!=="prepare"||workspaceView!=="entries")&&!teamPractice&&!rehearsalCopyOpen&&!courtFocus&&(mode!=="rehearse"||rehearsalNeedsSetup||!draft.divisions.some(d=>d.kind!=="team"))?workspaceGuide({
       mode,view:workspaceView,hasDivisions:!!draft.divisions.length,published:isPublic,practiceReady:!rehearsalNeedsSetup,practice:practiceProgress,live:liveProgress,
     }):undefined}
     onGuide={target=>{
@@ -534,8 +546,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     canEditPage={mode==="prepare"} onPreview={preview} onReview={openReview}
     onDelete={()=>{setError("");setConfirmDelete(true);}}
     onSettings={()=>{setView("edit");chooseMode("prepare");eventSetup("competition");}}
-    onMode={m=>{if(view==="preview")setView("edit");setReview(false);setConfirmation(null);chooseMode(m);}}
-    onView={v=>{if(view==="preview")setView("edit");setReview(false);setConfirmation(null);chooseView(v);}}
+    onMode={m=>{if(view==="preview")setView("edit");setReview(false);setRosterReview(undefined);setConfirmation(null);chooseMode(m);}}
+    onView={v=>{if(view==="preview")setView("edit");setReview(false);setRosterReview(undefined);setConfirmation(null);chooseView(v);}}
     onDivision={id=>{
       if(liveOperational)setLiveDivision(id);else{setDivision(id);setEntryProgress(undefined);}
       setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
@@ -614,8 +626,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="results"&&<WorkspaceNext title="No draft results"
       detail="Use Live to see official results, or Rehearse to practise a draw. Practice scores are never published."
       action={<button className="es-primary" onClick={()=>chooseMode("live")}>View real results</button>}/>}
-    <fieldset className="es-comp-shell" hidden={!connectedEntries} disabled={busy}><Entries key={current.id+":"+current.publishedRevision} event={current} dirty={dirty}
-      division={divisionId} onProgress={setEntryProgress} onWorkspace={setEntryWorkspace} refreshKey={entryRefresh} target={entryTarget} onShare={shareOverview} onLive={openLiveDivision} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} reviewEvent={openReview}/></fieldset>
+    <fieldset className="es-comp-shell" hidden={!connectedEntries||!!(review&&rosterReview)} disabled={busy}><Entries key={current.id+":"+current.publishedRevision} event={current} dirty={dirty}
+      division={divisionId} onProgress={setEntryProgress} onWorkspace={setEntryWorkspace} refreshKey={entryRefresh} target={entryTarget} onShare={shareOverview} onLive={openLiveDivision} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} reviewEvent={openReview} reviewRoster={reviewRoster}/></fieldset>
     {privateTeamCourts&&connectedRun&&workspaceView==="courts"&&
       <PrivateTeamCourts key={current.id} event={current.id} divisionNames={new Map(draft.divisions.map(d=>[d.id,d.name]))}/>}
     <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current}

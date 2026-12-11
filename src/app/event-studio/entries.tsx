@@ -15,7 +15,8 @@ type Roster={more:boolean;items:{id:string;status:EntryStatus;lead:string;partne
 export type EntryWorkspace={externalImport?:boolean;passportClaims?:boolean;externalDivisions?:string[];externalLocked?:string[];payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
   live?:{id:string;name:string;started:boolean;published:boolean}[]|null;singlesLive?:boolean;
   share?:{title:string;date:string;venue:string;divisions:string[];results:string[]}|null};
-export type EntryTarget={id?:string;nonce:number};
+export type RosterStep={id:string;name:string;kind:"roster"|"add"|"import"};
+export type EntryTarget={id?:string;nonce:number;roster?:RosterStep["kind"]};
 type Panel={kind:"overview"|"claims"}|{kind:"edit";ids:string[]}|{kind:"open"|"manage"|"import"|"roster"|"add";id:string};
 const endpoint="/api/event-studio/entries";
 const defaultSetup:RegistrationSetup={closesAt:null,amount:0,currency:"SGD",terms:"",contact:""};
@@ -107,8 +108,8 @@ function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
   </form>;
 }
 
-export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,division,onProgress,onWorkspace,target,onShare,onLive,refreshKey=0}:{
-  event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;division?:string;onProgress?:(p:EntryProgress|undefined)=>void;
+export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,reviewRoster,division,onProgress,onWorkspace,target,onShare,onLive,refreshKey=0}:{
+  event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;reviewRoster?:(step:RosterStep)=>void;division?:string;onProgress?:(p:EntryProgress|undefined)=>void;
   refreshKey?:number;onWorkspace?:(data:EntryWorkspace|undefined)=>void;target?:EntryTarget;onShare?:()=>void;onLive?:(id:string)=>void;
 }){
   const [panel,setPanel]=useState<Panel>({kind:"overview"});
@@ -193,6 +194,9 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   const openingSetup=selectedOpening?setups.get(selectedOpening.id):undefined;
   const active=roster?live.get(roster):undefined;
   const importChoice=panel.kind==="import"||panel.kind==="add"||panel.kind==="roster"?eligible.get(panel.id):undefined;
+  const rosterStep=importChoice&&(panel.kind==="roster"||panel.kind==="add"||panel.kind==="import")?
+    {id:importChoice.id,name:importChoice.name,kind:panel.kind}:undefined;
+  const rosterNeedsPublish=!!rosterStep&&!page.publishedCurrent;
   const activeRoster=fresh?workspace?.roster:undefined;
   const loadError=fresh?loaded?.error:undefined;
 
@@ -202,7 +206,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     const id=target.id;
     const setup=workspace?.setups.find(s=>s.divisionId===id)?.settings;
     const page={date:event?.draft.date??"",timezone:event?.draft.timezone??"UTC",publishedCurrent:!!event&&published===revision&&!dirty,payments:workspace?.payments===true};
-    const next:Panel=id&&workspace?.registered.some(r=>r.divisionId===id)?{kind:"manage",id}:
+    const next:Panel=id&&target.roster&&workspace?.externalDivisions?.includes(id)?{kind:target.roster,id}:id&&workspace?.registered.some(r=>r.divisionId===id)?{kind:"manage",id}:
       id&&workspace?.setupReady&&!dirty&&workspace.divisions.some(d=>d.id===id)?
         registrationStage({settings:setup,page}).stage==="ready"?{kind:"open",id}:{kind:"edit",ids:[id]}:{kind:"overview"};
     focusNext.current=true;setPanel(next);setOffset(0);setSelecting(false);setSelection([]);setFeedback({error:false,text:""});
@@ -236,7 +240,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   function backToDivisions(){setSelecting(false);setSelection([]);show({kind:"overview"});}
   const guided=useContext(GuidedStudioContext);
   const title=panel.kind==="edit"?editing.length===1?editing[0].name:"Edit selected divisions":
-    panel.kind==="claims"?"Passport claims":panel.kind==="import"?"Import external roster":panel.kind==="add"?"Add entry":panel.kind==="roster"?"Edit event roster":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":(guided?"Players":"Registration & payments");
+    panel.kind==="claims"?"Passport claims":panel.kind==="import"?"Import external roster":panel.kind==="add"?"Add entry":panel.kind==="roster"?"Edit player list":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":(guided?"Players":"Registration & payments");
   return <section className="es-comp es-registration" aria-labelledby="es-registration-title">
     <header className="es-reg-head">
       {panel.kind!=="overview"&&<button className="es-back" type="button" disabled={busy} onClick={backToDivisions}>← All divisions</button>}
@@ -260,8 +264,8 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       <button className="es-secondary" type="button" onClick={saveEvent}>Save event draft</button></div>:
       !workspace&&!loadError?<p role="status">Loading divisions…</p>:workspace&&panel.kind==="overview"?<>
       {(dirty||!page.publishedCurrent)&&<div className="es-reg-context">
-        <div><strong>{dirty?"Save your latest event edits":"Set up registration before publishing"}</strong>
-          <p>{dirty?"Registration settings use the divisions in your saved event draft.":"Publish the current event page before opening entries. Publishing doesn’t open them automatically."}</p></div>
+        <div><strong>{dirty?"Save your event changes":"Publish the event page before adding players"}</strong>
+          <p>{dirty?"Your latest changes need to be saved before you can publish.":"Publishing lets people see the event page. It doesn’t open registration or start the tournament."}</p></div>
         {dirty?<button className="es-secondary" type="button" onClick={saveEvent}>Save event draft</button>:
           !page.publishedCurrent&&<button className="es-secondary" type="button" onClick={reviewEvent}>Review event page</button>}
       </div>}
@@ -287,7 +291,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
             const kind=registration?.kind??choice?.kind;
             const count=registration?.counts;
             const locked=workspace.externalLocked?.includes(d.id)??false;
-            const external=workspace.externalImport&&page.publishedCurrent&&workspace.externalDivisions?.includes(d.id)&&
+            const external=workspace.externalImport&&workspace.externalDivisions?.includes(d.id)&&
               (!registration||registration.external)&&!!choice;
             return <li className="es-reg-division" key={d.id}>
               {selecting&&<div className="es-reg-select">{canEdit&&<input type="checkbox" aria-label={"Select "+d.name}
@@ -312,7 +316,12 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
             </li>;
           })}</ul>}
       </div>
-    </>:event&&workspace?.passportClaims&&panel.kind==="claims"?<PassportClaims key={event.id} event={event.id}/>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
+    </>:rosterNeedsPublish&&rosterStep?<section className="es-reg-card" aria-labelledby="es-roster-publish">
+      <h2 id="es-roster-publish">Publish the event page first</h2>
+      <p>{published==null?"Your event page is private.":"Your event page is already public, but visitors can’t see your latest changes."} To {rosterStep.kind==="import"?"upload the player list":rosterStep.kind==="add"?"add players":"edit the player list"} for {rosterStep.name}, publish the latest event page.</p>
+      <p>Publishing won’t open registration or start the tournament.</p>
+      <div className="es-reg-actions"><button className="es-primary" type="button" onClick={()=>reviewRoster?reviewRoster(rosterStep):reviewEvent()}>Review and publish</button></div>
+    </section>:event&&workspace?.passportClaims&&panel.kind==="claims"?<PassportClaims key={event.id} event={event.id}/>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
         division={importChoice} onDone={done} onCancel={backToDivisions}/>:
       event&&workspace&&(panel.kind==="add"||panel.kind==="roster")&&importChoice?<ExternalRosterEditor key={importChoice.id+panel.kind}
         event={event.id} division={importChoice} startAdd={panel.kind==="add"} onDone={done} onClose={backToDivisions}/>:
@@ -341,7 +350,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       </dl>
       <div className="es-reg-actions">
         {active.external&&workspace.externalImport&&workspace.externalDivisions?.includes(active.divisionId)&&<button className="es-secondary" type="button"
-          onClick={()=>show({kind:"roster",id:active.divisionId})}>Edit event roster</button>}
+          onClick={()=>show({kind:"roster",id:active.divisionId})}>Edit player list</button>}
         {onLive&&workspace.live?.some(d=>d.id===active.divisionId)&&<button className="es-primary" type="button" onClick={()=>onLive(active.divisionId)}>Open live check-in</button>}
         {!active.external&&!active.ended&&published!==null&&<button className="es-secondary" type="button" disabled={busy||!fresh} onClick={()=>changeLive(active.accepting?"pause":"resume",active)}>{active.accepting?"Pause new entries":"Resume entries"}</button>}
         {!active.external&&!active.accepting&&!Object.keys(active.counts??{}).length&&<button className="es-back" type="button" disabled={busy||!fresh} onClick={()=>changeLive("reset",active)}>Reset unused registration</button>}

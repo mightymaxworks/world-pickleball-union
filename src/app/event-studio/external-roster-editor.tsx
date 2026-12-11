@@ -67,7 +67,7 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
   const editing=selection!==null&&selection!=="new";
   return <div className="es-reg-card es-fields">
     <h2>{division.name}</h2>
-    <p>Use this event’s roster without creating player accounts. Date of birth is private. Link a confirmed Passport entry by player ID to share that player’s rest and clash checks across divisions. Unlinked players’ matches are kept apart from Passport matches.</p>
+    <p>Add, edit or remove players without asking them to create an account.</p>
     {message&&<p className="es-message" role="status">{message}</p>}
     {error&&<p role="alert" className="es-error">{error}</p>}
     {!roster&&!error&&<p role="status">Loading roster…</p>}
@@ -106,11 +106,11 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
             <label>Gender<select aria-label="Gender" value={p.gender} onChange={e=>change(i,{gender:e.target.value})}>
               <option value="">Not supplied</option><option value="male">Male</option><option value="female">Female</option>
             </select></label>
-            <label>Date of Birth <small>(optional)</small><input type="date" min="1900-01-01" value={p.birthDate} onChange={e=>change(i,{birthDate:e.target.value})}/></label>
+            <label>Date of Birth <small>(optional and private)</small><input type="date" min="1900-01-01" value={p.birthDate} onChange={e=>change(i,{birthDate:e.target.value})}/></label>
           </div>
           {!editing&&<label>External Player ID <small>(optional)</small><input maxLength={48} value={p.reference} onChange={e=>change(i,{reference:e.target.value})}/></label>}
         </>}
-        {!p.existing&&<label>Passport player ID <small>(if already entered through Passport in this event)</small>
+        {!p.existing&&<label>Passport player ID <small>(optional, if they already entered this event online)</small>
           <input maxLength={64} value={p.passportCode} onChange={e=>change(i,{passportCode:e.target.value})}/>
         </label>}
       </fieldset>)}
