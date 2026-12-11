@@ -42,3 +42,9 @@ Point-by-point referee scoring and court stream/media integration follow this re
 5. On **Become a WPU Official**, check that roles are described before sign-in. Start volunteering from the public test event and check that sign-in keeps that event selected. A WPU reviewer approves the application. The credential should appear in Passport, without a match assignment appearing automatically.
 
 Run public acceptance in isolated D1 at 390px and 1440px. No real event or account is needed. The optional community artwork migration adds a nullable cover column without changing existing records.
+
+### Events menu and account entry points
+
+- Signed out, open **Events** on desktop and mobile. Check for **Events calendar**, **Host a tournament** and **Submit a community event**. The calendar itself repeats the distinct hosting and listing calls to action.
+- **Create a free WPU account** starts Passport registration and returns to Event Studio after verification. An account without organiser access can open Workspaces and access the organiser request link, but cannot create a tournament without existing authorisation.
+- Signed in, **Workspaces** appears beside the public navigation as its own account menu. Signed out, it is absent and a direct request to Workspaces leads to sign-in with a return path.

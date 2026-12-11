@@ -122,8 +122,8 @@ export default function Home() {
         <p className="eyebrow">Find your next step</p><h2 id="home-tools">Pickleball on WPU</h2>
         <div className="wpu-home-tool-grid">
           <Link href="/events"><strong>Find an event</strong><span>Browse WPU and community events.</span></Link>
-          <Link href="/event-studio"><strong>Open Event Studio</strong><span>Set up and run an event.</span></Link>
-          <Link href="/passport"><strong>My Passport</strong><span>See your entries and player record.</span></Link>
+          <Link href="/events#host-a-tournament"><strong>Host a tournament</strong><span>Get started with WPU’s free tournament tools.</span></Link>
+          <Link href="/passport"><strong>Player Passport</strong><span>See your entries and player record.</span></Link>
           <Link href="/officiating"><strong>Become an official</strong><span>Apply as a Score Reporter or Referee.</span></Link>
         </div>
       </section>

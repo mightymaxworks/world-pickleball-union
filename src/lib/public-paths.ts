@@ -5,23 +5,27 @@ export const federationDirectory = "/federations";
 export const organisationJoin = "/members";
 export const organisationIntake = "/members#register";
 
+export const hostTournament = "/events#host-a-tournament";
+export const studioRegistration = "/join?from=event-studio";
+export const workspaceSignIn = "/join?mode=login&from=workspaces";
+
 export const publicNavigation = [
+  {
+    label: "Events",
+    links: [
+      ["Events calendar", "/events"],
+      ["Host a tournament", hostTournament],
+      ["Submit a community event", "/events/submit"],
+    ],
+  },
   {
     label: "Competitions",
     links: [
       ["Competition overview", "/competitions"],
       ["Become a WPU Official", "/officiating"],
       ["Competition pathways", "/competitions#ecosystem"],
-      ["Host a competition", "/competitions#competition-interest"],
+
       ["Standards & integrity", "/standards"],
-    ],
-  },
-  {
-    label: "Workspaces",
-    links: [
-      ["Open Event Studio", "/event-studio"],
-      ["My Passport", "/passport"],
-      ["My workspaces and tools", "/workspaces"],
     ],
   },
   {

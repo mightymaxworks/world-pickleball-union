@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Form from "next/form";
 import { displayDate } from "@/lib/events/model";
+import { signedInAccount } from "@/lib/control/http";
+import { studioRegistration } from "@/lib/public-paths";
 import { calendar } from "@/lib/public-events/service";
 import { dateKey,eventTypes } from "@/lib/public-events/model";
 import { PublicShell } from "../public-event-tools/public-shell";
@@ -28,7 +30,7 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
   const type=eventTypes.find(t=>t===q.type)??"";
   const source=q.source==="wpu"||q.source==="community"?q.source:"";
   const open=q.open==="yes";
-  const loaded=await calendar(after,before).catch(()=>null);
+  const [loaded,account]=await Promise.all([calendar(after,before).catch(()=>null),signedInAccount().catch(()=>null)]);
   const events=(loaded??[]).filter(e=>(!isMonth||e.date.startsWith(month))&&(!location||e.venue.toLowerCase().includes(location.toLowerCase()))&&(!source||e.source===source)&&(!type||e.kind===type)&&(!open||e.open));
   function url(view:string, target?:string){
     const args=new URLSearchParams();
@@ -39,7 +41,24 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
   }
   return <PublicShell>
     <section className="wpe-lead"><p className="wpe-kicker">World Pickleball Union</p><h1>Find your next event</h1>
-    <p>Browse WPU competitions and pickleball events listed by independent organisers.</p><div className="wpe-actions"><Link className="wpe-button" href="/events/submit">Submit a community event</Link></div></section>
+    <p>Browse WPU competitions and pickleball events listed by independent organisers.</p></section>
+    <section className="wpe-card-grid wpe-host-options" aria-label="Organise or list an event">
+      <article className="wpe-panel wpe-stack" id="host-a-tournament">
+        <p className="wpe-kicker">Run your event with WPU</p>
+        <h2>Host a tournament</h2>
+        <p>Use WPU’s free tournament management tools for registration, draws, scheduling and results.</p>
+        <div className="wpe-actions"><Link className="wpe-button wpe-primary" href={account?"/event-studio":studioRegistration}>
+          {account?"Open Event Studio":"Create a free WPU account"}</Link>
+          {!account&&<Link className="wpe-inline" href="/join?mode=login&from=event-studio">Already have an account? Sign in</Link>}</div>
+        <p className="wpe-muted">You’ll need organiser access to run tournaments.</p>
+      </article>
+      <article className="wpe-panel wpe-stack">
+        <p className="wpe-kicker">Already running your event?</p>
+        <h2>List a community event</h2>
+        <p>Put your event on the WPU calendar. You keep registration on your own site.</p>
+        <div><Link className="wpe-button" href="/events/submit">Submit a community event</Link></div>
+      </article>
+    </section>
     <div className="wpe-calendar-toolbar"><nav className="wpe-actions" aria-label="Calendar layout"><Link className="wpe-button" aria-current={!isMonth?"page":undefined} href={url("list")}>List</Link><Link className="wpe-button" aria-current={isMonth?"page":undefined} href={url("month",month)}>Calendar</Link></nav><Link className="wpe-inline wpe-my-entries" href="/passport/entries">My entries</Link></div>
     <details className="wpe-filter-box" open={location||type||source||open||single(q.from)||single(q.to)?true:undefined}>
       <summary>Filter events</summary>

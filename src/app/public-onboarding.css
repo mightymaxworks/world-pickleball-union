@@ -89,3 +89,6 @@
 .public-directory-search > div { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; }
 .public-directory-search a { color:#0e285d; font-weight:700; text-decoration:underline; }
 .public-mobile-menu .public-mobile-events{color:#fff;padding-inline:0}
+.public-account-menu .public-nav-group > summary{min-height:44px;padding:.25rem .65rem;background:var(--wpu-lime);color:var(--wpu-navy);border-radius:.5rem}
+.public-account-menu .public-subnav{right:0;left:auto;min-width:min(16rem,calc(100vw - 2rem))}
+@media(max-width:575px){.public-account-menu .public-nav-group > summary{font-size:.82rem}}

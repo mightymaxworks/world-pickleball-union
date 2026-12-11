@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, type KeyboardEvent } from "react";
-import { publicNavigation } from "@/lib/public-paths";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { joinWpu, playerSignIn, publicNavigation } from "@/lib/public-paths";
 
 function closeGroups(root: HTMLElement) {
   root.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(group => { group.open = false; });
@@ -48,7 +48,6 @@ export function PublicDesktopNavigation() {
     if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) closeGroups(event.currentTarget);
   }}>
     <nav className="public-main-nav" aria-label="Primary navigation">
-      <Link className="public-nav-direct" href="/events">Events</Link>
       <Groups name="wpu-desktop" close={() => { if (ref.current) closeGroups(ref.current); }} />
     </nav>
   </div>;
@@ -62,8 +61,37 @@ export function PublicMobileNavigation() {
     }}>
       <summary>Menu</summary>
       <nav aria-label="Mobile navigation">
-        <Link className="public-nav-direct public-mobile-events" href="/events" onNavigate={()=>{if(ref.current)closeGroups(ref.current);}}>Events</Link>
         <Groups name="wpu-mobile" close={() => { if (ref.current) closeGroups(ref.current); }} />
+      </nav>
+    </details>
+  </div>;
+}
+
+
+export function PublicAccountMenu(){
+  const root=useMenuDismiss();
+  const [signedIn,setSignedIn]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    const controller=new AbortController();
+    function refresh(){
+      fetch("/api/auth/session",{cache:"no-store",signal:controller.signal})
+        .then(async res=>res.ok&&(await res.json()).authenticated===true)
+        .then(value=>{if(active)setSignedIn(value);})
+        .catch(()=>{if(active)setSignedIn(false);});
+    }
+    refresh();
+    window.addEventListener("pageshow",refresh);
+    return ()=>{active=false;controller.abort();window.removeEventListener("pageshow",refresh);};
+  },[]);
+  if(!signedIn)return <><Link className="public-signin" href={playerSignIn}>Sign in</Link><Link className="public-join" href={joinWpu}>Join WPU</Link></>;
+  return <div ref={root} className="public-account-menu" onKeyDown={escapeMenu}>
+    <details className="public-nav-group">
+      <summary>Workspaces</summary>
+      <nav className="public-subnav" aria-label="Your workspaces">
+        <ul>{[["All workspaces","/workspaces"],["Event Studio","/event-studio"],["My Passport","/passport"]].map(([label,href])=>
+          <li key={href}><Link href={href} onNavigate={()=>{if(root.current)closeGroups(root.current);}}>{label}</Link></li>
+        )}</ul>
       </nav>
     </details>
   </div>;

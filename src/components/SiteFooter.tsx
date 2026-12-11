@@ -7,7 +7,7 @@ export default function SiteFooter() {
       <Link className="public-footer-brand" href="/">World Pickleball Union</Link>
       <nav aria-label="Footer navigation">
         <Link href={joinWpu}>Join WPU</Link><Link href={playerSignIn}>Sign in</Link>
-        <Link href="/events">Events</Link><Link href="/workspaces">Workspaces</Link>
+        <Link href="/events">Events</Link><Link href="/events/submit">Submit a community event</Link>
         <Link href="/governance">Governance</Link><Link href="/standards">Standards</Link>
         <Link href="/initiatives/global-marina">Global Marina</Link><Link href="/brand">Brand</Link>
         <Link href="/supporters">Support Network</Link><Link href="/membership/privacy">Privacy</Link>

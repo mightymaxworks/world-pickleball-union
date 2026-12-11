@@ -34,7 +34,8 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
     : state.status==="unavailable" ? <section className="es-gate"><h1>Event Studio is temporarily unavailable.</h1><p>Reload the page to try again.</p></section>
     : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} initialEventId={typeof query.event==="string"?query.event:undefined} initialLive={query.step==="live"} connected guided privateTeamCourts={sharedCourtsEnabled()}/>
     : <section className="es-gate"><p className="es-kicker">Organiser access</p><h1>No workspace assigned.</h1>
-      <p>You’re signed in. Ask WPU to enable organiser access for your organisation.</p>
+      <p>Your WPU account is ready. To run a tournament, request organiser access for your organisation.</p>
+      <Link className="es-primary" href="/competitions#competition-interest">Request organiser access</Link>
       <Link className="es-secondary" href="/passport">Go to Player Passport</Link></section>;
   const publicGate=state.status==="signed-out";
   return <>{publicGate?<SiteHeader/>:<StudioBrand/>}
