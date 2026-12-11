@@ -13,7 +13,8 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
     const setup=page.getByRole("region",{name:"Team event setup",exact:true});
     await setup.getByText(/5 match lines per team tie/).waitFor();
     await setup.getByRole("button",{name:"Change team rules",exact:true}).click();
-    await setup.getByLabel("Starting format").selectOption("club");
+    await setup.getByLabel("Match lineup preset").selectOption("club");
+    await setup.getByLabel("Competition format").selectOption("round-robin");
     await setup.getByRole("button",{name:"Save private team rules",exact:true}).click();
     await setup.getByText(/3 match lines per team tie/).waitFor();
     await page.reload();
@@ -27,7 +28,121 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
     else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Overview/}).click();
     await setup.getByRole("button",{name:"Rehearse these rules",exact:true}).click();
     await page.getByText(/Each fixture has 3 matches/).waitFor();
+    await page.getByRole("heading",{name:"Round robin",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Open tournament draw",exact:true}).click();
+    await page.getByRole("table",{name:"Round robin standings"}).waitFor();
+    await page.getByRole("button",{name:"Simulate round robin",exact:true}).click();
+    await page.getByText(/Final|Tournament verified in rehearsal/).last().waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
     console.log("Team presets, saved rules, check-in navigation and same-format rehearsal verified at "+width+" px.");
   } finally {await browser.close();}
+}
+
+export async function verifyCaptainBrowser(base,event,auth,invite,fixture,lineup,roster){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const path=base+"/event-studio/team?event="+event;
+    const [name,...tokenParts]=auth.split("="),value=tokenParts.join("=");
+    const width=Number(process.env.WPU_QA_TEAM_WIDTH??390);
+    const context=await browser.newContext({viewport:{width,height:850}});
+    const page=await context.newPage();
+    page.setDefaultTimeout(15000);
+    if(invite){
+      await page.goto(path+"#"+new URLSearchParams({team:"Manshi",invite}));
+      await page.getByRole("link",{name:"Sign in",exact:true}).waitFor();
+      await page.getByRole("link",{name:"Sign in",exact:true}).click();
+      assert.equal(new URL(page.url()).hash,"");
+      assert.equal(await page.evaluate(event=>!!sessionStorage.getItem("wpu.team.invite."+event),event),true);
+      await context.addCookies([{domain:"localhost",path:"/",name,value,secure:true}]);
+      await page.goto(path);
+      await page.getByRole("button",{name:"Join Manshi",exact:true}).click();
+      await page.getByRole("status").filter({hasText:"You joined Manshi."}).waitFor();
+      assert.equal(await page.evaluate(event=>sessionStorage.getItem("wpu.team.invite."+event),event),null);
+    }else{
+      await context.addCookies([{domain:"localhost",path:"/",name,value,secure:true}]);
+      await page.goto(path);
+      await page.getByText(/You’re the captain/).waitFor();
+      const target=page.getByRole("listitem").filter({has:page.getByRole("heading",{name:"vs "+fixture.teams[1],exact:true})});
+      await target.getByRole("button",{name:"Choose lineup"}).click();
+      await page.getByRole("button",{name:"Submit lineup"}).click();
+      await page.getByRole("status").filter({hasText:"Fill every player position"}).waitFor();
+      const selects=page.getByRole("combobox");
+      let i=0;
+      for(const slot of fixture.slots)for(const id of lineup[slot.id]){
+        assert.ok(roster.some(p=>p.id===id));
+        await selects.nth(i++).selectOption(String(id));
+      }
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+      await page.getByRole("button",{name:"Submit lineup"}).click();
+      await page.getByRole("status").filter({hasText:"Lineup submitted."}).waitFor();
+      await page.reload();
+      await target.getByRole("button",{name:"Edit lineup"}).waitFor();
+    }
+    console.log("Captain "+(invite?"invite and re-entry":"lineup submission and reload")+" verified at "+width+" px.");
+  }finally{await browser.close();}
+}
+
+export async function verifyOrganiserTeamDesk(base,event,auth,fixture,scores){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const width=Number(process.env.WPU_QA_TEAM_WIDTH??390),context=await browser.newContext({viewport:{width,height:850}});
+    const [name,...parts]=auth.split("=");
+    await context.addCookies([{domain:"localhost",path:"/",name,value:parts.join("="),secure:true}]);
+    const page=await context.newPage();
+    page.setDefaultTimeout(15000);
+    await page.goto(base+"/event-studio?event="+event);
+    const setup=page.getByRole("region",{name:"Team event setup",exact:true});
+    await setup.getByRole("button",{name:"Open Teams and check-in"}).click();
+    await page.getByRole("button",{name:"Open team draw",exact:true}).click();
+    const board=page.getByRole("region",{name:"Private team tournament desk"});
+    await board.getByRole("button",{name:"Open "+fixture.teams.join(" vs "),exact:true}).click();
+    await board.getByRole("button",{name:"Review lineup lock",exact:true}).click();
+    await board.getByRole("button",{name:"Confirm lineup lock",exact:true}).click();
+    await board.getByRole("button",{name:"Allocate courts",exact:true}).click();
+    for(const [i,[a,b]] of scores.entries()){
+      const row=board.locator("ol.es-team-list > li").nth(i);
+      await row.getByRole("button",{name:"Start match",exact:true}).click();
+      await row.getByRole("button",{name:"Enter score",exact:true}).click();
+      const points=row.getByRole("spinbutton");
+      await points.nth(0).fill(String(a));
+      await points.nth(1).fill(String(b));
+      await row.getByRole("button",{name:"Save score",exact:true}).click();
+      assert.ok(fixture.slots[i]);
+    }
+    await board.getByRole("button",{name:"Verify tie result",exact:true}).click();
+    await board.getByText("Result verified.",{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+    console.log("Organiser lineup lock, court assignment, score entry and tie verification verified at "+width+" px.");
+  }finally{await browser.close();}
+}
+
+export async function verifyTeamCorrectionBrowser(base,event,auth){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const width=Number(process.env.WPU_QA_TEAM_WIDTH??390),context=await browser.newContext({viewport:{width,height:850}});
+    const [name,...parts]=auth.split("=");
+    await context.addCookies([{domain:"localhost",path:"/",name,value:parts.join("="),secure:true}]);
+    const page=await context.newPage();
+    page.setDefaultTimeout(15000);
+    await page.goto(base+"/event-studio?event="+event);
+    await page.getByRole("region",{name:"Team event setup",exact:true}).getByRole("button",{name:"Open Teams and check-in"}).click();
+    await page.getByRole("button",{name:"Open team draw",exact:true}).click();
+    const board=page.getByRole("region",{name:"Private team tournament desk"});
+    await board.getByText("Previous rounds",{exact:true}).click();
+    await board.getByRole("button",{name:"Manshi vs River",exact:true}).click();
+    const first=board.locator("ol.es-team-list > li").first();
+    await first.getByRole("button",{name:"Propose score correction",exact:true}).click();
+    await first.getByRole("spinbutton").nth(0).fill("0");
+    await first.getByRole("spinbutton").nth(1).fill("11");
+    await first.getByLabel("Correction reason").fill("Checked scorecard");
+    await first.getByRole("button",{name:"Save correction",exact:true}).click();
+    await board.getByRole("heading",{name:"Current draw",exact:true}).waitFor();
+    await board.getByRole("heading",{name:"Proposed draw",exact:true}).waitFor();
+    await board.getByText("Manshi vs Metro",{exact:true}).waitFor();
+    await board.getByText("River vs Metro",{exact:true}).waitFor();
+    await board.getByLabel("Review note").fill("Confirmed before kickoff");
+    await board.getByRole("button",{name:"Accept correction",exact:true}).click();
+    await page.getByRole("status").filter({hasText:"Correction accepted."}).waitFor();
+    console.log("Draw-changing correction preview and confirmation verified at "+width+" px.");
+  }finally{await browser.close();}
 }

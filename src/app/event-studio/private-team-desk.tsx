@@ -1,0 +1,111 @@
+import {useState} from "react";
+import {slotName} from "@/lib/team-events/fixture";
+import {teamFormats} from "@/lib/team-events/tournament";
+import {outcomeText,outcomeWinner} from "@/lib/tournaments/round-robin";
+import type {privateView} from "@/lib/team-events/private-run";
+import DrawLadder from "./draw-ladder";
+import ScoreEditor from "./score-editor";
+
+type Run=ReturnType<typeof privateView>;
+type BoardFixture=NonNullable<Run["fixtures"]>[number];
+const stageLabel={opening:"Opening round",pool:"Pool stage",semi:"Semifinals",final:"Final"} as const;
+const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
+export default function PrivateTeamDesk({run,busy,send}:{run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+  const [selection,setSelection]=useState<string>();
+  const [reviewNote,setReviewNote]=useState("");
+  const [scoring,setScoring]=useState<string>();
+  const [confirm,setConfirm]=useState<"advance"|"lock-lineups">();
+  const rows=run.fixtures??[];
+  const current=rows.filter(f=>f.stage===run.phase);
+  const currentDone=current.length>0&&current.every(f=>f.verified);
+  const open=rows.find(f=>f.id===selection);
+  const editable=open?.stage===run.phase;
+  const mayReviewPool=!!open&&open.stage==="pool"&&open.verified&&run.format==="pools-knockout"&&run.phase!=="pool";
+  const previous=rows.filter(f=>f.stage!==run.phase);
+  const pending=run.pending;
+  const picked=open?.slots.find(s=>s.id===scoring);
+  const nameFor=(f:BoardFixture,side:"a"|"b",match:string)=>{
+    const name=f.teams[side==="a"?0:1],member=run.teams.find(t=>t.name===name)?.members;
+    return (f.lineups?.[side]?.[match]??[]).map(id=>member?.find(p=>p.id===id)?.name).filter(Boolean).join(" / ")||name;
+  };
+  const body=(f:BoardFixture)=>({fixture:f.id});
+  return <section className="es-fields" aria-label="Private team tournament desk">
+    <h3>{open?open.teams.join(" vs "):"Run team ties"}</h3>
+    <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabel[run.phase]} · Private results</p>
+    {pending&&<form className="es-connected-surface es-fields" onSubmit={e=>{
+      e.preventDefault();
+      void send("resolve-correction",{accept:true,note:reviewNote},"Correction accepted.").then(ok=>{if(ok)setReviewNote("");});
+    }}>
+      <h4>Review the score correction</h4>
+      <p>{pending.blocked?"A knockout match has started. This correction would change the draw and cannot be accepted here.":
+        pending.changesDraw?"Accepting the correction changes who qualifies. Affected ties need new lineups and courts.":"This correction does not change the knockout draw."}</p>
+      <p>Reason given · {pending.reason}</p>
+      {pending.changesDraw&&<div className="es-team-grid">
+        <section><h5>Current draw</h5><ul>{pending.previousDraw.map(pair=><li key={pair}>{pair}</li>)}</ul></section>
+        <section><h5>Proposed draw</h5><ul>{pending.proposedDraw.map(pair=><li key={pair}>{pair}</li>)}</ul></section>
+      </div>}
+      <label>Review note<input value={reviewNote} required maxLength={240} onChange={e=>setReviewNote(e.target.value)}/></label>
+      <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy||!reviewNote.trim()} onClick={()=>void send("resolve-correction",{accept:false,note:reviewNote},"Correction dismissed.").then(ok=>{if(ok)setReviewNote("");})}>Dismiss correction</button>
+        {!pending.blocked&&<button type="submit" className="es-primary" disabled={busy||!reviewNote.trim()}>Accept correction</button>}</div>
+    </form>}
+    {open?<>
+      <button className="es-back" type="button" onClick={()=>{setSelection(undefined);setScoring(undefined);setConfirm(undefined);}}>Back to team ties</button>
+      {!open.lineupsLocked&&<div className="es-fields">
+        <p>{open.teams.map((t,i)=>t+(open.lineups?.[i===0?"a":"b"]?" submitted":" hasn’t submitted")).join(" · ")}</p>
+        {editable&&open.lineups?.a&&open.lineups?.b&&(confirm==="lock-lineups"?<>
+          <p>Locking reveals both lineups to the teams. They can no longer edit their picks.</p>
+          <div className="es-reg-actions"><button type="button" className="es-secondary" onClick={()=>setConfirm(undefined)}>Cancel</button>
+            <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("lock-lineups",body(open),"Lineups locked.").then(ok=>{if(ok)setConfirm(undefined);})}>Confirm lineup lock</button></div>
+        </>:<button type="button" className="es-primary" disabled={busy} onClick={()=>setConfirm("lock-lineups")}>Review lineup lock</button>)}
+      </div>}
+      {open.lineupsLocked&&<>
+        {editable&&!Object.keys(open.courts).length&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("schedule",body(open),"Courts allocated.")}>Allocate courts</button>}
+        <ol className="es-team-list">{open.slots.map(slot=>{
+          const names:[string,string]=[nameFor(open,"a",slot.id),nameFor(open,"b",slot.id)],court=open.courts[slot.id],score=open.scores[slot.id];
+          return <li key={slot.id}><h4>{slotName(slot)}</h4><p>{names.join(" vs ")}</p>
+            <p>{court?"Court "+court.court+" · Day "+(court.day+1)+" · "+at(court.start):"No court assigned"}</p>
+            {score&&<p><strong>{names[outcomeWinner(score)==="a"?0:1]} won</strong> · {outcomeText(score)}</p>}
+            {editable&&court&&<div className="es-reg-actions">
+              {!open.started.includes(slot.id)&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("start",{...body(open),match:slot.id},"Match started.")}>Start match</button>}
+              {open.started.includes(slot.id)&&scoring!==slot.id&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>setScoring(slot.id)}>{score?"Correct score":"Enter score"}</button>}
+            </div>}
+            {mayReviewPool&&!pending&&score&&scoring!==slot.id&&<button type="button" className="es-secondary" onClick={()=>setScoring(slot.id)}>Propose score correction</button>}
+            {!pending&&(editable||mayReviewPool)&&picked?.id===slot.id&&<ScoreEditor key={slot.id} names={names} previous={score} format={slot.bestOf} busy={busy}
+              onCancel={()=>setScoring(undefined)} onSave={(outcome,reason)=>void send(score?"correct-score":"score",{...body(open),match:slot.id,outcome,reason},mayReviewPool?"Correction ready to review.":"Score saved.").then(ok=>{if(ok)setScoring(undefined);})}/>}
+          </li>;
+        })}</ol>
+        {editable&&Object.keys(open.scores).length===open.slots.length&&(()=>{
+          const wins=Object.values(open.scores).filter(score=>outcomeWinner(score)==="a").length;
+          const level=wins*2===open.slots.length;
+          return <>{level&&<div className="es-fields">
+            <p>{open.decider?"Deciding game · "+outcomeText(open.decider):"This tie is level. Play a deciding game and record the score."}</p>
+            {scoring==="decider"?<ScoreEditor key="decider" names={[open.teams[0],open.teams[1]]} previous={open.decider} busy={busy} reportOnly
+              onCancel={()=>setScoring(undefined)} onSave={(outcome,reason)=>void send("record-decider",{...body(open),outcome,reason},"Deciding score saved.").then(ok=>{if(ok)setScoring(undefined);})}/>:
+              <button type="button" className="es-secondary" onClick={()=>setScoring("decider")}>{open.decider?"Correct deciding score":"Record deciding score"}</button>}
+          </div>}
+          {open.verified?<p>Result verified.</p>:(!level||!!open.decider)&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("verify",body(open),"Team tie verified.")}>Verify tie result</button>}</>;
+        })()}
+      </>}
+    </>:<>
+      {currentDone&&!run.champion&&run.format!=="round-robin"&&run.phase!=="final"&&(confirm==="advance"?<div className="es-fields">
+        <p>All ties in this stage are verified. Review the results before creating the next round.</p>
+        <div className="es-reg-actions"><button type="button" className="es-secondary" onClick={()=>setConfirm(undefined)}>Cancel</button>
+          <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("advance",{},"Next round created.").then(ok=>{if(ok)setConfirm(undefined);})}>Create {run.phase==="semi"?"final":"semifinals"}</button></div>
+      </div>:<button className="es-primary" type="button" onClick={()=>setConfirm("advance")}>Review next round</button>)}
+      <ul className="es-team-list">{current.map(f=><li key={f.id}><h4>{f.teams.join(" vs ")}</h4>
+        <p>{f.verified?"Verified":f.lineupsLocked?"Lineups locked":"Waiting for lineups"}</p>
+        <button type="button" className="es-secondary" onClick={()=>setSelection(f.id)} aria-label={"Open "+f.teams.join(" vs ")}>Open tie</button>
+      </li>)}</ul>
+      {!!previous.length&&<details><summary>Previous rounds</summary>
+        <ul className="es-team-list">{previous.map(f=><li key={f.id}><button type="button" className="es-secondary" onClick={()=>setSelection(f.id)}>{f.teams.join(" vs ")}</button></li>)}</ul>
+      </details>}
+      {run.standings&&Object.entries(run.standings).map(([pool,standings])=><section className="es-connected-surface" key={pool}>
+        <h4>{run.format==="round-robin"?"Standings":"Pool "+pool}</h4>
+        <table className="es-team-standings"><thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Points</th></tr></thead>
+          <tbody>{standings.map(row=><tr key={row.team}><th scope="row">{row.team}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.points}</td></tr>)}</tbody></table>
+      </section>)}
+      {!!run.bracket?.length&&<DrawLadder label="Team knockout bracket" stackOnMobile matches={run.bracket.map(({fixture,...node})=>({...node,action:fixture&&
+        <button type="button" className="es-secondary" onClick={()=>setSelection(fixture)}>Open {node.label.toLowerCase()}</button>}))}/>}
+    </>}
+  </section>;
+}

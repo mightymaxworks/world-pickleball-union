@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { isCalendarDate } from "../events/competition.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { queryD1 } from "../supporters-db.ts";
+import { isTeamFormat } from "./tournament.ts";
 import { parseTeamRules } from "./fixture.ts";
 import { createPrivateRun, privateView, RunError, runCommand, type Actor, type Command, type PrivateRun } from "./private-run.ts";
 
@@ -60,7 +61,8 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     if(ctx.state||ctx.published||!ctx.eventDate)throw new RunError(409,"Choose an unpublished draft with an event date and no private run.");
     const rules=cmd.rules===undefined?undefined:parseTeamRules(cmd.rules);
     if(cmd.rules!==undefined&&!rules)throw new RunError(422,"Review the match lines, roster size, appearance limit, rest and courts.");
-    next=createPrivateRun(ctx.eventDate,rules);
+    if(cmd.format!==undefined&&!isTeamFormat(cmd.format))throw new RunError(422,"Choose a competition format.");
+    next=createPrivateRun(ctx.eventDate,rules,isTeamFormat(cmd.format)?cmd.format:undefined);
   }else{
     let secret:string|undefined;
     if(action==="invite"){invite=randomBytes(24).toString("hex");secret=digest(invite);}

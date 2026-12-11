@@ -29,6 +29,28 @@ testing. The pilot stays private until the go-live gates have been met.
   fixed team names and pools into knockout. The captain invite and
   verified result publication UX are not ready for a public team launch.
 
+## Second implementation slice
+
+- The private six-team setup now offers round robin, seeded single
+  elimination, and pools plus knockout. Rehearsal uses the saved format.
+  The six-team single-elimination bracket gives the first two pilot
+  seeds byes on opposite halves. Existing editions default to pools
+  plus knockout. Variable team counts and configurable seed ordering
+  remain open.
+- Players join from a shareable invite link. The invite stays in the URL
+  fragment and tab storage through Passport sign-in. The captain sees
+  only their own eligible lineup choices and can return to a submitted
+  lineup. An opponent does not see those picks until both are locked.
+- The private team draw in Event Studio supports lineup lock, court
+  allocation, match start, scoring, deciding-game reporting, verification
+  and the next round. The pool-to-knockout pilot
+  shows before/after draws for a correction and blocks draw changes once
+  knockout play has started.
+- Reserves and substitutions requested by captains, lineup deadlines,
+  rotating shoot-offs, draw points, officials and publication are not
+  released. The court and Passport regressions do not make those phases
+  complete.
+
 Use synthetic events only. Do not enable the private pilot in production
 until the full captain-to-results path is verified. Scope tests by state
 and role, then run a five-line event, an even-line event, and a stress
@@ -42,6 +64,9 @@ node --test tests/private-team-rules.test.mjs tests/team-fixture.test.mjs tests/
 npm run build -- --webpack
 npm run solo:tournament -- --verify-private-team
 WPU_QA_TEAM_SETUP_BROWSER=1 WPU_QA_TEAM_WIDTH=390 npm run solo:tournament -- --verify-private-team
+WPU_QA_TEAM_CAPTAIN_BROWSER=1 WPU_QA_TEAM_WIDTH=390 npm run solo:tournament -- --verify-private-team
+WPU_QA_SHARED_COURTS=1 npm run solo:tournament -- --verify-private-team
+npm run solo:tournament -- --verify-singles
 ```
 
 Set `WPU_SOLO_CHROMIUM` if a system browser is used in place of Playwright's

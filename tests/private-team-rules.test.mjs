@@ -14,11 +14,16 @@ test("Manshi remains the default, and invalid configurations are rejected",()=>{
   assert.deepEqual(parseTeamRules(sample),config);
 });
 
-test("saved custom lines make it from six rosters to a verified final",()=>{
+for(const [format,stages,count] of [
+  ["pools-knockout",["pool","semi","final"],9],
+  ["round-robin",["pool"],15],
+  ["single-elimination",["opening","semi","final"],5],
+])test("six saved rosters to a verified winner in "+format,()=>{
   const org={organiser:true,person:"director"};
   let state=createPrivateRun("2027-01-02");
   assert.throws(()=>runCommand(state,{organiser:false,person:"not-the-director"},{action:"configure",rules:clubRules()}),/organiser/);
-  state=runCommand(state,org,{action:"configure",rules:clubRules()});
+  assert.throws(()=>runCommand(state,org,{action:"configure",rules:clubRules(),format:"unsupported"}),/format/);
+  state=runCommand(state,org,{action:"configure",rules:clubRules(),format});
   const apply=(action,fields={},actor=org)=>{state=runCommand(state,actor,{action,...fields});};
   assert.throws(()=>apply("check-in",{team:"Manshi"}),/captain/);
   const captains={};
@@ -37,7 +42,14 @@ test("saved custom lines make it from six rosters to a verified final",()=>{
   assert.equal(before.rules.slots[0].category,"any-singles");
   apply("lock-registration");
   assert.throws(()=>apply("configure",{rules:manshiRules()}),/locked/);
-  for(const stage of ["pool","semi","final"]){
+  assert.equal(privateView(state,org).format,format);
+  if(format==="single-elimination"){
+    const preview=privateView(state,org).bracket;
+    assert.equal(preview[2].sides[0].source,"Seed 1 · Bye");
+    assert.equal(preview[3].sides[0].source,"Seed 2 · Bye");
+    assert.deepEqual(preview[2].sides[1].from,"Q1");
+  }
+  for(const stage of stages){
     const ids=state.tournament.fixtures.filter(f=>f.stage===stage).map(f=>f.id);
     for(const fixture of ids){
       const match=state.tournament.fixtures.find(f=>f.id===fixture);
@@ -57,9 +69,18 @@ test("saved custom lines make it from six rosters to a verified final",()=>{
       }
       apply("verify",{fixture});
     }
-    if(stage!=="final")apply("advance");
+    if(stage!==stages.at(-1))apply("advance");
   }
-  assert.equal(privateView(state,org).champion,"Manshi");
+  const finished=privateView(state,org);
+  assert.equal(finished.champion,"Manshi");
+  assert.equal(finished.fixtures.length,count);
+  if(format==="round-robin"){
+    assert.equal(new Set(finished.fixtures.map(f=>f.teams.toSorted().join("|"))).size,15);
+    assert.equal(finished.standings.A.length,6);
+    assert.deepEqual(finished.standings.A.map(t=>t.played),[5,5,5,5,5,5]);
+    assert.deepEqual(finished.bracket,[]);
+    assert.throws(()=>apply("advance"),/advancing/);
+  }
 });
 
 test("a level even-line tie requires its own deciding score",()=>{
