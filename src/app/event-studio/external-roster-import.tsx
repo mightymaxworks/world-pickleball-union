@@ -59,7 +59,7 @@ export default function ExternalRosterImport({event,division,onDone,onCancel}:{e
     {error&&<p className="es-error" role="alert">{error}</p>}
     {preview&&<section aria-label="Roster preview">
       <h2>Review {preview.preview.length} {doubles?(preview.preview.length===1?"pair":"pairs"):(preview.preview.length===1?"player":"players")}</h2>
-      <p>Check names and pairs before confirming. The preview hasn’t changed the roster.</p>
+      <p>Check names and pairs before confirming. You can correct pinyin in the player list after importing. The preview hasn’t changed the roster.</p>
       <ul>{preview.preview.map((name,index)=><li key={index}>{name}</li>)}</ul>
     </section>}
     <div className="es-reg-actions">

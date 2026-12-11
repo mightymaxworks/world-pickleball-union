@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 const image=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=","base64");
@@ -239,6 +240,10 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     const selfBlocked=await request("/api/events/entries",{cookie:player,status:409,body:{event:event.slug,division:singles,action:"withdraw",id:singlesRow.id}});
     assert.match(selfBlocked.data.error,/draw is locked/i);
     assert.equal((await getRoster(singles)).find(r=>r.id===singlesRow.id).status,"confirmed");
+    // The lock-only stub above isn’t a complete tournament state. Remove it
+    // before testing the mixed division against the shared court scheduler.
+    await query("DELETE FROM wpu_tournament_run_audit WHERE event_id=? AND division_id=?",event.id,singles);
+    await query("DELETE FROM wpu_tournament_runs WHERE event_id=? AND division_id=?",event.id,singles);
     // An existing public event can have a new unpublished division. Opening its
     // player list should give a next step without publishing or opening entries.
     const mixed=randomUUID(), mixedName="Mixed Gender Doubles";
@@ -247,7 +252,7 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     const draftUpdate=await request("/api/event-studio",{cookie:organiser,body:{action:"save",id:event.id,revision:event.revision,
       draft:{...event.draft,venue:"Unpublished new venue",description:"Keep the new description",divisions:[
         ...event.draft.divisions.map(d=>d.id===division?{...d,capacity:16}:d),
-        {id:mixed,name:mixedName,kind:"mixed",format:"pools",capacity:8,entry:{mode:"open"}}]}}});
+        {id:mixed,name:mixedName,kind:"mixed",format:"round-robin",capacity:8,entry:{mode:"open"}}]}}});
     await request("/api/event-studio",{cookie:organiser,status:422,body:{action:"publish",id:event.id,revision:draftUpdate.data.event.revision,keepRegistered:"0".repeat(64)}});
     const enterPlayers=async()=>{
       if(targetWidth===390)await org.getByLabel("View",{exact:true}).selectOption({label:"Players"});
@@ -269,20 +274,31 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     const names=org.getByLabel("First Name",{exact:true});
     const surnames=org.getByLabel("Last Name",{exact:true});
     const genders=org.getByLabel("Gender",{exact:true});
-    await names.nth(0).fill("Test");
-    await surnames.nth(0).fill("Lead");
+    await names.nth(0).fill("小明");
+    await surnames.nth(0).fill("王");
     await genders.nth(0).selectOption("male");
     await names.nth(1).fill("Test");
     await surnames.nth(1).fill("Partner");
     await genders.nth(1).selectOption("female");
     await exact(org,"Save pair").click();
-    await exact(org,"Edit Test Lead / Test Partner").click();
+    await exact(org,"Edit 王小明 (Wang Xiaoming) / Test Partner").click();
+    await org.getByLabel(/^Pinyin spelling/).fill("Wang Xiao Ming");
     await surnames.nth(1).fill("Edited");
     await exact(org,"Save changes").click();
-    await org.getByText("Test Lead / Test Edited",{exact:true}).waitFor();
+    await org.getByText("王小明 (Wang Xiao Ming) / Test Edited",{exact:true}).waitFor();
     await exact(org,"Back to divisions").click();
+    await exact(org,"Import external roster for "+mixedName).click();
+    await org.getByLabel("Upload Excel or CSV",{exact:true}).setInputFiles(fileURLToPath(new URL("./fixtures/chinese-roster.xlsx",import.meta.url)));
+    await org.waitForFunction(()=>[...document.querySelectorAll("textarea")].some(el=>el.value.includes("歐陽")),null,{timeout:9000});
+    await exact(org,"Preview roster").click();
+    await org.getByText(/歐陽娜娜 \(Ouyang Nana\)/).waitFor();
+    await exact(org,"Confirm roster import").click();
     await exact(org,"Edit player list for "+mixedName).click();
-    await org.getByText("Test Lead / Test Edited",{exact:true}).waitFor();
+    await exact(org,"Edit 歐陽娜娜 (Ouyang Nana) / 单小青 (Shan Xiaoqing)").click();
+    await org.getByLabel(/^Pinyin spelling/).first().fill("Au Yeung Nana");
+    await exact(org,"Save changes").click();
+    await org.getByText("歐陽娜娜 (Au Yeung Nana) / 单小青 (Shan Xiaoqing)",{exact:true}).waitFor();
+    await org.getByText("王小明 (Wang Xiao Ming) / Test Edited",{exact:true}).waitFor();
     assert.equal((await query("SELECT count(*) count FROM wpu_event_registration WHERE event_id=? AND division_id=?",event.id,mixed))[0].count,0);
     assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",event.id))[0].published_revision,event.revision);
     await guest.goto(pub);
@@ -299,7 +315,7 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",event.id))[0].published_revision,event.revision);
     await exact(org,"Keep these settings and publish").click();
     await exact(org,"Edit player list for "+mixedName).click();
-    await org.getByText("Test Lead / Test Edited",{exact:true}).waitFor();
+    await org.getByText("王小明 (Wang Xiao Ming) / Test Edited",{exact:true}).waitFor();
     const saved=(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id))[0];
     assert.equal(saved.published_revision,draftUpdate.data.event.revision+1);
     assert.equal(saved.revision,saved.published_revision);
@@ -314,6 +330,29 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     assert.equal((await getRoster(singles)).find(r=>r.id===singlesRow.id).status,"confirmed");
     await guest.reload();
     await guest.getByRole("heading",{name:mixedName,exact:true}).waitFor();
+    const runPath="/api/event-studio/run", runScope={event:event.id,division:mixed,entrantKind:"doubles"};
+    let activeRun=(await request(runPath+"?"+new URLSearchParams(runScope),{cookie:organiser})).data.run;
+    assert.equal(activeRun.candidates.length,4);
+    const labels=activeRun.candidates.map(c=>c.label);
+    assert.ok(labels.includes("王小明 (Wang Xiao Ming) / Test Edited"));
+    assert.ok(labels.includes("歐陽娜娜 (Au Yeung Nana) / 单小青 (Shan Xiaoqing)"));
+    const matchAction=async(action,extra={})=>{
+      const result=await request(runPath,{cookie:organiser,body:{...runScope,action,revision:activeRun.revision,...extra}});
+      activeRun=result.data.run;
+    };
+    await matchAction("check-in",{ids:activeRun.candidates.map(c=>c.id)});
+    await matchAction("lock");
+    assert.deepEqual(new Set(activeRun.state.pairs.map(p=>p.label)),new Set(labels));
+    await matchAction("schedule",{start:"14:00",minutes:15,courts:["Court 1","Court 2"]});
+    const scheduledNames=activeRun.state.matches.flatMap(m=>[activeRun.state.pairs[m.a].label,activeRun.state.pairs[m.b].label]);
+    assert.ok(scheduledNames.includes("王小明 (Wang Xiao Ming) / Test Edited"));
+    assert.ok(scheduledNames.includes("歐陽娜娜 (Au Yeung Nana) / 单小青 (Shan Xiaoqing)"));
+    for(const match of [...activeRun.state.matches])await matchAction("score",{match:match.id,outcome:{kind:"score",a:11,b:5}});
+    await matchAction("publish",{confirmed:true});
+    await guest.goto(pub+"/results/"+mixed);
+    await guest.getByText("王小明 (Wang Xiao Ming)",{exact:true}).first().waitFor();
+    await guest.getByText("歐陽娜娜 (Au Yeung Nana)",{exact:true}).first().waitFor();
+    console.log("Verified manual and Excel pinyin, spelling corrections, draw and court labels, and public results.");
     console.log("Verified persisted publication status, organiser permission, partner replacement and reconfirmation, stale edit rejection, withdrawal audit and locked draw protection.");
     console.log("Verified public calendar, artwork draft/publish, community moderation/cancellation, official interest/approval without match access, Passport credential, doubles partner confirmation and singles waitlisting. No layout overflow at 390px and 1440px.");
   } finally {await browser.close();}

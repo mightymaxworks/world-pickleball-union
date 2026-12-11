@@ -2,12 +2,13 @@
 
 import { useEffect,useRef,useState } from "react";
 import { isSinglesKind } from "@/lib/events/competition";
-import type { PlayerDetails } from "@/lib/entries/external-csv";
+import { isChineseName, type PlayerDetails } from "@/lib/entries/external-csv";
 
-type Entry={id:string;label:string;players:{key:string;name:string;details?:PlayerDetails;passportCode?:string}[]};
-type Roster={version:string;locked:boolean;privateList?:boolean;entries:Entry[];players:{key:string;name:string}[]};
-type Draft={firstName:string;lastName:string;gender:string;birthDate:string;reference:string;existing:string;passportCode:string};
-const empty=():Draft=>({firstName:"",lastName:"",gender:"",birthDate:"",reference:"",existing:"",passportCode:""});
+type PlayerName={key:string;name:string;displayName:string;pinyinOverride?:string;suggestedPinyin?:string};
+type Entry={id:string;label:string;players:(PlayerName&{details?:PlayerDetails;passportCode?:string})[]};
+type Roster={version:string;locked:boolean;privateList?:boolean;entries:Entry[];players:PlayerName[]};
+type Draft={firstName:string;lastName:string;gender:string;birthDate:string;reference:string;existing:string;passportCode:string;pinyinOverride:string;suggestedPinyin:string};
+const empty=():Draft=>({firstName:"",lastName:"",gender:"",birthDate:"",reference:"",existing:"",passportCode:"",pinyinOverride:"",suggestedPinyin:""});
 const endpoint="/api/event-studio/entries";
 
 export default function ExternalRosterEditor({event,division,startAdd,onDone,onClose}:{event:string;division:{id:string;name:string;kind:string};startAdd:boolean;onDone:(message:string)=>void;onClose:()=>void}){
@@ -38,16 +39,16 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
   function choose(entry?:Entry){
     select(entry?.id??"new");setMessage("");setError("");confirmRemove(undefined);
     setDraft(entry?entry.players.map(p=>{
-      if(p.details)return {...empty(),...p.details,gender:p.details.gender??"",birthDate:p.details.birthDate??"",passportCode:p.passportCode??""};
-      return {...empty(),existing:p.key,passportCode:p.passportCode??""};
+      if(p.details)return {...empty(),...p.details,gender:p.details.gender??"",birthDate:p.details.birthDate??"",passportCode:p.passportCode??"",pinyinOverride:p.pinyinOverride??"",suggestedPinyin:p.suggestedPinyin??""};
+      return {...empty(),existing:p.key,passportCode:p.passportCode??"",pinyinOverride:p.pinyinOverride??"",suggestedPinyin:p.suggestedPinyin??""};
     }):blank());
   }
   async function save(addAnother=false,remove?:Entry){
     if(!roster||pending.current||roster.locked)return;
     pending.current=true;setBusy(true);setError("");setMessage("");
     const entry=remove?.id??(selection==="new"?undefined:selection);
-    const players=draft.map(p=>p.existing?{existing:p.existing}:
-      {firstName:p.firstName,lastName:p.lastName,gender:p.gender,birthDate:p.birthDate,reference:p.reference,passportCode:p.passportCode});
+    const players=draft.map(p=>p.existing?{existing:p.existing,pinyinOverride:p.pinyinOverride}:
+      {firstName:p.firstName,lastName:p.lastName,gender:p.gender,birthDate:p.birthDate,reference:p.reference,passportCode:p.passportCode,pinyinOverride:p.pinyinOverride});
     try{
       const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({event,division:division.id,version:roster.version,entry:entry??undefined,action:remove?"remove-external":"save-external",players})});
@@ -93,14 +94,17 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
     }}>
       {draft.map((p,i)=><fieldset className="es-fields" key={i} disabled={busy}>
         {count===2&&<legend>Player {i+1}</legend>}
-        {!!roster.players.length&&<label>Use an existing event player<select aria-label="Use an existing event player" value={p.existing} onChange={e=>change(i,{existing:e.target.value})}>
+        {!!roster.players.length&&<label>Use an existing event player<select aria-label="Use an existing event player" value={p.existing} onChange={e=>{
+          const existing=e.target.value,x=roster.players.find(player=>player.key===existing);
+          change(i,{existing,pinyinOverride:x?.pinyinOverride??"",suggestedPinyin:x?.suggestedPinyin??""});
+        }}>
           <option value="">Enter player details</option>
-          {roster.players.map(x=><option value={x.key} key={x.key}>{x.name}{roster.players.some(q=>q.key!==x.key&&q.name===x.name)?" · "+(roster.players.filter(q=>q.name===x.name).findIndex(q=>q.key===x.key)+1):""}</option>)}
+          {roster.players.map(x=><option value={x.key} key={x.key}>{x.displayName}{roster.players.some(q=>q.key!==x.key&&q.name===x.name)?" · "+(roster.players.filter(q=>q.name===x.name).findIndex(q=>q.key===x.key)+1):""}</option>)}
         </select></label>}
         {!p.existing&&<>
           <div className="es-pair">
-            <label>First Name<input required maxLength={50} value={p.firstName} onChange={e=>change(i,{firstName:e.target.value})}/></label>
-            <label>Last Name<input required maxLength={50} value={p.lastName} onChange={e=>change(i,{lastName:e.target.value})}/></label>
+            <label>First Name<input required maxLength={50} value={p.firstName} onChange={e=>change(i,{firstName:e.target.value,pinyinOverride:"",suggestedPinyin:""})}/></label>
+            <label>Last Name<input required maxLength={50} value={p.lastName} onChange={e=>change(i,{lastName:e.target.value,pinyinOverride:"",suggestedPinyin:""})}/></label>
           </div>
           <div className="es-pair">
             <label>Gender<select aria-label="Gender" value={p.gender} onChange={e=>change(i,{gender:e.target.value})}>
@@ -110,6 +114,11 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
           </div>
           {!editing&&<label>External Player ID <small>(optional)</small><input maxLength={48} value={p.reference} onChange={e=>change(i,{reference:e.target.value})}/></label>}
         </>}
+        {isChineseName(p.existing?(roster.players.find(x=>x.key===p.existing)?.name??""):p.firstName+" "+p.lastName)&&
+          <label>Pinyin spelling <small>(optional)</small>
+            <input maxLength={120} value={p.pinyinOverride} placeholder={p.suggestedPinyin||"Automatic"} spellCheck={false} onChange={e=>change(i,{pinyinOverride:e.target.value})}/>
+            <small>Leave blank to use automatic pinyin in brackets.</small>
+          </label>}
         {!p.existing&&<label>Passport player ID <small>(optional, if they already entered this event online)</small>
           <input maxLength={64} value={p.passportCode} onChange={e=>change(i,{passportCode:e.target.value})}/>
         </label>}

@@ -1,6 +1,7 @@
 export type PlayerDetails={firstName:string;lastName:string;gender:"male"|"female"|null;birthDate:string|null};
 export type ExternalPlayer={reference:string;name:string;details?:PlayerDetails};
 export const ORGANISER_CSV_HEADER="first_name,last_name,gender,date_of_birth,player_id,team_id";
+export const isChineseName=(value:string)=>/^\p{Script=Han}+(?:\s+\p{Script=Han}+)*$/u.test(value.trim());
 export const playerReference=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}$/;
 export function playerDetails(raw:unknown):PlayerDetails|null {
   if(!raw||typeof raw!=="object")return null;
