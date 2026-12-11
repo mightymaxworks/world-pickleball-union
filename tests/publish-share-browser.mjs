@@ -23,7 +23,7 @@ try{
     const create=await ctx.request.post(base+"/api/event-studio",{headers:{Origin:base},data:{action:"create",organisation:organisations[0].id,
       draft:{title,date:"2030-05-25",venue:"Test venue",timezone:"UTC",description:"",activities:[],divisions:[
         {id,name:"Club doubles",kind:"doubles",format:"pools",capacity:8,entry:{mode:"open"}},
-        {id:singles,name:"Men’s Singles",kind:"mens-singles",format:"double-elimination",capacity:8,entry:{mode:"open"}},
+        {id:singles,name:"Men’s Singles",kind:"mens-singles",format:"pools",capacity:8,entry:{mode:"open"}},
       ]}}});
     assert.equal(create.status(),201,await create.text());
     const {event}=await create.json(), publicURL=base+"/events/"+event.slug;
@@ -121,7 +121,9 @@ try{
     await publicPage.getByRole("heading",{name:title,exact:true}).waitFor();
     await publicPage.getByText("Registration not open",{exact:true}).waitFor();
     await button("Live").click();
-    await liveReadiness.getByText("Registration has not been opened.",{exact:true}).waitFor();
+    const doublesReadiness=liveReadiness.getByRole("listitem").filter({hasText:"Club doubles"});
+    await doublesReadiness.getByText("Not set up",{exact:true}).waitFor();
+    await doublesReadiness.getByText("Set up Passport registration or add an organiser roster before going live.",{exact:true}).waitFor();
     await liveReadiness.getByText("Live singles isn’t enabled for this event.").waitFor();
     await liveReadiness.getByRole("listitem").filter({hasText:"Club doubles"}).getByRole("button",{name:"Review setup"}).click();
     await page.getByLabel("Entry deadline date").fill("2030-05-24");

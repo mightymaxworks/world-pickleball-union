@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { accessEmail, controlConfig, identityMatchesAccess } from "@/lib/control/access";
+import { queryD1 } from "@/lib/supporters-db";
+import { staffScope } from "@/lib/public-events/service";
 import { signedInAccount } from "@/lib/control/http";
 import { hasAffiliationRole } from "@/lib/control/affiliations";
 import { federationAdminScopes, federationPilotEnabled } from "@/lib/federations/service";
@@ -50,6 +52,7 @@ export default async function ControlPage({searchParams}: {searchParams: Promise
     hasAffiliationRole(staff.account).catch(() => false),
     canReviewSanctions(staff).catch(() => false),
   ]) : [[],false,false,false,false] as const;
+  const publicReview=staff && (await queryD1(`SELECT 1 WHERE ${staffScope}`,[staff.account,staff.email]).catch(()=>[])).length>0;
   const network = intake && activation;
   const allowed = {
     overview:network, requests:intake, organisations:network, activity:network, competition,
@@ -64,6 +67,7 @@ export default async function ControlPage({searchParams}: {searchParams: Promise
     <header className="wc-header"><Image src="/brand/wpu-logo-approved.png" alt="World Pickleball Union" width={150} height={50} unoptimized /><Link href="/passport">Player Passport</Link></header>
     <div className="wc-content wc-operations">
       <p className="wc-label">Operations</p><h1>WPU Control</h1>
+      {publicReview&&<Link className="wc-link-button" href="/control/public-events">Public event and officiating review</Link>}
       {!email ? <section className="wc-box">
         <h2>Staff verification required</h2>
         <p>Open this workspace through the WPU staff access portal. A WPU member sign-in on its own does not grant staff access.</p>

@@ -35,7 +35,7 @@ export default async function MyEntries(){
     {confirmed.length>0&&assignments===null&&<p role="status">Court assignments are temporarily unavailable. Try refreshing the schedule.</p>}
     {!account?<Link className="es-primary" href="/join?mode=login">Sign in to WPU</Link>:
       !ready?<p>Tournament entries are temporarily unavailable.</p>:
-      !entries.length?<div><p>No tournament entries yet.</p><Link className="es-primary" href="/competitions">Find a competition</Link></div>:<ul className="es-entry-list">{ordered.map(entry=>{
+      !entries.length?<div><p>No tournament entries yet.</p><Link className="es-primary" href="/events">Find an event</Link></div>:<ul className="es-entry-list">{ordered.map(entry=>{
       const match=assignments?.get(entry.id);
       const change=updates?.get(entry.id)?.[0];
       const verified=entry.status==="confirmed"&&results.has(entry.eventSlug+"/"+entry.divisionId);

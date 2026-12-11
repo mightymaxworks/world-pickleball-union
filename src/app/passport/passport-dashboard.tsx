@@ -282,7 +282,15 @@ export default function PassportDashboard() {
                 <div className="pp-record">
                   <h3>Official rankings</h3><p>WPU has not published official rankings yet.</p>
                 </div>
-                <Link className="pp-link" href="/competitions">Explore WPU competitions <Icon name="arrow" /></Link>
+                <Link className="pp-link" href="/events">Explore the events calendar <Icon name="arrow" /></Link>
+              </section>
+
+              <section className="pp-panel" aria-labelledby="pp-official-title">
+                <div className="pp-section-title"><div><p className="pp-eyebrow">Match officials</p><h2 id="pp-official-title">Officiating</h2></div></div>
+                {passport.officiating&&<p>{passport.officiating.state==="approved"?
+                  "WPU "+(passport.officiating.credential==="referee"?"Referee":"Score Reporter"):
+                  passport.officiating.state==="pending"?"Application under review":"Application not approved"}</p>}
+                <Link className="pp-link" href="/officiating">{passport.officiating?"Official application and credentials":"Become a WPU Official"} <Icon name="arrow" /></Link>
               </section>
 
               <section className="pp-panel" aria-labelledby="pp-affiliation-title">

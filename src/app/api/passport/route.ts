@@ -53,12 +53,13 @@ export async function GET() {
        ORDER BY m.valid_from IS NULL, m.valid_from, m.id LIMIT 1`, [accountId]);
     if (!rows.length) return failure("Passport unavailable", 404);
     const row = rows[0];
-    const [affiliations,sportingRecord] = await Promise.all([queryD1(
+    const [affiliations,sportingRecord,[officiating]] = await Promise.all([queryD1(
       `SELECT o.id,o.name,o.organisation_type,m.status,m.valid_from,m.valid_until
        FROM wpu_accounts a JOIN wpu_memberships m ON m.person_id=a.person_id
        JOIN wpu_organisations o ON o.id=m.organisation_id
        WHERE a.id=? AND a.status='active' AND m.membership_type='organisation'
-       ORDER BY o.name,m.created_at DESC,m.id`, [accountId]),passportSportingRecord(accountId).catch(()=>null)]);
+       ORDER BY o.name,m.created_at DESC,m.id`, [accountId]),passportSportingRecord(accountId).catch(()=>null),
+      queryD1("SELECT state,credential FROM wpu_official_applications WHERE account_id=?",[accountId]).catch(()=>[])]);
     return NextResponse.json({
       passport: {
         ...profileFromRow(row),
@@ -69,6 +70,7 @@ export async function GET() {
         emailVerified: Number(row.email_verified) === 1,
         ...(controlConfig() ? { affiliationRequestsEnabled: true } : {}),
         sportingRecord,
+        ...(officiating ? {officiating} : {}),
         affiliations: affiliations.map(a => ({
           organisationId: a.id, name: a.name, type: a.organisation_type, status: a.status,
           validFrom: a.valid_from, validUntil: a.valid_until,

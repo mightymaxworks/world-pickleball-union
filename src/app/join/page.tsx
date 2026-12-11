@@ -1,3 +1,4 @@
+import { isEventSlug } from "@/lib/events/model";
 import { entryReturnPath } from "@/lib/entries/model";
 import { controlConfig } from "@/lib/control/access";
 import { federationPilotEnabled, federationPortal } from "@/lib/federations/service";
@@ -10,5 +11,5 @@ export default async function MembershipPage({ searchParams }: { searchParams: P
   const { federation, mode, from, event, division, invite } = await searchParams;
   const returnToFederation = isFederationSlug(federation) && federationPilotEnabled() && controlConfig()
     && await federationPortal(federation, null).catch(() => null) ? federation : null;
-  return <MembershipForm federation={returnToFederation} eventStudio={!returnToFederation && from === "event-studio"} entryPath={!returnToFederation&&from==="match-official"?"/event-studio/official":from==="event-entry"?entryReturnPath(event,division,invite):null} passportClaim={from==="passport-claim"} initialMode={mode === "login" ? "login" : "register"} />;
+  return <MembershipForm federation={returnToFederation} eventStudio={!returnToFederation && from === "event-studio"} entryPath={!returnToFederation&&from==="match-official"?"/event-studio/official":from==="event-entry"?entryReturnPath(event,division,invite):from==="community-event"?"/events/submit":from==="official-application"?"/officiating"+(isEventSlug(event)?"?event="+event:""):null} passportClaim={from==="passport-claim"} initialMode={mode === "login" ? "login" : "register"} />;
 }

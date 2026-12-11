@@ -507,7 +507,7 @@ export default function Studio({organisations,initialEvents,connected=false,guid
     </fieldset>
   </div>;
   if(!useConnected)return editor;
-  return <ConnectedWorkspace title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions} mode={mode}
+  return <ConnectedWorkspace presentationPath={current?"/event-studio/public-page/"+current.id:undefined} title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions} mode={mode}
     view={workspaceView} rehearsalNeedsSetup={rehearsalNeedsSetup} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
     milestones={summary} showNewton={!teamPractice}
     guided={guided}
