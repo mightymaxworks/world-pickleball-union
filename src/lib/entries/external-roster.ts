@@ -7,9 +7,10 @@ import { externalRosterEnabled, type Entrant } from "../tournaments/entrant.ts";
 import { MIN_PAIRS, MAX_PAIRS } from "../tournaments/round-robin.ts";
 import { MIN_POOL_PAIRS, MAX_POOL_PAIRS } from "../tournaments/live-pools.ts";
 import { canRegisterDivision,meetsMinimumAge } from "./model.ts";
-import { parseExternalCsv,playerDetails,playerReference,type PlayerDetails } from "./external-csv.ts";
+import { rosterPlayerName } from "./chinese-name.ts";
+import { isChineseName, parseExternalCsv,playerDetails,playerReference,type PlayerDetails } from "./external-csv.ts";
 
-type PrivatePlayer={key:string;name:string;details?:PlayerDetails;passport?:{person:string;code:string}};
+type PrivatePlayer={key:string;name:string;details?:PlayerDetails;pinyinOverride?:string;passport?:{person:string;code:string}};
 export type ExternalEntrant=Entrant&{players:PrivatePlayer[];batch?:string};
 type StoredRoster={divisionId:string;receipt:string;entries:ExternalEntrant[]};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -34,7 +35,7 @@ export async function externalSinglesInUse(event:string) {
 export async function readExternalRoster(account:string,event:string,division?:string){
   const rows=await queryD1(`SELECT x.division_id,x.receipt,x.entries_json FROM wpu_event_external_rosters x JOIN wpu_studio_events e ON e.id=x.event_id
     WHERE e.id=? AND ${organiserPredicate("e.organisation_id")} ${division?"AND x.division_id=?":""} ORDER BY x.division_id COLLATE BINARY`,[event,account,...(division?[division]:[])]);
-  return rows.map(r=>({divisionId:String(r.division_id),receipt:String(r.receipt),entries:JSON.parse(String(r.entries_json)) as ExternalEntrant[]}));
+  return rows.map(r=>({divisionId:String(r.division_id),receipt:String(r.receipt),entries:(JSON.parse(String(r.entries_json)) as ExternalEntrant[]).map(e=>({...e,label:rosterLabel(e.players)}))}));
 }
 export async function organiserRosterEditingReady(){
   const [row]=await queryD1("SELECT 1 AS ok FROM sqlite_master WHERE type='trigger' AND name='wpu_external_roster_edit_before_lock'");
@@ -57,8 +58,9 @@ export const externalRosterReceiptSQL=(alias:string)=>`(SELECT json_group_array(
   (SELECT division_id,receipt FROM wpu_event_external_rosters WHERE event_id=${alias}.id ORDER BY division_id COLLATE BINARY))`;
 const rosterVersion=(rows:StoredRoster[])=>JSON.stringify(rows.map(r=>[r.divisionId,r.receipt]));
 const editableError="The roster or division changed while you were editing. Reopen the roster and review the latest entries. No change was saved.";
+const rosterLabel=(players:PrivatePlayer[])=>players.map(p=>rosterPlayerName(p).displayName).join(" / ");
 const makeEntry=(players:PrivatePlayer[],id=randomUUID() as string,batch?:string):ExternalEntrant=>
-  ({id,label:players.map(p=>p.name).join(" / "),players,...(batch?{batch}:{})});
+  ({id,label:rosterLabel(players),players,...(batch?{batch}:{})});
 const present=(p:PrivatePlayer,q:PrivatePlayer)=>p.name===q.name&&
   (!p.details?.gender||!q.details?.gender||p.details.gender===q.details.gender)&&
   (!p.details?.birthDate||!q.details?.birthDate||p.details.birthDate===q.details.birthDate);
@@ -145,11 +147,13 @@ export async function importExternalRoster(account:string,event:EventRecord,divi
       const existing=allPlayers.get(p.key);
       if(existing&&!present(p,existing))return bad(422,"A player ID has a different name or eligibility details in another entry. Check the CSV.");
       if(currentPlayers.has(p.key))return bad(422,p.name+" is already entered in this division.");
+      if(existing?.pinyinOverride)p.pinyinOverride=existing.pinyinOverride;
       if(existing?.details){
         p.details={...existing.details,gender:existing.details.gender??p.details?.gender??null,
           birthDate:existing.details.birthDate??p.details?.birthDate??null};
       }
     }
+    e.label=rosterLabel(e.players);
     const reason=validatePlayers(e.players,division,ctx.date);
     if(reason)return bad(422,reason);
   }
@@ -167,9 +171,9 @@ export async function organiserExternalRoster(account:string,event:EventRecord,d
   const players=new Map<string,PrivatePlayer>();
   for(const row of ctx.rows)for(const entry of row.entries)for(const p of entry.players)players.set(p.key,p);
   const entries=(ctx.current?.entries??[]).map(e=>({id:e.id,label:e.label,players:e.players.map(({passport,...p})=>({
-    ...p,...(passport?{passportCode:passport.code}:{})}))}));
+    ...p,...rosterPlayerName(p),...(passport?{passportCode:passport.code}:{})}))}));
   return {ok:true as const,locked:ctx.locked,privateList:ctx.privateList,version:hash([event.revision,rosterVersion(ctx.rows)]),entries,
-    players:[...players.values()].map(({key,name})=>({key,name})).sort((a,b)=>a.name.localeCompare(b.name))};
+    players:[...players.values()].map(p=>({key:p.key,name:p.name,...rosterPlayerName(p),pinyinOverride:p.pinyinOverride})).sort((a,b)=>a.name.localeCompare(b.name))};
 }
 export async function editExternalRoster(account:string,event:EventRecord,divisionId:string,command:Record<string,unknown>){
   const ctx=await context(account,event,divisionId);
@@ -200,13 +204,22 @@ export async function editExternalRoster(account:string,event:EventRecord,divisi
         if(typeof reference!=="string"||reference&&!playerReference.test(reference))return bad(422,"Use letters, numbers, dots, dashes or underscores for the player ID.");
         if(old&&reference)return bad(422,"The player ID cannot change during an edit. Use the existing player picker to replace this slot.");
         const key=old?.key??"external:"+hash([event.id,reference?reference.toLowerCase():randomUUID()]);
-        p={key,name:details.firstName+" "+details.lastName,details,passport:old?.passport};
+        p={key,name:details.firstName+" "+details.lastName,details,passport:old?.passport,pinyinOverride:old?.pinyinOverride};
         if(!old&&pool.has(key))return bad(422,"That player ID is already in this event. Select the existing player instead.");
         if(old&&ctx.rows.some(r=>r.entries.some(e=>e.id!==entries[index].id&&e.players.some(q=>q.key===old.key)))&&
           (old.name!==p.name||JSON.stringify(old.details)!==JSON.stringify(details)))
           return bad(422,"This player is used in another entry. Keep their existing details or select a different player for this slot.");
       }
       if(!p)return bad(422,"Choose an existing player from this event.");
+      if(input.pinyinOverride!==undefined){
+        const value=typeof input.pinyinOverride==="string"?input.pinyinOverride.trim():null;
+        if(value===null||value.length>120||value&&!/^[\p{Script=Latin}][\p{Script=Latin}\p{M} '’-]*$/u.test(value))
+          return bad(422,"Use Latin letters, spaces, apostrophes or hyphens for pinyin. Leave it blank to use automatic spelling.");
+        if(value&&!isChineseName(p.name))return bad(422,"A pinyin spelling can only be added to a Chinese name.");
+        p={...p,pinyinOverride:value||undefined};
+      }else if(!isChineseName(p.name)&&p.pinyinOverride){
+        p={...p,pinyinOverride:undefined};
+      }
       if(input.passportCode!==undefined){
         if(typeof input.passportCode!=="string"||input.passportCode.length>64)return bad(422,"Enter a valid Passport player ID.");
         const code=input.passportCode.trim().toUpperCase();

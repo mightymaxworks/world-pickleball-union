@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { externalRosterReady, privateRosterReady, readExternalRoster } from "./external-roster.ts";
+import { rosterPlayerName } from "./chinese-name.ts";
 import { batchD1, queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { parseDraft } from "../events/model.ts";
@@ -209,7 +210,7 @@ export async function organiserEntryList(account:string,eventId:string,divisionI
   if(registered&&Number(registered.closes_at)===0){
     const entries=(await readExternalRoster(account,eventId,divisionId))[0]?.entries??[];
     return {more:entries.length>offset+50,items:entries.slice(offset,offset+50).map(e=>({
-      id:e.id,status:"confirmed" as const,lead:e.players[0].name,partner:e.players[1]?.name??null,holdUntil:null}))};
+      id:e.id,status:"confirmed" as const,lead:rosterPlayerName(e.players[0]).displayName,partner:e.players[1]?rosterPlayerName(e.players[1]).displayName:null,holdUntil:null}))};
   }
   await reconcile(eventId,divisionId);
   const editable=await entryAdminReady();
@@ -238,7 +239,7 @@ export async function rehearsalRoster(account:string,eventId:string) {
   if(hasExternal||await privateRosterReady()&&await externalRosterReady(eventId)){
     for(const division of await readExternalRoster(account,eventId))for(const entry of division.entries){
       const [lead,partner]=entry.players;
-      rows.push({id:entry.id,division_id:division.divisionId,lead_id:lead.passport?.person??lead.key,partner_id:partner?.passport?.person??partner?.key,lead:lead.name,partner:partner?.name});
+      rows.push({id:entry.id,division_id:division.divisionId,lead_id:lead.passport?.person??lead.key,partner_id:partner?.passport?.person??partner?.key,lead:rosterPlayerName(lead).displayName,partner:partner?rosterPlayerName(partner).displayName:undefined});
     }
   }
   if(rows.length>6000)return null;
