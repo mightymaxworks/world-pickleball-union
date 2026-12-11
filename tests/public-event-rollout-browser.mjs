@@ -213,7 +213,7 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     if(targetWidth===390){
       const view=org.getByLabel("View",{exact:true});
       await view.selectOption({label:"Players"});
-    }else await org.getByRole("button",{name:/^Players/}).click();
+    }else await org.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Players/}).click();
     await exact(org,"Manage entries for Open Doubles").click();
     await org.getByRole("button",{name:/^Replace partner for /}).click();
     await exact(org,"Create replacement invitation").click();
@@ -243,11 +243,15 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     // player list should give a next step without publishing or opening entries.
     const mixed=randomUUID(), mixedName="Mixed Gender Doubles";
     globalThis[Symbol.for("__cloudflare-context__")].env.WPU_EXTERNAL_ROSTER_EVENT_ID=event.id;
+    const registeredBefore=await query("SELECT * FROM wpu_event_registration WHERE event_id=? ORDER BY division_id",event.id);
     const draftUpdate=await request("/api/event-studio",{cookie:organiser,body:{action:"save",id:event.id,revision:event.revision,
-      draft:{...event.draft,divisions:[...event.draft.divisions,{id:mixed,name:mixedName,kind:"mixed",format:"pools",capacity:8,entry:{mode:"open"}}]}}});
+      draft:{...event.draft,venue:"Unpublished new venue",description:"Keep the new description",divisions:[
+        ...event.draft.divisions.map(d=>d.id===division?{...d,capacity:16}:d),
+        {id:mixed,name:mixedName,kind:"mixed",format:"pools",capacity:8,entry:{mode:"open"}}]}}});
+    await request("/api/event-studio",{cookie:organiser,status:422,body:{action:"publish",id:event.id,revision:draftUpdate.data.event.revision,keepRegistered:"0".repeat(64)}});
     const enterPlayers=async()=>{
       if(targetWidth===390)await org.getByLabel("View",{exact:true}).selectOption({label:"Players"});
-      else await org.getByRole("button",{name:/^Players/}).click();
+      else await org.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Players/}).click();
     };
     await org.goto(base+"/event-studio");
     await org.getByRole("button",{name:new RegExp(title)}).click();
@@ -262,10 +266,23 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     assert.equal(await guest.getByRole("heading",{name:mixedName,exact:true}).count(),0);
     await exact(org,"Review and publish").click();
     await exact(org,"Publish and return to players").click();
+    await org.getByRole("heading",{name:"Keep the settings players signed up for",exact:true}).waitFor();
+    await org.getByText("Venue · Harbour Test Courts",{exact:true}).waitFor();
+    await org.getByText("Open Doubles · registered division settings",{exact:true}).waitFor();
+    assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",event.id))[0].published_revision,event.revision);
+    await exact(org,"Keep these settings and publish").click();
     await org.getByRole("heading",{name:mixedName,exact:true}).waitFor();
     await org.getByLabel("First Name",{exact:true}).first().waitFor();
     await layout(org,"Player list after publishing");
-    assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",event.id))[0].published_revision,draftUpdate.data.event.revision);
+    const saved=(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id))[0];
+    assert.equal(saved.published_revision,draftUpdate.data.event.revision+1);
+    assert.equal(saved.revision,saved.published_revision);
+    const kept=JSON.parse(saved.draft_json);
+    assert.equal(kept.venue,"Harbour Test Courts");
+    assert.equal(kept.description,"Keep the new description");
+    assert.equal(kept.divisions.find(d=>d.id===division).capacity,8);
+    assert.deepEqual(await query("SELECT * FROM wpu_event_registration WHERE event_id=? ORDER BY division_id",event.id),registeredBefore);
+    assert.equal((await getRoster(singles)).find(r=>r.id===singlesRow.id).status,"confirmed");
     assert.equal((await query("SELECT count(*) count FROM wpu_event_registration WHERE event_id=? AND division_id=?",event.id,mixed))[0].count,0);
     await guest.reload();
     await guest.getByRole("heading",{name:mixedName,exact:true}).waitFor();

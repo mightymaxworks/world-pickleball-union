@@ -5,7 +5,7 @@ import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, type Activity, type ActivityKind, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
+import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, type Activity, type ActivityKind, type PublishRecovery, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
 import { divisionKinds, drawFormats, isSinglesKind, newDivision, type DivisionKind } from "@/lib/events/competition";
 import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
@@ -99,6 +99,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [confirmation,setConfirmation]=useState<"publish"|"unpublish"|null>(null);
   const [review,setReview]=useState(false);
   const [rosterReview,setRosterReview]=useState<RosterStep>();
+  const [publishRecovery,setPublishRecovery]=useState<PublishRecovery>();
   const [confirmDelete,setConfirmDelete]=useState(false);
   const reviewHeading=useRef<HTMLHeadingElement>(null);
   const toolbar=useRef<HTMLDivElement>(null);
@@ -201,7 +202,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     if (draft.activities.length>=MAX_ACTIVITIES) return;
     const a=activity(kind);change("activities",[...draft.activities,a]);setOpenActivity(a.id);
   }
-  async function save(action:"create"|"save"|"publish"|"unpublish",background=false,starting?:EventDraft) {
+  async function save(action:"create"|"save"|"publish"|"unpublish",background=false,starting?:EventDraft,keepRegistered?:string) {
     if (mutation.current) return;
     const isDraft=action==="save"||action==="create";
     const parsed=starting?parseDraft(starting):cleanDraft;
@@ -210,14 +211,24 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     if(background)setSavingDraft(true);else{setBusy(true);setMessage("");setError("");setConfirmation(null);}
     if(isDraft)setDraftSaveError("");
     try {
-      const request=action==="create" ? {action,organisation,draft:parsed} : {action,id:current?.id,revision:current?.revision,...(action==="save"?{draft:cleanDraft}:{})};
+      const request=action==="create" ? {action,organisation,draft:parsed} : {action,id:current?.id,revision:current?.revision,...(action==="save"?{draft:cleanDraft}:{}),...(keepRegistered?{keepRegistered}:{})};
       const response=await fetch("/api/event-studio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
       const json=await response.json();
-      if (!response.ok) throw new Error(json.error || "The change was not saved.");
+      if (!response.ok){
+        if(action==="publish"){
+          setPublishRecovery(json.recovery);
+          if(json.recovery){
+            requestAnimationFrame(()=>document.getElementById("es-keep-registered")?.focus());
+            return;
+          }
+        }
+        throw new Error(json.error || "The change was not saved.");
+      }
       const event=json.event as EventRecord;
       setEvents(xs=>[event,...xs.filter(x=>x.id!==event.id)]);
       // Unpublishing uses the saved event but must not discard unsaved editor changes.
       setCurrent(event);
+      if(keepRegistered){setDraft(event.draft);setPublishRecovery(undefined);}
       if(action==="create"){setDraft(event.draft);if(starting)setSection("overview");}
       if(background)return;
       if(connected&&action==="publish"){
@@ -259,7 +270,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     if(!connected)window.scrollTo({top:0});
   }
   function openReview() {
-    setRosterReview(undefined);setError("");setReview(true);setConfirmation(null);
+    setRosterReview(undefined);setPublishRecovery(undefined);setError("");setReview(true);setConfirmation(null);
     toolbar.current?.parentElement?.scrollIntoView({block:"start"});
     if(review) reviewHeading.current?.focus({preventScroll:true});
   }
@@ -268,7 +279,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   }
   function closeReview() {
     if(rosterReview)requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>("#es-roster-publish")?.closest("section")?.querySelector("button")?.focus());
-    setRosterReview(undefined);setReview(false);setConfirmation(null);
+    setRosterReview(undefined);setPublishRecovery(undefined);setReview(false);setConfirmation(null);
     toolbar.current?.querySelector<HTMLButtonElement>(".es-review-trigger")?.focus({preventScroll:true});
   }
   function openRehearsal(plan?:string,initial?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean}){
@@ -437,8 +448,14 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {review && <section id="es-publication-review" className="es-publish" aria-labelledby="es-review-heading"><div>
       <p className="es-kicker">Review &amp; publish</p>
       <h2 id="es-review-heading" ref={reviewHeading} tabIndex={-1}>{rosterReview?"Publish the latest event page":"Public event page"}</h2>
-      <p>{isPublic ? isCurrent?"Published. Visitors can see this version.":"Published. Visitors still see the previous version until you publish your draft changes." : "Not published. Visitors cannot see this event yet."}</p>
-      {rosterReview?<p>This updates the public page for the whole event. You’ll return to {rosterReview.name}. Registration won’t change and the tournament won’t start.</p>:<p>Publishing does not open registration. Eligible Local Open divisions are sanctioned at T5.</p>}
+      {!publishRecovery&&<p>{isPublic ? isCurrent?"Published. Visitors can see this version.":"Published. Visitors still see the previous version until you publish your draft changes." : "Not published. Visitors cannot see this event yet."}</p>}
+      {publishRecovery&&<section aria-labelledby="es-keep-registered">
+        <h3 id="es-keep-registered" tabIndex={-1}>Keep the settings players signed up for</h3>
+        <p>The public page hasn’t changed. To publish, keep these settings and replace the draft edits to them.</p>
+        <ul>{publishRecovery.keep.map(item=><li key={item}>{item}</li>)}</ul>
+        <p>Your other edits, including any new divisions, will be published. No entries will be removed and registration won’t open.</p>
+      </section>}
+      {!publishRecovery&&(rosterReview?<p>This updates the public page for the whole event. You’ll return to {rosterReview.name}. Registration won’t change and the tournament won’t start.</p>:<p>Publishing does not open registration. Eligible Local Open divisions are sanctioned at T5.</p>)}
       {issues.length>0 && <><h3>Before you can publish</h3><ul>{issues.map((i,index)=><li key={index}>{i}</li>)}</ul></>}
       {(!current || dirty) && <p>The event needs a saved draft before publishing.</p>}
       {isPublic && <Link className="es-live-link" href={"/events/"+current.slug} target="_blank" rel="noopener">Open public page</Link>}
@@ -447,7 +464,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         <button className="es-back" disabled={busy} onClick={closeReview}>{rosterReview?"Back to player list":"Close review"}</button>
         {isPublic && !rosterReview && <button className="es-secondary" disabled={busy} onClick={()=>setConfirmation("unpublish")}>Take offline</button>}
         {!isCurrent && (!current || dirty) && <button className="es-secondary" disabled={busy} onClick={()=>void save(current?"save":"create")}>Save event draft</button>}
-        {!isCurrent && <button className="es-primary" disabled={busy || savingDraft || !current || dirty || !!issues.length} onClick={()=>rosterReview?void save("publish"):setConfirmation("publish")}>{rosterReview?"Publish and return to players":isPublic?"Publish changes":"Publish event page"}</button>}
+        {publishRecovery&&<button className="es-primary" disabled={busy||savingDraft||dirty}
+          onClick={()=>void save("publish",false,undefined,publishRecovery.token)}>Keep these settings and publish</button>}
+        {!publishRecovery && !isCurrent && <button className="es-primary" disabled={busy || savingDraft || !current || dirty || !!issues.length} onClick={()=>rosterReview?void save("publish"):setConfirmation("publish")}>{rosterReview?"Publish and return to players":isPublic?"Publish changes":"Publish event page"}</button>}
       </div>
       {confirmation && <div className="es-confirm" role="group" aria-label="Confirm publication change">
         <p ref={confirmPrompt} tabIndex={-1}>{confirmation==="publish" ? "Make this saved event page public under "+organiser.name+"? This does not open any new registrations." : "Take the public page offline? The draft will still be available here."}</p>

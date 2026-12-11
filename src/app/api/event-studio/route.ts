@@ -41,10 +41,13 @@ export async function POST(request: Request) {
       return controlError(400,"That event change is not valid.");
     const draft=action==="save" ? parseDraft(body.draft) : undefined;
     if (draft===null) return controlError(400,"Check the event fields before saving.");
-    const result=await changeEvent(account,id,revision,action,draft);
+    const token=body.keepRegistered;
+    if(token!==undefined&&(action!=="publish"||typeof token!=="string"||!(/^[a-f0-9]{64}$/).test(token)))
+      return controlError(400,"Review the registered settings before publishing.");
+    const result=await changeEvent(account,id,revision,action,draft,token as string|undefined);
     if (result.status==="ok") return controlJson({event:result.event});
     if (result.status==="missing") return controlError(404,"Event not available in your workspace.");
     if (result.status==="stale") return controlError(409,"This event has changed in another session. Reload before applying your update.");
-    return controlJson({error:result.issues.join(" ")},422);
+    return controlJson({error:result.issues.join(" "),...("recovery" in result?{recovery:result.recovery}:{})},422);
   } catch { return controlError(503,"The change could not be confirmed. Reload before trying again."); }
 }
