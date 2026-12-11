@@ -1,8 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { joinWpu, playerSignIn } from "@/lib/public-paths";
 
-import { PublicDesktopNavigation, PublicMobileNavigation } from "./PublicMenus";
+import { PublicAccountMenu, PublicDesktopNavigation, PublicMobileNavigation } from "./PublicMenus";
 
 export default function SiteHeader() {
   return <header className="site-header public-header">
@@ -12,8 +11,7 @@ export default function SiteHeader() {
       </Link>
       <PublicDesktopNavigation />
       <div className="public-header-actions">
-        <Link className="public-signin" href={playerSignIn}>Sign in</Link>
-        <Link className="public-join" href={joinWpu}>Join WPU</Link>
+        <PublicAccountMenu />
         <PublicMobileNavigation />
       </div>
     </div>

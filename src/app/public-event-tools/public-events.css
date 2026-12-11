@@ -58,3 +58,6 @@
 .wpe-public-art figcaption{font-size:.8rem;color:white;padding:.35rem .65rem}
 @media(max-width:760px){.wpe-public-art .wpe-event-image{aspect-ratio:2.8/1}}
 .wpe-event-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))}
+.wpe-host-options{margin-bottom:1.25rem;align-items:stretch}
+.wpe-host-options > .wpe-panel{align-content:start;margin:0}
+.wpe-host-options [id]{scroll-margin-top:6rem}

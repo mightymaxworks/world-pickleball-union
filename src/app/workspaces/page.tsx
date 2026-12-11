@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { workspaceSignIn } from "@/lib/public-paths";
 import { headers } from "next/headers";
 import { accessEmail, controlConfig, identityMatchesAccess } from "@/lib/control/access";
 import { signedInAccount } from "@/lib/control/http";
@@ -17,6 +19,7 @@ export const dynamic="force-dynamic";
 export const metadata={title:"WPU Workspaces",robots:{index:false}};
 export default async function Workspaces(){
   const account=await signedInAccount().catch(()=>null);
+  if(!account)redirect(workspaceSignIn);
   const request=await headers(), assertion=request.get("cf-access-jwt-assertion"), config=controlConfig();
   const email=config&&assertion?accessEmail(assertion,config,"page"):null;
   const staff=account&&email&&await identityMatchesAccess(account,email).catch(()=>false)?{account,email}:null;
