@@ -24,4 +24,4 @@ export function coverFrom(bytes:Uint8Array) {
     b.toString("ascii",0,4)==="RIFF"&&b.toString("ascii",8,12)==="WEBP"?"image/webp":null;
   return mime ? mime+";base64,"+b.toString("base64"):null;
 }
-export type Listing={id:string;title:string;date:string;venue:string;kind:string;link:string;source:"wpu"|"community";open:boolean;compete:boolean};
+export type Listing={id:string;title:string;date:string;venue:string;kind:string;link:string;source:"wpu"|"community";open:boolean;compete:boolean;image?:string};

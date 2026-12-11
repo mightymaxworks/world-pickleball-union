@@ -28,6 +28,7 @@ test("calendar, artwork and officiating keep private and public data separate",a
   INSERT INTO wpu_studio_events VALUES('wpu','org','wpu','{"programme":{"title":"Open Cup","date":"2099-03-05","venue":"City","divisions":[{}]}}',1),('hidden','org','hidden',NULL,NULL);
   INSERT INTO wpu_event_registration VALUES('wpu',unixepoch()+500,0);`);
   db.exec(readFileSync(new URL("../database/wpu-public-tournament-rollout-v1.sql",import.meta.url),"utf8"));
+  db.exec(readFileSync(new URL("../database/wpu-community-cover-v1.sql",import.meta.url),"utf8"));
   const key=Symbol.for("__cloudflare-context__");
   const previous=globalThis[key];
   globalThis[key]={env:{WPU_DB:{prepare(sql){return {bind(...args){return {async all(){return {results:db.prepare(sql).all(...args)};}};}};}}}};

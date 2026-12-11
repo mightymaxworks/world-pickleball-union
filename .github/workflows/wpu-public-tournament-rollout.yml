@@ -6,6 +6,9 @@ permissions:
   contents: read
 jobs:
   public-rollout:
+    strategy:
+      matrix:
+        width: [390, 1440]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -22,3 +25,4 @@ jobs:
         env:
           WPU_QA_NATIVE_D1: '1'
           WPU_QA_ART_AI: '1'
+          WPU_QA_PUBLIC_WIDTH: ${{ matrix.width }}

@@ -735,3 +735,13 @@
 .es-advice-times{display:grid;gap:.5rem;margin:.5rem 0 0}
 .es-advice-times dt{font-weight:650}
 .es-advice-times dd{margin:0;font-variant-numeric:tabular-nums}
+
+.es-wpu-studio .es-connected[data-guided="true"]{--es-ink:var(--wpu-navy);--es-line:#d7dfed;--es-pale:#f5f7fb;--es-lime:var(--wpu-lime)}
+.es-wpu-studio .es-connected[data-guided="true"] .es-connected-head,
+.es-wpu-studio .es-connected[data-guided="true"] .es-connected-nav{background:var(--wpu-navy)}
+.es-wpu-studio .es-connected[data-guided="true"] :is(.es-connected-back,.es-studio-brand){color:#fff}
+.es-wpu-studio .es-connected[data-guided="true"] .es-connected-modes{background:#1d3d75}
+.es-wpu-studio .es-connected[data-guided="true"] .es-connected-modes button[aria-pressed="true"]{color:var(--wpu-navy)}
+.es-event-setup-tools .es-secondary{text-decoration:none;display:inline-flex;align-items:center}
+.es-wpu-studio .es-connected[data-guided="true"] .es-studio-brand span:first-child{color:var(--wpu-lime)}
+.es-wpu-studio .es-connected[data-guided="true"] .es-connected-nav nav button:is([aria-current="page"],:hover){background:#1d3d75;border-bottom-color:var(--wpu-lime);color:#fff}

@@ -117,6 +117,16 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="section-shell wpu-home-tools" aria-labelledby="home-tools">
+        <p className="eyebrow">Find your next step</p><h2 id="home-tools">Pickleball on WPU</h2>
+        <div className="wpu-home-tool-grid">
+          <a href="/events"><strong>Find an event</strong><span>Browse WPU and community events.</span></a>
+          <a href="/event-studio"><strong>Open Event Studio</strong><span>Set up and run an event.</span></a>
+          <a href="/passport"><strong>My Passport</strong><span>See your entries and player record.</span></a>
+          <a href="/officiating"><strong>Become an official</strong><span>Apply as a Score Reporter or Referee.</span></a>
+        </div>
+      </section>
+
       <section className="section-shell" aria-label="Global Marina Initiative" style={{padding:"76px 0",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(280px,1fr))",gap:36,alignItems:"center"}}>
         <div><p className="eyebrow">WPU GLOBAL INITIATIVE</p><h2 style={{fontSize:"clamp(38px,4vw,62px)",lineHeight:1.05,letterSpacing:"-.05em"}}>Play. Sail.<br/>Grow. Together.</h2><p style={{lineHeight:1.8,maxWidth:580}}>Explore the proposed Global Marina Initiative: 1–4 pickleball courts, family participation, coach upskilling and opportunities for athletes to discover both pickleball and sailing.</p><a className="button-primary" href="/initiatives/global-marina">Explore the initiative <span>→</span></a></div>
         <div style={{position:"relative",minHeight:300,overflow:"hidden"}}><Image src="/images/wpu-development-youth.png" alt="Young pickleball players participating together" fill sizes="(max-width:900px) 100vw, 45vw" style={{objectFit:"cover"}} /></div>

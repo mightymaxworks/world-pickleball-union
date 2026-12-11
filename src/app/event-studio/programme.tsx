@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { feeUnit, formatFee, type Registration } from "@/lib/entries/model";
 import { displayDate, kinds, publicProgramme, type PublicEvent } from "@/lib/events/model";
@@ -6,7 +7,7 @@ import { canSanctionDivision, tierLabel } from "@/lib/events/sanction";
 import { describeEntry, divisionKinds, drawFormats } from "@/lib/events/competition";
 import { StartingScoreSummary } from "./starting-score";
 
-export default function PublicProgramme({event, spectator=false, preview=false, registrations=[], resultIds=[], slug}: {event:PublicEvent; spectator?:boolean;preview?:boolean;registrations?:Registration[];resultIds?:string[];slug?:string}) {
+export default function PublicProgramme({event, spectator=false, preview=false, registrations=[], resultIds=[], slug, artwork, publicActions}: {event:PublicEvent; spectator?:boolean;preview?:boolean;registrations?:Registration[];resultIds?:string[];slug?:string;artwork?:ReactNode;publicActions?:ReactNode}) {
   const {programme,organiser,tiers}=event;
   const scheduled=publicProgramme(programme);
   return <article className="es-public-view">
@@ -14,9 +15,9 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
       <div className="es-poster-copy"><p className="es-kicker">Hosted by {organiser}</p>
         <h1>{programme.title || "Untitled event"}</h1>{programme.description && <p>{programme.description}</p>}
         <div className="es-event-facts"><span>{displayDate(programme.date)}</span><span>{programme.venue || "Venue to be added"}</span></div>
-        {!preview&&registrations.some(r=>r.accepting)&&<div className="es-event-entry-action"><Link className="es-primary" href="#event-divisions">Choose a division</Link></div>}
+        {publicActions??(!preview&&registrations.some(r=>r.accepting)&&<div className="es-event-entry-action"><Link className="es-primary" href="#event-divisions">Choose a division</Link></div>)}
       </div>
-      <div className="es-poster-art" aria-hidden="true">
+      {artwork??<div className="es-poster-art" aria-hidden="true">
         <svg viewBox="0 0 600 310" preserveAspectRatio="xMidYMid slice">
           <rect width="600" height="310" fill="#20342e"/>
           <g transform="rotate(-24 300 155)" fill="none" stroke="#ecf5c1" strokeWidth="2">
@@ -31,7 +32,7 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
             <ellipse cx="384" cy="184" rx="11" ry="10"/><ellipse cx="435" cy="198" rx="12" ry="10"/></g>
           <path d="M142 111h38m-19-19v38m-12-31 24 24m0-24-24 24" stroke="#dcfb77" strokeWidth="2"/>
         </svg>
-      </div>
+      </div>}
     </div>
     {!!scheduled.divisions.length && <div id="event-divisions" className="es-lineup-preview es-public-divisions">
       <div className="es-preview-heading"><div><p className="es-kicker">Competition</p><h2>Divisions</h2></div>{!preview&&<span>{registrations.some(r=>r.accepting)?"Registration open":"Registration not open"}</span>}</div>
