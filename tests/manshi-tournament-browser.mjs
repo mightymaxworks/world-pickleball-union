@@ -317,19 +317,31 @@ export async function verifyGuidedWorkspace({base,organiser,title,unsupportedTit
       await page.getByRole("button",{name:new RegExp(title)}).click();
       const header=page.locator("[data-guided] .es-connected-head");
       const nav=page.locator("[data-guided] .es-connected-nav");
-      assert.equal(await header.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 37)");
-      assert.equal(await nav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 37)");
+      // The unified WPU workspace uses the shared navy/lime brand, not the
+      // retired guided-preview palette.
+      assert.equal(await header.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(11, 42, 102)");
+      assert.equal(await nav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(11, 42, 102)");
       const activeTab=nav.locator('button[aria-current="page"]');
-      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(37, 71, 59)");
-      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).color),"rgb(247, 255, 236)");
+      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(29, 61, 117)");
+      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).color),"rgb(255, 255, 255)");
+      if(width===390)assert.equal(await nav.getByRole("combobox",{name:"View",exact:true}).isVisible(),true);
+      else assert.equal(await activeTab.isVisible(),true);
       const guide=page.locator(".es-connected-guide");
       const writes=[];
       page.on("request",r=>{if(r.method()==="POST")writes.push(r.url());});
       const navCount=await page.evaluate(()=>performance.getEntriesByType("navigation").length);
       await guide.getByRole("button",{name:"Open Players",exact:true}).click();
-      await guide.getByRole("heading",{name:"Choose how players enter"}).waitFor();
       await page.getByRole("heading",{name:"Players",exact:true}).waitFor();
-      await guide.getByRole("button",{name:"Review the draw",exact:true}).click();
+      // Players now has its own entry guidance instead of the generic guide.
+      // Continue through the same visible controls an organiser uses.
+      if(width===390){
+        const view=nav.getByRole("combobox",{name:"View",exact:true});
+        assert.equal(await view.inputValue(),"entries");
+        await view.selectOption("draw");
+      }else{
+        await nav.getByRole("button",{name:/^Draw/}).click();
+      }
+      await guide.getByRole("heading",{name:"Review the draw format",exact:true}).waitFor();
       await guide.getByRole("button",{name:"Plan court time",exact:true}).click();
       await guide.getByRole("heading",{name:"Set court and rest times"}).waitFor();
       await page.getByRole("button",{name:"Live",exact:true}).click();

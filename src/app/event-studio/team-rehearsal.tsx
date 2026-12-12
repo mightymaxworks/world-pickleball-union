@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { View } from "@/lib/events/workspace";
 import { clock } from "@/lib/rehearsal/schedule";
 import { outcomeText, outcomeWinner } from "@/lib/tournaments/round-robin";
-import { assignCourts, categories, fixtureResult, lineupCandidates, lineupIssues, lockLineups, newFixture, playerName, rulesIssue, saveScore, seats, shiftFixtureCourts, simulateFixture,
+import { assignCourts, categories, fixtureResult, lineupCandidates, lineupIssues, lockLineups, newFixture, playerName, recordDecider, rulesIssue, saveScore, seats, shiftFixtureCourts, simulateFixture,
   slotName, startMatch, submitLineup, substitute, suggestLineup, teams, verifyFixture, winningPlayers,
   type FixtureState, type Lineup, type MatchSlot, type Rules, type Team } from "@/lib/team-events/fixture";
 import PlayerLabel from "./player-label";
@@ -11,7 +11,7 @@ import WorkspacePanel from "./workspace-panel";
 import CourtTimeline from "./court-timeline";
 import CourtDelayPanel from "./court-delay-panel";
 
-type Panel = {type:"rules"} | {type:"lineup";team:Team;slot?:string} | {type:"score";slot:MatchSlot};
+type Panel = {type:"rules"} | {type:"decider"} | {type:"lineup";team:Team;slot?:string} | {type:"score";slot:MatchSlot};
 const slotTime = (slot:FixtureState["courts"][string]) => "Court "+slot.court+" · "+clock(slot.start);
 const seatLabel=(slot:MatchSlot,i:number)=>slot.category==="mixed-doubles"?(i===0?"Men’s position":"Women’s position"):"Player "+(i+1);
 const names = (state:FixtureState,team:Team,id:string) => (state.submitted[team]?.[id]??[]).map(p=>playerName(state,team,p)).join(" / ");
@@ -28,8 +28,8 @@ function ScoredMatch({state,id}:{state:FixtureState;id:string}){
   </div>;
 }
 
-export default function TeamRehearsal({view,onView,onExit}:{view:View;onView:(v:View)=>void;onExit:()=>void}){
-  const [state,setState]=useState(()=>newFixture());
+export default function TeamRehearsal({rules,view,onView,onExit}:{rules?:Rules;view:View;onView:(v:View)=>void;onExit:()=>void}){
+  const [state,setState]=useState(()=>newFixture(rules));
   return <TeamFixtureWorkspace state={state} onChange={setState} view={view} onView={onView} onExit={onExit}/>;
 }
 
@@ -155,9 +155,12 @@ export function TeamFixtureWorkspace({state,onChange,view,onView,onExit,fixtureL
     </section>}
     {view==="results"&&<section aria-label="Team results">
       <h2>Fixture results</h2>{readOnly&&<p>Scores are locked because the next stage was created.</p>}
-      {!result.complete?<p>Record all {result.total} scores before verifying this rehearsal fixture.</p>:!result.clinched?<p>The matches are tied. Draw and shoot-off resolution are not part of this first rehearsal.</p>:
+      {!result.complete?<p>Record all {result.total} scores before verifying this rehearsal fixture.</p>:!result.clinched?<p>The match lines are tied. Record a deciding game before you verify.</p>:
         <p><strong>{teamName[result.clinched]} wins the fixture.</strong> {state.verified?"Verified in this rehearsal only.":"Check the scores, then verify."}</p>}
-      <div className="es-reg-actions">{!result.complete&&<button className="es-secondary" onClick={()=>onView("courts")}>Open courts</button>}
+      {state.decider&&<p>Deciding game · {outcomeText(state.decider)}</p>}
+      <div className="es-reg-actions">{!readOnly&&result.complete&&result.wins.a===result.wins.b&&
+        <button className={state.decider?"es-secondary":"es-primary"} onClick={()=>setPanel({type:"decider"})}>{state.decider?"Correct deciding score":"Enter deciding score"}</button>}
+        {!result.complete&&<button className="es-secondary" onClick={()=>onView("courts")}>Open courts</button>}
         {result.complete&&result.clinched&&!state.verified&&<button className="es-primary" onClick={()=>apply(verifyFixture(state),"Fixture verified in rehearsal. Nothing was published.")}>Verify rehearsal result</button>}</div>
       <ol className="es-team-list">{state.rules.slots.map(slot=>{
         const score=state.scores[slot.id];
@@ -175,6 +178,14 @@ export function TeamFixtureWorkspace({state,onChange,view,onView,onExit,fixtureL
         const t=panel.team,s=panel.slot;
         return apply(s?substitute(state,t,s,lineup,reason):submitLineup(state,t,lineup),s?"Substitution recorded. Any affected upcoming court assignments were recalculated.":teamName[t]+" lineup submitted.");
       }}/>
+    </WorkspacePanel>}
+    {panel?.type==="decider"&&<WorkspacePanel title="Deciding game" onClose={()=>setPanel(undefined)}>
+      <p>Record the final game score. Rotation and court allocation for a shoot-off are separate.</p>
+      <ScoreEditor names={[teamName.a,teamName.b]} previous={state.decider} busy={false} reportOnly
+        onCancel={()=>setPanel(undefined)} onSave={(score,reason)=>{
+          if(score.kind!=="score"){setNotice("Enter the deciding game score, not a walkover.");return;}
+          apply(recordDecider(state,score,reason),"Deciding score saved. Check the result before verifying.");
+        }}/>
     </WorkspacePanel>}
     {panel?.type==="score"&&<WorkspacePanel title={(state.scores[panel.slot.id]?"Correct score":"Enter score")+" · "+slotName(panel.slot)} onClose={()=>setPanel(undefined)}>
       <ScoreEditor names={[names(state,"a",panel.slot.id),names(state,"b",panel.slot.id)]} previous={state.scores[panel.slot.id]} format={panel.slot.bestOf} busy={false}

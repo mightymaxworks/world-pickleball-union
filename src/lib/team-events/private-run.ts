@@ -1,31 +1,38 @@
 import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
-import { assignCourts, lineupIssues, lockLineups, saveScore, shiftFixtureCourts, startMatch, submitLineup, substitute, suggestLineup,
-  verifyFixture, type FixtureState, type Lineup, type Player, type Team } from "./fixture.ts";
-import { advanceTournament, currentStage, fixtureWinner, knockoutBracket, newTournament, standings,
-  type Pool, type Tournament, type TournamentFixture } from "./tournament.ts";
+import { assignCourts, lineupIssues, lockLineups, manshiRules, newFixture, parseTeamRules, recordDecider, saveScore, seats, shiftFixtureCourts, startMatch, submitLineup, substitute, suggestLineup,
+  verifyFixture, type FixtureState, type Lineup, type Player, type Rules, type Team } from "./fixture.ts";
+import { advanceTournament, competitionPools, currentStage, defaultTeamFormat, defaultTeamNames, isTeamFormat, knockoutBracket, newSeededTournament, standings, teamFieldIssue, tournamentWinner,
+  type TeamFormat, type Tournament, type TournamentFixture } from "./tournament.ts";
 
 const labels=["Manshi","Summit","River","Hive","Metro","Horizon"] as const;
-type TeamLabel=typeof labels[number];
 type Member=Player&{person:string};
-type Registration={name:TeamLabel;members:Member[];captain?:string;checkedIn:boolean;inviteDigest?:string};
+type Registration={name:string;members:Member[];captain?:string;checkedIn:boolean;inviteDigest?:string};
 type Stream={url:string;provider:string};
 type Correction={fixture:string;slot:string;score:Outcome;reason:string;changesDraw:boolean;previousDraw:string[];proposedDraw:string[];blocked:boolean};
-export type PrivateRun={version:1;eventDate:string;registration:Registration[];tournament?:Tournament;
+export type PrivateRun={version:1;eventDate:string;rules?:Rules;format?:TeamFormat;seedOrder?:string[];registration:Registration[];tournament?:Tournament;
   streams:Record<string,Stream>;pending?:Correction;lastCorrection?:{reason:string;decision:"accepted"|"dismissed";note?:string}};
 export type Command=Record<string,unknown>;
 export type Actor={organiser:boolean;person:string;passport?:{name:string;birthDate:string;gender:"men"|"women"}};
 export class RunError extends Error {
-  constructor(public readonly status:number,message:string){super(message);}
+  readonly status:number;
+  constructor(status:number,message:string){super(message);this.status=status;}
 }
 function check(value:unknown,status:number,message:string):asserts value{
   if(!value)throw new RunError(status,message);
 }
 const text=(v:unknown,limit=240)=>typeof v==="string"&&v.trim()&&v.trim().length<=limit?v.trim():undefined;
-export const createPrivateRun=(eventDate:string):PrivateRun=>({
-  version:1,eventDate,streams:{},registration:labels.map(name=>({name,members:[],checkedIn:false}))
+export const createPrivateRun=(eventDate:string,rules=manshiRules(),format:TeamFormat=defaultTeamFormat,names?:string[]):PrivateRun=>({
+  version:1,eventDate,rules,format,seedOrder:names,streams:{},registration:(names??labels).map(name=>({name,members:[],checkedIn:false}))
 });
+const seedOrder=(s:PrivateRun)=>s.seedOrder??defaultTeamNames;
+export function readTeamField(value:unknown,format:TeamFormat):string[]{
+  check(Array.isArray(value),422,"Enter the teams in seed order.");
+  const issue=teamFieldIssue(value,format);
+  check(!issue,422,issue??"Check the team list.");
+  return (value as string[]).map(name=>name.trim());
+}
 const ageOn=(birth:string,day:string)=>Number(day.slice(0,4))-Number(birth.slice(0,4))-Number(day.slice(5)<birth.slice(5));
-const validCourt=(c:unknown):c is number=>typeof c==="number"&&Number.isInteger(c)&&c>=1&&c<=3;
+const validCourt=(c:unknown,count:number):c is number=>typeof c==="number"&&Number.isInteger(c)&&c>=1&&c<=count;
 export function courtStream(value:unknown):Stream|undefined{
   if(typeof value!=="string"||!value.trim()||value.length>2000)return;
   try{
@@ -37,18 +44,42 @@ export function courtStream(value:unknown):Stream|undefined{
       host==="twitch.tv"||host.endsWith(".twitch.tv")?"Twitch":host==="vimeo.com"||host.endsWith(".vimeo.com")?"Vimeo":"Other"};
   }catch{return;}
 }
-function lineup(value:unknown):Lineup{
+function lineup(value:unknown,rules:Rules):Lineup{
   check(value&&typeof value==="object"&&!Array.isArray(value),422,"Provide the match lineups.");
   const entries=Object.entries(value);
-  check(entries.length===5&&entries.every(([key,ids])=>/^m[1-5]$/.test(key)&&Array.isArray(ids)&&ids.length===2&&ids.every(id=>Number.isInteger(id)&&id>0)),422,"Each match needs two valid roster players.");
+  check(entries.length===rules.slots.length&&rules.slots.every(slot=>{
+    const ids=entries.find(([id])=>id===slot.id)?.[1];
+    return Array.isArray(ids)&&ids.length===seats(slot)&&ids.every(id=>Number.isInteger(id)&&id>0);
+  }),422,"Choose the required number of players for every match line.");
   return Object.fromEntries(entries) as Lineup;
 }
-function freshGroups(registration:Registration[]) {
-  const team=(name:TeamLabel)=>{
-    const roster=registration.find(r=>r.name===name)!;
+function seededTeams(s:PrivateRun) {
+  return seedOrder(s).map(name=>{
+    const roster=s.registration.find(r=>r.name===name)!;
     return {name,players:roster.members.map(({id,name,age,gender})=>({id,name,age,gender}))};
-  };
-  return {A:[team("Manshi"),team("Summit"),team("River")],B:[team("Hive"),team("Metro"),team("Horizon")]};
+  });
+}
+/** Store one copy of each roster, rather than copying it into up to 120 ties. */
+export function serializePrivateRun(run:PrivateRun):string{
+  const t=run.tournament;
+  if(!t?.seedOrder)return JSON.stringify(run);
+  const fixtures=t.fixtures.map(row=>({...row,state:{...row.state,sides:{
+    a:{name:row.state.sides.a.name,players:[]},b:{name:row.state.sides.b.name,players:[]},
+  }}}));
+  return JSON.stringify({...run,compactTeamSides:true,tournament:{...t,fixtures}});
+}
+export function deserializePrivateRun(json:string):PrivateRun{
+  const run=JSON.parse(json) as PrivateRun&{compactTeamSides?:boolean};
+  if(run.compactTeamSides&&run.tournament){
+    const rosters=new Map(run.tournament.seedOrder?.map(team=>[team.name,team]));
+    for(const {state} of run.tournament.fixtures)for(const side of ["a","b"] as const){
+      const roster=rosters.get(state.sides[side].name);
+      if(!roster)throw Error("A saved team roster could not be found.");
+      state.sides[side]=roster;
+    }
+    delete run.compactTeamSides;
+  }
+  return run;
 }
 const replace=(t:Tournament,f:TournamentFixture,state:FixtureState)=>({...t,fixtures:t.fixtures.map(row=>row.id===f.id?{...row,state}:row)});
 const fixturePair=(f:TournamentFixture)=>[f.state.sides.a.name,f.state.sides.b.name];
@@ -101,6 +132,7 @@ function checkBookings(t:Tournament,f:TournamentFixture,state:FixtureState):Fixt
 export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDigest?:string,recordedAt?:string):PrivateRun{
   const s=structuredClone(current);
   const action=cmd.action;
+  const rules=s.rules??s.tournament?.rules??manshiRules();
   const team=s.registration.find(r=>r.name===cmd.team);
   const own=s.registration.find(r=>r.members.some(p=>p.person===actor.person));
   if(action==="join"){
@@ -108,22 +140,39 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     check(!s.tournament,409,"Registration is locked.");
     check(actor.passport,422,"A verified Passport with birth date and gender is required.");
     check(!own,409,"This Passport is already registered.");
-    check(team.members.length<12,409,"This team roster is full.");
+    check(team.members.length<rules.maxRoster,409,"This team roster is full.");
     const age=ageOn(actor.passport.birthDate,s.eventDate);
-    check(age>=19&&age<=110,422,"Players must be 19 or older on the event date for this pilot.");
+    check(age>=0&&age<=110,422,"Check the date of birth on this Passport.");
+    check(rules.slots.some(slot=>age>=slot.minAge),422,"This player does not meet the age rule for any match line on the event date.");
     team.checkedIn=false;
     team.members.push({id:1+Math.max(0,...s.registration.flatMap(t=>t.members.map(p=>p.id))),person:actor.person,name:actor.passport.name,age,gender:actor.passport.gender});
     return s;
   }
   if(action!=="submit-lineup")check(actor.organiser,403,"Only this event’s organiser can do that.");
   if(action==="stream"){
-    check(validCourt(cmd.court),422,"Choose Court 1, 2 or 3.");
+    check(validCourt(cmd.court,rules.courtCount),422,"Choose a court used by this team event.");
     if(cmd.url===null)delete s.streams[cmd.court];
     else{
       const stream=courtStream(cmd.url);
       check(stream,422,"Enter an HTTPS stream URL without credentials.");
       s.streams[cmd.court]=stream;
     }
+    return s;
+  }
+  if(action==="configure"){
+    check(!s.tournament,409,"The team draw is locked. Its rules cannot change.");
+    const next=parseTeamRules(cmd.rules);
+    check(cmd.format===undefined||isTeamFormat(cmd.format),422,"Choose a competition format.");
+    const format=isTeamFormat(cmd.format)?cmd.format:s.format??defaultTeamFormat;
+    check(next,422,"Review the match lines, roster size, appearance limit, rest and courts.");
+    const names=readTeamField(cmd.teamNames??seedOrder(s),format);
+    check(!s.registration.some(t=>t.members.length&&!names.includes(t.name)),409,"A team with registered players can’t be renamed or removed. Keep that team and change its seed instead.");
+    s.registration=names.map(name=>s.registration.find(t=>t.name===name)??{name,members:[],checkedIn:false});
+    s.seedOrder=names;
+    check(!s.registration.some(t=>t.members.length>next.maxRoster),422,"A team already has more players than the new roster limit.");
+    check(Object.keys(s.streams).every(key=>Number(key)<=next.courtCount),422,"Remove the stream from any courts you no longer want to use.");
+    if(format!==(s.format??defaultTeamFormat)||JSON.stringify(next)!==JSON.stringify(parseTeamRules(rules)))for(const team of s.registration)team.checkedIn=false;
+    s.rules=next;s.format=format;
     return s;
   }
   if(!s.tournament){
@@ -138,17 +187,17 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       return s;
     }
     if(action==="check-in"){
-      check(team&&team.captain&&team.members.length>=6,422,"A checked-in team needs a captain and at least six players.");
+      check(team&&team.captain&&team.members.length>=rules.minRoster,422,"A checked-in team needs a captain and at least "+rules.minRoster+" players.");
+      const roster={name:team.name,players:team.members};
+      check(suggestLineup(newFixture(rules,{a:roster,b:roster}),"a"),422,team.name+" cannot fill every line. Check age, category and appearance limits or add an eligible player.");
       team.checkedIn=true;
       return s;
     }
     if(action==="lock-registration"){
-      check(s.registration.every(t=>t.checkedIn&&t.captain&&t.members.length>=6),409,"Check in all six teams before locking registration.");
-      s.tournament=newTournament(freshGroups(s.registration));
-      for(const {state} of s.tournament.fixtures)for(const side of ["a","b"] as const){
-        // Do not lock a roster that cannot form the fixed five-match lineup.
-        check(suggestLineup(state,side),422,state.sides[side].name+" cannot fill every match under the age, gender and appearance rules.");
-      }
+      check(s.registration.every(t=>t.checkedIn&&t.captain&&t.members.length>=rules.minRoster),409,"Check in all "+s.registration.length+" teams before locking registration.");
+      const participants=seededTeams(s);
+      for(const roster of participants)check(suggestLineup(newFixture(rules,{a:roster,b:roster}),"a"),422,roster.name+" cannot fill every match under the age, gender and appearance rules.");
+      s.tournament=newSeededTournament(participants,rules,s.format??defaultTeamFormat);
       for(const entry of s.registration)delete entry.inviteDigest;
       return s;
     }
@@ -196,7 +245,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
   let next:FixtureState|undefined;
   switch(action){
     case "submit-lineup": {
-      const entries=lineup(cmd.lineup);
+      const entries=lineup(cmd.lineup,f.state.rules);
       const issues=lineupIssues(f.state,side!,entries);
       check(!issues.length,422,issues[0]);
       next=submitLineup(f.state,side!,entries);break;
@@ -215,7 +264,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     case "substitute": {
       check(slot&&(cmd.side==="a"||cmd.side==="b")&&text(cmd.reason),422,"Choose a match and side, and record a substitution reason.");
       // Reuse the lineup validator, then keep the reserved court times if still conflict-free.
-      const revised=substitute({...f.state,courts:{}},cmd.side,slot.id,lineup(cmd.lineup),text(cmd.reason)!);
+      const revised=substitute({...f.state,courts:{}},cmd.side,slot.id,lineup(cmd.lineup,f.state.rules),text(cmd.reason)!);
       if(revised)next=checkBookings(t,f,{...revised,courts:f.state.courts});
       break;
     }
@@ -223,7 +272,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       const old=slot&&f.state.courts[slot.id];
       check(slot&&old&&!f.state.started.includes(slot.id)&&!f.state.scores[slot.id],409,"Only a scheduled match that has not started can move.");
       const {court,day,start}=cmd;
-      check(validCourt(court)&&typeof day==="number"&&Number.isInteger(day)&&day>=0&&day<=30&&
+      check(validCourt(court,f.state.rules.courtCount)&&typeof day==="number"&&Number.isInteger(day)&&day>=0&&day<=30&&
         typeof start==="number"&&Number.isInteger(start)&&start>=540&&start+old.minutes<=1200,422,"Choose a court and a time within the team tournament hours.");
       next=checkBookings(t,f,{...f.state,courts:{...f.state.courts,[slot.id]:{...old,court,day,start}}});
       break;
@@ -254,6 +303,15 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
         next.finishedAt={...next.finishedAt,[slot.id]:recordedAt};
       break;
     }
+    case "record-decider": {
+      const outcome=parseOutcome(cmd.outcome,1);
+      check(outcome&&outcome.kind==="score",422,"Enter the score of the deciding game.");
+      const reason=text(cmd.reason);
+      check(!f.state.decider||reason,422,"Record a reason for this correction.");
+      next=recordDecider(f.state,outcome,reason);
+      check(next,409,"A deciding score is only needed after all lines are scored and the tie is level.");
+      break;
+    }
     case "verify":next=verifyFixture(f.state);break;
     default:throw new RunError(400,"Unknown tournament command.");
   }
@@ -266,23 +324,25 @@ export function privateView(s:PrivateRun,actor:Actor){
   const own=s.registration.find(r=>r.members.some(p=>p.person===actor.person));
   check(actor.organiser||own,404,"Private tournament not found.");
   const t=s.tournament;
-  const final=t?.fixtures.find(f=>f.stage==="final");
+  const format=t?.format??s.format??defaultTeamFormat;
   return {
-    eventDate:s.eventDate,phase:t?currentStage(t):"registration",champion:final?fixtureWinner(final.state)?.name:undefined,
-    teams:s.registration.map(({name,members,captain,checkedIn})=>({
-      name,registered:members.length,checkedIn,
+    eventDate:s.eventDate,format,rules:s.rules??t?.rules??manshiRules(),phase:t?currentStage(t):"registration" as const,champion:t?tournamentWinner(t)?.name:undefined,
+    viewer:own?{team:own.name,captain:own.captain===actor.person}:undefined,
+    teams:seedOrder(s).map((entry,index)=>{
+      const {name,members,captain,checkedIn}=s.registration.find(t=>t.name===entry)!;
+      return {name,seed:index+1,registered:members.length,checkedIn,
       ...(actor.organiser||own?.name===name?{members:members.map(({person,...p})=>({...p,captain:person===captain}))}:{})
-    })),
+    };}),
     fixtures:t?.fixtures.map(f=>{
       const {state}=f;
       const side:Team|undefined=own?.name===state.sides.a.name?"a":own?.name===state.sides.b.name?"b":undefined;
       const ownLineup=side&&state.submitted[side];
-      return {id:f.id,stage:f.stage,teams:fixturePair(f),slots:state.rules.slots,verified:state.verified,scores:state.scores,
-        courts:state.courts,
+      return {id:f.id,stage:f.stage,teams:fixturePair(f),slots:state.rules.slots,verified:state.verified,scores:state.scores,decider:state.decider,
+        courts:state.courts,started:state.started,lineupsLocked:state.locked,
         ...(actor.organiser||state.locked?{lineups:state.submitted}:ownLineup&&side?{lineups:{[side]:ownLineup}}:{}),
         ...(actor.organiser?{history:state.log}:{})};
     }),
-    standings:t?Object.fromEntries((["A","B"] as Pool[]).map(p=>[p,standings(t,p).map(({team,...row})=>({team:team.name,...row}))])):undefined,
+    standings:t?Object.fromEntries(competitionPools(format).map(p=>[p,standings(t,p).map(({team,...row})=>({team:team.name,...row}))])):undefined,
     bracket:t?knockoutBracket(t).map(({fixture,...node})=>({...node,fixture:fixture?.id})):undefined,
     ...(actor.organiser?{streams:s.streams,pending:s.pending,lastCorrection:s.lastCorrection}:{})
   };

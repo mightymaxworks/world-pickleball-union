@@ -65,9 +65,11 @@ try{
  await drawHeading.waitFor();
  const pools=page.getByRole("region",{name:"Pool stage standings",exact:true});
  await pools.getByRole("heading",{name:"Group A",exact:true}).waitFor();
+ await pools.getByRole("button",{name:"Edit groups",exact:true}).click();
  await pools.getByRole("button",{name:/^Move /}).first().click();
  const poolEditor=page.getByRole("dialog",{name:"Move or swap a pair"});
  await poolEditor.getByRole("button",{name:"Close",exact:true}).click();
+ await pools.getByRole("button",{name:"Done editing",exact:true}).click();
  await view("Players","entries");
  await page.getByRole("region",{name:"Rehearsal player list"}).waitFor();
  await view("Draw","draw");
@@ -138,11 +140,16 @@ try{
  if(width<=640){
    await courts.waitFor();
    assert.ok((await courts.getByRole("option").count())>1);
-   assert.equal(await timeline.getByRole("article").count(),1);
    const first=await courts.inputValue();
+   assert.equal(first,"","The guided phone court board defaults to All courts");
+   const count=await timeline.getByRole("article").count();
+   assert.ok(count>1);
    await courts.selectOption({index:1});
-   await timeline.getByRole("article",{name:await courts.inputValue(),exact:true}).waitFor();
+   const courtName=await courts.locator("option:checked").innerText();
+   await timeline.getByRole("article",{name:courtName,exact:true}).waitFor();
+   assert.equal(await timeline.getByRole("article").count(),1);
    await courts.selectOption(first);
+   assert.equal(await timeline.getByRole("article").count(),count);
  }
  const firstDelay=timeline.getByRole("button",{name:"Running late?",exact:true}).first();
  await firstDelay.waitFor();
@@ -194,7 +201,7 @@ try{
  await submitScore(11,6);
  await view("Courts","courts");
  await button("Start match").first().click();
- await page.locator(".es-court-fixture-state").getByText("In play",{exact:true}).first().waitFor();
+ await timeline.getByText("In play · locked",{exact:true}).first().waitFor();
  const changesDuringRehearsal=[];
  const watchLiveCopy=r=>{if(r.method()==="POST"&&new URL(r.url()).pathname==="/api/event-studio/run")changesDuringRehearsal.push(r.postDataJSON());};
  page.on("request",watchLiveCopy);

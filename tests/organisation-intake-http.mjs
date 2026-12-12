@@ -42,10 +42,11 @@ for (const nav of ["Primary navigation", "Mobile navigation"]) {
   const group = home.match(new RegExp('<nav[^>]*aria-label="' + nav + '"[^>]*>([\\s\\S]*?)</nav>'))?.[1];
   assert.ok(group, nav);
   assert.ok(!group.includes("/federations/bhutan"), "Country-specific affiliation is not an organisation navigation item");
-  for (const label of ["Competitions", "Federations &amp; Clubs", "Development", "About WPU"])
+  for (const label of ["Events", "Competitions", "Federations &amp; Clubs", "Development", "About WPU"])
     assert.ok(group.includes("<summary>" + label + "</summary>"), nav + " misses " + label);
   for (const path of ["/governance", "/brand", "/standards", "/supporters", "/initiatives/global-marina",
-    "/members#membership-framework", "/members#register", "/competitions#competition-interest"])
+    "/members#membership-framework", "/members#register", "/competitions#ecosystem",
+    "/events#host-a-tournament", "/events/submit"])
     assert.ok(group.includes('href="' + path + '"'), nav + " misses " + path);
 }
 const members = await (await request("/members")).text();
@@ -55,8 +56,14 @@ for (const anchor of ["register", "national-membership", "representation", "admi
 for (const content of ["National voices. International cooperation.", "MEMBER RESPONSIBILITIES", "CONSTITUTION / STATUTES",
   "ADMISSION CRITERIA", "MEMBER RIGHTS &amp; RESPONSIBILITIES", "Submit participation request"])
   assert.ok(members.includes(content), content);
-for (const [path, anchor] of [["/competitions", "ecosystem"], ["/competitions", "competition-interest"], ["/development", "pathway"]])
+for (const [path, anchor] of [["/events", "host-a-tournament"], ["/competitions", "ecosystem"],
+  ["/competitions", "competition-interest"], ["/development", "pathway"]])
   assert.ok((await (await request(path)).text()).includes('id="' + anchor + '"'), path+"#"+anchor);
+const events = await (await request("/events")).text();
+const hostCard = events.match(/<article[^>]+id="host-a-tournament"[^>]*>([\s\S]*?)<\/article>/)?.[1];
+assert.ok(hostCard, "Events must retain a distinct organiser entry point");
+assert.match(hostCard, /href="\/join\?from=event-studio"[^>]*>Create a free WPU account/);
+assert.match(hostCard, /href="\/join\?mode=login(?:&amp;|&)from=event-studio"[^>]*>Already have an account\? Sign in/);
 const hub = await (await request("/get-involved")).text();
 assert.match(hub,/href="\/join"[^>]*>Create a Player Passport/);
 assert.match(hub,/href="\/members"[^>]*>Federations/);

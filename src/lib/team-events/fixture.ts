@@ -12,7 +12,7 @@ export const categories = {
   "any-doubles": "Any-Pair Doubles",
   "mixed-doubles": "Mixed Doubles",
 } as const;
-type Category = keyof typeof categories;
+export type Category = keyof typeof categories;
 export type Team = "a" | "b";
 export const teams = ["a", "b"] as const;
 export const teamName = { a: "Manshi", b: "Hive" };
@@ -31,11 +31,14 @@ export type FixtureState = {
   started: string[];
   finishedAt?: Record<string,string>;
   scores: Record<string, Outcome>;
+  decider?:Outcome;
   verified: boolean;
   log: string[];
 };
 export const slotName = (s: MatchSlot) => categories[s.category] + (s.minAge ? " · " + s.minAge + "+" : " · All Ages");
 export const seats = (s: MatchSlot) => s.category.endsWith("singles") ? 1 : 2;
+export const MAX_TEAM_LINES=30;
+export const MAX_TEAM_PLAYERS=60;
 export const manshiRules = (): Rules => ({
   minRoster: 6, maxRoster: 12, maxAppearances: 2, rest: 15, courtCount: 3,
   slots: [
@@ -62,11 +65,35 @@ export function newFixture(rules = manshiRules(), sides: Record<Team, FixtureSid
 }
 const inRange = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
 export function rulesIssue(r: Rules): string | undefined {
-  if (r.slots.length < 3 || r.slots.length > 30) return "Use between 3 and 30 match slots.";
+  if (r.slots.length < 3 || r.slots.length > MAX_TEAM_LINES) return "Use between 3 and 30 match slots.";
   if (new Set(r.slots.map(s => s.id)).size !== r.slots.length || r.slots.some(s => !Object.hasOwn(categories, s.category) || !inRange(s.minAge, 0, 99) || ![1, 3].includes(s.bestOf))) return "Check the match slots and age limits.";
-  if (!inRange(r.minRoster, 1, 12) || !inRange(r.maxRoster, r.minRoster, 12)) return "The roster range must be between 1 and 12 for these sample rosters.";
+  if (!inRange(r.minRoster, 1, MAX_TEAM_PLAYERS) || !inRange(r.maxRoster, r.minRoster, MAX_TEAM_PLAYERS)) return "Use a roster of 1 to "+MAX_TEAM_PLAYERS+" players." ;
   if (!inRange(r.maxAppearances, 0, 30) || !inRange(r.rest, 0, 60) || !inRange(r.courtCount, 1, 12)) return "Check the appearance limit, court count and rest interval.";
   if (r.maxAppearances && r.slots.reduce((sum, s) => sum + seats(s), 0) > r.maxRoster * r.maxAppearances) return "There aren’t enough roster places for this appearance limit.";
+}
+/** The server assigns stable line IDs and accepts only the same rules as rehearsal. */
+export function parseTeamRules(input:unknown):Rules|undefined {
+  if(!input||typeof input!=="object"||Array.isArray(input))return;
+  const r=input as Record<string,unknown>;
+  if(!Array.isArray(r.slots)||r.slots.length<3||r.slots.length>MAX_TEAM_LINES)return;
+  const integer=(n:unknown):n is number=>typeof n==="number"&&Number.isInteger(n);
+  if(!integer(r.minRoster)||!integer(r.maxRoster)||!integer(r.maxAppearances)||!integer(r.rest)||!integer(r.courtCount))return;
+  const slots:MatchSlot[]=[];
+  for(const input of r.slots){
+    if(!input||typeof input!=="object"||Array.isArray(input))return;
+    const {category,minAge,bestOf}=input as Record<string,unknown>;
+    if(typeof category!=="string"||!Object.hasOwn(categories,category)||!integer(minAge)||(bestOf!==1&&bestOf!==3))return;
+    slots.push({id:"m"+(slots.length+1),category:category as Category,minAge,bestOf});
+  }
+  const rules={slots,minRoster:r.minRoster,maxRoster:r.maxRoster,maxAppearances:r.maxAppearances,rest:r.rest,courtCount:r.courtCount};
+  if(!rulesIssue(rules))return rules;
+}
+export function clubRules():Rules {
+  return {minRoster:3,maxRoster:12,maxAppearances:2,rest:10,courtCount:2,slots:[
+    {id:"m1",category:"any-singles",minAge:0,bestOf:1},
+    {id:"m2",category:"any-doubles",minAge:0,bestOf:1},
+    {id:"m3",category:"any-doubles",minAge:0,bestOf:1},
+  ]};
 }
 const requiredGender = (s: MatchSlot, i: number) =>
   s.category.startsWith("men-") ? "men" : s.category.startsWith("women-") ? "women" : s.category === "mixed-doubles" ? (i === 0 ? "men" : "women") : null;
@@ -96,7 +123,7 @@ export function lineupIssues(state: FixtureState, team: Team, lineup: Lineup): s
   return errors;
 }
 
-export function suggestLineup(state: FixtureState, team: Team): Lineup | undefined {
+function balancedLineup(state: FixtureState, team: Team): Lineup | undefined {
   const positions = state.rules.slots.flatMap(slot => Array.from({length: seats(slot)}, (_, index) => ({
     id: slot.id, index, candidates: lineupCandidates(state, team, slot, index),
   }))).sort((a, b) => a.candidates.length - b.candidates.length);
@@ -120,6 +147,59 @@ export function suggestLineup(state: FixtureState, team: Team): Lineup | undefin
     return false;
   }
   return fill(0) && !lineupIssues(state,team,assigned).length ? assigned : undefined;
+}
+
+type FlowEdge={to:number;reverse:number;room:number};
+/** Capacity matching: a player can fill at most one seat on a line and
+ * has a fixture-wide appearance limit. Avoid heuristic timeouts on 30 lines. */
+export function suggestLineup(state: FixtureState, team: Team): Lineup | undefined {
+  const roster=state.sides[team].players.filter(p=>state.roster[team].includes(p.id));
+  const {rules}=state;
+  if(!inRange(roster.length,rules.minRoster,rules.maxRoster))return;
+  const balanced=balancedLineup(state,team);
+  if(balanced)return balanced;
+  const graph:FlowEdge[][]=[[],[]];
+  const node=()=>graph.push([])-1;
+  function link(from:number,to:number,room:number){
+    const edge={to,reverse:graph[to].length,room};
+    graph[to].push({to:from,reverse:graph[from].length,room:0});
+    graph[from].push(edge);
+    return edge;
+  }
+  const players=roster.map(player=>({player,node:node()}));
+  for(const p of players)link(0,p.node,rules.maxAppearances||rules.slots.length);
+  const options=rules.slots.map(slot=>{
+    const positions=Array.from({length:seats(slot)},()=>({node:node(),choices:[] as {id:number;edge:FlowEdge}[]}));
+    for(const position of positions)link(position.node,1,1);
+    for(const {player,node:from} of players){
+      const eligiblePositions=positions.filter((_,index)=>eligible(player,slot,index));
+      if(!eligiblePositions.length)continue;
+      const once=node();
+      link(from,once,1);
+      for(const position of eligiblePositions)position.choices.push({id:player.id,edge:link(once,position.node,1)});
+    }
+    return {slot,positions};
+  });
+  const wanted=options.reduce((n,row)=>n+row.positions.length,0);
+  let filled=0;
+  while(filled<wanted){
+    const from=Array<number>(graph.length).fill(-1),via=Array<number>(graph.length).fill(-1),queue=[0];
+    from[0]=0;
+    for(let q=0;q<queue.length&&from[1]===-1;q++){
+      const n=queue[q];
+      graph[n].forEach((edge,index)=>{
+        if(edge.room>0&&from[edge.to]===-1){from[edge.to]=n;via[edge.to]=index;queue.push(edge.to);}
+      });
+    }
+    if(from[1]===-1)return;
+    for(let n=1;n!==0;n=from[n]){
+      const edge=graph[from[n]][via[n]];
+      edge.room--;graph[n][edge.reverse].room++;
+    }
+    filled++;
+  }
+  const lineup=Object.fromEntries(options.map(({slot,positions})=>[slot.id,positions.map(p=>p.choices.find(choice=>choice.edge.room===0)?.id??0)]));
+  return lineupIssues(state,team,lineup).length?undefined:lineup;
 }
 
 export function submitLineup(state: FixtureState, team: Team, lineup: Lineup): FixtureState | undefined {
@@ -206,15 +286,27 @@ export function saveScore(state: FixtureState, id:string, outcome:Outcome, reaso
   if (!slot || !state.started.includes(id) || before && !reason.trim()) return;
   const score=parseOutcome(outcome,slot.bestOf);
   if (!score) return;
-  return {...state,scores:{...state.scores,[id]:score},verified:false,
+  const next={...state,scores:{...state.scores,[id]:score},verified:false};
+  // A correction which changes the winner of a line invalidates a decider.
+  if(before&&outcomeWinner(before)!==outcomeWinner(score))delete next.decider;
+  return {...next,
     log:before?[...state.log,"Score corrected · "+slotName(slot)+" · "+outcomeText(before)+" → "+outcomeText(score)+" · "+reason.trim()]:state.log};
 }
 export function fixtureResult(state: FixtureState) {
   const wins={a:0,b:0};
   for (const score of Object.values(state.scores)) wins[outcomeWinner(score)]++;
   const played=wins.a+wins.b, total=state.rules.slots.length;
-  const clinched:Team|undefined=wins.a>total/2?"a":wins.b>total/2?"b":undefined;
+  const clinched:Team|undefined=wins.a>total/2?"a":wins.b>total/2?"b":played===total&&state.decider?outcomeWinner(state.decider):undefined;
   return {wins,played,total,clinched,complete:played===total};
+}
+/** The interim private pilot records a deciding game played offline.
+ * Rotating shoot-offs and draws have their own rules and are not simulated here. */
+export function recordDecider(state:FixtureState,outcome:Outcome,reason=""):FixtureState|undefined {
+  const result=fixtureResult(state);
+  if(!result.complete||result.wins.a!==result.wins.b||state.decider&&!reason.trim())return;
+  const score=parseOutcome(outcome,1);
+  if(!score||score.kind!=="score")return;
+  return {...state,decider:score,verified:false,log:[...state.log,"Deciding game · "+outcomeText(score)+(reason.trim()?" · "+reason.trim():"")]};
 }
 export function winningPlayers(state:FixtureState,id:string):Player[]{
   const outcome=state.scores[id];
@@ -229,7 +321,7 @@ export function winningPlayers(state:FixtureState,id:string):Player[]{
 export function verifyFixture(state:FixtureState):FixtureState|undefined {
   const result=fixtureResult(state);
   if (!result.complete || !result.clinched || state.verified) return;
-  return {...state,verified:true,log:[...state.log,"Rehearsal result verified · "+state.sides[result.clinched].name+" · "+result.wins.a+"–"+result.wins.b]};
+  return {...state,verified:true,log:[...state.log,"Result verified · "+state.sides[result.clinched].name+" · "+result.wins.a+"–"+result.wins.b]};
 }
 
 /** Simulate only assigned, unfinished matches via the same start and score rules as manual play. */
@@ -245,5 +337,7 @@ export function simulateFixture(state: FixtureState, preferred: Team = "a"): Fix
     const outcome:Outcome=slot.bestOf===1?{kind:"score",a:game[0],b:game[1]}:{kind:"series",games:[game,game]};
     next=saveScore(next,slot.id,outcome)??next;
   }
-  return next;
+  const r=fixtureResult(next);
+  return r.complete&&r.wins.a===r.wins.b&&!next.decider?
+    recordDecider(next,{kind:"score",a:preferred==="a"?11:7,b:preferred==="b"?11:7})??next:next;
 }
