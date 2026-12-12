@@ -317,11 +317,15 @@ export async function verifyGuidedWorkspace({base,organiser,title,unsupportedTit
       await page.getByRole("button",{name:new RegExp(title)}).click();
       const header=page.locator("[data-guided] .es-connected-head");
       const nav=page.locator("[data-guided] .es-connected-nav");
-      assert.equal(await header.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 37)");
-      assert.equal(await nav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(20, 44, 37)");
+      // The unified WPU workspace uses the shared navy/lime brand, not the
+      // retired guided-preview palette.
+      assert.equal(await header.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(11, 42, 102)");
+      assert.equal(await nav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(11, 42, 102)");
       const activeTab=nav.locator('button[aria-current="page"]');
-      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(37, 71, 59)");
-      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).color),"rgb(247, 255, 236)");
+      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(29, 61, 117)");
+      assert.equal(await activeTab.evaluate(el=>getComputedStyle(el).color),"rgb(255, 255, 255)");
+      if(width===390)assert.equal(await nav.getByRole("combobox",{name:"View",exact:true}).isVisible(),true);
+      else assert.equal(await activeTab.isVisible(),true);
       const guide=page.locator(".es-connected-guide");
       const writes=[];
       page.on("request",r=>{if(r.method()==="POST")writes.push(r.url());});

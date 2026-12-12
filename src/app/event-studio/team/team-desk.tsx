@@ -20,21 +20,25 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
   const [reload,setReload]=useState(0);
   const key="wpu.team.invite."+event;
   useEffect(()=>{
+    const controller=new AbortController();
     const read=(value:string)=>{
       const query=new URLSearchParams(value),team=query.get("team"),code=query.get("invite");
       return team&&team.length<=32&&code&&/^[a-f0-9]{48}$/.test(code)?{team,invite:code}:undefined;
     };
-    const fromLink=window.location.hash.slice(1);
-    let incoming=read(fromLink);
-    try{
-      if(incoming)sessionStorage.setItem(key,fromLink);
-      else incoming=read(sessionStorage.getItem(key)??"");
-    }catch{/* Keep the link usable when session storage is blocked. */}
-    setInvite(incoming);
-    if(incoming&&fromLink&&signedIn)history.replaceState(history.state,"",location.pathname+location.search);
-    if(!signedIn){setLoading(false);return;}
-    const controller=new AbortController();
-    fetch(endpoint+"?"+new URLSearchParams({event}),{cache:"no-store",signal:controller.signal}).then(async response=>{
+    // Read the browser-only invite after hydration. Cancel before consuming the
+    // fragment if this effect is replaced, including during a development remount.
+    void Promise.resolve().then(async()=>{
+      if(controller.signal.aborted)return;
+      const fromLink=window.location.hash.slice(1);
+      let incoming=read(fromLink);
+      try{
+        if(incoming)sessionStorage.setItem(key,fromLink);
+        else incoming=read(sessionStorage.getItem(key)??"");
+      }catch{/* Keep the link usable when session storage is blocked. */}
+      setInvite(incoming);
+      if(incoming&&fromLink&&signedIn)history.replaceState(history.state,"",location.pathname+location.search);
+      if(!signedIn){setLoading(false);return;}
+      const response=await fetch(endpoint+"?"+new URLSearchParams({event}),{cache:"no-store",signal:controller.signal});
       if(controller.signal.aborted)return;
       if(response.status===404&&incoming){setLoading(false);return;}
       const result=await response.json();

@@ -14,6 +14,8 @@ testing. The pilot stays private until the go-live gates have been met.
 | 6. Officials and public views | Score reporting, reconnect, player next-court view, referee point scoring and broadcast. | A substitute official can find and report a match on mobile. Slow connections do not create lost or duplicate scores. |
 | 7. Federation and partner integrations | Passport ledger, ranking verification, courts and event feeds, scoped exports and webhooks. | Corrections reach partners without duplicate records or exposure of private roster details. |
 
+See the [Phase 0 baseline and handover](engineering/WPU-TOURNAMENT-PHASE-0.md) for release gates, test links, and steps that use synthetic events only. The slices below are a development history, not a statement that each capability is deployed.
+
 ## First implementation slice
 
 - Saved rules share the rehearsal validator. A published page is not a
