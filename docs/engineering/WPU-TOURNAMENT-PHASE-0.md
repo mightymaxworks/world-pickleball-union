@@ -18,6 +18,8 @@ This is the verification baseline for draft [PR #143](https://github.com/mightym
 
 Check the runs for the current PR commit. Build and dry-run evidence are separate from a hosted preview. To close Phase 0, confirm green release checks and a working isolated preview. A hosted preview is not a production deployment, and neither one is organiser acceptance. Only use a hosted preview for write testing when its data bindings are confirmed isolated.
 
+Cloudflare's [preview build record](https://github.com/mightymaxworks/world-pickleball-union/pull/143#issuecomment-7615095582) shows that compilation succeeds but `wrangler preview` stops because the repository has no `previews` block. The generated suggestion reuses the current production D1. Do not copy it. The hosted preview needs dedicated test bindings for D1 and any cache bucket or Worker it calls. Until those are configured and verified, use the loopback Worker and synthetic test hub below.
+
 ## Run on a developer machine
 
 Use Node 24 from a checkout of the PR head. All the commands below create fictional data or use an isolated local database. The launcher listens only on loopback. Do not use production accounts or credentials.
