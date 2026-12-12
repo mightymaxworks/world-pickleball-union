@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {newDivision} from "../src/lib/events/competition.ts";
 import {emptyDraft} from "../src/lib/events/model.ts";
 
@@ -356,6 +357,13 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   assert.equal((await eventCloseout()).status,"closed");
   delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;
   console.log("Mixed entry ran end to end with cross-court clash protection, declared identity matching, sign-off, correction and claim.");
+  // Keep the legacy pilot cases above, then install the same additive private
+  // roster schema used by the organiser editor in production.
+  const {unstable_splitSqlQuery}=await import("wrangler");
+  for(const file of ["event-archive-v1","private-roster-v1"]){
+    const sql=readFileSync(new URL("../database/wpu-"+file+".sql",import.meta.url),"utf8");
+    for(const statement of unstable_splitSqlQuery(sql))if(statement.trim())await query(statement);
+  }
   const {data:{event:unified}}=await post(studio,{action:"create",organisation,
     draft:{...draft,title:"Universal Roster QA",divisions:[doubles]}},201);
   env.WPU_EXTERNAL_ROSTER_EVENT_ID=unified.id;
