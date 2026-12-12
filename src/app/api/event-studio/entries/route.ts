@@ -9,6 +9,7 @@ import { passportClaimsReady } from "@/lib/entries/passport-claims";
 import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
 import { entriesReady, managePassportEntry, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
+import { organiserPassportSearch } from "@/lib/entries/external-roster";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Registration is temporarily unavailable.");
@@ -26,6 +27,12 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const user=await organiser(q.get("event"));if(user instanceof Response)return user;
     const {account,event}=user;
+    if(q.get("view")==="passport-search"){
+      const division=q.get("division");
+      if(!isEventId(division))return controlError(400,"Choose a division.");
+      const result=await organiserPassportSearch(account,event,division,q.get("q")??"");
+      return result.ok?controlJson(result):controlError(result.status,result.error);
+    }
     if(q.get("view")==="rehearsal"){
       const roster=await rehearsalRoster(account,event.id);
       return roster?controlJson({roster,revision:event.revision}):controlError(422,"This roster exceeds the size supported in rehearsal.");

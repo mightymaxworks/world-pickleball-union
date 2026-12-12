@@ -316,7 +316,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     </>:event&&workspace?.passportClaims&&panel.kind==="claims"?<PassportClaims key={event.id} event={event.id}/>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
         division={importChoice} onDone={done} onCancel={backToDivisions}/>:
       event&&workspace&&(panel.kind==="add"||panel.kind==="roster")&&importChoice?<ExternalRosterEditor key={importChoice.id+panel.kind}
-        event={event.id} division={importChoice} startAdd={panel.kind==="add"} onDone={done} onClose={backToDivisions}/>:
+        event={event.id} division={importChoice} startAdd={panel.kind==="add"} onDone={done} onClose={backToDivisions} onImport={()=>show({kind:"import",id:importChoice.id})}/>:
       workspace&&panel.kind==="edit"?editing.length===panel.ids.length&&!dirty?
       <SetupEditor key={panel.ids.join(",")} choices={editing} setups={workspace.setups} payments={workspace.payments} busy={busy||!fresh}
         onCancel={backToDivisions} onSave={changes=>void mutate({action:"save-setups",eventRevision:revision,setups:changes},
