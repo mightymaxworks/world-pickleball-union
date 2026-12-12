@@ -16,7 +16,8 @@ try {
   await button("Switch to Organiser Passport").click();
   await page.getByText("Test Organiser",{exact:true}).first().waitFor();
   await page.goto(base+"/event-studio");
-  await page.getByRole("button",{name:/Solo Test Cup/}).click();
+  await page.getByRole("button",{name:/^Team Practice Cup/}).click();
+  await page.getByText("Team Practice Cup",{exact:true}).waitFor();
   page.on("request",r=>{if(!["GET","HEAD","OPTIONS"].includes(r.method())&&new URL(r.url()).pathname.startsWith("/api/"))writes.push(r.url());});
   page.on("framenavigated",f=>{if(f===page.mainFrame())navigations.push(f.url());});
   await button("Rehearse").click();

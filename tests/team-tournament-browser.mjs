@@ -15,14 +15,15 @@ try{
   await btn("Switch to Organiser Passport").click();
   await page.getByText("Test Organiser",{exact:true}).first().waitFor();
   await page.goto(base+"/event-studio");
-  await page.getByRole("button",{name:/Solo Test Cup/}).click();
+  await page.getByRole("button",{name:/^Team Practice Cup/}).click();
+  await page.getByText("Team Practice Cup",{exact:true}).waitFor();
   page.on("request",r=>{if(!["GET","HEAD","OPTIONS"].includes(r.method())&&new URL(r.url()).pathname.startsWith("/api/"))writes.push(r.url());});
   page.on("framenavigated",f=>{if(f===page.mainFrame())navigations.push(f.url());});
   await btn("Rehearse").click();
   await btn("Try team event rehearsal").click();
   await btn("Pools + knockout").click();
   await heading("Pools + knockout").waitFor();
-  await page.getByText("6 teams · 2 pools of 3 · Top 2 per pool advance",{exact:true}).waitFor();
+  await page.getByText("6 teams · Pools of 3 and 3. The top two in each pool reach the semifinals.",{exact:true}).waitFor();
   await btn("Open tournament draw").click();
   assert.equal(await btn("Create semifinals").count(),0);
   const bracket=page.getByRole("region",{name:"Knockout bracket"});

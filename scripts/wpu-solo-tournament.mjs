@@ -83,7 +83,7 @@ globalThis[Symbol.for("__cloudflare-context__")]={env:{
 const app=next({dev:false,hostname:"localhost",port});
 await app.prepare();
 const handle=app.getRequestHandler();
-let event, division, closeEntries;
+let event, division, closeEntries, teamPracticeEvent;
 const roles={organiser:"Test Organiser",captain:"Taylor Captain",partner:"Jordan Partner"};
 const organisation="wpu-solo-test";
 const lastChallenge=new Map();
@@ -150,6 +150,7 @@ const server=createServer(async (req,res)=>{
           body{margin:2rem auto;padding:0 1rem;max-width:44rem;font:1rem/1.55 system-ui;color:#153831} button{font:inherit;padding:.55rem .9rem;margin:.15rem;border:1px solid #347067;border-radius:.5rem;background:#e5f6ee;color:#153831;cursor:pointer} section{border:1px solid #c6ded1;border-radius:.7rem;padding:.8rem;margin:1rem 0} h2{margin:.1rem 0} a{color:#035f51}</style>
           <main><h1>WPU Solo Tournament Test</h1><p>Private local sandbox. All identities are fictional. Nothing is sent to WPU production.</p>
           <p><strong>${count} confirmed pairs</strong> · ${reg.closes_at<=Date.now()/1000?"Registration closed":"Registration open"}</p>
+          ${teamPracticeEvent?'<p><a href="/event-studio?event='+encodeURIComponent(teamPracticeEvent.id)+'">Open the team practice event</a> · Switch to Organiser Passport first.</p>':""}
           <section><h2>1. Enter as Captain</h2>${button("captain","Switch to Captain Passport")}<p>From Passport, open the <a href="${entryURL()}">free doubles entry</a>, add a test birth date, enter, and copy the invite link.</p></section>
           <section><h2>2. Confirm as Partner</h2>${button("partner","Switch to Partner Passport")}<p>Paste the Captain’s invite link, add a test birth date, then accept the invitation. Return to this page once the pair is confirmed.</p></section>
           <section><h2>3. Run the event as Organiser</h2>${button("organiser","Switch to Organiser Passport")}${button("close","End the test entry window")}${button("withdraw","Switch to Spare Player Passport")}
@@ -245,6 +246,11 @@ try{
       seededPairs.push([a,b]);
       const {data:{entry:invite}}=await entry(a,"enter");
       await entry(b,"accept",{invite:invite.invite});
+    }
+    if(!process.argv.includes("--verify")){
+      const practiceDivision={...newDivision("team",randomUUID(),[]),name:"Practice Teams",format:"pools",capacity:6};
+      ({data:{event:teamPracticeEvent}}=await request(studio,{cookie:organiser,status:201,body:{action:"create",organisation,
+        draft:{...draft,title:"Team Practice Cup",divisions:[practiceDivision]}}}));
     }
     console.log("Solo Test Cup is ready at "+base+"/_solo");
     if(process.argv.includes("--verify")){

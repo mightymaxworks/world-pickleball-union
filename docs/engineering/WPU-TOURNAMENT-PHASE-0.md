@@ -56,7 +56,8 @@ To repeat the isolated Control checks, first run `npx opennextjs-cloudflare buil
 
 1. Run `npm run build`, then `npm run solo:tournament`. Open the [localhost practice hub](http://localhost:3100/_solo). It creates a fresh test cup, not the real Manshi Cup.
 2. As an organiser, open Event Studio in a narrow viewport and on desktop. The fixture buttons on the hub link to the event and switch between synthetic roles. Check that the obvious next action takes you through Players, Draw and Courts. Use Tab and increased zoom and watch for controls that cannot be reached or read.
-3. On that same local server open [Events → Host a tournament](http://localhost:3100/events#host-a-tournament). In a fresh browser session it should offer account creation and sign-in. Use the automated team checks above for the seeded-field and blind lineup flows. The default manual practice hub is the doubles fixture.
+3. Return to the hub, switch to **Organiser Passport**, and choose **Open the team practice event**. Open **Rehearse → Try team event rehearsal**. **Single fixture** and **Pools + knockout** should both be available without publishing the practice event. Use the automated team checks above for the saved seeded-field and blind lineup flows.
+4. On that same local server open [Events → Host a tournament](http://localhost:3100/events#host-a-tournament). In a fresh browser session it should offer account creation and sign-in.
 
 ## Next phases
 
