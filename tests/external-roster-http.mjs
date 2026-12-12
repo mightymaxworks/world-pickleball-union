@@ -374,8 +374,8 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   assert.deepEqual((await search(code.toLowerCase())).data.players,[{code,name:"Searchable Practice"}]);
   await search(code,outsider.cookie,404);
   await search("%_",organiser,422);
-  await query("UPDATE wpu_player_profiles SET visibility='public' WHERE public_player_code=?",[code]);
-  await query("UPDATE wpu_persons SET gender='male',birth_date='1990-01-01' WHERE id=(SELECT person_id FROM wpu_player_profiles WHERE public_player_code=?)",[code]);
+  await query("UPDATE wpu_player_profiles SET visibility='public' WHERE public_player_code=?",code);
+  await query("UPDATE wpu_persons SET gender='male',birth_date='1990-01-01' WHERE id=(SELECT person_id FROM wpu_player_profiles WHERE public_player_code=?)",code);
   assert.deepEqual((await search("Searchable")).data.players,[{code,name:"Searchable Practice"}]);
   const rosterPath=entries+"?"+new URLSearchParams({event:unified.id,division:doubles.id,view:"external-roster"});
   const roster=async()=>(await request(rosterPath,{cookie:organiser})).data;
@@ -393,7 +393,7 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   const {data:previewBatch}=await post(entries,batch);
   await post(entries,{...batch,action:"import-external",receipt:previewBatch.receipt});
   assert.equal((await roster()).entries.length,4);
-  assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",[unified.id]))[0].published_revision,null);
+  assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",unified.id))[0].published_revision,null);
   delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;
   console.log("Universal roster: scoped name and ID lookup, mixed Passport/manual pair, private eligibility, duplicates and import all passed.");
   console.log("External roster test passed: preview, atomic retries, shared participant conflicts, unclaimed singles and doubles through verified publication, no WPU sign-ups or ranking credits. Manual entry, scoped edits, mixed-source pairs, category and age checks and draw locks passed.");
