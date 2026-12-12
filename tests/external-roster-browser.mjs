@@ -1,6 +1,39 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
+export async function verifyUniversalRosterBrowser({base,organiser,event,division}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const eq=organiser.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,eq),value:organiser.slice(eq+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio?event="+event);
+    await page.getByLabel("View",{exact:true}).selectOption("entries");
+    await page.getByRole("button",{name:"Edit player list for "+division,exact:true}).click();
+    await page.getByRole("button",{name:"Import Excel or CSV",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Add pair",exact:true}).click();
+    const a=page.getByRole("group",{name:"Player 1",exact:true}),b=page.getByRole("group",{name:"Player 2",exact:true});
+    await a.getByRole("button",{name:"Search WPU players",exact:true}).click();
+    const search=a.getByLabel("Name or WPU Passport ID",{exact:true});
+    await search.fill("Searchable");
+    await search.press("Enter");
+    await a.getByRole("button",{name:/^Searchable Practice WPU-/}).click();
+    assert.equal(await a.getByLabel("Date of Birth",{exact:false}).count(),0);
+    await b.getByLabel("First Name",{exact:true}).fill("Manual");
+    await b.getByLabel("Last Name",{exact:true}).fill("Partner");
+    await b.getByLabel("Gender",{exact:true}).selectOption("female");
+    await page.getByRole("button",{name:"Save pair",exact:true}).click();
+    await page.getByText("Searchable Practice / Manual Partner",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Edit Searchable Practice / Manual Partner",exact:true}).click();
+    await a.getByText("Searchable Practice",{exact:true}).waitFor();
+    assert.equal(await a.getByLabel("Date of Birth",{exact:false}).count(),0);
+    await a.getByRole("button",{name:"Change player",exact:true}).click();
+    await search.waitFor();
+    await page.getByRole("button",{name:"Cancel edit",exact:true}).click();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+  }finally{await browser.close();}
+}
+
 export async function verifyExternalBrowser({base,organiser,title,csv}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{

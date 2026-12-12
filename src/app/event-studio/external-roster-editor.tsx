@@ -5,19 +5,50 @@ import { isSinglesKind } from "@/lib/events/competition";
 import { isChineseName, type PlayerDetails } from "@/lib/entries/external-csv";
 
 type PlayerName={key:string;name:string;displayName:string;pinyinOverride?:string;suggestedPinyin?:string};
-type Entry={id:string;label:string;players:(PlayerName&{details?:PlayerDetails;passportCode?:string})[]};
+type Entry={id:string;label:string;players:(PlayerName&{details?:PlayerDetails;passportCode?:string;fromPassport?:true})[]};
 type Roster={version:string;locked:boolean;privateList?:boolean;entries:Entry[];players:PlayerName[]};
 type Draft={firstName:string;lastName:string;gender:string;birthDate:string;reference:string;existing:string;passportCode:string;pinyinOverride:string;suggestedPinyin:string};
-const empty=():Draft=>({firstName:"",lastName:"",gender:"",birthDate:"",reference:"",existing:"",passportCode:"",pinyinOverride:"",suggestedPinyin:""});
+type PassportChoice={name:string;code:string};
+type Slot=Draft&{passport?:PassportChoice;search?:boolean};
+const empty=():Slot=>({firstName:"",lastName:"",gender:"",birthDate:"",reference:"",existing:"",passportCode:"",pinyinOverride:"",suggestedPinyin:""});
 const endpoint="/api/event-studio/entries";
 
-export default function ExternalRosterEditor({event,division,startAdd,onDone,onClose}:{event:string;division:{id:string;name:string;kind:string};startAdd:boolean;onDone:(message:string)=>void;onClose:()=>void}){
+function PassportSearch({event,division,onPick}:{event:string;division:string;onPick:(choice:PassportChoice)=>void}){
+  const [term,setTerm]=useState(""),[result,setResult]=useState<PassportChoice[]>(),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const current=useRef<AbortController|null>(null);
+  useEffect(()=>()=>current.current?.abort(),[]);
+  async function search(){
+    const q=term.trim();if(q.length<2)return;
+    current.current?.abort();const request=new AbortController();current.current=request;
+    setBusy(true);setResult(undefined);setError("");
+    try{
+      const r=await fetch(endpoint+"?"+new URLSearchParams({event,division,view:"passport-search",q}),{signal:request.signal});
+      const data=await r.json();
+      if(!r.ok)throw Error(data.error);
+      if(!request.signal.aborted)setResult(data.players);
+    }catch(e){if(!request.signal.aborted)setError(e instanceof Error?e.message:"Couldn’t search WPU.");}
+    finally{if(!request.signal.aborted)setBusy(false);}
+  }
+  return <div className="es-fields">
+    <label>Name or WPU Passport ID<input type="search" maxLength={100} value={term} onChange={e=>{
+      current.current?.abort();setTerm(e.target.value);setBusy(false);setResult(undefined);setError("");
+    }} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void search();}}}/></label>
+    <button type="button" className="es-secondary" disabled={busy||term.trim().length<2} onClick={()=>void search()}>{busy?"Searching…":"Search"}</button>
+    {error&&<p role="alert">{error}</p>}
+    {result&&<p role="status">{result.length?result.length+" matching players.": "No matches. Try their full Passport ID or enter the player manually."}</p>}
+    {!!result?.length&&<ul className="es-entry-list">{result.map(p=><li key={p.code}>
+      <button type="button" className="es-secondary" onClick={()=>onPick(p)}>{p.name} <small style={{overflowWrap:"anywhere"}}>{p.code}</small></button>
+    </li>)}</ul>}
+  </div>;
+}
+
+export default function ExternalRosterEditor({event,division,startAdd,onDone,onClose,onImport}:{event:string;division:{id:string;name:string;kind:string};startAdd:boolean;onDone:(message:string)=>void;onClose:()=>void;onImport:()=>void}){
   const count=isSinglesKind(division.kind)?1:2;
   const label=count===1?"player":"pair";
   const blank=()=>Array.from({length:count},empty);
   const [roster,setRoster]=useState<Roster>();
   const [selection,select]=useState<string|null>(startAdd?"new":null);
-  const [draft,setDraft]=useState<Draft[]>(blank);
+  const [draft,setDraft]=useState<Slot[]>(blank);
   const [removal,confirmRemove]=useState<Entry>();
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
@@ -35,10 +66,11 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
       }).catch(err=>{if(!abort.signal.aborted)setError(err instanceof Error?err.message:"Couldn’t load the roster.");});
     return ()=>abort.abort();
   },[event,division.id,reload]);
-  function change(i:number,value:Partial<Draft>){setDraft(old=>old.map((p,j)=>j===i?{...p,...value}:p));}
+  function change(i:number,value:Partial<Slot>){setDraft(old=>old.map((p,j)=>j===i?{...p,...value}:p));}
   function choose(entry?:Entry){
     select(entry?.id??"new");setMessage("");setError("");confirmRemove(undefined);
     setDraft(entry?entry.players.map(p=>{
+      if(p.fromPassport&&p.passportCode)return {...empty(),existing:p.key,passport:{name:p.name,code:p.passportCode},pinyinOverride:p.pinyinOverride??"",suggestedPinyin:p.suggestedPinyin??""};
       if(p.details)return {...empty(),...p.details,gender:p.details.gender??"",birthDate:p.details.birthDate??"",passportCode:p.passportCode??"",pinyinOverride:p.pinyinOverride??"",suggestedPinyin:p.suggestedPinyin??""};
       return {...empty(),existing:p.key,passportCode:p.passportCode??"",pinyinOverride:p.pinyinOverride??"",suggestedPinyin:p.suggestedPinyin??""};
     }):blank());
@@ -47,7 +79,7 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
     if(!roster||pending.current||roster.locked)return;
     pending.current=true;setBusy(true);setError("");setMessage("");
     const entry=remove?.id??(selection==="new"?undefined:selection);
-    const players=draft.map(p=>p.existing?{existing:p.existing,pinyinOverride:p.pinyinOverride}:
+    const players=draft.map(p=>p.existing?{existing:p.existing,pinyinOverride:p.pinyinOverride}:p.passport?{selectedPassportCode:p.passport.code,pinyinOverride:p.pinyinOverride}:
       {firstName:p.firstName,lastName:p.lastName,gender:p.gender,birthDate:p.birthDate,reference:p.reference,passportCode:p.passportCode,pinyinOverride:p.pinyinOverride});
     try{
       const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
@@ -85,7 +117,8 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
         <button type="button" className="es-secondary" disabled={busy} onClick={()=>confirmRemove(undefined)}>Keep entry</button>
         <button type="button" className="es-primary" disabled={busy} onClick={()=>void save(false,removal)}>Remove entry</button>
       </div>}
-      {!roster.locked&&<button type="button" className="es-primary" onClick={()=>choose()}>Add {label}</button>}
+      {!roster.locked&&<><button type="button" className="es-primary" onClick={()=>choose()}>Add {label}</button>
+        <button type="button" className="es-secondary" onClick={onImport}>Import Excel or CSV</button></>}
     </>}
     {roster&&!roster.locked&&selection!==null&&<form className="es-fields" onSubmit={e=>{
       e.preventDefault();
@@ -94,14 +127,19 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
     }}>
       {draft.map((p,i)=><fieldset className="es-fields" key={i} disabled={busy}>
         {count===2&&<legend>Player {i+1}</legend>}
-        {!!roster.players.length&&<label>Use an existing event player<select aria-label="Use an existing event player" value={p.existing} onChange={e=>{
+        {p.passport?<p><strong>{p.passport.name}</strong> · WPU Passport</p>:
+          <button type="button" className="es-secondary" onClick={()=>change(i,{search:!p.search})}>{p.search?"Hide WPU search":"Search WPU players"}</button>}
+        {p.passport&&<button type="button" className="es-back" onClick={()=>change(i,{...empty(),passport:undefined,search:true})}>Change player</button>}
+        {p.search&&!p.passport&&<PassportSearch event={event} division={division.id} onPick={passport=>change(i,{passport,existing:"",search:false,pinyinOverride:"",suggestedPinyin:""})}/>}
+        {!p.passport&&!!roster.players.length&&<label>Use an existing event player<select aria-label="Use an existing event player" value={p.existing} onChange={e=>{
           const existing=e.target.value,x=roster.players.find(player=>player.key===existing);
           change(i,{existing,pinyinOverride:x?.pinyinOverride??"",suggestedPinyin:x?.suggestedPinyin??""});
         }}>
           <option value="">Enter player details</option>
           {roster.players.map(x=><option value={x.key} key={x.key}>{x.displayName}{roster.players.some(q=>q.key!==x.key&&q.name===x.name)?" · "+(roster.players.filter(q=>q.name===x.name).findIndex(q=>q.key===x.key)+1):""}</option>)}
         </select></label>}
-        {!p.existing&&<>
+        {!p.existing&&!p.passport&&<>
+          <p>Or enter player details manually.</p>
           <div className="es-pair">
             <label>First Name<input required maxLength={50} value={p.firstName} onChange={e=>change(i,{firstName:e.target.value,pinyinOverride:"",suggestedPinyin:""})}/></label>
             <label>Last Name<input required maxLength={50} value={p.lastName} onChange={e=>change(i,{lastName:e.target.value,pinyinOverride:"",suggestedPinyin:""})}/></label>
@@ -114,12 +152,12 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
           </div>
           {!editing&&<label>External Player ID <small>(optional)</small><input maxLength={48} value={p.reference} onChange={e=>change(i,{reference:e.target.value})}/></label>}
         </>}
-        {isChineseName(p.existing?(roster.players.find(x=>x.key===p.existing)?.name??""):p.firstName+" "+p.lastName)&&
+        {isChineseName(p.passport?.name??(p.existing?(roster.players.find(x=>x.key===p.existing)?.name??""):p.firstName+" "+p.lastName))&&
           <label>Pinyin spelling <small>(optional)</small>
             <input maxLength={120} value={p.pinyinOverride} placeholder={p.suggestedPinyin||"Automatic"} spellCheck={false} onChange={e=>change(i,{pinyinOverride:e.target.value})}/>
             <small>Leave blank to use automatic pinyin in brackets.</small>
           </label>}
-        {!p.existing&&<label>Passport player ID <small>(optional, if they already entered this event online)</small>
+        {!p.existing&&!p.passport&&<label>Passport player ID <small>(optional, if they already entered this event online)</small>
           <input maxLength={64} value={p.passportCode} onChange={e=>change(i,{passportCode:e.target.value})}/>
         </label>}
       </fieldset>)}

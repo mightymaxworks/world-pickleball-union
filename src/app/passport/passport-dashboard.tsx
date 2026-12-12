@@ -128,7 +128,7 @@ export default function PassportDashboard() {
     setState({ kind: "signed-out" });
   }
 
-  async function update(area: "profile" | "privacy", changes: Partial<Draft> | { visibility: "private" }) {
+  async function update(area: "profile" | "privacy", changes: Partial<Draft> | { organiserDiscovery: boolean }) {
     setBusy(area);
     setNotice(null);
     try {
@@ -142,13 +142,13 @@ export default function PassportDashboard() {
         const message = response.status === 400 ? (await response.json()).error : null;
         throw new Error(message || "Your changes could not be saved. Please try again.");
       }
-      const result = await response.json() as { profile?: PassportProfile };
+      const result = await response.json() as { profile?: PassportProfile; visibility?: Passport["visibility"] };
       setState(current => current.kind === "ready" ? {
         kind: "ready",
-        passport: area === "privacy" ? { ...current.passport, visibility: "private" } : { ...current.passport, ...result.profile },
+        passport: area === "privacy" ? { ...current.passport, visibility: result.visibility??current.passport.visibility } : { ...current.passport, ...result.profile },
       } : current);
       if (area === "profile") setDraft(null);
-      setNotice({ area, text: area === "privacy" ? "Your profile is now private." : "Your profile has been saved." });
+      setNotice({ area, text: area === "privacy" ? "Your organiser search preference has been saved." : "Your profile has been saved." });
     } catch (error) {
       setNotice({ area, text: error instanceof Error ? error.message : "Please try again.", error: true });
     } finally {
@@ -311,8 +311,8 @@ export default function PassportDashboard() {
               <section className="pp-panel" aria-labelledby="pp-privacy-title">
                 <div className="pp-section-title"><div><p className="pp-eyebrow">You control your details</p><h2 id="pp-privacy-title">Privacy &amp; account</h2></div><span className="pp-tile-icon"><Icon name="lock" /></span></div>
                 {passport.emailVerified && <p className="pp-verified"><Icon name="check" /> Email verified</p>}
-                <p>{passport.visibility === "private" ? "Your profile is private." : "Public sharing is not available. You can set your profile to private below."} Your contact details are never shown on the credential.</p>
-                {passport.visibility !== "private" && <button type="button" className="pp-button pp-secondary" disabled={busy !== null} onClick={() => void update("privacy", { visibility: "private" })}>{busy === "privacy" ? "Saving…" : "Make my profile private"}</button>}
+                <p>Your profile is not published. {passport.visibility === "private"?"For a new event, give the organiser your full WPU Passport ID if you want them to find you.":"Verified tournament organisers can find your display name and Passport ID."} Search never shows your contact details or date of birth.</p>
+                {passport.emailVerified&&<button type="button" className="pp-button pp-secondary" disabled={busy !== null} onClick={() => void update("privacy", { organiserDiscovery: passport.visibility === "private" })}>{busy === "privacy" ? "Saving…" : passport.visibility === "private" ? "Let organisers find me by name" : "Turn off name search for new events"}</button>}
                 {fieldNotice("privacy")}
                 <Link className="pp-link" href="/membership/privacy">Read the privacy notice <Icon name="arrow" /></Link>
               </section>

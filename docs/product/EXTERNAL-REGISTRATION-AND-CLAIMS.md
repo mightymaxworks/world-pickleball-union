@@ -45,3 +45,17 @@ Deployment also requires `wpu-event-passport-claims-v1.sql`. Removing the pilot 
 3. **Rankings and integrations.** Agree award activation, correction, expiry and reversal rules, then test publishing and importing twice without doubling results or points. Add named provider adapters, larger imports and team rosters only after the CSV and claims path works.
 
 Keep the full local Match Day Test Cup for authenticated technical acceptance. The browser-only Cup is safe for a quick phone rehearsal but is not proof of real registration or claim acceptance.
+
+## Add players from WPU, manually, or from a spreadsheet
+
+In **Prepare → Players → Edit player list**, select **Add player** or **Add pair**. Each slot can use **Search WPU players**, an existing event player, or manual entry. In doubles the two players may come from different sources. **Import Excel or CSV** is available on the same list and retains the existing preview-and-confirm workflow.
+
+WPU search requires organiser access to the event and an editable organiser roster. An exact full Passport ID finds a verified active player with that shared ID. Name search finds players who enabled organiser discovery in Passport and players already confirmed in that event. It returns only display names and Passport IDs. Dates of birth and gender from a selected Passport are used server-side for division eligibility and are not shown in search or returned to the roster editor. Linked players retain the same participant identity for duplicate and scheduling checks. Saving does not publish the event or open a registration window.
+
+A player may change name discoverability in **Passport → Privacy & account**. Profile visibility defaults to private. The preference does not create a public player profile, and changes are recorded in the identity audit. The event allowlist and the existing online-registration and Live draw protections remain in place.
+
+### Acceptance and next development
+
+Run the isolated external-roster HTTP and mobile test with `WPU_QA_NATIVE_D1=1 WPU_QA_EXTERNAL_BROWSER=1 npm run solo:tournament -- --verify-external` after building the app. It verifies name and exact-ID lookup, a mixed Passport/manual pair, a CSV import into the same list, duplicate protection, organiser scope and no publication of the synthetic event. The authenticated Worker suite covers opting in and out.
+
+In Phase 1, extend the same identity selection to team rosters and captain handoff, including reserves, deadlines and reviewed substitutions. In Phase 2, prove verified identities prevent double bookings across team and individual divisions. In Phase 3, use the same roster to compare rehearsal and disruption recovery against an incumbent. Widen organiser-roster rollout only after independent acceptance across a second event.

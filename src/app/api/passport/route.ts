@@ -5,7 +5,8 @@ import { parsePassportPatch, type PassportProfile, type ProfileChanges } from "@
 import { isResidenceCountry } from "@/lib/passport/regions";
 import { controlConfig } from "@/lib/control/access";
 import { passportSportingRecord } from "@/lib/tournaments/service";
-import { queryD1 } from "@/lib/supporters-db";
+import { batchD1, queryD1 } from "@/lib/supporters-db";
+import { randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -114,11 +115,19 @@ export async function PATCH(request: Request) {
     const patch = parsePassportPatch(body, isResidenceCountry);
     if (patch.kind === "invalid") return failure(patch.error, 400);
     if (patch.kind === "privacy") {
-      const updated = await queryD1(`UPDATE wpu_player_profiles SET visibility='private'
-        WHERE person_id=(SELECT person_id FROM wpu_accounts WHERE id=? AND status='active')
-        RETURNING person_id`, [accountId]);
-      if (!updated.length) return failure("Profile unavailable", 404);
-      return NextResponse.json({ ok: true, visibility: "private" }, { headers });
+      const [profile]=await queryD1(`SELECT p.person_id FROM wpu_player_profiles p JOIN wpu_accounts a ON a.person_id=p.person_id
+        WHERE a.id=? AND a.status='active' AND (?=0 OR EXISTS(
+          SELECT 1 FROM wpu_auth_emails m WHERE m.account_id=a.id AND m.verified_at IS NOT NULL))`, [accountId,patch.discoverable?1:0]);
+      if(!profile)return failure("Verified Passport required",404);
+      const visibility=patch.discoverable?"public":"private";
+      const scope="person_id=? AND EXISTS(SELECT 1 FROM wpu_accounts a WHERE a.id=? AND a.person_id=wpu_player_profiles.person_id AND a.status='active')";
+      await batchD1([
+        {sql:`INSERT INTO wpu_identity_audit(id,actor_account_id,subject_person_id,action,reason)
+          SELECT ?,?,person_id,'organiser_discovery',? FROM wpu_player_profiles WHERE ${scope} AND visibility<>?`,
+          params:[randomUUID(),accountId,patch.discoverable?"enabled":"disabled",profile.person_id,accountId,visibility]},
+        {sql:`UPDATE wpu_player_profiles SET visibility=? WHERE ${scope}`,params:[visibility,profile.person_id,accountId]},
+      ]);
+      return NextResponse.json({ ok: true, visibility }, { headers });
     }
     const keys = Object.keys(writableColumns) as (keyof ProfileChanges)[];
     const changed = keys.filter(key => patch.fields[key] !== undefined);

@@ -10,7 +10,7 @@ import { canRegisterDivision,meetsMinimumAge } from "./model.ts";
 import { rosterPlayerName } from "./chinese-name.ts";
 import { isChineseName, parseExternalCsv,playerDetails,playerReference,type PlayerDetails } from "./external-csv.ts";
 
-type PrivatePlayer={key:string;name:string;details?:PlayerDetails;pinyinOverride?:string;passport?:{person:string;code:string}};
+type PrivatePlayer={key:string;name:string;details?:PlayerDetails;pinyinOverride?:string;passport?:{person:string;code:string};fromPassport?:true};
 export type ExternalEntrant=Entrant&{players:PrivatePlayer[];batch?:string};
 type StoredRoster={divisionId:string;receipt:string;entries:ExternalEntrant[]};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -170,10 +170,30 @@ export async function organiserExternalRoster(account:string,event:EventRecord,d
   if(!ctx.ok)return ctx;
   const players=new Map<string,PrivatePlayer>();
   for(const row of ctx.rows)for(const entry of row.entries)for(const p of entry.players)players.set(p.key,p);
-  const entries=(ctx.current?.entries??[]).map(e=>({id:e.id,label:e.label,players:e.players.map(({passport,...p})=>({
-    ...p,...rosterPlayerName(p),...(passport?{passportCode:passport.code}:{})}))}));
+  const entries=(ctx.current?.entries??[]).map(e=>({id:e.id,label:e.label,players:e.players.map(({passport,details,...p})=>({
+    ...p,...rosterPlayerName(p),...(!p.fromPassport&&details?{details}:{}),...(passport?{passportCode:passport.code}:{})}))}));
   return {ok:true as const,locked:ctx.locked,privateList:ctx.privateList,version:hash([event.revision,rosterVersion(ctx.rows)]),entries,
     players:[...players.values()].map(p=>({key:p.key,name:p.name,...rosterPlayerName(p),pinyinOverride:p.pinyinOverride})).sort((a,b)=>a.name.localeCompare(b.name))};
+}
+const completePassport=/^WPU-[A-F0-9]{32}$/;
+const verifiedPassport=`EXISTS(SELECT 1 FROM wpu_accounts a JOIN wpu_auth_emails m
+  ON m.account_id=a.id AND m.verified_at IS NOT NULL WHERE a.person_id=p.person_id AND a.status='active')`;
+export async function organiserPassportSearch(account:string,event:EventRecord,divisionId:string,input:string){
+  const ctx=await context(account,event,divisionId);
+  if(!ctx.ok)return ctx;
+  if(ctx.locked)return bad(409,"The live draw is locked.");
+  const term=input.normalize("NFKC").trim().replace(/\s+/g," ");
+  const code=term.toUpperCase();
+  if(term.length>100||!/^[\p{L}\p{M}\p{N} .’'-]{2,100}$/u.test(term))
+    return bad(422,"Enter a name or a complete WPU Passport ID.");
+  const byCode=completePassport.test(code);
+  const rows=await queryD1(`SELECT p.public_player_code AS code,n.display_name AS name
+    FROM wpu_player_profiles p JOIN wpu_persons n ON n.id=p.person_id WHERE ${verifiedPassport}
+    AND ${byCode?"p.public_player_code=?":`(p.visibility='public' OR EXISTS(
+      SELECT 1 FROM wpu_event_entries e WHERE e.event_id=? AND e.status='confirmed' AND p.person_id IN(e.lead_id,e.partner_id)
+    )) AND (n.display_name LIKE ? OR n.given_name||' '||n.family_name LIKE ? OR n.family_name||' '||n.given_name LIKE ?)`}
+    ORDER BY n.display_name,p.public_player_code LIMIT 12`,byCode?[code]:[event.id,...Array(3).fill("%"+term+"%")]);
+  return {ok:true as const,players:rows.map(r=>({name:String(r.name),code:String(r.code)}))};
 }
 export async function editExternalRoster(account:string,event:EventRecord,divisionId:string,command:Record<string,unknown>){
   const ctx=await context(account,event,divisionId);
@@ -195,7 +215,20 @@ export async function editExternalRoster(account:string,event:EventRecord,divisi
     for(const input of command.players){
       if(!input||typeof input!=="object")return bad(422,"Enter each player’s name.");
       let p:PrivatePlayer|undefined;
-      if(typeof input.existing==="string")p=pool.get(input.existing);
+      if(input.selectedPassportCode!==undefined){
+        const code=typeof input.selectedPassportCode==="string"?input.selectedPassportCode.trim().toUpperCase():"";
+        if(!completePassport.test(code))return bad(422,"Select a player with a complete WPU Passport ID.");
+        const [profile]=await queryD1(`SELECT p.person_id,n.display_name,n.given_name,n.family_name,n.gender,n.birth_date
+          FROM wpu_player_profiles p JOIN wpu_persons n ON n.id=p.person_id
+          WHERE p.public_player_code=? AND ${verifiedPassport}`,[code]);
+        if(!profile)return bad(422,"No active verified Passport matches this ID.");
+        const person=String(profile.person_id),name=String(profile.display_name);
+        const previous=[...pool.values()].find(player=>player.passport?.person===person);
+        p={key:previous?.key??"passport:"+hash([event.id,person]),name,passport:{person,code},fromPassport:true,
+          details:{firstName:String(profile.given_name??name),lastName:String(profile.family_name??""),
+            gender:profile.gender==="male"||profile.gender==="female"?profile.gender:null,
+            birthDate:typeof profile.birth_date==="string"?profile.birth_date:null},pinyinOverride:previous?.pinyinOverride};
+      }else if(typeof input.existing==="string")p=pool.get(input.existing);
       else{
         const details=playerDetails(input);
         if(!details)return bad(422,"Enter first and last names and a valid date of birth, or leave the date blank.");
@@ -220,7 +253,7 @@ export async function editExternalRoster(account:string,event:EventRecord,divisi
       }else if(!isChineseName(p.name)&&p.pinyinOverride){
         p={...p,pinyinOverride:undefined};
       }
-      if(input.passportCode!==undefined){
+      if(input.selectedPassportCode===undefined&&input.passportCode!==undefined){
         if(typeof input.passportCode!=="string"||input.passportCode.length>64)return bad(422,"Enter a valid Passport player ID.");
         const code=input.passportCode.trim().toUpperCase();
         if(!code)p={...p,passport:undefined};

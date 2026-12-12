@@ -36,7 +36,7 @@ export type ProfileChanges = Partial<{
   locality: string;
   gender: NonNullable<PassportProfile["gender"]>;
 }>;
-type Patch = { kind: "privacy" } | { kind: "profile"; fields: ProfileChanges } | { kind: "invalid"; error: string };
+type Patch = { kind: "privacy"; discoverable: boolean } | { kind: "profile"; fields: ProfileChanges } | { kind: "invalid"; error: string };
 const limits = {
   name: [160, "Enter a display name of up to 160 characters."],
   givenName: [80, "Enter a given name of up to 80 characters."],
@@ -49,9 +49,13 @@ export function parsePassportPatch(body: unknown, isCountry: (code: string) => b
   if (!body || typeof body !== "object" || Array.isArray(body)) return invalid("Invalid profile update.");
   const input = body as Record<string, unknown>;
   const keys = Object.keys(input);
+  if (keys.includes("organiserDiscovery"))
+    return keys.length === 1 && typeof input.organiserDiscovery === "boolean"
+      ? { kind: "privacy", discoverable: input.organiserDiscovery }
+      : invalid("Choose whether tournament organisers can find you by name.");
   if (keys.includes("visibility")) {
     return keys.length === 1 && input.visibility === "private"
-      ? { kind: "privacy" }
+      ? { kind: "privacy", discoverable: false }
       : invalid("Only private visibility is currently supported.");
   }
   if (!keys.length) return invalid("Choose at least one field to update.");

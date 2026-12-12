@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {newDivision} from "../src/lib/events/competition.ts";
 import {emptyDraft} from "../src/lib/events/model.ts";
 
@@ -356,5 +357,44 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   assert.equal((await eventCloseout()).status,"closed");
   delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;
   console.log("Mixed entry ran end to end with cross-court clash protection, declared identity matching, sign-off, correction and claim.");
+  // Keep the legacy pilot cases above, then install the same additive private
+  // roster schema used by the organiser editor in production.
+  const {unstable_splitSqlQuery}=await import("wrangler");
+  for(const file of ["event-archive-v1","private-roster-v1"]){
+    const sql=readFileSync(new URL("../database/wpu-"+file+".sql",import.meta.url),"utf8");
+    for(const statement of unstable_splitSqlQuery(sql))if(statement.trim())await query(statement);
+  }
+  const {data:{event:unified}}=await post(studio,{action:"create",organisation,
+    draft:{...draft,title:"Universal Roster QA",divisions:[doubles]}},201);
+  env.WPU_EXTERNAL_ROSTER_EVENT_ID=unified.id;
+  const search=(q,cookie=organiser,status=200)=>request(entries+"?"+new URLSearchParams({event:unified.id,division:doubles.id,view:"passport-search",q}),{cookie,status});
+  const player=await signIn("roster-discovery","Searchable Practice",60);
+  const code=(await passport(player.cookie)).playerCode;
+  assert.deepEqual((await search("Searchable Practice")).data.players,[]);
+  assert.deepEqual((await search(code.toLowerCase())).data.players,[{code,name:"Searchable Practice"}]);
+  await search(code,outsider.cookie,404);
+  await search("%_",organiser,422);
+  await query("UPDATE wpu_player_profiles SET visibility='public' WHERE public_player_code=?",code);
+  await query("UPDATE wpu_persons SET gender='male',birth_date='1990-01-01' WHERE id=(SELECT person_id FROM wpu_player_profiles WHERE public_player_code=?)",code);
+  assert.deepEqual((await search("Searchable")).data.players,[{code,name:"Searchable Practice"}]);
+  const rosterPath=entries+"?"+new URLSearchParams({event:unified.id,division:doubles.id,view:"external-roster"});
+  const roster=async()=>(await request(rosterPath,{cookie:organiser})).data;
+  const savePair=async(players,status=200)=>post(entries,{action:"save-external",event:unified.id,division:doubles.id,version:(await roster()).version,players},status);
+  if(process.env.WPU_QA_EXTERNAL_BROWSER==="1"){
+    const {verifyUniversalRosterBrowser}=await import("./external-roster-browser.mjs");
+    await verifyUniversalRosterBrowser({base,organiser,event:unified.id,division:doubles.name});
+  }else await savePair([{selectedPassportCode:code},person("Manual","Partner","female")]);
+  const saved=await roster();
+  assert.equal(saved.entries[0].players[0].passportCode,code);
+  assert.equal(saved.entries[0].players[0].details,undefined);
+  assert.equal(saved.entries[0].players[1].details.gender,"female");
+  await savePair([{selectedPassportCode:code},person("Other","Partner","female")],422);
+  const batch={...command(doubles,pairCsv),event:unified.id};
+  const {data:previewBatch}=await post(entries,batch);
+  await post(entries,{...batch,action:"import-external",receipt:previewBatch.receipt});
+  assert.equal((await roster()).entries.length,4);
+  assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",unified.id))[0].published_revision,null);
+  delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;
+  console.log("Universal roster: scoped name and ID lookup, mixed Passport/manual pair, private eligibility, duplicates and import all passed.");
   console.log("External roster test passed: preview, atomic retries, shared participant conflicts, unclaimed singles and doubles through verified publication, no WPU sign-ups or ranking credits. Manual entry, scoped edits, mixed-source pairs, category and age checks and draw locks passed.");
 }

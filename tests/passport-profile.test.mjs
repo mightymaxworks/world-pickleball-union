@@ -29,5 +29,8 @@ test("rejects invalid or noneditable fields without a partial update", () => {
     { name: "New", playerCode: "different" }, { accountId: "different" }, { email: "mail@example.org" },
     { membershipStatus: "active" }, { visibility: "public" }, { visibility: "private", name: "New" },
   ]) assert.equal(parse(body).kind, "invalid", JSON.stringify(body));
-  assert.deepEqual(parse({ visibility: "private" }), { kind: "privacy" });
+  assert.deepEqual(parse({ visibility: "private" }), { kind: "privacy", discoverable: false });
+  assert.deepEqual(parse({ organiserDiscovery: true }), { kind: "privacy", discoverable: true });
+  assert.deepEqual(parse({ organiserDiscovery: false }), { kind: "privacy", discoverable: false });
+  assert.equal(parse({ organiserDiscovery: true, name: "Other" }).kind,"invalid");
 });
