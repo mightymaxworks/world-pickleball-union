@@ -1,5 +1,5 @@
 export type CloseoutDivisionBasis={
-  id:string;name:string;kind:string;format:string;registered:0|1;locked:0|1;
+  id:string;name:string;kind:string;format:string;teamPilot?:0|1;registered:0|1;locked:0|1;
   liveRevision:number|null;verifiedRevision:number|null;
   total:number;missingScores:number;missingCourts:number;drawLocked:0|1;
 };
@@ -15,6 +15,14 @@ export type EventCloseout={
 
 const kinds=new Set(["singles","mens-singles","womens-singles","doubles","mens-doubles","womens-doubles","mixed"]);
 export function closeoutBlock(d:CloseoutDivisionBasis):CloseoutBlock|null {
+  if(d.kind==="team"&&d.teamPilot){
+    if(!d.registered)return "setup";
+    if(!d.locked)return "roster";
+    if(d.verifiedRevision!==null&&d.liveRevision!==d.verifiedRevision)return "correction";
+    if(!d.total||d.missingScores)return "scores";
+    if(d.verifiedRevision===null)return "publish";
+    return null;
+  }
   if(!kinds.has(d.kind)||(d.format!=="round-robin"&&d.format!=="pools"))return "unsupported";
   if(!d.registered)return "setup";
   if(!d.locked)return "roster";

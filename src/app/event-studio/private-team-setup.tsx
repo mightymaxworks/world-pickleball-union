@@ -3,10 +3,12 @@
 import {useEffect,useState} from "react";
 import {categories, clubRules, manshiRules, MAX_TEAM_LINES, MAX_TEAM_PLAYERS, parseTeamRules, rulesIssue, slotName, type MatchSlot, type Rules} from "@/lib/team-events/fixture";
 import {defaultTeamFormat,defaultTeamNames,MAX_TEAM_FIELD,teamFieldIssue,teamFormatDetail,teamFormats,type TeamFormat} from "@/lib/team-events/tournament";
+import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
+import { PassportSearch, type PassportChoice } from "./passport-search";
 import PrivateTeamDesk from "./private-team-desk";
 
-type State={revision:number;run:ReturnType<typeof privateView>};
+type State={revision:number;run:ReturnType<typeof privateView>&{publication?:TeamPublicationView}};
 type Preset="manshi"|"club"|"custom";
 const endpoint="/api/event-studio/private-team";
 const presets={manshi:manshiRules,club:clubRules};
@@ -84,7 +86,7 @@ export default function PrivateTeamSetup({event,published,ready,onRehearse,onPla
   const checked=state?.run.teams.filter(t=>t.checkedIn).length??0;
   return <section className="es-connected-surface es-fields" aria-labelledby="team-pilot-title">
     <div><h2 id="team-pilot-title">{view==="overview"?"Team event setup":view==="draw"?"Team draw":"Teams and check-in"}</h2>
-      <p>Private pilot · {state?.run.teams.length??teamNames.length} teams · Nothing is published here.</p></div>
+      <p>Private pilot · {state?.run.teams.length??teamNames.length} teams · {state?.run.publication?.revision?"A verified results edition is public.":"Nothing is published here."}</p></div>
     {error&&<p role="alert" className="es-error">{error} <button type="button" className="es-back" onClick={()=>{setError("");setReload(x=>x+1);}}>Reload setup</button></p>}
     {message&&<p role="status" className="es-message">{message}</p>}
     {view==="players"&&inviteLink&&<div className="es-fields">
@@ -92,7 +94,7 @@ export default function PrivateTeamSetup({event,published,ready,onRehearse,onPla
       <button type="button" className="es-secondary" onClick={()=>void navigator.clipboard.writeText(inviteLink).then(()=>setMessage("Team invite link copied."),()=>setMessage("Select and copy the link above."))}>Copy invite link</button>
       <p>Creating another link for the same team replaces its previous link.</p>
     </div>}
-    {view==="draw"?locked&&state?<PrivateTeamDesk run={state.run} busy={busy} send={send}/>:<>
+    {view==="draw"?locked&&state?<PrivateTeamDesk event={event} run={state.run} busy={busy} send={send}/>:<>
       <p>{state?"Check in all teams and lock the draw to see the ties here.":"Save a private team setup first."}</p>
       {state&&<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>}
     </>:view==="players"?state?<>
@@ -105,12 +107,13 @@ export default function PrivateTeamSetup({event,published,ready,onRehearse,onPla
         <h3>{t.name}</h3><small>Seed {t.seed}</small><p>{t.registered} players · {t.checkedIn?"Checked in":"Not checked in"}</p>
         {!locked&&<div className="es-reg-actions">
           <button className="es-secondary" type="button" disabled={busy} onClick={()=>void send("invite",{team:t.name})} aria-label={"Create invite link for "+t.name}>Create invite link</button>
-          {!!t.members?.length&&<label>Captain<select aria-label={t.name+" captain"} value={t.members.find(m=>m.captain)?.id??""} disabled={busy}
+          {!!t.members?.some(m=>!m.manual)&&<label>Captain<select aria-label={t.name+" captain"} value={t.members.find(m=>m.captain)?.id??""} disabled={busy}
             onChange={e=>void send("captain",{team:t.name,player:Number(e.target.value)},"Captain saved for "+t.name+".")}>
-            <option value="" disabled>Choose captain</option>{t.members.map(m=><option value={m.id} key={m.id}>{m.name}</option>)}
+            <option value="" disabled>Choose captain</option>{t.members.filter(m=>!m.manual).map(m=><option value={m.id} key={m.id}>{m.name}</option>)}
           </select></label>}
           <button className="es-secondary" type="button" disabled={busy||t.checkedIn||!t.members?.some(m=>m.captain)} onClick={()=>void send("check-in",{team:t.name},t.name+" checked in.")} aria-label={"Check in "+t.name}>Check in</button>
         </div>}
+        <TeamRoster event={event} team={t} busy={busy} send={send}/>
       </li>)}</ul>
       {!locked&&checked===state.run.teams.length&&<button className="es-primary" type="button" disabled={busy} onClick={()=>void send("lock-registration",{},"Team draw locked.").then(ok=>{if(ok){setInviteLink("");onDraw();}})}>Lock team draw</button>}
       </>}
@@ -186,4 +189,51 @@ export default function PrivateTeamSetup({event,published,ready,onRehearse,onPla
       </fieldset>}
     </>}
   </section>;
+}
+
+type TeamRow=State["run"]["teams"][number];
+function TeamRoster({event,team,busy,send}:{event:string;team:TeamRow;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+  const [mode,setMode]=useState<"wpu"|"manual">("wpu");
+  const [selected,select]=useState<PassportChoice>();
+  const [remove,confirmRemove]=useState<number>();
+  const [open,setOpen]=useState(false);
+  return <div className="es-fields">
+    {!!team.members?.length&&<details>
+      <summary>Manage roster · {team.members.filter(p=>p.reserve).length} reserves</summary>
+      <ul className="es-team-list">{team.members.map(player=><li key={player.id}>
+        <p>{player.name} · {player.reserve?"Reserve":"Starter"}{player.manual?" · Manual entry":""}{player.captain?" · Captain":""}</p>
+        <div className="es-reg-actions">
+          <button type="button" className="es-secondary" aria-label={(player.reserve?"Make starter: ":"Mark reserve: ")+player.name} disabled={busy}
+            onClick={()=>void send("set-reserve",{team:team.name,player:player.id,reserve:!player.reserve},player.name+(player.reserve?" is a starter.":" is a reserve."))}>
+            {player.reserve?"Make starter":"Mark reserve"}
+          </button>
+          {remove===player.id?<><button type="button" className="es-secondary" disabled={busy}
+            onClick={()=>void send("remove-roster-player",{team:team.name,player:player.id},"Player removed.").then(ok=>{if(ok)confirmRemove(undefined);})}>Confirm remove {player.name}</button>
+            <button type="button" className="es-back" onClick={()=>confirmRemove(undefined)}>Cancel</button></>:
+            <button type="button" className="es-back" onClick={()=>confirmRemove(player.id)} aria-label={"Remove "+player.name}>Remove</button>}
+        </div>
+      </li>)}</ul>
+    </details>}
+    <button type="button" className="es-primary" disabled={busy} onClick={()=>{setOpen(!open);select(undefined);}} aria-expanded={open}>{open?"Close player picker":"Add player"}</button>
+    {open&&<div className="es-fields">
+      <div className="es-reg-actions">{mode==="wpu"?
+        <button type="button" className="es-back" onClick={()=>{setMode("manual");select(undefined);}}>Enter manually instead</button>:
+        <button type="button" className="es-back" onClick={()=>setMode("wpu")}>Find a WPU player instead</button>}</div>
+      {mode==="wpu"?selected?<div className="es-fields"><p>{selected.name}</p>
+        <div className="es-reg-actions"><button type="button" className="es-primary" disabled={busy}
+          onClick={()=>void send("add-roster-player",{team:team.name,passportCode:selected.code},selected.name+" added.").then(ok=>{if(ok)select(undefined);})}>Add to {team.name}</button>
+          <button type="button" className="es-back" onClick={()=>select(undefined)}>Choose someone else</button></div>
+      </div>:<PassportSearch event={event} onPick={select}/>:<form className="es-fields" onSubmit={e=>{
+        e.preventDefault();const form=e.currentTarget,player=Object.fromEntries(new FormData(form));
+        void send("add-roster-player",{team:team.name,player},"Player added.").then(ok=>{if(ok)form.reset();});
+      }}>
+        <p>Use manual entry for someone without a WPU Passport. They can play but cannot sign in as captain.</p>
+        <label>First name<input name="firstName" required maxLength={50}/></label>
+        <label>Last name<input name="lastName" required maxLength={50}/></label>
+        <label>Date of birth<input type="date" name="birthDate" required/></label>
+        <label>Gender<select name="gender" defaultValue="" required><option value="">Choose gender</option><option value="male">Men</option><option value="female">Women</option></select></label>
+        <button type="submit" className="es-primary" disabled={busy}>Add to {team.name}</button>
+      </form>}
+    </div>}
+  </div>;
 }

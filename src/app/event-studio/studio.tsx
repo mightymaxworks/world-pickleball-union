@@ -46,7 +46,7 @@ function activity(kind: ActivityKind):Activity {
   return {id:crypto.randomUUID(),kind,title:kinds[kind].example,time:"",location:"",description:""};
 }
 
-export default function Studio({organisations,initialEvents,initialEventId,initialLive=false,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialLive?:boolean;connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean}) {
+export default function Studio({organisations,initialEvents,initialEventId,initialLive=false,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,tournamentTestEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialLive?:boolean;connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;tournamentTestEvent?:string}) {
   const initialEvent=initialEvents.find(e=>initialEventId===e.id&&!e.archived);
   const [events,setEvents]=useState(initialEvents);
   const [eventFilter,setEventFilter]=useState<"all"|"draft"|"public"|"past"|"archived">("all");
@@ -386,7 +386,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const liveOperational=mode==="live";
   const eligibleDivisions=liveDivisions??[];
   const rehearsalCopyOpen=mode==="rehearse"&&!!liveCourtCopy;
-  const hasTeamSetup=privateTeamSetup&&!!current&&draft.divisions.some(d=>d.kind==="team");
+  const testEvent=!!current&&current.id===tournamentTestEvent;
+  const hasTeamSetup=(privateTeamSetup||testEvent)&&!!current&&draft.divisions.some(d=>d.kind==="team");
   const teamOnly=hasTeamSetup&&draft.divisions.every(d=>d.kind==="team");
   const teamPractice=view==="edit"&&!settings&&mode==="rehearse"&&!rehearsalCopyOpen&&teamRehearsal==="open";
   const rehearsalNeedsSetup=mode==="rehearse"&&!teamPractice&&!rehearsalCopyOpen&&!practiceProgress;
@@ -619,7 +620,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         <button className="es-secondary" onClick={()=>openRehearsal()}>Open Courts in Rehearse</button></>}
       <button className="es-back" onClick={()=>setNewton(false)}>Close Newton</button>
     </aside>}
-    {hasTeamSetup&&view==="edit"&&!settings&&!review&&mode==="prepare"&&(workspaceView==="home"||workspaceView==="entries"||workspaceView==="draw")&&
+    {hasTeamSetup&&view==="edit"&&!settings&&!review&&(mode==="prepare"&&(workspaceView==="home"||workspaceView==="entries"||workspaceView==="draw")||testEvent&&mode==="live"&&workspaceView==="draw")&&
       <PrivateTeamSetup key={current.id} event={current.id} published={isPublic} ready={!dirty&&!savingDraft&&!busy}
         view={workspaceView==="entries"?"players":workspaceView==="draw"?"draw":"overview"} onPlayers={()=>chooseView("entries")} onDraw={()=>chooseView("draw")}
         onRehearse={(rules,format,names)=>{
@@ -652,7 +653,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       action={<button className="es-primary" onClick={()=>chooseMode("live")}>View real results</button>}/>}
     <fieldset className="es-comp-shell" hidden={!connectedEntries||review||hasTeamSetup&&draft.divisions.every(d=>d.kind==="team")} disabled={busy}><Entries key={current.id+":"+current.publishedRevision} event={current} dirty={dirty}
       division={divisionId} onProgress={setEntryProgress} onWorkspace={setEntryWorkspace} refreshKey={entryRefresh} target={entryTarget} onShare={shareOverview} onLive={openLiveDivision} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} reviewEvent={openReview}/></fieldset>
-    {privateTeamCourts&&connectedRun&&workspaceView==="courts"&&
+    {(privateTeamCourts||testEvent)&&connectedRun&&workspaceView==="courts"&&
       <PrivateTeamCourts key={current.id} event={current.id} divisionNames={new Map(draft.divisions.map(d=>[d.id,d.name]))}/>}
     <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current}
       active={connectedRun} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}

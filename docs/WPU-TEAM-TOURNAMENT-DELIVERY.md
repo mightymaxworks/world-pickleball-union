@@ -16,6 +16,13 @@ testing. The pilot stays private until the go-live gates have been met.
 
 See the [Phase 0 baseline and handover](engineering/WPU-TOURNAMENT-PHASE-0.md) for release gates, test links, and steps that use synthetic events only. The slices below are a development history, not a statement that each capability is deployed.
 
+## Whole-event acceptance
+
+Use the [Harbour Tournament Day runbook](engineering/WPU-TOURNAMENT-DAY-ACCEPTANCE.md) as the
+integration gate. The feature-level checks below still help diagnose failures,
+but they do not count as running an event. Keep team publication, event sign-off,
+and the organiser/captain/player handoffs visible in the same programme.
+
 ## First implementation slice
 
 - Saved rules share the rehearsal validator. A published page is not a

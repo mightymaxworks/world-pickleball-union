@@ -1,5 +1,6 @@
 "use client";
 
+import { PassportSearch, type PassportChoice } from "./passport-search";
 import { useEffect,useRef,useState } from "react";
 import { isSinglesKind } from "@/lib/events/competition";
 import { isChineseName, type PlayerDetails } from "@/lib/entries/external-csv";
@@ -8,39 +9,9 @@ type PlayerName={key:string;name:string;displayName:string;pinyinOverride?:strin
 type Entry={id:string;label:string;players:(PlayerName&{details?:PlayerDetails;passportCode?:string;fromPassport?:true})[]};
 type Roster={version:string;locked:boolean;privateList?:boolean;entries:Entry[];players:PlayerName[]};
 type Draft={firstName:string;lastName:string;gender:string;birthDate:string;reference:string;existing:string;passportCode:string;pinyinOverride:string;suggestedPinyin:string};
-type PassportChoice={name:string;code:string};
 type Slot=Draft&{passport?:PassportChoice;search?:boolean};
 const empty=():Slot=>({firstName:"",lastName:"",gender:"",birthDate:"",reference:"",existing:"",passportCode:"",pinyinOverride:"",suggestedPinyin:""});
 const endpoint="/api/event-studio/entries";
-
-function PassportSearch({event,division,onPick}:{event:string;division:string;onPick:(choice:PassportChoice)=>void}){
-  const [term,setTerm]=useState(""),[result,setResult]=useState<PassportChoice[]>(),[busy,setBusy]=useState(false),[error,setError]=useState("");
-  const current=useRef<AbortController|null>(null);
-  useEffect(()=>()=>current.current?.abort(),[]);
-  async function search(){
-    const q=term.trim();if(q.length<2)return;
-    current.current?.abort();const request=new AbortController();current.current=request;
-    setBusy(true);setResult(undefined);setError("");
-    try{
-      const r=await fetch(endpoint+"?"+new URLSearchParams({event,division,view:"passport-search",q}),{signal:request.signal});
-      const data=await r.json();
-      if(!r.ok)throw Error(data.error);
-      if(!request.signal.aborted)setResult(data.players);
-    }catch(e){if(!request.signal.aborted)setError(e instanceof Error?e.message:"Couldn’t search WPU.");}
-    finally{if(!request.signal.aborted)setBusy(false);}
-  }
-  return <div className="es-fields">
-    <label>Name or WPU Passport ID<input type="search" maxLength={100} value={term} onChange={e=>{
-      current.current?.abort();setTerm(e.target.value);setBusy(false);setResult(undefined);setError("");
-    }} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void search();}}}/></label>
-    <button type="button" className="es-secondary" disabled={busy||term.trim().length<2} onClick={()=>void search()}>{busy?"Searching…":"Search"}</button>
-    {error&&<p role="alert">{error}</p>}
-    {result&&<p role="status">{result.length?result.length+" matching players.": "No matches. Try their full Passport ID or enter the player manually."}</p>}
-    {!!result?.length&&<ul className="es-entry-list">{result.map(p=><li key={p.code}>
-      <button type="button" className="es-secondary" onClick={()=>onPick(p)}>{p.name} <small style={{overflowWrap:"anywhere"}}>{p.code}</small></button>
-    </li>)}</ul>}
-  </div>;
-}
 
 export default function ExternalRosterEditor({event,division,startAdd,onDone,onClose,onImport}:{event:string;division:{id:string;name:string;kind:string};startAdd:boolean;onDone:(message:string)=>void;onClose:()=>void;onImport:()=>void}){
   const count=isSinglesKind(division.kind)?1:2;

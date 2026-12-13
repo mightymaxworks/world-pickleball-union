@@ -9,6 +9,7 @@ on:
       - database/wpu-event-registration-setup-v1.sql
       - database/wpu-tournament-run-v1.sql
       - database/wpu-event-closeout-v1.sql
+      - database/wpu-private-team-tournament-v1.sql
       - database/wpu-mixed-division-entry-v1.sql
       - database/wpu-event-schedule-v1.sql
       - database/wpu-event-launch-v1.sql
@@ -43,6 +44,7 @@ on:
       - database/wpu-event-registration-setup-v1.sql
       - database/wpu-tournament-run-v1.sql
       - database/wpu-event-closeout-v1.sql
+      - database/wpu-private-team-tournament-v1.sql
       - database/wpu-mixed-division-entry-v1.sql
       - database/wpu-event-schedule-v1.sql
       - database/wpu-event-launch-v1.sql

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import next from "next";
+import { phase1Captains,seedTeamPhase1 } from "./wpu-team-phase1-sandbox.mjs";
 import { digestVerificationCode, generateVerificationCode } from "../src/lib/auth/challenge.ts";
 import { emptyDraft } from "../src/lib/events/model.ts";
 import { newDivision } from "../src/lib/events/competition.ts";
@@ -14,18 +15,20 @@ import { newDivision } from "../src/lib/events/competition.ts";
 const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
 const publicRollout=process.argv.includes("--verify-public-rollout");
-const privateTeam=process.argv.includes("--verify-private-team");
-const shared=privateTeam&&process.env.WPU_QA_SHARED_COURTS==="1";
+const phase1Demo=process.argv.includes("--team-phase1");
+const tournamentDay=process.argv.includes("--verify-tournament-day");
+const privateTeam=phase1Demo||tournamentDay||process.argv.includes("--verify-private-team");
+const shared=tournamentDay||privateTeam&&process.env.WPU_QA_SHARED_COURTS==="1";
 const singles=process.argv.includes("--verify-singles");
 const manshi=process.argv.includes("--verify-manshi");
 const external=process.argv.includes("--verify-external");
 const matchDay=process.argv.includes("--match-day");
-assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>["--verify","--verify-public-rollout","--verify-private-team","--verify-singles","--verify-manshi","--verify-external","--match-day"].includes(v)),
-  "Use --verify, --verify-public-rollout, --verify-private-team, --verify-singles, --verify-manshi, --verify-external, --match-day or no arguments");
+assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>["--verify","--verify-public-rollout","--verify-private-team","--verify-singles","--verify-manshi","--verify-external","--match-day","--team-phase1","--verify-tournament-day"].includes(v)),
+  "Use --verify, --verify-public-rollout, --verify-private-team, --verify-singles, --verify-manshi, --verify-external, --match-day, --team-phase1, --verify-tournament-day or no arguments");
 const host="localhost:"+port, base="http://"+host;
 const pepper=randomBytes(32).toString("hex");
 const isolatedDisk=privateTeam||singles||manshi||external||publicRollout;
-const nativeD1=isolatedDisk&&process.env.WPU_QA_NATIVE_D1==="1";
+const nativeD1=isolatedDisk&&(tournamentDay||process.env.WPU_QA_NATIVE_D1==="1");
 const dbDir=isolatedDisk?mkdtempSync(join(tmpdir(),"wpu-tournament-")):undefined;
 const dbPath=dbDir?join(dbDir,"pilot.sqlite"):":memory:";
 let db=nativeD1?undefined:new DatabaseSync(dbPath);
@@ -58,7 +61,7 @@ function staffAssertion(email){
   return token+"."+sign("RSA-SHA256",Buffer.from(token),staffKeys.privateKey).toString("base64url");
 }
 globalThis[Symbol.for("__cloudflare-context__")]={env:{
-  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam?"true":"false",WPU_SHARED_COURTS_ENABLED:shared?"true":"false",WPU_SINGLES_RUN_ENABLED:(singles||shared)?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
+  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam&&!tournamentDay?"true":"false",WPU_SHARED_COURTS_ENABLED:shared&&!tournamentDay?"true":"false",WPU_SINGLES_RUN_ENABLED:(singles||shared&&!tournamentDay)?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
   ...(publicRollout?{WPU_AFFILIATION_PILOT_ENABLED:"true",WPU_CONTROL_ACCESS_ISSUER:staffIssuer,WPU_CONTROL_ACCESS_AUDIENCE:staffAudience,
     WPU_CONTROL_ACCESS_JWKS:JSON.stringify({keys:[staffJwk]})}:{}),
   ...(publicRollout&&process.env.WPU_QA_ART_AI==="1"?{
@@ -122,6 +125,31 @@ const server=createServer(async (req,res)=>{
     if(route==="/api/auth/request-code"){res.writeHead(403).end("Use the fake identities on /_solo. This sandbox never sends email.");return;}
     // The role switcher is implemented only in this launcher and cannot use a real identity.
     if(route.startsWith("/_solo")){
+      if(phase1Demo){
+        if(!event){res.writeHead(503).end("Starting the sandbox.");return;}
+        const params=new URLSearchParams({event:event.id}), studio="/event-studio?"+params, team="/event-studio/team?"+params;
+        if(req.method==="GET"&&route==="/_solo"){
+          res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"});
+          res.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WPU Team Roster Test Cup</title>
+          <style>body{margin:2rem auto;padding:0 1rem;max-width:42rem;font:1rem/1.55 system-ui;color:#153831}button{font:inherit;padding:.6rem;margin:.25rem}a{color:#035f51}</style>
+          <main><h1>Harbour Team Test Cup</h1><p>Local only. Fictional people, no emails and no connection to Manshi Cup.</p>
+          ${button("organiser","Open Event Studio as organiser")}
+          ${button("harbour-captain","Open Harbour captain desk")}
+          ${button("summit-captain","Open Summit captain desk")}
+          <ol><li>As organiser, open Teams and check-in. Search for Darren Practice and add him to Test Harbour. Mark one reserve on each team.</li>
+          <li>Check in both teams, lock the team draw, open the tie and set a lineup deadline.</li>
+          <li>Return here to switch captains and submit each lineup. Switch back to the organiser to lock both lineups and allocate courts.</li>
+          <li>As a captain, request a substitution. Back as organiser, approve or decline and confirm the correct player appears.</li></ol>
+          <p><a href="${studio}">Event Studio</a> · <a href="${team}">Captain desk</a> · Restart the launcher to start over.</p></main></html>`);
+          return;
+        }
+        if(req.method!=="POST"||req.headers.origin!==base){res.writeHead(403).end();return;}
+        const alias=route.slice("/_solo/".length);
+        const role=Object.hasOwn(phase1Captains,alias)?phase1Captains[alias]:undefined;
+        if(alias!=="organiser"&&!role){res.writeHead(404).end();return;}
+        const {header}=await signIn(alias,role?.name??roles.organiser,role?.index??1);
+        res.writeHead(303,{Location:role?team:studio,"Set-Cookie":header,"Cache-Control":"no-store"}).end();return;
+      }
       if(req.method==="GET"&&route==="/_solo"){
         if(!event||!closeEntries){res.writeHead(503).end("Starting the sandbox.");return;}
         if(matchDay){
@@ -178,7 +206,17 @@ try{
   const {cookie:organiser}=await signIn("organiser",roles.organiser,1);
   await query("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')",organisation,"Solo Test Club");
   await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),organisation,mail("organiser"));
-  if(matchDay){
+  if(phase1Demo){
+    event=await seedTeamPhase1({request,signIn,organiser,organisation,query});
+    console.log("Harbour Team Test Cup is ready at "+base+"/_solo");
+    function shutdown(){
+      void app.close().finally(async()=>{
+        await closeDatabase();rmSync(dbDir,{recursive:true,force:true});server.close();
+      });
+    }
+    process.once("SIGINT",shutdown);
+    process.once("SIGTERM",shutdown);
+  }else if(matchDay){
     const {verifyManshi}=await import("../tests/manshi-tournament-http.mjs");
     const seeded=await verifyManshi({request,signIn,organiser,organisation,query,base,stageOnly:true});
     ({event,closeEntries}=seeded);
@@ -209,8 +247,10 @@ try{
         constructor(...args){super(...(args.length?args:[virtual??SystemDate.now()]));}
       }
       try{
-        if(shared)globalThis.Date=AcceptanceDate;
-        await verifyPrivateTeam({...sandbox,clockControl,base});
+        if(shared||process.env.WPU_QA_TEAM_PHASE1==="1")globalThis.Date=AcceptanceDate;
+        await verifyPrivateTeam({...sandbox,clockControl,base,tournamentDay,enableTestEvent:id=>{
+          globalThis[Symbol.for("__cloudflare-context__")].env.WPU_TOURNAMENT_TEST_EVENT_ID=id;
+        }});
       }finally{globalThis.Date=SystemDate;}
     }else{
       const {verifySingles}=await import("../tests/singles-tournament-http.mjs");

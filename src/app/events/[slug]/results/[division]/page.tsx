@@ -1,3 +1,5 @@
+import { publicTeamResult } from "@/lib/team-events/public-results-service";
+import { stageLabels,teamFormats } from "@/lib/team-events/tournament";
 import { outcomeText, outcomeWinner } from "@/lib/tournaments/round-robin";
 import DrawLadder from "../../../../event-studio/draw-ladder";
 import { buildMatchLadder } from "../../../../event-studio/match-ladder";
@@ -13,11 +15,38 @@ import RunStandings from "../../../../event-studio/run-standings";
 import "../../../../event-studio/studio.css";
 
 export const dynamic="force-dynamic";
-export const metadata:Metadata={title:"Tournament results | WPU"};
+export async function generateMetadata({params}:{params:Promise<{slug:string;division:string}>}):Promise<Metadata>{
+  const {slug,division}=await params;
+  const team=isEventSlug(slug)&&isEventId(division)?await publicTeamResult(slug,division):undefined;
+  return {title:"Tournament results | WPU",...(team?{robots:{index:false,follow:false}}:{})};
+}
 
 export default async function ResultsPage({params}:{params:Promise<{slug:string;division:string}>}) {
   const {slug,division}=await params;
   if(!isEventSlug(slug)||!isEventId(division))notFound();
+  const team=await publicTeamResult(slug,division);
+  if(team)return <main className="es">
+    <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link></header>
+    <div className="es-shell es-run-results">
+      <header className="es-reg-head"><p className="es-kicker">Organiser-verified test results</p><h1>{team.result.name}</h1>
+        <p>{team.title} · {displayDate(team.result.eventDate)} · {teamFormats[team.result.format]}</p></header>
+      <section className="es-run-card"><h2>Team champion</h2><p><strong>{team.result.champion}</strong></p></section>
+      {team.result.standings.length>0&&<details className="es-run-card"><summary>View standings</summary>
+        {team.result.standings.map(pool=><div key={pool.pool}><h3>{team.result.format==="round-robin"?"Round robin":"Pool "+pool.pool}</h3>
+          <table className="es-team-standings"><thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Points</th></tr></thead>
+            <tbody>{pool.rows.map(row=><tr key={row.team}><th scope="row">{row.team}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.points}</td></tr>)}</tbody>
+          </table></div>)}
+      </details>}
+      <section className="es-run-card"><h2>Team ties</h2>
+        {team.result.ties.map(tie=><details key={tie.id}><summary>{stageLabels[tie.stage]} · {tie.teams.join(" vs ")} · {tie.wins.a}–{tie.wins.b}</summary>
+          <p>Winner · {tie.teams[tie.winner==="a"?0:1]}</p>
+          <ul>{tie.matches.map(m=><li key={m.id}>{m.label} · {outcomeText(m.outcome)} · {tie.teams[outcomeWinner(m.outcome)==="a"?0:1]}</li>)}</ul>
+          {tie.decider&&<p>Deciding game · {outcomeText(tie.decider)}</p>}
+        </details>)}
+      </section>
+      <p className="es-comp-help">This test result does not award WPU ranking points.</p>
+    </div>
+  </main>;
   const published=await publicResultFor(slug,division);
   if(!published)notFound();
   const {matches,pairs,standings,scoring,pools,final,bracket,totalPointTieBreak}=published.result;

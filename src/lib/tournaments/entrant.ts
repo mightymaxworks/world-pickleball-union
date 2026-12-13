@@ -1,3 +1,4 @@
+import {isTournamentTestEvent} from "../events/tournament-test-event.ts";
 // Draws address entrants by their locked roster position. An entrant's ID is
 // the verified event entry, not an account ID or a display name.
 export type EntrantKind="singles"|"doubles";
@@ -15,6 +16,7 @@ export function externalRosterEnabled(event:string){
   return event===(context?.env?.WPU_EXTERNAL_ROSTER_EVENT_ID??process.env.WPU_EXTERNAL_ROSTER_EVENT_ID);
 }
 export function singlesRunEnabled(event?:string){
+  if(isTournamentTestEvent(event))return true;
   const context=(globalThis as unknown as Record<symbol,{env?:{WPU_SINGLES_RUN_ENABLED?:string;WPU_LIVE_SINGLES_EVENT_ID?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
   const pilot=context?.env?.WPU_LIVE_SINGLES_EVENT_ID??process.env.WPU_LIVE_SINGLES_EVENT_ID;
   return (context?.env?.WPU_SINGLES_RUN_ENABLED??process.env.WPU_SINGLES_RUN_ENABLED)==="true"||!!event&&(event===pilot||externalRosterEnabled(event));

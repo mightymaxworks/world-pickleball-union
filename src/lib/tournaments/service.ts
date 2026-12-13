@@ -1,3 +1,4 @@
+import {isTournamentTestEvent,tournamentTestEventId} from "../events/tournament-test-event.ts";
 import {retainWalkoverTime,walkoverTooEarly} from "./court-recovery.ts";
 import { recommendOnTimeline,recommendOpenCourt,venueMinute,type AdvisoryMatch } from "../scheduling/court-recommendations.ts";
 import { eventBookingPlayers } from "../scheduling/event-booking-players.ts";
@@ -353,7 +354,7 @@ export async function applyEventCourtPlan(account:string,event:string,command:Re
     return fail(400,"Choose up to "+MAX_COURT_BATCH+" distinct matches and their court times from a private schedule rehearsal.");
   if(preview!==true&&(confirmed!==true||typeof receipt!=="string"||!/^[a-f0-9]{64}$/.test(receipt)))
     return fail(422,"Review the schedule before applying it to Live.");
-  const useTeam=sharedCourtsEnabled();
+  const useTeam=sharedCourtsEnabled(event);
   const [rows,live,team]=await Promise.all([
     eventCourtRows(account,event,includeSingles),liveBookingsForTeams(account,event),
     useTeam?teamBookingsForLive(event):{revision:0,bookings:[]},
@@ -446,7 +447,7 @@ export async function changeEventCourtDelay(account:string,event:string,command:
     return fail(400,"Choose a court on this event’s schedule.");
   if(preview!==true&&(confirmed!==true||typeof receipt!=="string"||!/^([a-f0-9]{64})$/.test(receipt)))
     return fail(422,"Preview the event court delay before confirming.");
-  const useTeam=sharedCourtsEnabled();
+  const useTeam=sharedCourtsEnabled(event);
   const [rows,live,team]=await Promise.all([
     eventCourtRows(account,event,includeSingles),liveBookingsForTeams(account,event),
     useTeam?teamBookingsForLive(event):{revision:0,bookings:[]},
@@ -591,7 +592,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   let detail:Record<string,unknown>={}, publish:string|null=null, lockIds:string[]|null=null;
   let planGuard:{event:number;schedule:number;single?:boolean}|null=null;
   let peerGuard:string|null=null, teamGuard:number|null=null;
-  const teamCourts=sharedCourtsEnabled();
+  const teamCourts=sharedCourtsEnabled(event);
   const initial=officialActor||state.matches.some(m=>m.finishedAt)||run.hasOrganiserRoster||teamCourts||singlesRunEnabled(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
   async function checkEventRecovery(next:RunState,operation=command.action){
     if(!initial||(!initial.matches.some(m=>m.court)&&!next.matches.some(m=>m.court)))return;
@@ -861,7 +862,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(command.confirmed!==true)return fail(422,"Confirm that the organiser has verified the results.");
     const pools:PublicPool[]|undefined=state.pools?livePoolTables(state).map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...r})=>({pair:entry.pair,...r}))})):undefined;
     const result=publicRun(state,pools);
-    const input=entrantKind==="doubles"&&!standalone&&!run.externalRoster?await previewRankingInput(event,division,run.slug,run.publishedRevision):undefined;
+    const input=!isTournamentTestEvent(event)&&entrantKind==="doubles"&&!standalone&&!run.externalRoster?await previewRankingInput(event,division,run.slug,run.publishedRevision):undefined;
     publish=JSON.stringify(result);
     // The existing publish trigger appends the edition in the same transaction as the verified result.
     detail={matches:state.matches.length,replaces:run.publishedRevision,...(input?{provisional:calculateProvisionalAwards(result,input)}:{})};
@@ -987,8 +988,8 @@ export async function passportSportingRecord(account:string):Promise<SportingRec
     JOIN json_each(x.state_json,'$.pairs') pos ON json_extract(pos.value,'$.id')=t.id
     LEFT JOIN wpu_tournament_run_audit audit ON audit.event_id=x.event_id AND audit.division_id=x.division_id
       AND audit.revision=x.public_revision AND audit.action='publish'
-    WHERE account.id=? AND account.status='active' AND (r.kind='singles' OR partner.id IS NOT NULL) AND x.public_json IS NOT NULL AND e.published_json IS NOT NULL AND o.status='verified'
-    ORDER BY r.event_date DESC,audit.recorded_at DESC,e.slug,x.division_id`,[account]);
+    WHERE account.id=? AND e.id<>? AND account.status='active' AND (r.kind='singles' OR partner.id IS NOT NULL) AND x.public_json IS NOT NULL AND e.published_json IS NOT NULL AND o.status='verified'
+    ORDER BY r.event_date DESC,audit.recorded_at DESC,e.slug,x.division_id`,[account,tournamentTestEventId()??""]);
   for(const row of rows){
     const index=Number(row.pair_index);
     const placement=verifiedPlacements(JSON.parse(String(row.public_json)) as PublicRun).get(index);

@@ -4,16 +4,19 @@ import { newDivision } from "../src/lib/events/competition.ts";
 import { emptyDraft } from "../src/lib/events/model.ts";
 import { clubRules,newFixture,suggestLineup } from "../src/lib/team-events/fixture.ts";
 
-const names=["Manshi","Summit","River","Hive","Metro","Horizon"];
+const defaultNames=["Manshi","Summit","River","Hive","Metro","Horizon"];
 const api="/api/event-studio/private-team";
-export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen,shared=false,clockControl,base}){
+export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen,shared=false,clockControl,base,tournamentDay=false,enableTestEvent}){
+  const names=tournamentDay?["Harbour","Summit","River","Hive","Metro","Horizon"]:defaultNames;
+  const [firstTeam]=names;
   const date=new Date(Date.now()+86400000*(shared?2:14)).toISOString().slice(0,10);
   const singles={...newDivision("singles",randomUUID(),[]),name:"Shared Singles",format:"round-robin",capacity:8};
   const doubles={...newDivision("doubles",randomUUID(),[]),name:"Shared Doubles",format:"round-robin",capacity:8};
+  const phase1=process.env.WPU_QA_TEAM_PHASE1==="1";
   const captainBrowser=process.env.WPU_QA_TEAM_CAPTAIN_BROWSER==="1";
   const teamDivision={...newDivision("team",randomUUID(),[]),name:"Test Teams",format:"pools",capacity:6};
   const {data:{event}}=await request("/api/event-studio",{cookie:organiser,
-    body:{action:"create",organisation,draft:{...emptyDraft(),title:"Private Teams QA",date,timezone:"UTC",venue:"Sandbox Courts",divisions:shared?[singles,doubles]:captainBrowser?[teamDivision]:[]}},status:201});
+    body:{action:"create",organisation,draft:{...emptyDraft(),title:tournamentDay?"Harbour Tournament Day QA":"Private Teams QA",date,timezone:"UTC",venue:"Sandbox Courts",divisions:shared?[singles,doubles,...(tournamentDay?[teamDivision]:[])]:(phase1||captainBrowser)?[teamDivision]:[]}},status:201});
   if(process.env.WPU_QA_TEAM_SETUP_BROWSER==="1"){
     const division={...newDivision("team",randomUUID(),[]),name:"Club Teams",format:"pools",capacity:6};
     const {data:{event:setup}}=await request("/api/event-studio",{cookie:organiser,status:201,
@@ -24,6 +27,18 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     return;
   }
   const id=event.id;
+  if(tournamentDay){
+    enableTestEvent(id);
+    const {data:{event:other}}=await request("/api/event-studio",{cookie:organiser,status:201,
+      body:{action:"create",organisation,draft:{...emptyDraft(),title:"Unrelated control draft",date,timezone:"UTC",venue:"Sandbox Courts"}}});
+    await request(api+"?event="+other.id,{cookie:organiser,status:404});
+    await request(api,{cookie:organiser,status:404,body:{action:"create",event:other.id,revision:0}});
+    assert.equal((await query("SELECT COUNT(*) AS n FROM wpu_private_team_editions WHERE event_id=?",other.id))[0].n,0);
+  }
+  if(phase1){
+    const {verifyTeamPhase1}=await import("./private-team-phase1-http.mjs");
+    return verifyTeamPhase1({request,signIn,organiser,query,reopen,clockControl,base},id);
+  }
   let revision=0, run;
   async function cmd(action,focus={},cookie=organiser,status=200){
     if(shared&&action==="start"&&status===200&&!(focus.fixture==="A1"&&focus.match==="m1"))clockControl.advance(16);
@@ -63,7 +78,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     await getRun();
     for(const stage of ["quarter","semi","final"]){
       for(const f of run.fixtures.filter(f=>f.stage===stage)){
-        const sides=Object.fromEntries(f.teams.map((name,i)=>[i?"b":"a",{name,players:team(name).members}]));
+        const sides=Object.fromEntries(f.teams.map((name,i)=>[i?"b":"a",{name,players:team(name).members.filter(p=>!p.reserve)}]));
         const state=newFixture(rules,sides);
         for(const side of ["a","b"])await cmd("submit-lineup",{fixture:f.id,lineup:suggestLineup(state,side)},captains.get(sides[side].name));
         await cmd("lock-lineups",{fixture:f.id});
@@ -86,7 +101,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   await get(undefined,401);
   await get(outsider,404);
   await cmd("create",{},outsider,404);
-  await cmd("create");
+  await cmd("create",tournamentDay?{teamNames:["River","Hive","Metro",firstTeam,"Summit","Horizon"]}:{});
   await cmd("stream",{court:1,url:"https://www.youtube.com/watch?v=example"});
   const rev=revision;
   const competing=await Promise.allSettled(["https://www.twitch.tv/example","https://vimeo.com/123"].map(url=>
@@ -99,11 +114,11 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   await cmd("stream",{court:2,url:null});
   await cmd("stream",{court:3,url:"https://vimeo.com/123",revision:stale},organiser,409);
   await get(outsider,404);
-  await cmd("join",{team:"Manshi",invite:"0".repeat(48)},outsider,404);
+  await cmd("join",{team:firstTeam,invite:"0".repeat(48)},outsider,404);
 
   // Make the role handoffs using real, signed-in test Passport sessions.
   const captains={},memberCookies=new Map();
-  let member;
+  let member, reserve;
   for(const [n,name] of names.entries()){
     const {invite}=await cmd("invite",{team:name});
     assert.match(invite,/^[0-9a-f]{48}$/);
@@ -127,16 +142,33 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     }
     await getRun();
     await cmd("captain",{team:name,player:team(name).members[0].id});
+    if(tournamentDay&&n===0){
+      const alias="harbour-reserve", person="Taylor Testreserve";
+      await signIn(alias,person,118);
+      await query("UPDATE wpu_persons SET birth_date='1985-01-10' WHERE id=(SELECT a.person_id FROM wpu_accounts a JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized=?)",alias+"@solo.wpu.test");
+      const {data:{players}}=await request(api+"?"+new URLSearchParams({event:id,view:"passport-search",q:person}),{cookie:organiser});
+      assert.equal(players.length,1);
+      assert.equal(players[0].name,person);
+      await cmd("add-roster-player",{team:name,passportCode:players[0].code});
+      reserve=team(name).members.find(p=>p.name===person).id;
+      await cmd("set-reserve",{team:name,player:reserve,reserve:true});
+    }
+    if(tournamentDay&&n===1){
+      await cmd("add-roster-player",{team:name,player:{firstName:"Jamie",lastName:"Testreserve",gender:"female",birthDate:"1986-02-01"}});
+      const manual=team(name).members.find(p=>p.manual);
+      assert.ok(manual);
+      await cmd("set-reserve",{team:name,player:manual.id,reserve:true});
+    }
     await cmd("check-in",{team:name});
   }
-  assert.equal(run.teams.reduce((sum,t)=>sum+t.registered,0),36);
-  const captainRead=(await get(captains.Manshi)).data.run;
+  assert.equal(run.teams.reduce((sum,t)=>sum+t.registered,0),tournamentDay?38:36);
+  const captainRead=(await get(captains[firstTeam])).data.run;
   assert.equal(captainRead.teams.find(t=>t.name==="Summit").members,undefined);
-  assert.equal(captainRead.teams.find(t=>t.name==="Manshi").members[0].captain,true);
+  assert.equal(captainRead.teams.find(t=>t.name===firstTeam).members[0].captain,true);
   await cmd("lock-registration",{},member,403);
   await cmd("lock-registration");
   await cmd("advance",{},organiser,409);
-  const sidesFor=(f)=>Object.fromEntries(f.teams.map((name,i)=>[i?"b":"a",{name,players:team(name).members}]));
+  const sidesFor=(f)=>Object.fromEntries(f.teams.map((name,i)=>[i?"b":"a",{name,players:team(name).members.filter(p=>!p.reserve)}]));
   function getLineups(f){
     const state=newFixture(undefined,sidesFor(f));
     return {a:suggestLineup(state,"a"),b:suggestLineup(state,"b")};
@@ -188,10 +220,11 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
       }
     }
   }
-  let sharedSingleMatch;
+  let sharedSingleMatch, sharedEntrant;
   const clock=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
   async function verifySharing(picks){
-    await setUpLive(memberCookies.get(picks.a.m1[0]));
+    sharedEntrant=memberCookies.get(picks.a.m1[0]);
+    await setUpLive(sharedEntrant);
     const desk=livePath+"?"+new URLSearchParams({event:id,view:"desk"});
     const board=livePath+"?"+new URLSearchParams({event:id,view:"courts"});
     const {data:{divisions}}=await request(desk,{cookie:organiser});
@@ -210,6 +243,17 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     assert.match((await cmd("schedule",{fixture:"A1"},organiser,422)).error,/already booked/);
     await cmd("schedule",{fixture:"A1",day:0,start:630});
     const first=fixture("A1").courts.m1;
+    if(tournamentDay){
+      const assigned=fixture("A1").courts;
+      const outgoing=picks.a.m1[1];
+      const replacement={fixture:"A1",match:"m1",outPlayer:outgoing,reserve,reason:"Fictional late withdrawal"};
+      await cmd("request-substitution",replacement,captains[firstTeam]);
+      assert.deepEqual(fixture("A1").lineups.a.m1,picks.a.m1);
+      assert.match((await cmd("start",{fixture:"A1",match:"m1"},organiser,409)).error,/pending substitution/);
+      await cmd("review-substitution",{fixture:"A1",match:"m1",side:"a",approve:true,note:"Reserve eligibility checked"});
+      assert.deepEqual(fixture("A1").lineups.a.m1,[picks.a.m1[0],reserve]);
+      assert.deepEqual(fixture("A1").courts,assigned);
+    }
     const start=runs.get(singles.id).state.matches[0];
     const active=runs.get(singles.id).state.matches.find(m=>m.id===sharedSingleMatch&&m.court==="Court "+first.court);
     assert.ok(active,"A team court is shared by the singles division.");
@@ -279,7 +323,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     await cmd("shift-court",{...shift,preview:true},organiser,409);
     await cmd("score",{fixture:"A1",match:"m1",outcome:outcome(11,8)});
 
-    assert.equal((await get(captains.Manshi)).data.run.courtBoard,undefined);
+    assert.equal((await get(captains[firstTeam])).data.run.courtBoard,undefined);
   }
   async function setup(fId){
     await getRun();
@@ -290,7 +334,16 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
       await cmd("submit-lineup",{fixture:fId,lineup:picks.a},captains.River,403);
       await cmd("submit-lineup",{fixture:fId,lineup:{...picks.a,m1:picks.b.m1}},captains[a],422);
     }
-    if(fId==="A1"&&process.env.WPU_QA_TEAM_CAPTAIN_BROWSER==="1"){
+    if(tournamentDay&&fId==="A1"){
+      const now=new Date().getTime(),deadline=new Date(now+2*60000).toISOString();
+      await cmd("set-lineup-deadline",{fixture:fId,deadline});
+      await cmd("submit-lineup",{fixture:fId,lineup:picks.a},captains[a]);
+      assert.equal((await get(captains[b])).data.run.fixtures.find(f=>f.id===fId).lineups,undefined);
+      clockControl.set(deadline);
+      const late=await cmd("submit-lineup",{fixture:fId,lineup:picks.b},captains[b],409);
+      assert.match(late.error,/deadline has passed/);
+      await cmd("set-lineup-deadline",{fixture:fId,deadline:null});
+    }else if(fId==="A1"&&process.env.WPU_QA_TEAM_CAPTAIN_BROWSER==="1"){
       const {verifyCaptainBrowser}=await import("./private-team-setup-browser.mjs");
       await verifyCaptainBrowser(base,id,captains[a],undefined,fixture(fId),picks.a,team(a).members);
       await getRun();
@@ -333,10 +386,14 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     if(a.players.some(p=>b.players.includes(p)))assert.ok(a.to+15<=b.from||b.to+15<=a.from);
   }
   const standard=[[11,8],[8,11],[11,8],[8,11],[11,8]];
-  for(const f of run.fixtures)if(!f.verified)await play(f.id,f.id==="A3"?[[11,9],[0,11],[11,9],[0,11],[11,9]]:standard);
-  assert.deepEqual(run.standings.A.map(x=>[x.team,x.points]),[["Manshi",6],["Summit",3],["River",0]]);
+  for(const f of run.fixtures)if(!f.verified){
+    const scores=f.id==="A3"?[[11,9],[0,11],[11,9],[0,11],[11,9]]:standard;
+    // The generic seeded draw assigns the same pool pairings to different sides.
+    await play(f.id,tournamentDay&&["A2","A3"].includes(f.id)?scores.map(([a,b])=>[b,a]):scores);
+  }
+  assert.deepEqual(run.standings.A.map(x=>[x.team,x.points]),[[firstTeam,6],["Summit",3],["River",0]]);
   await cmd("advance");
-  assert.deepEqual(fixture("S1").teams,["Manshi","Metro"]);
+  assert.deepEqual(fixture("S1").teams,[firstTeam,"Metro"]);
   await setup("S2");
   const s2Courts=fixture("S2").courts;
   const savedRevision=revision;
@@ -350,11 +407,11 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     await verifyTeamCorrectionBrowser(base,id,organiser);
     await getRun();
   }else{
-    await cmd("correct-score",{fixture:"A3",match:"m1",outcome:outcome(0,11),reason:"Checked scorecard"});
+    await cmd("correct-score",{fixture:"A3",match:"m1",outcome:tournamentDay?outcome(11,0):outcome(0,11),reason:"Checked scorecard"});
     assert.equal(run.pending.changesDraw,true);
-    assert.deepEqual(run.pending.previousDraw,["Manshi vs Metro","Hive vs Summit"]);
+    assert.deepEqual(run.pending.previousDraw,[firstTeam+" vs Metro","Hive vs Summit"]);
     assert.deepEqual(run.pending.proposedDraw,["River vs Metro","Hive vs Summit"]);
-    assert.deepEqual(fixture("S1").teams,["Manshi","Metro"]);
+    assert.deepEqual(fixture("S1").teams,[firstTeam,"Metro"]);
     await cmd("resolve-correction",{accept:true,note:"Confirmed before kickoff"});
   }
   assert.equal(run.lastCorrection.decision,"accepted");
@@ -363,7 +420,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   assert.deepEqual(fixture("S2").courts,s2Courts);
   await setup("S1");
   await cmd("start",{fixture:"S1",match:"m1"});
-  await cmd("correct-score",{fixture:"A3",match:"m1",outcome:outcome(11,9),reason:"Test downstream lock"});
+  await cmd("correct-score",{fixture:"A3",match:"m1",outcome:tournamentDay?outcome(9,11):outcome(11,9),reason:"Test downstream lock"});
   assert.equal(run.pending.blocked,true);
   await cmd("resolve-correction",{accept:true,note:"Too late"},organiser,409);
   await cmd("resolve-correction",{accept:false,note:"Keep started draw"});
@@ -390,6 +447,11 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   assert.equal((await query("SELECT COUNT(*) AS n FROM wpu_event_registration WHERE event_id=?",id))[0].n,shared?2:0);
   await get(outsider,404);
   await request("/events/"+event.slug,{status:shared?200:404});
+  if(tournamentDay){
+    const {verifyTournamentDayCloseout}=await import("./tournament-day-closeout-http.mjs");
+    await verifyTournamentDayCloseout({request,live,runs,organiser,outsider,event,teamDivision,divisions:[singles,doubles],query,
+      cmd,getRun,fixture,publishedChampion:run.champion,sharedEntrant});
+  }
   if(shared)console.log("Shared court HTTP acceptance passed, including live overrun, actual player rest, and stale and confirmed delay previews.");
-  console.log("Private six-team HTTP acceptance passed, including 36 Passport registrations, D1-shaped storage reopen, draw-changing correction and verified final.");
+  console.log("Private six-team HTTP acceptance passed, including Passport registrations, D1-shaped storage reopen, draw-changing correction and verified final.");
 }

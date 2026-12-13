@@ -217,3 +217,26 @@ fi
 [[ "$(scalar "$mixed_registry")" == "$mixed_sha" && "$(scalar "$mixed_expected")" == 1 ]]
 [[ "$(scalar "SELECT count(*) AS n FROM sqlite_master WHERE type='trigger' AND name='wpu_external_roster_no_mixed_registration' AND sql LIKE '%x.division_id=NEW.division_id%';")" == 1 ]]
 echo 'Mixed division entry schema verified. No registrations or rosters were changed.'
+
+# Install the existing append-only pilot storage. This does not create a team run
+# or touch any existing event. The Worker checks the acceptance event UUID separately.
+readonly team_file=wpu-private-team-tournament-v1.sql
+team_sha=$(sha256sum "database/$team_file" | cut -d' ' -f1)
+team_expected="SELECT count(*) AS n FROM sqlite_master WHERE
+  (type='table' AND name='wpu_private_team_editions')
+  OR (type='trigger' AND name IN ('wpu_private_team_editions_no_update','wpu_private_team_editions_no_delete'));"
+team_registry="SELECT coalesce((SELECT sha256 FROM wpu_schema_migrations WHERE filename='$team_file'),'missing') AS n;"
+team_logged=$(scalar "$team_registry")
+if [[ "$team_logged" == missing ]]; then
+  [[ "$(scalar "$team_expected")" == 0 ]]
+  if [[ "$1" == inspect ]]; then echo 'Private team edition schema is pending.'; exit 0; fi
+  "$wrangler" d1 time-travel info "$database"
+  team_batch=$(mktemp)
+  trap 'rm -f "${batch:-}" "${setup_batch:-}" "${run_batch:-}" "${schedule_batch:-}" "${external_batch:-}" "${archive_batch:-}" "${organiser_batch:-}" "${claim_batch:-}" "${closeout_batch:-}" "${mixed_batch:-}" "$team_batch"' EXIT
+  cat "database/$team_file" > "$team_batch"
+  printf "\nINSERT INTO wpu_schema_migrations(filename,sha256) VALUES('%s','%s');\n" "$team_file" "$team_sha" >> "$team_batch"
+  d1 --yes --file "$team_batch" >/dev/null
+fi
+[[ "$(scalar "$team_registry")" == "$team_sha" && "$(scalar "$team_expected")" == 3 ]]
+d1 --command 'PRAGMA foreign_key_check(wpu_private_team_editions);' | jq -e 'length==1 and .[0].success and (.[0].results | length==0)' >/dev/null
+echo 'Private team edition schema verified. No event or ranking data was changed.'

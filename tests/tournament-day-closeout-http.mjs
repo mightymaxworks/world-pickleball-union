@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+
+export async function verifyTournamentDayCloseout({request,live,runs,organiser,outsider,event,teamDivision,divisions,query,cmd,getRun,fixture,publishedChampion,sharedEntrant}){
+  const api="/api/event-studio/run";
+  const results=d=>"/events/"+event.slug+"/results/"+d.id;
+  const closeout=async()=> (await request(api+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:organiser})).data.closeout;
+  const download=(d,file,options={})=>request(api+"?"+new URLSearchParams({event:event.id,division:d.id,view:"export",file,
+    entrantKind:d.kind==="singles"?"singles":"doubles"}),{cookie:organiser,...options});
+  const score=(a,b)=>({kind:"score",a,b});
+
+  for(const d of divisions){
+    await request(results(d),{status:404});
+    await live(d,"publish",{confirmed:true},422);
+    for(const m of runs.get(d.id).state.matches){
+      if(!m.outcome)await live(d,"score",{match:m.id,outcome:score(11,6)});
+    }
+    await live(d,"publish",{confirmed:true});
+    assert.match((await request(results(d))).data,/Organiser-verified results/);
+    await download(d,"json",{cookie:outsider,status:404});
+    const {data:csv}=await download(d,"csv");
+    assert.match(csv,/Verified revision.*Recorded start \(UTC\)/);
+    assert.equal(csv.trim().split("\n").length,1+runs.get(d.id).state.matches.length);
+  }
+
+  const doubles=divisions.find(d=>d.kind==="doubles");
+  const match=runs.get(doubles.id).state.matches[0];
+  const before=(await download(doubles,"json")).data;
+  const oldScore=score(11,6), corrected=score(7,11);
+  assert.deepEqual(before.verifiedResults.matches.find(m=>m.id===match.id).outcome,oldScore);
+  await live(doubles,"score",{match:match.id,outcome:corrected,reason:"Test scorecard correction"});
+  const unverified=(await download(doubles,"json")).data;
+  assert.equal(unverified.verifiedRevision,before.verifiedRevision);
+  assert.deepEqual(unverified.verifiedResults,before.verifiedResults);
+  assert.equal((await closeout()).divisions.find(d=>d.id===doubles.id).block,"correction");
+  await live(doubles,"publish",{confirmed:true});
+  const after=(await download(doubles,"json")).data;
+  assert.deepEqual(after.verifiedResults.matches.find(m=>m.id===match.id).outcome,corrected);
+  assert.equal(after.publications.at(-1).replaces,before.verifiedRevision);
+  assert.equal(after.corrections.at(-1).reason,"Test scorecard correction");
+  assert.match((await request(results(doubles))).data,/Organiser-verified results/);
+  const awards=await query(`SELECT COUNT(*) AS n FROM wpu_tournament_run_audit WHERE event_id=? AND action='publish'
+    AND json_type(detail_json,'$.provisional') IS NOT NULL`,event.id);
+  assert.equal(awards[0].n,0,"The fictional event did not issue ranking awards.");
+
+  const teamApi="/api/event-studio/private-team";
+  const teamExport=(file,options={})=>request(teamApi+"?"+new URLSearchParams({event:event.id,view:"export",file}),{cookie:organiser,...options});
+  const sign=(basis,status=200)=>request(api,{cookie:organiser,status,body:{event:event.id,action:"sign-event-closeout",confirmed:true,basis}});
+  await request(results(teamDivision),{status:404});
+  await teamExport("json",{status:404});
+  const beforeTeam=(await closeout());
+  assert.equal(beforeTeam.status,"blocked");
+  assert.equal(beforeTeam.basis,null);
+  assert.deepEqual(beforeTeam.divisions.filter(d=>d.block!==null).map(d=>[d.id,d.block]),[[teamDivision.id,"publish"]]);
+  await sign("0".repeat(64),409);
+  await cmd("publish-results",{},organiser,422);
+  await cmd("publish-results",{confirmed:true});
+  const teamPublic=await request(results(teamDivision));
+  assert.match(teamPublic.data,new RegExp("Team champion</h2><p><strong>"+publishedChampion));
+  assert.ok((await request("/events/"+event.slug)).data.includes(results(teamDivision)));
+  assert.ok(!teamPublic.data.includes("Taylor Testreserve"));
+  const firstTeam=(await teamExport("json")).data;
+  assert.equal(firstTeam.verifiedResults.ties.length,9);
+  assert.equal(firstTeam.verifiedResults.champion,publishedChampion);
+  assert.ok(!JSON.stringify(firstTeam).includes("inviteDigest"));
+  assert.ok(!JSON.stringify(firstTeam).includes("Taylor Testreserve"));
+  assert.equal((await teamExport("csv")).data.trim().split("\n").length,46);
+  await teamExport("json",{cookie:outsider,status:404});
+  const signable=await closeout();
+  assert.equal(signable.status,"ready");
+  const firstReceipt=(await sign(signable.basis)).data.closeout.receipt;
+  assert.equal(firstReceipt.edition,1);
+  assert.equal(firstReceipt.divisions.length,3);
+  const staleBasis=signable.basis;
+  await getRun();
+  const final=fixture("F1"),newChampion=final.teams[1];
+  await cmd("correct-score",{fixture:final.id,match:"m1",outcome:score(8,11),reason:"Corrected signed final scorecard"});
+  assert.equal((await closeout()).status,"needs-review");
+  assert.equal((await closeout()).divisions.find(d=>d.id===teamDivision.id).block,"correction");
+  await cmd("publish-results",{confirmed:true},organiser,409);
+  await sign(staleBasis,409);
+  assert.match((await request(results(teamDivision))).data,new RegExp("Team champion</h2><p><strong>"+publishedChampion));
+  assert.deepEqual((await teamExport("json")).data.verifiedResults,firstTeam.verifiedResults);
+  await cmd("verify",{fixture:final.id});
+  await cmd("publish-results",{confirmed:true});
+  assert.match((await request(results(teamDivision))).data,new RegExp("Team champion</h2><p><strong>"+newChampion));
+  const correctedTeam=(await teamExport("json")).data;
+  assert.equal(correctedTeam.publications.at(-1).replaces,firstTeam.verifiedResults.revision);
+  assert.equal(correctedTeam.corrections.at(-1).reason,"Corrected signed final scorecard");
+  assert.equal(correctedTeam.verifiedResults.champion,newChampion);
+  const second=(await closeout());
+  assert.equal(second.status,"needs-review");
+  const signed=(await sign(second.basis)).data.closeout;
+  assert.equal(signed.status,"closed");
+  assert.equal(signed.receipt.edition,2);
+  assert.equal(signed.receipt.divisions.find(d=>d.id===teamDivision.id).verifiedRevision,correctedTeam.verifiedResults.revision);
+  const {data:{passport}}=await request("/api/passport",{cookie:sharedEntrant});
+  assert.deepEqual(passport.sportingRecord,{records:[],seasons:[]});
+  console.log("Tournament day: team, singles and doubles publication, audited republication, private exports and two event sign-off editions verified. No official rankings or Passport sporting records were generated.");
+}

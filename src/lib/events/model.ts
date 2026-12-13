@@ -17,7 +17,7 @@ export type EventRecord = {
   draft: EventDraft; updatedAt: string; archived?: boolean;
 };
 export type PublishRecovery = { token: string; keep: string[] };
-export type PublicEvent = { organiser: string; programme: EventDraft; tiers?: TiersByDivision };
+export type PublicEvent = { testEvent?:true; organiser: string; programme: EventDraft; tiers?: TiersByDivision };
 export const MAX_ACTIVITIES = 16;
 
 export function emptyDraft(): EventDraft {
