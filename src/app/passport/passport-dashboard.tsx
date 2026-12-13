@@ -311,8 +311,7 @@ export default function PassportDashboard() {
               <section className="pp-panel" aria-labelledby="pp-privacy-title">
                 <div className="pp-section-title"><div><p className="pp-eyebrow">You control your details</p><h2 id="pp-privacy-title">Privacy &amp; account</h2></div><span className="pp-tile-icon"><Icon name="lock" /></span></div>
                 {passport.emailVerified && <p className="pp-verified"><Icon name="check" /> Email verified</p>}
-                <p>Your profile is not published. {passport.visibility === "private"?"For a new event, give the organiser your full WPU Passport ID if you want them to find you.":"Verified tournament organisers can find your display name and Passport ID."} Search never shows your contact details or date of birth.</p>
-                {passport.emailVerified&&<button type="button" className="pp-button pp-secondary" disabled={busy !== null} onClick={() => void update("privacy", { organiserDiscovery: passport.visibility === "private" })}>{busy === "privacy" ? "Saving…" : passport.visibility === "private" ? "Let organisers find me by name" : "Turn off name search for new events"}</button>}
+                <p>Your profile is not published. Authorised tournament administrators can look up your name and Passport ID when managing an event roster. Search never shows your contact details or date of birth.</p>
                 {fieldNotice("privacy")}
                 <Link className="pp-link" href="/membership/privacy">Read the privacy notice <Icon name="arrow" /></Link>
               </section>

@@ -50,9 +50,9 @@ Keep the full local Match Day Test Cup for authenticated technical acceptance. T
 
 In **Prepare → Players → Edit player list**, select **Add player** or **Add pair**. Each slot can use **Search WPU players**, an existing event player, or manual entry. In doubles the two players may come from different sources. **Import Excel or CSV** is available on the same list and retains the existing preview-and-confirm workflow.
 
-WPU search requires organiser access to the event and an editable organiser roster. An exact full Passport ID finds a verified active player with that shared ID. Name search finds players who enabled organiser discovery in Passport and players already confirmed in that event. It returns only display names and Passport IDs. Dates of birth and gender from a selected Passport are used server-side for division eligibility and are not shown in search or returned to the roster editor. Linked players retain the same participant identity for duplicate and scheduling checks. Saving does not publish the event or open a registration window.
+WPU search requires organiser access to the event and an editable organiser roster. An exact full Passport ID finds a verified active player with that shared ID. Verified administrators managing the event can search active, verified Passports by name even if the profile is private. It returns only display names and Passport IDs. Dates of birth and gender from a selected Passport are used server-side for division eligibility and are not shown in search or returned to the roster editor. Linked players retain the same participant identity for duplicate and scheduling checks. Saving does not publish the event or open a registration window.
 
-A player may change name discoverability in **Passport → Privacy & account**. Profile visibility defaults to private. The preference does not create a public player profile, and changes are recorded in the identity audit. The event allowlist and the existing online-registration and Live draw protections remain in place.
+Profile visibility defaults to private. Administrative search does not change visibility, create a public profile, or provide a public directory. The event allowlist and the existing online-registration and Live draw protections remain in place.
 
 ### Acceptance and next development
 

@@ -370,13 +370,14 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   const search=(q,cookie=organiser,status=200)=>request(entries+"?"+new URLSearchParams({event:unified.id,division:doubles.id,view:"passport-search",q}),{cookie,status});
   const player=await signIn("roster-discovery","Searchable Practice",60);
   const code=(await passport(player.cookie)).playerCode;
-  assert.deepEqual((await search("Searchable Practice")).data.players,[]);
+  assert.equal((await passport(player.cookie)).visibility,"private");
+  assert.deepEqual((await search("searchable")).data.players,[{code,name:"Searchable Practice"}]);
   assert.deepEqual((await search(code.toLowerCase())).data.players,[{code,name:"Searchable Practice"}]);
   await search(code,outsider.cookie,404);
+  await search("Searchable",outsider.cookie,404);
+  await search("Searchable",null,401);
   await search("%_",organiser,422);
-  await query("UPDATE wpu_player_profiles SET visibility='public' WHERE public_player_code=?",code);
   await query("UPDATE wpu_persons SET gender='male',birth_date='1990-01-01' WHERE id=(SELECT person_id FROM wpu_player_profiles WHERE public_player_code=?)",code);
-  assert.deepEqual((await search("Searchable")).data.players,[{code,name:"Searchable Practice"}]);
   const rosterPath=entries+"?"+new URLSearchParams({event:unified.id,division:doubles.id,view:"external-roster"});
   const roster=async()=>(await request(rosterPath,{cookie:organiser})).data;
   const savePair=async(players,status=200)=>post(entries,{action:"save-external",event:unified.id,division:doubles.id,version:(await roster()).version,players},status);
@@ -386,6 +387,7 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   }else await savePair([{selectedPassportCode:code},person("Manual","Partner","female")]);
   const saved=await roster();
   assert.equal(saved.entries[0].players[0].passportCode,code);
+  assert.equal((await passport(player.cookie)).visibility,"private");
   assert.equal(saved.entries[0].players[0].details,undefined);
   assert.equal(saved.entries[0].players[1].details.gender,"female");
   await savePair([{selectedPassportCode:code},person("Other","Partner","female")],422);
