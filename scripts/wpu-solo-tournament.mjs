@@ -16,18 +16,19 @@ const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
 const publicRollout=process.argv.includes("--verify-public-rollout");
 const phase1Demo=process.argv.includes("--team-phase1");
-const privateTeam=phase1Demo||process.argv.includes("--verify-private-team");
-const shared=privateTeam&&process.env.WPU_QA_SHARED_COURTS==="1";
+const tournamentDay=process.argv.includes("--verify-tournament-day");
+const privateTeam=phase1Demo||tournamentDay||process.argv.includes("--verify-private-team");
+const shared=tournamentDay||privateTeam&&process.env.WPU_QA_SHARED_COURTS==="1";
 const singles=process.argv.includes("--verify-singles");
 const manshi=process.argv.includes("--verify-manshi");
 const external=process.argv.includes("--verify-external");
 const matchDay=process.argv.includes("--match-day");
-assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>["--verify","--verify-public-rollout","--verify-private-team","--verify-singles","--verify-manshi","--verify-external","--match-day","--team-phase1"].includes(v)),
-  "Use --verify, --verify-public-rollout, --verify-private-team, --verify-singles, --verify-manshi, --verify-external, --match-day, --team-phase1 or no arguments");
+assert.ok(process.argv.length<=3&&process.argv.slice(2).every(v=>["--verify","--verify-public-rollout","--verify-private-team","--verify-singles","--verify-manshi","--verify-external","--match-day","--team-phase1","--verify-tournament-day"].includes(v)),
+  "Use --verify, --verify-public-rollout, --verify-private-team, --verify-singles, --verify-manshi, --verify-external, --match-day, --team-phase1, --verify-tournament-day or no arguments");
 const host="localhost:"+port, base="http://"+host;
 const pepper=randomBytes(32).toString("hex");
 const isolatedDisk=privateTeam||singles||manshi||external||publicRollout;
-const nativeD1=isolatedDisk&&process.env.WPU_QA_NATIVE_D1==="1";
+const nativeD1=isolatedDisk&&(tournamentDay||process.env.WPU_QA_NATIVE_D1==="1");
 const dbDir=isolatedDisk?mkdtempSync(join(tmpdir(),"wpu-tournament-")):undefined;
 const dbPath=dbDir?join(dbDir,"pilot.sqlite"):":memory:";
 let db=nativeD1?undefined:new DatabaseSync(dbPath);
@@ -247,7 +248,7 @@ try{
       }
       try{
         if(shared||process.env.WPU_QA_TEAM_PHASE1==="1")globalThis.Date=AcceptanceDate;
-        await verifyPrivateTeam({...sandbox,clockControl,base});
+        await verifyPrivateTeam({...sandbox,clockControl,base,tournamentDay});
       }finally{globalThis.Date=SystemDate;}
     }else{
       const {verifySingles}=await import("../tests/singles-tournament-http.mjs");
