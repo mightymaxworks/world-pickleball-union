@@ -186,13 +186,13 @@ export async function organiserPassportSearch(account:string,event:EventRecord,d
   const code=term.toUpperCase();
   if(term.length>100||!/^[\p{L}\p{M}\p{N} .’'-]{2,100}$/u.test(term))
     return bad(422,"Enter a name or a complete WPU Passport ID.");
+  // The event roster context verifies the organiser's active role. Public profile
+  // visibility does not apply to this restricted registration workflow.
   const byCode=completePassport.test(code);
   const rows=await queryD1(`SELECT p.public_player_code AS code,n.display_name AS name
     FROM wpu_player_profiles p JOIN wpu_persons n ON n.id=p.person_id WHERE ${verifiedPassport}
-    AND ${byCode?"p.public_player_code=?":`(p.visibility='public' OR EXISTS(
-      SELECT 1 FROM wpu_event_entries e WHERE e.event_id=? AND e.status='confirmed' AND p.person_id IN(e.lead_id,e.partner_id)
-    )) AND (n.display_name LIKE ? OR n.given_name||' '||n.family_name LIKE ? OR n.family_name||' '||n.given_name LIKE ?)`}
-    ORDER BY n.display_name,p.public_player_code LIMIT 12`,byCode?[code]:[event.id,...Array(3).fill("%"+term+"%")]);
+    AND ${byCode?"p.public_player_code=?":`(n.display_name LIKE ? OR n.given_name||' '||n.family_name LIKE ? OR n.family_name||' '||n.given_name LIKE ?)`}
+    ORDER BY n.display_name,p.public_player_code LIMIT 12`,byCode?[code]:Array(3).fill("%"+term+"%"));
   return {ok:true as const,players:rows.map(r=>({name:String(r.name),code:String(r.code)}))};
 }
 export async function editExternalRoster(account:string,event:EventRecord,divisionId:string,command:Record<string,unknown>){
