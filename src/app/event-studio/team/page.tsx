@@ -12,7 +12,7 @@ export const metadata:Metadata={title:"My team · WPU",robots:{index:false,follo
 
 export default async function TeamPage({searchParams}:{searchParams:Promise<{event?:string|string[]}>}){
   const {event}=await searchParams;
-  if(!privateTeamPilotEnabled()||!isEventId(event))notFound();
+  if(!isEventId(event)||!privateTeamPilotEnabled(event))notFound();
   const account=await signedInAccount().catch(()=>null);
   return <main className="es"><div className="es-shell"><TeamDesk key={event} event={event} signedIn={!!account}/></div></main>;
 }

@@ -2,14 +2,16 @@ import {useState} from "react";
 import {slotName} from "@/lib/team-events/fixture";
 import {stageLabels,teamFormats} from "@/lib/team-events/tournament";
 import {outcomeText,outcomeWinner} from "@/lib/tournaments/round-robin";
+import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
 import DrawLadder from "./draw-ladder";
 import ScoreEditor from "./score-editor";
 
-type Run=ReturnType<typeof privateView>;
+type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView};
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
-export default function PrivateTeamDesk({run,busy,send}:{run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+export default function PrivateTeamDesk({event,run,busy,send}:{event:string;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+  const [confirmResults,setConfirmResults]=useState(false);
   const [selection,setSelection]=useState<string>();
   const [reviewNote,setReviewNote]=useState("");
   const [scoring,setScoring]=useState<string>();
@@ -31,7 +33,22 @@ export default function PrivateTeamDesk({run,busy,send}:{run:Run;busy:boolean;se
   const body=(f:BoardFixture)=>({fixture:f.id});
   return <section className="es-fields" aria-label="Private team tournament desk">
     <h3>{open?open.teams.join(" vs "):"Run team ties"}</h3>
-    <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · Private results</p>
+    <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · {run.publication?.revision?"Published results available":"Private results"}</p>
+    {run.publication&&!open&&<section className="es-connected-surface es-fields" aria-label="Team result publication">
+      <h4>Team results</h4>
+      <p>{run.publication.current?"The verified results are public.":run.publication.revision?"The public page still shows the last verified edition.":"Team results aren’t public yet."}</p>
+      {run.publication.revision&&<div className="es-reg-actions">
+        <a className="es-secondary" href={"/events/"+run.publication.slug+"/results/"+run.publication.division}>View public team results</a>
+        {(["csv","json"] as const).map(file=><a key={file} className="es-secondary" href={"/api/event-studio/private-team?"+new URLSearchParams({event,view:"export",file})} download>
+          {file==="csv"?"Download verified matches (CSV)":"Download organiser audit (JSON)"}</a>)}
+      </div>}
+      {!run.publication.current&&(run.publication.ready?confirmResults?<div className="es-fields">
+        <p>Confirm that you checked the champion, standings and all match scores. This won’t award ranking points.</p>
+        <div className="es-reg-actions"><button className="es-secondary" type="button" onClick={()=>setConfirmResults(false)}>Cancel</button>
+          <button className="es-primary" type="button" disabled={busy} onClick={()=>void send("publish-results",{confirmed:true},"Verified team results are public.").then(ok=>{if(ok)setConfirmResults(false);})}>Confirm publication</button></div>
+      </div>:<button className="es-primary" type="button" onClick={()=>setConfirmResults(true)}>{run.publication.revision?"Review corrected results":"Review team results"}</button>:
+      <p>Verify all team ties and resolve any pending correction before publishing.</p>)}
+    </section>}
     {pending&&<form className="es-connected-surface es-fields" onSubmit={e=>{
       e.preventDefault();
       void send("resolve-correction",{accept:true,note:reviewNote},"Correction accepted.").then(ok=>{if(ok)setReviewNote("");});

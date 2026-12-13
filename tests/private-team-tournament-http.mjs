@@ -6,7 +6,7 @@ import { clubRules,newFixture,suggestLineup } from "../src/lib/team-events/fixtu
 
 const defaultNames=["Manshi","Summit","River","Hive","Metro","Horizon"];
 const api="/api/event-studio/private-team";
-export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen,shared=false,clockControl,base,tournamentDay=false}){
+export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen,shared=false,clockControl,base,tournamentDay=false,enableTestEvent}){
   const names=tournamentDay?["Harbour","Summit","River","Hive","Metro","Horizon"]:defaultNames;
   const [firstTeam]=names;
   const date=new Date(Date.now()+86400000*(shared?2:14)).toISOString().slice(0,10);
@@ -27,6 +27,14 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     return;
   }
   const id=event.id;
+  if(tournamentDay){
+    enableTestEvent(id);
+    const {data:{event:other}}=await request("/api/event-studio",{cookie:organiser,status:201,
+      body:{action:"create",organisation,draft:{...emptyDraft(),title:"Unrelated control draft",date,timezone:"UTC",venue:"Sandbox Courts"}}});
+    await request(api+"?event="+other.id,{cookie:organiser,status:404});
+    await request(api,{cookie:organiser,status:404,body:{action:"create",event:other.id,revision:0}});
+    assert.equal((await query("SELECT COUNT(*) AS n FROM wpu_private_team_editions WHERE event_id=?",other.id))[0].n,0);
+  }
   if(phase1){
     const {verifyTeamPhase1}=await import("./private-team-phase1-http.mjs");
     return verifyTeamPhase1({request,signIn,organiser,query,reopen,clockControl,base},id);
@@ -212,10 +220,11 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
       }
     }
   }
-  let sharedSingleMatch;
+  let sharedSingleMatch, sharedEntrant;
   const clock=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
   async function verifySharing(picks){
-    await setUpLive(memberCookies.get(picks.a.m1[0]));
+    sharedEntrant=memberCookies.get(picks.a.m1[0]);
+    await setUpLive(sharedEntrant);
     const desk=livePath+"?"+new URLSearchParams({event:id,view:"desk"});
     const board=livePath+"?"+new URLSearchParams({event:id,view:"courts"});
     const {data:{divisions}}=await request(desk,{cookie:organiser});
@@ -440,7 +449,8 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   await request("/events/"+event.slug,{status:shared?200:404});
   if(tournamentDay){
     const {verifyTournamentDayCloseout}=await import("./tournament-day-closeout-http.mjs");
-    await verifyTournamentDayCloseout({request,live,runs,organiser,outsider,event,teamDivision,divisions:[singles,doubles],query});
+    await verifyTournamentDayCloseout({request,live,runs,organiser,outsider,event,teamDivision,divisions:[singles,doubles],query,
+      cmd,getRun,fixture,publishedChampion:run.champion,sharedEntrant});
   }
   if(shared)console.log("Shared court HTTP acceptance passed, including live overrun, actual player rest, and stale and confirmed delay previews.");
   console.log("Private six-team HTTP acceptance passed, including Passport registrations, D1-shaped storage reopen, draw-changing correction and verified final.");

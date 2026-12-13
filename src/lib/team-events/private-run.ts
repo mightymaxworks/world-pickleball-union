@@ -1,3 +1,4 @@
+import type { TeamCorrection, TeamResultEdition } from "./publication.ts";
 import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
 import { assignCourts, lineupIssues, lockLineups, manshiRules, newFixture, parseTeamRules, recordDecider, saveScore, seats, shiftFixtureCourts, startMatch, submitLineup, substitute, suggestLineup,
   verifyFixture, type FixtureState, type Lineup, type Player, type Rules, type Team } from "./fixture.ts";
@@ -11,7 +12,7 @@ type Registration={name:string;members:Member[];captain?:string;checkedIn:boolea
 type Stream={url:string;provider:string};
 type Correction={fixture:string;slot:string;score:Outcome;reason:string;changesDraw:boolean;previousDraw:string[];proposedDraw:string[];blocked:boolean};
 export type PrivateRun={version:1;eventDate:string;rules?:Rules;format?:TeamFormat;seedOrder?:string[];registration:Registration[];tournament?:Tournament;
-  streams:Record<string,Stream>;lineupDeadlines?:Record<string,string>;substitutions?:Record<string,Swap[]>;pending?:Correction;lastCorrection?:{reason:string;decision:"accepted"|"dismissed";note?:string}};
+  streams:Record<string,Stream>;publicTeamResult?:TeamResultEdition;teamCorrections?:TeamCorrection[];lineupDeadlines?:Record<string,string>;substitutions?:Record<string,Swap[]>;pending?:Correction;lastCorrection?:{reason:string;decision:"accepted"|"dismissed";note?:string}};
 export type Command=Record<string,unknown>;
 export type RosterPlayer={person:string;name:string;birthDate:string;gender:"men"|"women";manual?:true};
 export type Actor={organiser:boolean;person:string;passport?:Omit<RosterPlayer,"person"|"manual">};
@@ -253,6 +254,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     }
     s.tournament=pending.changesDraw?{...result,fixtures:[...result.fixtures.filter(f=>f.stage==="pool"),
       ...drawFor(result).map(proposed=>t.fixtures.find(existing=>existing.id===proposed.id&&pairKey(existing)===pairKey(proposed))??proposed)]}:result;
+    (s.teamCorrections??=[]).push({fixture:match.id,match:pending.slot,previous:match.state.scores[pending.slot],outcome:pending.score,reason:pending.reason,note});
     s.lastCorrection={reason:pending.reason,decision:"accepted",note};delete s.pending;
     return s;
   }
@@ -392,6 +394,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       const outcome=parseOutcome(cmd.outcome,slot.bestOf);
       check(outcome,422,"Enter a valid match score.");
       next=saveScore(f.state,slot.id,outcome,reason);
+      if(next&&reason&&f.state.scores[slot.id])(s.teamCorrections??=[]).push({fixture:f.id,match:slot.id,previous:f.state.scores[slot.id],outcome,reason});
       if(next&&recordedAt&&action==="score"&&outcome.kind!=="walkover")
         next.finishedAt={...next.finishedAt,[slot.id]:recordedAt};
       break;
@@ -403,6 +406,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       check(!f.state.decider||reason,422,"Record a reason for this correction.");
       next=recordDecider(f.state,outcome,reason);
       check(next,409,"A deciding score is only needed after all lines are scored and the tie is level.");
+      if(reason&&f.state.decider)(s.teamCorrections??=[]).push({fixture:f.id,match:"decider",previous:f.state.decider,outcome,reason});
       break;
     }
     case "verify":next=verifyFixture(f.state);break;

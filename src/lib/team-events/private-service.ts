@@ -1,3 +1,5 @@
+import { isTournamentTestEvent } from "../events/tournament-test-event.ts";
+import { buildTeamResult } from "./publication.ts";
 import { playerDetails } from "../entries/external-csv.ts";
 import { searchRosterPassports, verifiedRosterPassport } from "../entries/roster-passports.ts";
 import { liveBookingsForTeams, liveCourtRevisionGuard, sharedCourtsEnabled } from "../scheduling/shared-court-service.ts";
@@ -10,16 +12,21 @@ import { defaultTeamFormat, isTeamFormat } from "./tournament.ts";
 import { parseTeamRules } from "./fixture.ts";
 import { createPrivateRun, deserializePrivateRun, privateView, readTeamField, RunError, runCommand, serializePrivateRun, type Actor, type Command, type PrivateRun, type RosterPlayer } from "./private-run.ts";
 
-export function privateTeamPilotEnabled(){
+export function privateTeamPilotEnabled(event?:string){
+  if(isTournamentTestEvent(event))return true;
   const context=(globalThis as unknown as Record<symbol,{env?:{WPU_PRIVATE_TEAM_PILOT_ENABLED?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
   return (context?.env?.WPU_PRIVATE_TEAM_PILOT_ENABLED??process.env.WPU_PRIVATE_TEAM_PILOT_ENABLED)==="true";
 }
 const verifiedAccount=`a.status='active' AND EXISTS(
   SELECT 1 FROM wpu_auth_emails h WHERE h.account_id=a.id AND h.verified_at IS NOT NULL)`;
 const digest=(code:string)=>createHash("sha256").update(code).digest("hex");
-type Context={actor:Actor;eventDate?:string;published:boolean;timezone:string;eventRevision:number;revision:number;state?:PrivateRun};
+type Context={actor:Actor;slug:string;teamDivision?:{id:string;name:string};publicationRevision:number|null;resultRevision:number;eventDate?:string;published:boolean;timezone:string;eventRevision:number;revision:number;state?:PrivateRun};
 async function load(account:string,event:string):Promise<Context>{
-  const [r]=await queryD1(`SELECT s.revision,s.state_json,e.published_revision,e.revision AS event_revision,json_extract(e.draft_json,'$.date') AS event_date,
+  const [r]=await queryD1(`SELECT s.revision,s.state_json,e.published_revision,e.slug,e.revision AS event_revision,
+    (SELECT MAX(revision) FROM wpu_private_team_editions p WHERE p.event_id=e.id AND p.action='publish-results') AS team_publication,
+    (SELECT MAX(revision) FROM wpu_private_team_editions p WHERE p.event_id=e.id AND p.action<>'stream') AS team_result_revision,
+    (SELECT CASE WHEN COUNT(*)=1 THEN json_object('id',json_extract(value,'$.id'),'name',json_extract(value,'$.name')) END
+      FROM json_each(e.published_json,'$.programme.divisions') WHERE json_extract(value,'$.kind')='team') AS team_division,json_extract(e.draft_json,'$.date') AS event_date,
     COALESCE(json_extract(e.published_json,'$.programme.timezone'),json_extract(e.draft_json,'$.timezone')) AS timezone,
     p.id,p.display_name,p.birth_date,p.gender,q.person_id AS passport,(${organiserPredicate("e.organisation_id")}) AS organiser
     FROM wpu_studio_events e JOIN wpu_accounts a ON a.id=? AND ${verifiedAccount}
@@ -32,24 +39,31 @@ async function load(account:string,event:string):Promise<Context>{
   if(r.passport&&typeof r.birth_date==="string"&&isCalendarDate(r.birth_date)&&(r.gender==="male"||r.gender==="female")){
     actor.passport={name:String(r.display_name),birthDate:r.birth_date,gender:r.gender==="male"?"men":"women"};
   }
-  return {actor,eventDate:typeof r.event_date==="string"&&isCalendarDate(r.event_date)?r.event_date:undefined,published:r.published_revision!==null,
+  return {actor,slug:String(r.slug),teamDivision:r.team_division?JSON.parse(String(r.team_division)):undefined,
+    publicationRevision:r.team_publication===null?null:Number(r.team_publication),resultRevision:Number(r.team_result_revision??0),eventDate:typeof r.event_date==="string"&&isCalendarDate(r.event_date)?r.event_date:undefined,published:r.published_revision!==null,
     timezone:String(r.timezone??"UTC"),eventRevision:Number(r.event_revision),revision:Number(r.revision??0),state:r.state_json?deserializePrivateRun(String(r.state_json)):undefined};
 }
-async function runView(account:string,event:string,state:PrivateRun,actor:Actor){
-  const view=privateView(state,actor);
-  if(!actor.organiser||!sharedCourtsEnabled())return view;
+async function runView(account:string,event:string,state:PrivateRun,ctx:Context,revision=ctx.revision){
+  const actor=ctx.actor;
+  const division=isTournamentTestEvent(event)?ctx.teamDivision:undefined;
+  const view={...privateView(state,actor),...(division&&actor.organiser?{publication:{
+    revision:ctx.publicationRevision, division:division.id, slug:ctx.slug,
+    current:ctx.publicationRevision===ctx.resultRevision,
+    ready:!!buildTeamResult(state,{revision,replaces:ctx.publicationRevision,division:division.id,name:division.name,timezone:ctx.timezone}),
+  }}:{})};
+  if(!actor.organiser||!sharedCourtsEnabled(event))return view;
   const {bookings}=await liveBookingsForTeams(account,event);
   return {...view,courtBoard:organiserCourtBoard([...teamBookings(state),...bookings],state.streams)};
 }
 export async function readPrivateTeamRun(account:string,event:string) {
   const ctx=await load(account,event);
   if(!ctx.state)throw new RunError(404,"Private tournament not found.");
-  return {revision:ctx.revision,run:await runView(account,event,ctx.state,ctx.actor)};
+  return {revision:ctx.revision,run:await runView(account,event,ctx.state,ctx)};
 }
 export async function searchPrivateTeamPlayers(account:string,event:string,term:string){
   const ctx=await load(account,event);
   if(!ctx.actor.organiser||!ctx.state)throw new RunError(404,"Private tournament not found.");
-  if(ctx.published||ctx.state.tournament)throw new RunError(409,"The team roster is locked.");
+  if(ctx.state.tournament||ctx.published&&!isTournamentTestEvent(event))throw new RunError(409,"The team roster is locked.");
   const result=await searchRosterPassports(term);
   if(!result.ok)throw new RunError(result.status,result.error);
   return {players:result.players};
@@ -79,8 +93,8 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   if(action!=="create"&&action!=="join"&&!captainAction(action)&&!ctx.actor.organiser)
     throw new RunError(403,"Only the event organiser can do that.");
   if(action!=="join"&&cmd.revision!==ctx.revision)throw new RunError(409,"This tournament has changed. Reload before applying the command.");
-  const clock=sharedCourtsEnabled()?new Date().toISOString():undefined;
-  if((action==="shift-court"||action==="move-match"||action==="schedule"&&(cmd.day!==undefined||cmd.start!==undefined))&&!sharedCourtsEnabled())throw new RunError(400,"Unknown tournament command.");
+  const clock=sharedCourtsEnabled(event)?new Date().toISOString():undefined;
+  if((action==="shift-court"||action==="move-match"||action==="schedule"&&(cmd.day!==undefined||cmd.start!==undefined))&&!sharedCourtsEnabled(event))throw new RunError(400,"Unknown tournament command.");
   let next:PrivateRun, invite:string|undefined;
   if(action==="create"){
     if(!ctx.actor.organiser)throw new RunError(404,"Private tournament not found.");
@@ -91,6 +105,15 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     const format=isTeamFormat(cmd.format)?cmd.format:defaultTeamFormat;
     const names=cmd.teamNames===undefined?undefined:readTeamField(cmd.teamNames,format);
     next=createPrivateRun(ctx.eventDate,rules,format,names);
+  }else if(action==="publish-results"){
+    if(!isTournamentTestEvent(event)||!ctx.published||!ctx.teamDivision)
+      throw new RunError(409,"Publish the programme with exactly one team division in the acceptance event first.");
+    if(cmd.confirmed!==true)throw new RunError(422,"Confirm that you reviewed the verified team results.");
+    if(ctx.resultRevision===ctx.publicationRevision)return {revision:ctx.revision,run:await runView(account,event,ctx.state!,ctx)};
+    const result=buildTeamResult(ctx.state!,{revision:ctx.revision+1,replaces:ctx.publicationRevision,
+      division:ctx.teamDivision.id,name:ctx.teamDivision.name,timezone:ctx.timezone});
+    if(!result)throw new RunError(409,"Verify every team tie and resolve any correction before publishing.");
+    next={...ctx.state!,publicTeamResult:result};
   }else{
     let secret:string|undefined;
     if(action==="invite"){invite=randomBytes(24).toString("hex");secret=digest(invite);}
@@ -101,6 +124,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     const player=action==="add-roster-player"?await rosterPlayer(event,cmd):undefined;
     next=runCommand(ctx.state!,ctx.actor,cmd,secret,clock,player);
   }
+  if(action!=="publish-results")delete next.publicTeamResult;
   const before=clock&&ctx.state?teamBookings(ctx.state):[];
   const after=clock?teamBookings(next):[];
   const changed=changedBookings(before,after);
@@ -137,12 +161,13 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     SELECT e.id,?,a.id,?,? FROM wpu_studio_events e JOIN wpu_accounts a ON a.id=? AND ${verifiedAccount}
     WHERE e.id=? AND (?=0 OR ${organiserPredicate("e.organisation_id")})
       AND (?<>'create' OR e.published_revision IS NULL)
+      AND (?<>'publish-results' OR e.revision=?)
       AND COALESCE((SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id),0)=?
     ${guard} ${planGuard}
     ON CONFLICT(event_id,revision) DO NOTHING RETURNING revision`,[
-    ctx.revision+1,action,serializePrivateRun(next),account,event,Number(organiserOnly),account,action,ctx.revision,
+    ctx.revision+1,action,serializePrivateRun(next),account,event,Number(organiserOnly),account,action,action,ctx.eventRevision,ctx.revision,
     ...(shared?[shared.guard]:[]),...(shared?.workspace?[shared.workspace.eventRevision,shared.workspace.revision]:[]),
   ]);
   if(!written.length)throw new RunError(409,"This tournament or your access changed. Reload before continuing.");
-  return {revision:ctx.revision+1,run:await runView(account,event,next,ctx.actor),...(invite?{invite}:{})};
+  return {revision:ctx.revision+1,run:await runView(account,event,next,{...ctx,publicationRevision:action==="publish-results"?ctx.revision+1:ctx.publicationRevision,resultRevision:action==="stream"?ctx.resultRevision:ctx.revision+1},ctx.revision+1),...(invite?{invite}:{})};
 }

@@ -1,3 +1,4 @@
+import {isTournamentTestEvent} from "./tournament-test-event.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { queryD1 } from "../supporters-db.ts";
@@ -167,6 +168,6 @@ export async function getPublicEvent(slug: string): Promise<PublicEvent | null> 
   const snapshot=JSON.parse(String(row.published_json));
   const programme=parseDraft(snapshot?.programme);
   if (!programme || typeof snapshot.organiser!=="string") return null;
-  const tiers=programme.divisions.length ? await publishedSanctions(String(row.id),programme,snapshot.sanctionPolicy) : {};
-  return { organiser:snapshot.organiser,programme:publicProgramme(programme),tiers };
+  const tiers=programme.divisions.length&&!isTournamentTestEvent(String(row.id)) ? await publishedSanctions(String(row.id),programme,snapshot.sanctionPolicy) : {};
+  return { organiser:snapshot.organiser,programme:publicProgramme(programme),tiers,...(isTournamentTestEvent(String(row.id))?{testEvent:true}:{}) };
 }

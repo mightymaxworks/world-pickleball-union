@@ -3,11 +3,12 @@
 import {useEffect,useState} from "react";
 import {categories, clubRules, manshiRules, MAX_TEAM_LINES, MAX_TEAM_PLAYERS, parseTeamRules, rulesIssue, slotName, type MatchSlot, type Rules} from "@/lib/team-events/fixture";
 import {defaultTeamFormat,defaultTeamNames,MAX_TEAM_FIELD,teamFieldIssue,teamFormatDetail,teamFormats,type TeamFormat} from "@/lib/team-events/tournament";
+import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
 import { PassportSearch, type PassportChoice } from "./passport-search";
 import PrivateTeamDesk from "./private-team-desk";
 
-type State={revision:number;run:ReturnType<typeof privateView>};
+type State={revision:number;run:ReturnType<typeof privateView>&{publication?:TeamPublicationView}};
 type Preset="manshi"|"club"|"custom";
 const endpoint="/api/event-studio/private-team";
 const presets={manshi:manshiRules,club:clubRules};
@@ -85,7 +86,7 @@ export default function PrivateTeamSetup({event,published,ready,onRehearse,onPla
   const checked=state?.run.teams.filter(t=>t.checkedIn).length??0;
   return <section className="es-connected-surface es-fields" aria-labelledby="team-pilot-title">
     <div><h2 id="team-pilot-title">{view==="overview"?"Team event setup":view==="draw"?"Team draw":"Teams and check-in"}</h2>
-      <p>Private pilot · {state?.run.teams.length??teamNames.length} teams · Nothing is published here.</p></div>
+      <p>Private pilot · {state?.run.teams.length??teamNames.length} teams · {state?.run.publication?.revision?"A verified results edition is public.":"Nothing is published here."}</p></div>
     {error&&<p role="alert" className="es-error">{error} <button type="button" className="es-back" onClick={()=>{setError("");setReload(x=>x+1);}}>Reload setup</button></p>}
     {message&&<p role="status" className="es-message">{message}</p>}
     {view==="players"&&inviteLink&&<div className="es-fields">
@@ -93,7 +94,7 @@ export default function PrivateTeamSetup({event,published,ready,onRehearse,onPla
       <button type="button" className="es-secondary" onClick={()=>void navigator.clipboard.writeText(inviteLink).then(()=>setMessage("Team invite link copied."),()=>setMessage("Select and copy the link above."))}>Copy invite link</button>
       <p>Creating another link for the same team replaces its previous link.</p>
     </div>}
-    {view==="draw"?locked&&state?<PrivateTeamDesk run={state.run} busy={busy} send={send}/>:<>
+    {view==="draw"?locked&&state?<PrivateTeamDesk event={event} run={state.run} busy={busy} send={send}/>:<>
       <p>{state?"Check in all teams and lock the draw to see the ties here.":"Save a private team setup first."}</p>
       {state&&<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>}
     </>:view==="players"?state?<>

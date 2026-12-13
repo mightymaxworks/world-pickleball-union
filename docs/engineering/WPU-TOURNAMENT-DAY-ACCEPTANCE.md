@@ -12,19 +12,19 @@ npm run build
 npm run solo:tournament -- --verify-tournament-day
 ```
 
-The command binds to localhost, signs into fictional WPU accounts, creates a fresh local D1 database, and cleans up on exit. It uses a synthetic clock for the lineup cutoff and match-day disruptions. It never sends email, uses production credentials, changes feature flags on a server, or touches the real Manshi Cup. To rerun, use the same command again. The test ends by reporting the currently observed release blocker.
+The command binds to localhost, signs into fictional WPU accounts, creates a fresh local D1 database, and cleans up on exit. It uses a synthetic clock for the lineup cutoff and match-day disruptions. It never sends email, uses production credentials, changes feature flags on a server, or touches the real Manshi Cup. To rerun, use the same command again. The test ends after a final-score correction is republished and a second event sign-off is recorded.
 
 | Part of the day | Expected evidence from the same event |
 | --- | --- |
 | Set up and announce | Six club teams, top two in each pool advance to cross-over semifinals, with singles and doubles divisions on the same programme. Captains and players are scoped to their own views. |
 | Rosters and lineup handoff | Passport join and organiser search, manual reserve, submissions hidden before lineup lock, late submission rejected, then reopened by an organiser. |
 | Shared match-day operations | A reserve is approved after scheduling without moving the booking. A singles entrant also plays a team line. Overlapping bookings and insufficient rest are rejected. A delay preview cannot move a match in play, and a stale confirmation is rejected. |
-| Results | Six pool ties, two semifinals and a final verify a private team champion. A qualifying correction before knockout changes the right semifinal; once play starts that same change is blocked. Singles and doubles publish verified results, export CSV and organiser audit, and a corrected score changes the visible edition only on republication. No ranking awards are generated. |
-| Closeout | The event cannot be signed off while its verified team division lacks public results. The test asserts the actual team blocker and fails if an incomplete programme is unexpectedly signed off. A passing CI step is **not** a passing live-release gate. |
+| Results | Six pool ties, two semifinals and a final verify a private team champion. A qualifying correction before knockout changes the right semifinal; once play starts that same change is blocked. All three divisions publish verified results and export CSV and organiser audit. A corrected team final changes the public champion only after the tie is reverified and the team edition republished. No ranking awards or official Passport sporting records are generated. |
+| Closeout | Sign-off blocks until each division has published verified results. A correction invalidates the sign-off, the old public edition stays visible, and a new audit receipt records all three verified revisions after republication. |
 
 ## Live dry run and 8/88 sign-off
 
-After the team results path and test-event isolation are in place, run this same programme through Event Studio on the live stack. Use a dedicated event, designated test identities, a clearly marked test page, and keep test records out of official rankings. Test spreadsheet import in its supported division as part of event setup; there is no team spreadsheet import in Phase 1. Do not use the real Manshi Cup or global rollout as the test switch.
+Open the [Harbour draft in Event Studio](https://worldpickleball.world/event-studio?event=efe4f8c4-dbef-4cef-9dcb-8b04e924d732) after the Worker release and the append-only private-team D1 schema are verified. The Worker allowlists only this existing draft UUID. Leave the global pilot flags unchanged. The draft has singles, doubles and one six-team pools-plus-knockout division. It is not a public registration announcement. Use a dedicated event, designated test identities, a clearly marked test page, and keep test records out of official rankings. Test spreadsheet import in its supported division as part of event setup; there is no team spreadsheet import in Phase 1. Do not use the real Manshi Cup or global rollout as the test switch.
 
 1. The organiser creates and announces the test programme, prepares entries, closes registration, checks in players and locks the draws.
 2. Each captain uses a phone, accepts the team handoff, submits a lineup, and handles the deadline without help. One captain requests a reserve, and the organiser approves it.
@@ -32,8 +32,14 @@ After the team results path and test-event isolation are in place, run this same
 4. The organiser verifies results, corrects one score with a reason, republishes, and exports the verified programme. Players see only the intended published edition. The event can close only after all divisions are supported and verified.
 5. Record where each role hesitates, asks for help, or cannot tell which change was saved. Repeat on desktop and phone, with keyboard navigation and larger text. Finish in the normal Event Studio UI, without editing the test database or using an administrative shortcut.
 
-## Release gates still open
+## Exact match-day handoff
 
-- Publish a scoped team results edition from the verified draw. Keep roster data and review notes private. Add team exports, correction/republication, and inclusion in event-wide sign-off.
-- Prove the same court and arrival-time information is usable by the organiser, captains and players during a disruption. Shared booking rules passing in the backend do not prove the player-facing experience.
-- Isolate the live acceptance event from existing competitions and official records. The local preflight is not an authorisation to turn on a global pilot or write production data.
+1. In **Prepare → Overview**, use **Team event setup** to save the private run before publishing the programme. Choose Pools + knockout and six fictional team names. Use consenting existing WPU test accounts for captains. No test passwords or sign-in links are created on their behalf.
+2. In **Prepare → Players**, set up free entries for the small singles and doubles draws and enter the volunteers. Use the team picker, direct invite, or manual roster controls to fill each team. Nominate reserves, check in all teams, then lock the team draw.
+3. In **Draw**, set the first tie deadline. Have both captains open **My team** from their invite and submit from separate devices. Close and reopen the deadline once. Lock both lineups and allocate courts. Request and review one reserve replacement.
+4. In **Live → Courts**, test a delay on an overlapping booking. Confirm an in-play match stays pinned. Finish and verify all six pool ties, cross-over semifinals and the final in **Live → Draw**.
+5. In the team draw, use **Back to team ties → Review team results → Confirm publication**. Open **View public team results** and download CSV and JSON. Publish the other two divisions from **Live → Results**.
+6. In **Live → Results → Event closeout**, review and sign off. Correct one team final score with a reason in Draw. The old public edition should remain unchanged. Verify the tie, republish, then confirm **Needs review** and sign off again.
+7. Check that the public calendar does not list Harbour, the share-link page is marked as a test, and testers’ official sporting records do not show Harbour. Keep the event isolation in place while test records are retained.
+
+The public test results deliberately show team names, standings and match outcomes without disclosing personal roster information or organiser review notes. The real Manshi Cup is not part of any of these steps.

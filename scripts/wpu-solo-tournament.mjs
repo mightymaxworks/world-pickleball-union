@@ -61,7 +61,7 @@ function staffAssertion(email){
   return token+"."+sign("RSA-SHA256",Buffer.from(token),staffKeys.privateKey).toString("base64url");
 }
 globalThis[Symbol.for("__cloudflare-context__")]={env:{
-  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam?"true":"false",WPU_SHARED_COURTS_ENABLED:shared?"true":"false",WPU_SINGLES_RUN_ENABLED:(singles||shared)?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
+  AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam&&!tournamentDay?"true":"false",WPU_SHARED_COURTS_ENABLED:shared&&!tournamentDay?"true":"false",WPU_SINGLES_RUN_ENABLED:(singles||shared&&!tournamentDay)?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
   ...(publicRollout?{WPU_AFFILIATION_PILOT_ENABLED:"true",WPU_CONTROL_ACCESS_ISSUER:staffIssuer,WPU_CONTROL_ACCESS_AUDIENCE:staffAudience,
     WPU_CONTROL_ACCESS_JWKS:JSON.stringify({keys:[staffJwk]})}:{}),
   ...(publicRollout&&process.env.WPU_QA_ART_AI==="1"?{
@@ -248,7 +248,9 @@ try{
       }
       try{
         if(shared||process.env.WPU_QA_TEAM_PHASE1==="1")globalThis.Date=AcceptanceDate;
-        await verifyPrivateTeam({...sandbox,clockControl,base,tournamentDay});
+        await verifyPrivateTeam({...sandbox,clockControl,base,tournamentDay,enableTestEvent:id=>{
+          globalThis[Symbol.for("__cloudflare-context__")].env.WPU_TOURNAMENT_TEST_EVENT_ID=id;
+        }});
       }finally{globalThis.Date=SystemDate;}
     }else{
       const {verifySingles}=await import("../tests/singles-tournament-http.mjs");

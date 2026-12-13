@@ -646,6 +646,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
     {active&&connected&&view==="results"&&id&&published!=null&&<EventCloseoutPanel key={id} event={id} timezone={event.draft.timezone}
       refreshKey={JSON.stringify([published,reload,selected,run?.revision])} canOpen={division=>!!divisions?.some(d=>d.id===division)}
       openDivision={(division,destination)=>{
+        if(!divisions?.some(d=>d.id===division)&&destination==="knockout"){onView?.(destination);return;}
         focusResults.current=destination==="results"&&run?.divisionId!==division?division:undefined;
         onSelectDivision?.(division);onView?.(destination);
         if(destination==="results"&&run?.divisionId===division)document.getElementById("es-selected-division-results")?.focus();

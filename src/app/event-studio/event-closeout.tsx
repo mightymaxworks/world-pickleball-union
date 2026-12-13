@@ -5,6 +5,12 @@ import type { CloseoutDivision, EventCloseout } from "@/lib/tournaments/event-cl
 const endpoint="/api/event-studio/run";
 const title={blocked:"Not ready to close",ready:"Ready for sign-off",closed:"Event signed off","needs-review":"Needs review"};
 function action(d:CloseoutDivision):{label:string;view?:LiveView}{
+  if(d.teamPilot){
+    const label=d.block==="setup"?"Save the team setup in Prepare.":d.block==="roster"?"Check in the teams and lock the draw.":
+      d.block==="scores"?"Finish and verify the team ties.":d.block==="publish"?"Publish the verified team results.":
+      d.block==="correction"?"Verify the correction and republish the team results.":"Verified revision "+d.verifiedRevision;
+    return {label,view:"knockout"};
+  }
   switch(d.block){
     case "unsupported":return {label:"This format is outside the closeout pilot."};
     case "setup":return {label:"Set up entries in Prepare → Players."};
@@ -63,7 +69,7 @@ export default function EventCloseoutPanel({event,refreshKey,timezone,canOpen,op
       {!!data.divisions.length&&<ul className="es-event-closeout-divisions">{data.divisions.map(d=>{
         const next=action(d),view=next.view;
         return <li key={d.id}><div><strong>{d.name}</strong><span>{next.label}</span></div>
-          {view&&canOpen(d.id)&&<button className="es-secondary" type="button" aria-label={"Open "+d.name+" "+view} onClick={()=>openDivision(d.id,view)}>Open {view==="knockout"?"draw":view}</button>}
+          {view&&(d.teamPilot||canOpen(d.id))&&<button className="es-secondary" type="button" aria-label={"Open "+d.name+" "+(view==="knockout"?"draw":view)} onClick={()=>openDivision(d.id,view)}>Open {view==="knockout"?"draw":view}</button>}
         </li>;
       })}</ul>}
       {data.receipt&&<details><summary>{data.status==="closed"?"Sign-off receipt":"Previous sign-off receipt"} · {data.receipt.edition}</summary>
