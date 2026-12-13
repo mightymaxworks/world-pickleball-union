@@ -5,14 +5,16 @@ import { advanceTournament, competitionPools, currentStage, defaultTeamFormat, d
   type TeamFormat, type Tournament, type TournamentFixture } from "./tournament.ts";
 
 const labels=["Manshi","Summit","River","Hive","Metro","Horizon"] as const;
-type Member=Player&{person:string};
+type Member=Player&{person:string;reserve?:boolean;manual?:true};
+type Swap={side:Team;match:string;out:number;in:number;reason:string;status:"pending"|"approved"|"declined";note?:string};
 type Registration={name:string;members:Member[];captain?:string;checkedIn:boolean;inviteDigest?:string};
 type Stream={url:string;provider:string};
 type Correction={fixture:string;slot:string;score:Outcome;reason:string;changesDraw:boolean;previousDraw:string[];proposedDraw:string[];blocked:boolean};
 export type PrivateRun={version:1;eventDate:string;rules?:Rules;format?:TeamFormat;seedOrder?:string[];registration:Registration[];tournament?:Tournament;
-  streams:Record<string,Stream>;pending?:Correction;lastCorrection?:{reason:string;decision:"accepted"|"dismissed";note?:string}};
+  streams:Record<string,Stream>;lineupDeadlines?:Record<string,string>;substitutions?:Record<string,Swap[]>;pending?:Correction;lastCorrection?:{reason:string;decision:"accepted"|"dismissed";note?:string}};
 export type Command=Record<string,unknown>;
-export type Actor={organiser:boolean;person:string;passport?:{name:string;birthDate:string;gender:"men"|"women"}};
+export type RosterPlayer={person:string;name:string;birthDate:string;gender:"men"|"women";manual?:true};
+export type Actor={organiser:boolean;person:string;passport?:Omit<RosterPlayer,"person"|"manual">};
 export class RunError extends Error {
   readonly status:number;
   constructor(status:number,message:string){super(message);this.status=status;}
@@ -32,6 +34,21 @@ export function readTeamField(value:unknown,format:TeamFormat):string[]{
   return (value as string[]).map(name=>name.trim());
 }
 const ageOn=(birth:string,day:string)=>Number(day.slice(0,4))-Number(birth.slice(0,4))-Number(day.slice(5)<birth.slice(5));
+function addMember(s:PrivateRun,team:Registration,rules:Rules,player:RosterPlayer){
+  check(!s.registration.some(t=>t.members.some(m=>m.person===player.person)),409,"This player is already on a team.");
+  check(team.members.length<rules.maxRoster,409,"This team roster is full.");
+  const age=ageOn(player.birthDate,s.eventDate);
+  check(age>=0&&age<=110,422,"Check the player’s date of birth.");
+  check(rules.slots.some(slot=>age>=slot.minAge),422,"This player does not meet the age rule for any match line on the event date.");
+  team.checkedIn=false;
+  team.members.push({id:1+Math.max(0,...s.registration.flatMap(t=>t.members.map(p=>p.id))),
+    person:player.person,name:player.name,age,gender:player.gender,...(player.manual?{manual:true}:{})});
+}
+function starterIssue(rules:Rules,team:Registration) {
+  const starters={name:team.name,players:team.members.filter(p=>!p.reserve)};
+  if(!suggestLineup(newFixture({...rules,minRoster:1},{a:starters,b:starters}),"a"))
+    return team.name+" cannot fill every match without using reserves. Check age, category and appearance limits.";
+}
 const validCourt=(c:unknown,count:number):c is number=>typeof c==="number"&&Number.isInteger(c)&&c>=1&&c<=count;
 export function courtStream(value:unknown):Stream|undefined{
   if(typeof value!=="string"||!value.trim()||value.length>2000)return;
@@ -129,7 +146,7 @@ function checkBookings(t:Tournament,f:TournamentFixture,state:FixtureState):Fixt
   return proposed.state;
 }
 
-export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDigest?:string,recordedAt?:string):PrivateRun{
+export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDigest?:string,recordedAt?:string,rosterPlayer?:RosterPlayer):PrivateRun{
   const s=structuredClone(current);
   const action=cmd.action;
   const rules=s.rules??s.tournament?.rules??manshiRules();
@@ -140,15 +157,10 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     check(!s.tournament,409,"Registration is locked.");
     check(actor.passport,422,"A verified Passport with birth date and gender is required.");
     check(!own,409,"This Passport is already registered.");
-    check(team.members.length<rules.maxRoster,409,"This team roster is full.");
-    const age=ageOn(actor.passport.birthDate,s.eventDate);
-    check(age>=0&&age<=110,422,"Check the date of birth on this Passport.");
-    check(rules.slots.some(slot=>age>=slot.minAge),422,"This player does not meet the age rule for any match line on the event date.");
-    team.checkedIn=false;
-    team.members.push({id:1+Math.max(0,...s.registration.flatMap(t=>t.members.map(p=>p.id))),person:actor.person,name:actor.passport.name,age,gender:actor.passport.gender});
+    addMember(s,team,rules,{person:actor.person,...actor.passport});
     return s;
   }
-  if(action!=="submit-lineup")check(actor.organiser,403,"Only this event’s organiser can do that.");
+  if(action!=="submit-lineup"&&action!=="request-substitution")check(actor.organiser,403,"Only this event’s organiser can do that.");
   if(action==="stream"){
     check(validCourt(cmd.court,rules.courtCount),422,"Choose a court used by this team event.");
     if(cmd.url===null)delete s.streams[cmd.court];
@@ -181,22 +193,39 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       team.inviteDigest=secretDigest;
       return s;
     }
+    if(action==="add-roster-player"){
+      check(team&&rosterPlayer,422,"Choose a team and a player.");
+      addMember(s,team,rules,rosterPlayer);return s;
+    }
+    if(action==="set-reserve"){
+      const player=team?.members.find(m=>m.id===cmd.player);
+      check(team&&player&&typeof cmd.reserve==="boolean",422,"Choose a roster player.");
+      player.reserve=cmd.reserve;team.checkedIn=false;return s;
+    }
+    if(action==="remove-roster-player"){
+      const player=team?.members.find(m=>m.id===cmd.player);
+      check(team&&player,422,"Choose a roster player.");
+      team.members=team.members.filter(m=>m.id!==player.id);
+      if(team.captain===player.person)delete team.captain;
+      team.checkedIn=false;return s;
+    }
     if(action==="captain"){
-      check(team&&team.members.some(p=>p.id===cmd.player),422,"Choose a registered player on that team.");
+      check(team&&team.members.some(p=>p.id===cmd.player&&!p.manual),422,"Choose a team player with a verified Passport.");
       team.captain=team.members.find(p=>p.id===cmd.player)!.person;
       return s;
     }
     if(action==="check-in"){
       check(team&&team.captain&&team.members.length>=rules.minRoster,422,"A checked-in team needs a captain and at least "+rules.minRoster+" players.");
-      const roster={name:team.name,players:team.members};
-      check(suggestLineup(newFixture(rules,{a:roster,b:roster}),"a"),422,team.name+" cannot fill every line. Check age, category and appearance limits or add an eligible player.");
+      const issue=starterIssue(rules,team);check(!issue,422,issue??"Check the starting lineup.");
       team.checkedIn=true;
       return s;
     }
     if(action==="lock-registration"){
       check(s.registration.every(t=>t.checkedIn&&t.captain&&t.members.length>=rules.minRoster),409,"Check in all "+s.registration.length+" teams before locking registration.");
       const participants=seededTeams(s);
-      for(const roster of participants)check(suggestLineup(newFixture(rules,{a:roster,b:roster}),"a"),422,roster.name+" cannot fill every match under the age, gender and appearance rules.");
+      for(const team of s.registration){
+        const issue=starterIssue(rules,team);check(!issue,422,issue??"Check the starting lineup.");
+      }
       s.tournament=newSeededTournament(participants,rules,s.format??defaultTeamFormat);
       for(const entry of s.registration)delete entry.inviteDigest;
       return s;
@@ -214,6 +243,14 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     check(!pending.blocked,409,"Knockout play has started. This correction would change the draw and needs a separate decision.");
     const match=t.fixtures.find(f=>f.id===pending.fixture)!;
     const result=poolCorrection(t,match,pending.slot,pending.score,pending.reason);
+    if(pending.changesDraw){
+      const nextDraw=drawFor(result);
+      for(const prior of t.fixtures.filter(f=>f.stage!=="pool")){
+        if(nextDraw.some(f=>f.id===prior.id&&pairKey(f)===pairKey(prior)))continue;
+        if(s.lineupDeadlines)delete s.lineupDeadlines[prior.id];
+        if(s.substitutions)delete s.substitutions[prior.id];
+      }
+    }
     s.tournament=pending.changesDraw?{...result,fixtures:[...result.fixtures.filter(f=>f.stage==="pool"),
       ...drawFor(result).map(proposed=>t.fixtures.find(existing=>existing.id===proposed.id&&pairKey(existing)===pairKey(proposed))??proposed)]}:result;
     s.lastCorrection={reason:pending.reason,decision:"accepted",note};delete s.pending;
@@ -225,10 +262,12 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     check(next!==t,409,"Verify every fixture in this stage before advancing.");
     s.tournament=next;return s;
   }
-  const f=t.fixtures.find(row=>row.id===cmd.fixture);
-  check(f,404,"Fixture not found.");
+  const found=t.fixtures.find(row=>row.id===cmd.fixture);
+  check(found,404,"Fixture not found.");
+  const f=found;
   const side:Team|undefined=own?.name===f.state.sides.a.name?"a":own?.name===f.state.sides.b.name?"b":undefined;
-  if(action==="submit-lineup")check(side&&own?.captain===actor.person,403,"Only the captain of this team can submit its lineup.");
+  if(action==="submit-lineup"||action==="request-substitution")
+    check(side&&own?.captain===actor.person,403,"Only the captain of this team can submit a lineup or request a substitution.");
   const slot=f.state.rules.slots.find(m=>m.id===cmd.match);
   if(action==="correct-score"&&f.stage==="pool"&&currentStage(t)!=="pool"){
     check(slot&&f.state.verified,409,"Only a verified pool score can enter this review.");
@@ -243,9 +282,40 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
   }
   check(f.stage===currentStage(t),409,"This stage is locked.");
   let next:FixtureState|undefined;
+  const matches=s.substitutions?.[f.id]??[];
+  const teamFor=(side:Team)=>s.registration.find(team=>team.name===f.state.sides[side].name)!;
+  function proposedSwap(request:Swap){
+    const previous=f.state.submitted[request.side];
+    const picks=previous?.[request.match];
+    check(picks&&f.state.locked&&!f.state.verified&&picks.includes(request.out)&&!f.state.started.includes(request.match)&&
+      !f.state.scores[request.match],409,"This match has started, is complete, or its lineup has changed.");
+    check(teamFor(request.side).members.some(p=>p.id===request.in&&p.reserve),422,"Choose a nominated reserve from this team.");
+    const replacement={...previous,[request.match]:picks.map(id=>id===request.out?request.in:id)};
+    const issues=lineupIssues(f.state,request.side,replacement);
+    check(!issues.length,422,issues[0]??"This reserve does not fit the match rules.");
+    const revised=substitute({...f.state,courts:{}},request.side,request.match,replacement,request.reason);
+    check(revised,422,"The proposed replacement is not eligible.");
+    return checkBookings(t,f,{...revised,courts:f.state.courts});
+  }
+  function recordSwap(request:Swap){
+    (s.substitutions??={})[f.id]=[...matches.filter(x=>x.side!==request.side||x.match!==request.match),request];
+  }
   switch(action){
+    case "set-lineup-deadline": {
+      check(!f.state.locked,409,"Lineups are already locked.");
+      const due=cmd.deadline;
+      const now=Date.parse(recordedAt??new Date().toISOString());
+      if(due===null){delete (s.lineupDeadlines??={})[f.id];return s;}
+      check(typeof due==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(due)&&Date.parse(due)>now&&new Date(due).toISOString()===due,
+        422,"Choose a future lineup deadline.");
+      (s.lineupDeadlines??={})[f.id]=due;return s;
+    }
     case "submit-lineup": {
+      const due=s.lineupDeadlines?.[f.id];
+      check(!due||Date.parse(recordedAt??new Date().toISOString())<Date.parse(due),409,"The lineup deadline has passed. Ask the organiser to reopen submissions.");
       const entries=lineup(cmd.lineup,f.state.rules);
+      const reserves=new Set(teamFor(side!).members.filter(p=>p.reserve).map(p=>p.id));
+      check(!Object.values(entries).flat().some(id=>reserves.has(id)),422,"Starting lineups cannot include nominated reserves.");
       const issues=lineupIssues(f.state,side!,entries);
       check(!issues.length,422,issues[0]);
       next=submitLineup(f.state,side!,entries);break;
@@ -261,10 +331,32 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       }
       next=scheduleFixture(t,f,preferred);break;
     }
+    case "request-substitution": {
+      const reason=text(cmd.reason);
+      check(slot&&side&&reason&&typeof cmd.outPlayer==="number"&&typeof cmd.reserve==="number",422,"Choose the match, player, reserve and reason.");
+      check(!matches.some(x=>x.match===slot.id&&x.side===side&&x.status==="pending"),409,"A request for this match is already waiting for review.");
+      const request:Swap={side,match:slot.id,out:cmd.outPlayer,in:cmd.reserve,reason,status:"pending"};
+      proposedSwap(request);
+      recordSwap(request);return s;
+    }
+    case "review-substitution": {
+      const request=matches.find(x=>x.match===slot?.id&&x.side===cmd.side&&x.status==="pending");
+      const note=text(cmd.note);
+      check(request,409,"No substitution request is waiting for review.");
+      check(typeof cmd.approve==="boolean"&&note,422,"Choose a decision and record a review note.");
+      const updated=cmd.approve?proposedSwap(request):f.state;
+      recordSwap({...request,status:cmd.approve?"approved":"declined",note});
+      next={...updated,log:[...updated.log,(cmd.approve?"Approved":"Declined")+" substitution · "+note]};break;
+    }
     case "substitute": {
       check(slot&&(cmd.side==="a"||cmd.side==="b")&&text(cmd.reason),422,"Choose a match and side, and record a substitution reason.");
       // Reuse the lineup validator, then keep the reserved court times if still conflict-free.
-      const revised=substitute({...f.state,courts:{}},cmd.side,slot.id,lineup(cmd.lineup,f.state.rules),text(cmd.reason)!);
+      check(!matches.some(x=>x.match===slot.id&&x.side===cmd.side&&x.status==="pending"),409,"Review the pending substitution first.");
+      const entries=lineup(cmd.lineup,f.state.rules);
+      const side=cmd.side;
+      const introduced=entries[slot.id].filter(id=>!f.state.submitted[side]?.[slot.id]?.includes(id));
+      check(!teamFor(side).members.some(p=>p.reserve&&introduced.includes(p.id)),422,"Approve a captain’s request to bring in a nominated reserve.");
+      const revised=substitute({...f.state,courts:{}},side,slot.id,entries,text(cmd.reason)!);
       if(revised)next=checkBookings(t,f,{...revised,courts:f.state.courts});
       break;
     }
@@ -288,6 +380,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       next={...f.state,courts:{}};break;
     case "start":
       check(slot,422,"Choose a match.");
+      check(!matches.some(x=>x.match===slot.id&&x.status==="pending"),409,"Review the pending substitution before starting this match.");
       check(!t.fixtures.some(row=>row.id!==f.id&&row.state.started.some(id=>!row.state.scores[id])),409,"Finish the active fixture before starting another.");
       next=startMatch(f.state,slot.id);break;
     case "score":
@@ -338,7 +431,8 @@ export function privateView(s:PrivateRun,actor:Actor){
       const side:Team|undefined=own?.name===state.sides.a.name?"a":own?.name===state.sides.b.name?"b":undefined;
       const ownLineup=side&&state.submitted[side];
       return {id:f.id,stage:f.stage,teams:fixturePair(f),slots:state.rules.slots,verified:state.verified,scores:state.scores,decider:state.decider,
-        courts:state.courts,started:state.started,lineupsLocked:state.locked,
+        courts:state.courts,started:state.started,lineupsLocked:state.locked,deadline:s.lineupDeadlines?.[f.id],
+        substitutions:(s.substitutions?.[f.id]??[]).filter(p=>actor.organiser||side===p.side),
         ...(actor.organiser||state.locked?{lineups:state.submitted}:ownLineup&&side?{lineups:{[side]:ownLineup}}:{}),
         ...(actor.organiser?{history:state.log}:{})};
     }),

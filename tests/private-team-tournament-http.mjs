@@ -10,10 +10,11 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   const date=new Date(Date.now()+86400000*(shared?2:14)).toISOString().slice(0,10);
   const singles={...newDivision("singles",randomUUID(),[]),name:"Shared Singles",format:"round-robin",capacity:8};
   const doubles={...newDivision("doubles",randomUUID(),[]),name:"Shared Doubles",format:"round-robin",capacity:8};
+  const phase1=process.env.WPU_QA_TEAM_PHASE1==="1";
   const captainBrowser=process.env.WPU_QA_TEAM_CAPTAIN_BROWSER==="1";
   const teamDivision={...newDivision("team",randomUUID(),[]),name:"Test Teams",format:"pools",capacity:6};
   const {data:{event}}=await request("/api/event-studio",{cookie:organiser,
-    body:{action:"create",organisation,draft:{...emptyDraft(),title:"Private Teams QA",date,timezone:"UTC",venue:"Sandbox Courts",divisions:shared?[singles,doubles]:captainBrowser?[teamDivision]:[]}},status:201});
+    body:{action:"create",organisation,draft:{...emptyDraft(),title:"Private Teams QA",date,timezone:"UTC",venue:"Sandbox Courts",divisions:shared?[singles,doubles]:(phase1||captainBrowser)?[teamDivision]:[]}},status:201});
   if(process.env.WPU_QA_TEAM_SETUP_BROWSER==="1"){
     const division={...newDivision("team",randomUUID(),[]),name:"Club Teams",format:"pools",capacity:6};
     const {data:{event:setup}}=await request("/api/event-studio",{cookie:organiser,status:201,
@@ -24,6 +25,10 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     return;
   }
   const id=event.id;
+  if(phase1){
+    const {verifyTeamPhase1}=await import("./private-team-phase1-http.mjs");
+    return verifyTeamPhase1({request,signIn,organiser,query,reopen,clockControl,base},id);
+  }
   let revision=0, run;
   async function cmd(action,focus={},cookie=organiser,status=200){
     if(shared&&action==="start"&&status===200&&!(focus.fixture==="A1"&&focus.match==="m1"))clockControl.advance(16);

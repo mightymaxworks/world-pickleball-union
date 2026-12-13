@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { clubRules, newFixture, suggestLineup } from "../src/lib/team-events/fixture.ts";
+
+export async function verifyTeamPhase1(sandbox,id){
+  const {request,signIn,organiser,query,reopen,clockControl,base}=sandbox;
+  const api="/api/event-studio/private-team", teamNames=["Test Harbour","Test Summit"];
+  const rules=clubRules();
+  rules.slots[0]={...rules.slots[0],category:"men-singles",minAge:19};
+  let revision=0,run;
+  async function cmd(action,fields={},cookie=organiser,status=200){
+    const {data}=await request(api,{cookie,status,body:{action,event:id,revision,...fields}});
+    if(status===200)({run,revision}=data);
+    return data;
+  }
+  async function read(cookie=organiser){
+    return (await request(api+"?event="+id,{cookie})).data;
+  }
+  const search=(q,cookie=organiser,status=200)=>request(api+"?"+new URLSearchParams({event:id,view:"passport-search",q}),{cookie,status});
+  const members=name=>run.teams.find(team=>team.name===name).members;
+  const cap=new Map();
+  const passport=async(alias,name,index)=>{
+    const {cookie}=await signIn(alias,name,index);
+    const [profile]=await query(`UPDATE wpu_persons SET birth_date='1985-01-10'
+      WHERE id=(SELECT person_id FROM wpu_accounts JOIN wpu_auth_emails ON account_id=wpu_accounts.id WHERE email_normalized=?)
+      RETURNING id`,alias+"@solo.wpu.test");
+    const [row]=await query("SELECT public_player_code AS code,visibility FROM wpu_player_profiles WHERE person_id=?",profile.id);
+    assert.equal(row.visibility,"private");
+    return {cookie,code:row.code};
+  };
+  const harbour=await passport("p1-harbour","Darren Phaseone",30);
+  const summit=await passport("p1-summit","Alex Summit",32);
+  const other=await passport("p1-other","Jordan Harbour",34);
+  const browser=process.env.WPU_QA_TEAM_PHASE1_BROWSER==="1"?await import("./private-team-phase1-browser.mjs"):null;
+  await cmd("create",{format:"single-elimination",teamNames,rules});
+  assert.deepEqual((await search("darren")).data.players,[{name:"Darren Phaseone",code:harbour.code}]);
+  assert.deepEqual((await search(harbour.code.toLowerCase())).data.players,(await search("darren")).data.players);
+  await search("darren",summit.cookie,404);
+  if(browser){
+    await browser.addTeamPassport(base,id,organiser,teamNames[0],harbour.code);
+    ({run,revision}=await read());
+  }else await cmd("add-roster-player",{team:teamNames[0],passportCode:harbour.code});
+  await cmd("add-roster-player",{team:teamNames[1],passportCode:harbour.code},organiser,409);
+  await cmd("add-roster-player",{team:teamNames[0],passportCode:other.code});
+  await cmd("add-roster-player",{team:teamNames[1],passportCode:summit.code});
+  for(const [team,owner] of [[teamNames[0],harbour],[teamNames[1],summit]]){
+    const add=(lastName,gender)=>cmd("add-roster-player",{team,player:{firstName:"Test",lastName,birthDate:team===teamNames[0]?"1985-02-01":"1986-02-01",gender}});
+    if(team===teamNames[1])await add("Starter A","female");
+    await add("Starter B","male");
+    await add("Reserve Man","male");
+    await add("Reserve Woman","female");
+    for(const p of members(team).filter(p=>p.name.includes("Reserve")))await cmd("set-reserve",{team,player:p.id,reserve:true});
+    const players=members(team);
+    await cmd("captain",{team,player:players.find(p=>p.manual).id},organiser,422);
+    await cmd("captain",{team,player:players[0].id});
+    await cmd("check-in",{team});
+    cap.set(team,owner.cookie);
+  }
+  await cmd("lock-registration");
+  await search(harbour.code,organiser,409);
+  const tie=run.fixtures[0], {id:fixture}=tie;
+  const lineups=Object.fromEntries(tie.teams.map((name,i)=>{
+    const side=i?"b":"a",own={name,players:members(name).filter(p=>!p.reserve)};
+    return [side,suggestLineup(newFixture({...rules,minRoster:1},{a:own,b:own}),side)];
+  }));
+  const home=tie.teams[0],away=tie.teams[1],a=cap.get(home),b=cap.get(away);
+  const initial=new Date();
+  clockControl.set(initial.toISOString());
+  const deadline=new Date(initial.getTime()+120000).toISOString();
+  await cmd("set-lineup-deadline",{fixture,deadline},a,403);
+  await cmd("set-lineup-deadline",{fixture,deadline:initial.toISOString()},organiser,422);
+  if(browser){
+    await browser.saveDeadline(base,id,organiser,tie.teams,deadline);
+    ({run,revision}=await read());
+  }else await cmd("set-lineup-deadline",{fixture,deadline});
+  const saved=run.fixtures[0].deadline;
+  assert.ok(Date.parse(saved)>initial.getTime());
+  const reserve=members(home).find(p=>p.name==="Test Reserve Man").id;
+  const ineligible=members(home).find(p=>p.name==="Test Reserve Woman").id;
+  await cmd("submit-lineup",{fixture,lineup:{...lineups.a,m1:[reserve]}},a,422);
+  await cmd("submit-lineup",{fixture,lineup:lineups.a},a);
+  assert.equal((await read(b)).run.fixtures[0].lineups,undefined);
+  clockControl.set(saved);
+  assert.match((await cmd("submit-lineup",{fixture,lineup:lineups.b},b,409)).error,/deadline has passed/);
+  await cmd("set-lineup-deadline",{fixture,deadline:null});
+  await cmd("submit-lineup",{fixture,lineup:lineups.b},b);
+  await cmd("lock-lineups",{fixture});
+  await cmd("schedule",{fixture});
+  const courts=run.fixtures[0].courts;
+  const requestBody={fixture,match:"m1",outPlayer:lineups.a.m1[0],reserve,reason:"Test injury"};
+  await cmd("request-substitution",requestBody,other.cookie,403);
+  await cmd("request-substitution",{...requestBody,reserve:ineligible},a,422);
+  if(browser){
+    await browser.requestReserve(base,id,a,requestBody);
+    ({run,revision}=await read());
+  }else await cmd("request-substitution",requestBody,a);
+  assert.deepEqual(run.fixtures[0].lineups,lineups);
+  assert.equal(run.fixtures[0].substitutions[0].status,"pending");
+  assert.equal((await read(b)).run.fixtures[0].substitutions.length,0);
+  assert.match((await cmd("start",{fixture,match:"m1"},organiser,409)).error,/pending substitution/);
+  const decision={fixture,match:"m1",side:"a",note:"Test organiser decision"};
+  await cmd("review-substitution",{...decision,approve:true},a,403);
+  await cmd("review-substitution",{...decision,approve:true,note:" "},organiser,422);
+  await cmd("review-substitution",{...decision,approve:false});
+  assert.deepEqual(run.fixtures[0].lineups,lineups);
+  assert.equal((await read(a)).run.fixtures[0].substitutions[0].status,"declined");
+  await cmd("request-substitution",requestBody,a);
+  if(browser){
+    await browser.approveReserve(base,id,organiser,tie.teams);
+    ({run,revision}=await read());
+  }else await cmd("review-substitution",{...decision,approve:true});
+  assert.deepEqual(run.fixtures[0].courts,courts);
+  assert.deepEqual(run.fixtures[0].lineups.a.m1,[reserve]);
+  assert.equal((await read(a)).run.fixtures[0].substitutions[0].status,"approved");
+  await cmd("start",{fixture,match:"m1"});
+  await cmd("request-substitution",{...requestBody,outPlayer:reserve},a,409);
+  await reopen();
+  const savedTie=(await read()).run.fixtures[0];
+  assert.equal(savedTie.substitutions[0].status,"approved");
+  assert.deepEqual(savedTie.lineups.a.m1,[reserve]);
+  assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",id))[0].published_revision,null);
+  console.log("Phase 1: private Passport name/ID, manual entry, reserve eligibility, deadline, blind submissions, decline/approval, match protection and storage reopen passed.");
+}

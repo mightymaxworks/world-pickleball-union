@@ -1,3 +1,5 @@
+import { playerDetails } from "../entries/external-csv.ts";
+import { searchRosterPassports, verifiedRosterPassport } from "../entries/roster-passports.ts";
 import { liveBookingsForTeams, liveCourtRevisionGuard, sharedCourtsEnabled } from "../scheduling/shared-court-service.ts";
 import { changedBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { createHash, randomBytes } from "node:crypto";
@@ -6,7 +8,7 @@ import { organiserPredicate } from "../events/organiser-scope.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { defaultTeamFormat, isTeamFormat } from "./tournament.ts";
 import { parseTeamRules } from "./fixture.ts";
-import { createPrivateRun, deserializePrivateRun, privateView, readTeamField, RunError, runCommand, serializePrivateRun, type Actor, type Command, type PrivateRun } from "./private-run.ts";
+import { createPrivateRun, deserializePrivateRun, privateView, readTeamField, RunError, runCommand, serializePrivateRun, type Actor, type Command, type PrivateRun, type RosterPlayer } from "./private-run.ts";
 
 export function privateTeamPilotEnabled(){
   const context=(globalThis as unknown as Record<symbol,{env?:{WPU_PRIVATE_TEAM_PILOT_ENABLED?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
@@ -44,13 +46,37 @@ export async function readPrivateTeamRun(account:string,event:string) {
   if(!ctx.state)throw new RunError(404,"Private tournament not found.");
   return {revision:ctx.revision,run:await runView(account,event,ctx.state,ctx.actor)};
 }
+export async function searchPrivateTeamPlayers(account:string,event:string,term:string){
+  const ctx=await load(account,event);
+  if(!ctx.actor.organiser||!ctx.state)throw new RunError(404,"Private tournament not found.");
+  if(ctx.published||ctx.state.tournament)throw new RunError(409,"The team roster is locked.");
+  const result=await searchRosterPassports(term);
+  if(!result.ok)throw new RunError(result.status,result.error);
+  return {players:result.players};
+}
+async function rosterPlayer(event:string,command:Command):Promise<RosterPlayer>{
+  if(command.passportCode!==undefined){
+    const found=await verifiedRosterPassport(command.passportCode);
+    if(!found)throw new RunError(422,"Select an active, verified WPU Passport.");
+    const p=found.profile;
+    if(typeof p.birth_date!=="string"||!isCalendarDate(p.birth_date)||(p.gender!=="male"&&p.gender!=="female"))
+      throw new RunError(422,"This player needs to complete date of birth and gender in their WPU Passport before joining a team.");
+    return {person:String(p.person_id),name:String(p.display_name),birthDate:p.birth_date,gender:p.gender==="male"?"men":"women"};
+  }
+  const p=playerDetails(command.player);
+  if(!p?.birthDate||!p.gender)throw new RunError(422,"Enter first and last names, date of birth and gender for team eligibility.");
+  const name=p.firstName+" "+p.lastName;
+  return {person:"guest:"+digest(JSON.stringify([event,name.normalize("NFKC").toLowerCase().replace(/\s+/gu," "),p.birthDate])),
+    name,birthDate:p.birthDate,gender:p.gender==="male"?"men":"women",manual:true};
+}
+const captainAction=(action:string)=>action==="submit-lineup"||action==="request-substitution";
 export async function changePrivateTeamRun(account:string,event:string,cmd:Command){
   const ctx=await load(account,event);
   const action=cmd.action;
   if(typeof action!=="string")throw new RunError(400,"Choose a tournament command.");
   if(action!=="create"&&!ctx.state)throw new RunError(404,"Private tournament not found.");
   if(action!=="create"&&action!=="join"&&ctx.state)privateView(ctx.state,ctx.actor);
-  if(action!=="create"&&action!=="join"&&action!=="submit-lineup"&&!ctx.actor.organiser)
+  if(action!=="create"&&action!=="join"&&!captainAction(action)&&!ctx.actor.organiser)
     throw new RunError(403,"Only the event organiser can do that.");
   if(action!=="join"&&cmd.revision!==ctx.revision)throw new RunError(409,"This tournament has changed. Reload before applying the command.");
   const clock=sharedCourtsEnabled()?new Date().toISOString():undefined;
@@ -72,7 +98,8 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
       if(typeof cmd.invite!=="string"||!(/^[0-9a-f]{48}$/).test(cmd.invite))throw new RunError(404,"Team invitation not found.");
       secret=digest(cmd.invite);
     }
-    next=runCommand(ctx.state!,ctx.actor,cmd,secret,clock);
+    const player=action==="add-roster-player"?await rosterPlayer(event,cmd):undefined;
+    next=runCommand(ctx.state!,ctx.actor,cmd,secret,clock,player);
   }
   const before=clock&&ctx.state?teamBookings(ctx.state):[];
   const after=clock?teamBookings(next):[];
@@ -105,7 +132,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   const guard=shared?`AND ${liveCourtRevisionGuard("e.id")}=?`:"";
   const planGuard=shared?.workspace?`AND e.revision=? AND
     COALESCE((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=?`:"";
-  const organiserOnly=action!=="join"&&action!=="submit-lineup";
+  const organiserOnly=action!=="join"&&!captainAction(action);
   const written=await queryD1(`INSERT INTO wpu_private_team_editions(event_id,revision,actor_account_id,action,state_json)
     SELECT e.id,?,a.id,?,? FROM wpu_studio_events e JOIN wpu_accounts a ON a.id=? AND ${verifiedAccount}
     WHERE e.id=? AND (?=0 OR ${organiserPredicate("e.organisation_id")})

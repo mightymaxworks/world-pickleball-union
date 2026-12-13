@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+async function view(base,event,auth,path,step,timezoneId="UTC"){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const width=Number(process.env.WPU_QA_TEAM_WIDTH??390);
+    const context=await browser.newContext({viewport:{width,height:850},timezoneId});
+    const [name,...token]=auth.split("=");
+    await context.addCookies([{domain:"localhost",path:"/",name,value:token.join("="),secure:true}]);
+    const page=await context.newPage();
+    page.setDefaultTimeout(15000);
+    await page.goto(base+path+"?"+new URLSearchParams({event}));
+    await step(page);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+  }finally{await browser.close();}
+}
+async function organiserDraw(page,teams){
+  await page.getByRole("button",{name:"Open Teams and check-in",exact:true}).click();
+  await page.getByRole("button",{name:"Open team draw",exact:true}).click();
+  const desk=page.getByRole("region",{name:"Private team tournament desk"});
+  await desk.getByRole("button",{name:"Open "+teams.join(" vs "),exact:true}).click();
+  return desk;
+}
+export async function addTeamPassport(base,event,organiser,team,code){
+  return view(base,event,organiser,"/event-studio",async page=>{
+    await page.getByRole("button",{name:"Open Teams and check-in",exact:true}).click();
+    const row=page.getByRole("listitem").filter({has:page.getByRole("heading",{name:team,exact:true})});
+    await row.getByRole("button",{name:"Add player",exact:true}).click();
+    await row.getByRole("searchbox",{name:"Name or WPU Passport ID"}).fill("darren");
+    await row.getByRole("button",{name:"Search",exact:true}).click();
+    await row.getByRole("button",{name:"Darren Phaseone "+code,exact:true}).click();
+    await row.getByRole("button",{name:"Add to "+team,exact:true}).click();
+    await page.getByRole("status").filter({hasText:"Darren Phaseone added."}).waitFor();
+  });
+}
+export async function saveDeadline(base,event,organiser,teams,due){
+  return view(base,event,organiser,"/event-studio",async page=>{
+    const desk=await organiserDraw(page,teams);
+    await desk.getByText("Set lineup deadline",{exact:true}).click();
+    await desk.getByLabel("Lineup deadline (this device’s time)").fill(due.slice(0,16));
+    await desk.getByRole("button",{name:"Save deadline",exact:true}).click();
+    await page.getByRole("status").filter({hasText:"Lineup deadline saved."}).waitFor();
+  });
+}
+export async function requestReserve(base,event,captain,request){
+  return view(base,event,captain,"/event-studio/team",async page=>{
+    await page.getByText("Request substitution",{exact:true}).click();
+    await page.getByLabel("Match",{exact:true}).selectOption(request.match);
+    await page.getByLabel("Player to replace",{exact:true}).selectOption(String(request.outPlayer));
+    assert.equal(await page.getByLabel("Reserve",{exact:true}).locator("option",{hasText:"Test Reserve Woman"}).count(),0);
+    await page.getByLabel("Reserve",{exact:true}).selectOption(String(request.reserve));
+    await page.getByLabel("Reason",{exact:true}).fill(request.reason);
+    await page.getByRole("button",{name:"Send for approval"}).click();
+    await page.getByText(/Waiting for organiser review/).waitFor();
+  },"Asia/Singapore");
+}
+export async function approveReserve(base,event,organiser,teams){
+  return view(base,event,organiser,"/event-studio",async page=>{
+    const desk=await organiserDraw(page,teams);
+    const row=desk.locator("ol.es-team-list > li").first();
+    await row.getByText(/Substitution waiting for review/).waitFor();
+    assert.equal(await row.getByRole("button",{name:"Start match"}).isDisabled(),true);
+    await row.getByLabel("Substitution review note").fill("Cleared in the synthetic review.");
+    await row.getByRole("button",{name:"Approve substitution",exact:true}).click();
+    await row.getByText(/Substitution approved/).waitFor();
+    await row.getByText(/Test Reserve Man vs/).waitFor();
+    assert.equal(await row.getByRole("button",{name:"Start match"}).isEnabled(),true);
+  });
+}

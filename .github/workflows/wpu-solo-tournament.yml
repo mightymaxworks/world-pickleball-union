@@ -29,6 +29,11 @@ jobs:
           for width in 390 1440; do
             WPU_QA_NATIVE_D1=1 WPU_QA_TEAM_SETUP_BROWSER=1 WPU_QA_TEAM_WIDTH="$width" npm run solo:tournament -- --verify-private-team
           done
+      - name: Verify team roster, lineup deadlines and reviewed substitutions
+        run: |
+          for width in 390 1440; do
+            WPU_QA_NATIVE_D1=1 WPU_QA_TEAM_PHASE1=1 WPU_QA_TEAM_PHASE1_BROWSER=1 WPU_QA_TEAM_WIDTH="$width" npm run solo:tournament -- --verify-private-team
+          done
       - name: Verify captain invite, sign-in and blind lineup on a phone
         run: WPU_QA_NATIVE_D1=1 WPU_QA_TEAM_CAPTAIN_BROWSER=1 WPU_QA_TEAM_WIDTH=390 npm run solo:tournament -- --verify-private-team
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_EXTERNAL_BROWSER=1 npm run solo:tournament -- --verify-external

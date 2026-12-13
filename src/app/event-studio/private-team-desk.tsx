@@ -27,6 +27,7 @@ export default function PrivateTeamDesk({run,busy,send}:{run:Run;busy:boolean;se
     const name=f.teams[side==="a"?0:1],member=run.teams.find(t=>t.name===name)?.members;
     return (f.lineups?.[side]?.[match]??[]).map(id=>member?.find(p=>p.id===id)?.name).filter(Boolean).join(" / ")||name;
   };
+  const rosterName=(team:string,id:number)=>run.teams.find(t=>t.name===team)?.members?.find(p=>p.id===id)?.name??"Player "+id;
   const body=(f:BoardFixture)=>({fixture:f.id});
   return <section className="es-fields" aria-label="Private team tournament desk">
     <h3>{open?open.teams.join(" vs "):"Run team ties"}</h3>
@@ -51,6 +52,7 @@ export default function PrivateTeamDesk({run,busy,send}:{run:Run;busy:boolean;se
       <button className="es-back" type="button" onClick={()=>{setSelection(undefined);setScoring(undefined);setConfirm(undefined);}}>Back to team ties</button>
       {!open.lineupsLocked&&<div className="es-fields">
         <p>{open.teams.map((t,i)=>t+(open.lineups?.[i===0?"a":"b"]?" submitted":" hasn’t submitted")).join(" · ")}</p>
+        {editable&&<DeadlineEditor key={open.id+":"+open.deadline} tie={open} busy={busy} send={send}/>}
         {editable&&open.lineups?.a&&open.lineups?.b&&(confirm==="lock-lineups"?<>
           <p>Locking reveals both lineups to the teams. They can no longer edit their picks.</p>
           <div className="es-reg-actions"><button type="button" className="es-secondary" onClick={()=>setConfirm(undefined)}>Cancel</button>
@@ -61,11 +63,20 @@ export default function PrivateTeamDesk({run,busy,send}:{run:Run;busy:boolean;se
         {editable&&!Object.keys(open.courts).length&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("schedule",body(open),"Courts allocated.")}>Allocate courts</button>}
         <ol className="es-team-list">{open.slots.map(slot=>{
           const names:[string,string]=[nameFor(open,"a",slot.id),nameFor(open,"b",slot.id)],court=open.courts[slot.id],score=open.scores[slot.id];
+          const requests=open.substitutions.filter(p=>p.match===slot.id);
+          const waiting=requests.some(p=>p.status==="pending");
           return <li key={slot.id}><h4>{slotName(slot)}</h4><p>{names.join(" vs ")}</p>
             <p>{court?"Court "+court.court+" · Day "+(court.day+1)+" · "+at(court.start):"No court assigned"}</p>
             {score&&<p><strong>{names[outcomeWinner(score)==="a"?0:1]} won</strong> · {outcomeText(score)}</p>}
+            {requests.map(request=>{
+              const team=open.teams[request.side==="a"?0:1];
+              return <SwapReview key={request.side+":"+request.status+":"+request.out+":"+request.in} request={request} team={team}
+                outgoing={rosterName(team,request.out)} incoming={rosterName(team,request.in)} busy={busy} editable={editable}
+                review={(approve,note)=>void send("review-substitution",{...body(open),match:slot.id,side:request.side,approve,note},
+                  approve?"Substitution approved.":"Substitution declined.")}/>;
+            })}
             {editable&&court&&<div className="es-reg-actions">
-              {!open.started.includes(slot.id)&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("start",{...body(open),match:slot.id},"Match started.")}>Start match</button>}
+              {!open.started.includes(slot.id)&&<button type="button" className="es-secondary" disabled={busy||waiting} onClick={()=>void send("start",{...body(open),match:slot.id},"Match started.")}>Start match</button>}
               {open.started.includes(slot.id)&&scoring!==slot.id&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>setScoring(slot.id)}>{score?"Correct score":"Enter score"}</button>}
             </div>}
             {mayReviewPool&&!pending&&score&&scoring!==slot.id&&<button type="button" className="es-secondary" onClick={()=>setScoring(slot.id)}>Propose score correction</button>}
@@ -107,4 +118,43 @@ export default function PrivateTeamDesk({run,busy,send}:{run:Run;busy:boolean;se
         <button type="button" className="es-secondary" onClick={()=>setSelection(fixture)}>Open {node.label.toLowerCase()}</button>}))}/>}
     </>}
   </section>;
+}
+
+type Send=(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>;
+function localInput(iso:string){
+  const d=new Date(iso);
+  return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
+function DeadlineEditor({tie,busy,send}:{tie:BoardFixture;busy:boolean;send:Send}){
+  const [value,setValue]=useState(()=>tie.deadline?localInput(tie.deadline):"");
+  return <details>
+    <summary>{tie.deadline?"Lineup deadline · "+new Date(tie.deadline).toLocaleString():"Set lineup deadline"}</summary>
+    <form className="es-fields" onSubmit={e=>{
+      e.preventDefault();const date=new Date(value);
+      if(Number.isFinite(date.getTime()))void send("set-lineup-deadline",{fixture:tie.id,deadline:date.toISOString()},"Lineup deadline saved.");
+    }}>
+      <p>Captains can submit until this time. The deadline does not reveal either lineup or lock the tie. You do that separately.</p>
+      <label>Lineup deadline (this device’s time)<input type="datetime-local" required value={value} onChange={e=>setValue(e.target.value)}/></label>
+      <div className="es-reg-actions"><button className="es-primary" type="submit" disabled={busy||!value}>Save deadline</button>
+        {tie.deadline&&<button className="es-secondary" type="button" disabled={busy}
+          onClick={()=>void send("set-lineup-deadline",{fixture:tie.id,deadline:null},"Deadline removed. Captains can submit again.")}>Remove deadline</button>}</div>
+    </form>
+  </details>;
+}
+function SwapReview({request,team,outgoing,incoming,busy,editable,review}:{
+  request:BoardFixture["substitutions"][number];team:string;outgoing:string;incoming:string;
+  busy:boolean;editable:boolean;review:(approve:boolean,note:string)=>void;
+}){
+  const [note,setNote]=useState("");
+  return <div className="es-connected-surface es-fields">
+    <p><strong>{team} · {request.status==="pending"?"Substitution waiting for review":request.status==="approved"?"Substitution approved":"Substitution declined"}</strong></p>
+    <p>{outgoing} out · {incoming} in</p><p>Reason · {request.reason}</p>
+    {request.note&&<p>Review note · {request.note}</p>}
+    {editable&&request.status==="pending"&&<form className="es-fields" onSubmit={e=>{e.preventDefault();if(note.trim())review(true,note);}}>
+      <p>Decide before starting this match. The lineup changes only if you approve.</p>
+      <label>Substitution review note<input required value={note} maxLength={240} onChange={e=>setNote(e.target.value)}/></label>
+      <div className="es-reg-actions"><button type="submit" className="es-primary" disabled={busy||!note.trim()}>Approve substitution</button>
+        <button type="button" className="es-secondary" disabled={busy||!note.trim()} onClick={()=>review(false,note)}>Decline substitution</button></div>
+    </form>}
+  </div>;
 }

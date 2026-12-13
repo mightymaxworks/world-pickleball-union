@@ -18,6 +18,11 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
   const [message,setMessage]=useState("");
   const [editing,setEditing]=useState<string>();
   const [reload,setReload]=useState(0);
+  const [now,setNow]=useState(()=>Date.now());
+  useEffect(()=>{
+    const timer=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>window.clearInterval(timer);
+  },[]);
   const key="wpu.team.invite."+event;
   useEffect(()=>{
     const controller=new AbortController();
@@ -48,7 +53,7 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
     return ()=>controller.abort();
   },[event,signedIn,key,reload]);
 
-  async function send(action:"join"|"submit-lineup",body:Record<string,unknown>){
+  async function send(action:"join"|"submit-lineup"|"request-substitution",body:Record<string,unknown>){
     if(pending)return;
     setPending(true);setError("");setMessage("");
     try{
@@ -60,7 +65,8 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
         try{sessionStorage.removeItem(key);}catch{/* The invite still needs a valid server-side code. */}
         setInvite(undefined);
         setMessage("You joined "+String(body.team)+".");
-      }else {setMessage("Lineup submitted.");setEditing(undefined);}
+      }else if(action==="submit-lineup"){setMessage("Lineup submitted.");setEditing(undefined);}
+      else setMessage("Substitution requested. The current lineup stays until the organiser approves.");
     }catch{setError("Couldn’t confirm the change. Refresh your team before trying again.");}
     finally{setPending(false);}
   }
@@ -68,6 +74,7 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
   const viewer=data?.run.viewer;
   const active=data?.run.fixtures?.filter(f=>f.stage===data.run.phase&&viewer&&f.teams.includes(viewer.team)&&!f.verified)??[];
   const open=active.find(f=>f.id===editing);
+  const closed=(tie:Fixture)=>!!tie.deadline&&now>=Date.parse(tie.deadline);
   const roster=data?.run.teams.find(t=>t.name===viewer?.team)?.members??[];
   return <section className="es-gate es-fields" aria-labelledby="team-desk-heading">
     <h1 id="team-desk-heading">{viewer?.team??(invite?"Join "+invite.team:"My team")}</h1>
@@ -82,15 +89,19 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
       {!invite&&!viewer&&!error&&<p>Ask your organiser for your team’s invite link.</p>}
       {viewer&&data&&<>
         <p>{teamFormats[data.run.format]} · {viewer.captain?"You’re the captain":"Team player"}</p>
+        <button type="button" className="es-secondary" disabled={pending} onClick={()=>{setError("");setReload(x=>x+1);}}>Refresh team desk</button>
         {!active.length&&<p>{data.run.phase==="registration"?"Your next tie will appear after the organiser locks the draw.":"No upcoming ties for your team in this stage."}</p>}
-        {open&&viewer.captain&&!open.lineupsLocked?<LineupEditor key={open.id+":"+data.revision} tie={open} roster={roster} team={viewer.team}
+        {open&&viewer.captain&&!open.lineupsLocked&&!closed(open)?<LineupEditor key={open.id+":"+data.revision} tie={open} roster={roster} team={viewer.team}
           rules={data.run.rules} busy={pending} close={()=>setEditing(undefined)}
           save={lineup=>void send("submit-lineup",{fixture:open.id,lineup})}/>:active.length>0&&<ul className="es-team-list">
           {active.map(f=>{
             const side=f.teams[0]===viewer.team?"a":"b";
             return <li key={f.id}><h2>vs {f.teams[side==="a"?1:0]}</h2>
               <p>{f.lineupsLocked?"Lineups locked":f.lineups?.[side]?"Lineup submitted":"Lineup needed"}</p>
-              {viewer.captain&&!f.lineupsLocked&&<button className="es-primary" onClick={()=>setEditing(f.id)}>{f.lineups?.[side]?"Edit lineup":"Choose lineup"}</button>}
+              {f.deadline&&<p>{!f.lineupsLocked&&closed(f)?"Submissions closed":"Lineup deadline"} · {new Date(f.deadline).toLocaleString()}</p>}
+              {viewer.captain&&!f.lineupsLocked&&!closed(f)&&<button className="es-primary" onClick={()=>setEditing(f.id)}>{f.lineups?.[side]?"Edit lineup":"Choose lineup"}</button>}
+              {f.lineupsLocked&&<ReserveRequests tie={f} roster={roster} team={viewer.team} captain={viewer.captain}
+                rules={data.run.rules} busy={pending} send={body=>void send("request-substitution",{fixture:f.id,...body})}/>}
             </li>;
           })}
         </ul>}
@@ -106,13 +117,14 @@ function LineupEditor({tie,roster,team,rules,busy,close,save}:{
   const side:Team=tie.teams[0]===team?"a":"b";
   const [lineup,setLineup]=useState<Lineup>(()=>tie.lineups?.[side]??{});
   const [tried,setTried]=useState(false);
-  const own={name:team,players:roster},opponent={name:tie.teams[side==="a"?1:0],players:[]};
-  const state=newFixture(rules,side==="a"?{a:own,b:opponent}:{a:opponent,b:own});
+  const own={name:team,players:roster.filter(p=>!p.reserve)},opponent={name:tie.teams[side==="a"?1:0],players:[]};
+  const state=newFixture({...rules,minRoster:1},side==="a"?{a:own,b:opponent}:{a:opponent,b:own});
   const complete=tie.slots.every(s=>Array.from({length:seats(s)},(_,i)=>lineup[s.id]?.[i]).every(Boolean));
   const issues=lineupIssues(state,side,lineup);
   return <form className="es-fields" noValidate onSubmit={e=>{e.preventDefault();setTried(true);if(!issues.length)save(lineup);}}>
     <h2>Choose your lineup</h2>
-    <p>Only eligible players are shown. The other team won’t see your lineup until the organiser locks both.</p>
+    {tie.deadline&&<p>Lineup deadline · {new Date(tie.deadline).toLocaleString()}</p>}
+    <p>Only eligible starters are shown. The other team won’t see your lineup until the organiser locks both.</p>
     {tie.slots.map((slot,index)=><fieldset className="es-fields" key={slot.id}>
       <legend>{index+1}. {slotName(slot)}</legend>
       {Array.from({length:seats(slot)},(_,position)=><label key={position}>{slot.category==="mixed-doubles"?(position===0?"Men’s position":"Women’s position"):seats(slot)===1?"Player":"Player "+(position+1)}
@@ -128,4 +140,49 @@ function LineupEditor({tie,roster,team,rules,busy,close,save}:{
     <div className="es-reg-actions"><button type="button" className="es-secondary" onClick={close}>Back to my ties</button>
       <button type="submit" className="es-primary" disabled={busy}>{busy?"Submitting…":"Submit lineup"}</button></div>
   </form>;
+}
+
+type Roster=NonNullable<State["run"]["teams"][number]["members"]>;
+function ReserveRequests({tie,roster,team,captain,rules,busy,send}:{
+  tie:Fixture;roster:Roster;team:string;captain:boolean;rules:State["run"]["rules"];busy:boolean;send:(body:Record<string,unknown>)=>void;
+}){
+  const side:Team=tie.teams[0]===team?"a":"b";
+  const lineup=tie.lineups?.[side];
+  const waiting=(id:string)=>tie.substitutions.some(p=>p.side===side&&p.match===id&&p.status==="pending");
+  const selectable=tie.slots.filter(s=>!tie.started.includes(s.id)&&!tie.scores[s.id]&&!waiting(s.id));
+  const [id,setId]=useState("");
+  const [out,setOut]=useState(0),[reserve,setReserve]=useState(0),[reason,setReason]=useState("");
+  const slot=selectable.find(s=>s.id===id);
+  const picks=slot&&lineup?.[slot.id]||[];
+  const position=picks.indexOf(out);
+  const name=(id:number)=>roster.find(p=>p.id===id)?.name??"Player "+id;
+  const own={name:team,players:roster},other={name:tie.teams[side==="a"?1:0],players:[]};
+  const state=newFixture(rules,side==="a"?{a:own,b:other}:{a:other,b:own});
+  const choices=slot&&lineup&&position>=0?lineupCandidates(state,side,slot,position).filter(p=>
+    p.id!==out&&roster.some(row=>row.id===p.id&&row.reserve)&&
+      !lineupIssues(state,side,{...lineup,[slot.id]:picks.map(id=>id===out?p.id:id)}).length):[];
+  return <div className="es-fields">
+    {tie.substitutions.filter(p=>p.side===side).map(p=><div key={p.match}>
+      <p><strong>{p.status==="pending"?"Waiting for organiser review":p.status==="approved"?"Substitution approved":"Substitution declined"}</strong> · {slotName(tie.slots.find(s=>s.id===p.match)!)}</p>
+      <p>{name(p.out)} out · {name(p.in)} in{p.note?" · "+p.note:""}</p>
+    </div>)}
+    {captain&&!!selectable.length&&roster.some(p=>p.reserve)&&<details>
+      <summary>Request substitution</summary>
+      <form className="es-fields" onSubmit={e=>{
+        e.preventDefault();
+        if(slot&&position>=0&&choices.some(p=>p.id===reserve)&&reason.trim())
+          send({match:slot.id,outPlayer:out,reserve,reason});
+      }}>
+        <p>Only nominated reserves can replace a player. Your current lineup stays in place until the organiser approves.</p>
+        <label>Match<select aria-label="Match" value={slot?.id??""} onChange={e=>{setId(e.target.value);setOut(0);setReserve(0);}} required>
+          <option value="">Choose match</option>{selectable.map(s=><option key={s.id} value={s.id}>{slotName(s)}</option>)}</select></label>
+        {slot&&<label>Player to replace<select aria-label="Player to replace" required value={out||""} onChange={e=>{setOut(Number(e.target.value));setReserve(0);}}>
+          <option value="">Choose player</option>{picks.map(id=><option key={id} value={id}>{name(id)}</option>)}</select></label>}
+        {position>=0&&<label>Reserve<select aria-label="Reserve" required value={reserve||""} onChange={e=>setReserve(Number(e.target.value))}>
+          <option value="">{choices.length?"Choose reserve":"No eligible reserve"}</option>{choices.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
+        <label>Reason<input required maxLength={240} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+        <button type="submit" className="es-primary" disabled={busy||!slot||!choices.some(p=>p.id===reserve)||!reason.trim()}>Send for approval</button>
+      </form>
+    </details>}
+  </div>;
 }
