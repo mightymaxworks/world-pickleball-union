@@ -34,7 +34,7 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   const pausedDashboard=(await request(dashboardPage,{cookie:staff})).data;
   assert.match(pausedDashboard,/Host applications are not open yet/);
   assert.match(pausedDashboard,/Competition enquiries/);
-  assert.match(pausedDashboard,/1 pending enquiry/);
+  assert.match(pausedDashboard.replaceAll("<!-- -->",""),/1 pending enquiry/);
   assert.match(pausedDashboard,/Fictional East Coast enquiry/);
   assert.doesNotMatch(pausedDashboard,/Matching membership not for tournament admin|Approve host/);
   assert.match(pausedDashboard,/wpu-public/);
