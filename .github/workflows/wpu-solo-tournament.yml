@@ -21,6 +21,8 @@ jobs:
       - run: WPU_QA_NATIVE_D1=1 npm run solo:tournament -- --verify-private-team
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_SHARED_COURTS=1 npm run solo:tournament -- --verify-private-team
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_KNOCKOUT=1 npm run solo:tournament -- --verify-singles
+      - name: Verify the Harbour-only court fixtures and mixed division delay
+        run: WPU_QA_HARBOUR_COURT_SEED=1 npm run solo:tournament -- --verify-tournament-day
       - run: npx playwright install --with-deps chromium
       - name: Verify Harbour from entry to closeout, including the unified mobile workspace
         run: WPU_QA_HARBOUR_STUDIO_BROWSER=1 npm run solo:tournament -- --verify-tournament-day
