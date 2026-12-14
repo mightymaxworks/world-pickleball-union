@@ -25,8 +25,9 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     await page.getByText(/Captains submit lineups in the separate Captain Desk/).waitFor();
     await page.getByRole("button",{name:"Create your first tournament"}).click();
     assert.deepEqual(await page.getByLabel("First division").locator("option").evaluateAll(options=>options.map(o=>o.value)),
-      ["singles","mens-singles","womens-singles"]);
+      ["singles","mens-singles","womens-singles","doubles","mens-doubles","womens-doubles","mixed"]);
     assert.equal(await page.getByLabel("First division").inputValue(),"singles");
+    assert.deepEqual(await page.getByLabel("Draw format").locator("option").evaluateAll(options=>options.map(o=>o.value)),["round-robin","pools"]);
     await page.getByLabel("Tournament name").fill("Phone organiser pilot");
     await page.getByLabel("Date",{exact:true}).fill(new Date(Date.now()+6*86400000).toISOString().slice(0,10));
     await page.getByLabel("Venue",{exact:true}).fill("Fictional Phone Courts");
@@ -37,7 +38,7 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     await page.getByRole("button",{name:"Publish event",exact:true}).click();
     await page.getByRole("heading",{name:"Share event"}).waitFor();
     await page.getByRole("region",{name:"Tournament guide"}).getByRole("button",{name:"Set up registration"}).first().click();
-    await page.getByText("for this singles pilot.",{exact:false}).waitFor();
+    await page.getByText("for this tournament pilot.",{exact:false}).waitFor();
     assert.equal(await page.getByLabel("Entry payment",{exact:true}).count(),0);
     await page.getByLabel("Entry deadline date").fill(new Date(Date.now()+4*86400000).toISOString().slice(0,10));
     await page.getByLabel(/Deadline time/).selectOption("10");

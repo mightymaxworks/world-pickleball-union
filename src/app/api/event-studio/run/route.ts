@@ -43,11 +43,13 @@ export async function GET(request:Request) {
     if(q.get("view")==="launch")return controlJson({readiness:await readLaunchReadiness(ctx.account,ctx.event)});
     if(q.get("view")==="pilot-guide"){
       if(!isManagedPilotEvent(ctx.event)||ctx.record.publishedRevision===null)
-        return controlError(404,"No published singles pilot in this workspace.");
+        return controlError(404,"No published pilot event in this workspace.");
       if(!await eventCloseoutReady())return unavailable();
       const closeout=await readEventCloseout(ctx.account,ctx.event);
-      const division=closeout?.divisions[0];
-      if(!closeout||!division)return controlError(404,"No published singles division is available.");
+      const selected=q.get("division");
+      if(selected!==null&&!isEventId(selected))return controlError(400,"Choose a division.");
+      const division=selected===null?closeout?.divisions[0]:closeout?.divisions.find(d=>d.id===selected);
+      if(!closeout||!division)return controlError(404,"No such published pilot division is available.");
       // The guide is read-only. Use the same published-draw and closeout state that the desk uses.
       // Unsaved or unpublished edits do not reset a live event’s progress.
       const ready=division.locked&&division.total&&!division.missingCourts?
@@ -57,6 +59,7 @@ export async function GET(request:Request) {
         rehearsal:!ready?"unavailable":Object.values(ready.checks).every(Boolean)?"complete":"pending",
         live:Boolean(ready?.active||ready?.confirmed||division.total>division.missingScores),
         published:division.verifiedRevision!==null,correction:division.block==="correction",signed:closeout.status==="closed",
+        anotherDivisionBlocked:closeout.divisions.some(d=>d.id!==division.id&&d.block!==null),awaitingKnockout:division.block==="draw",
       };
       return controlJson({progress});
     }

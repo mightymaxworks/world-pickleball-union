@@ -1,7 +1,7 @@
 export default function OtherFormatGuides(){
   return <details className="es-pilot-steps es-connected-surface">
     <summary>Learn how doubles and team events work</summary>
-    <p>These walkthroughs are for learning. New pilot organisers can currently publish singles only.</p>
+    <p>Run free singles, doubles or mixed doubles in the same test event. Choose Round robin or Round Robin + Knockout per division. Standalone brackets stay in Rehearse. The team walkthrough is for learning only.</p>
     <details>
       <summary>How to set up doubles</summary>
       <ol>

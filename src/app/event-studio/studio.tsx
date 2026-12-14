@@ -62,6 +62,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [draft,setDraft]=useState<EventDraft>(()=>initialEvent?.draft??emptyDraft());
   const [view,setView]=useState<"list"|"edit"|"preview">(initialEvent?"edit":"list");
   const [starterKind,setStarterKind]=useState<DivisionKind>("doubles");
+  const [starterFormat,setStarterFormat]=useState<"round-robin"|"pools">("round-robin");
   const [section,setSection]=useState<"basics"|"overview"|"programme"|"competition"|"registration"|"schedule"|"run">("overview");
   const [scheduleDirty,setScheduleDirty]=useState(false);
   const [rehearsal,setRehearsal]=useState(false);
@@ -75,6 +76,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [mode,setMode]=useState<Mode>(initialEvent&&initialLive?"live":"prepare");
   const [workspaceView,setWorkspaceView]=useState<View>("home");
   const [division,setDivision]=useState("");
+  const [guideDivision,setGuideDivision]=useState("");
   const [liveDrawStages,setLiveDrawStages]=useState<Record<string,"pools"|"knockout">>({});
   const [liveDivision,setLiveDivision]=useState("");
   const [allLiveCourts,setAllLiveCourts]=useState(false);
@@ -170,7 +172,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   },[connected,positionId,view,mode,workspaceView,division,liveDivision,current?.id,tournamentTestEvent]);
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function resetWorkspace(){
-    setEntryWorkspace(undefined);setEntryTarget(undefined);
+    setEntryWorkspace(undefined);setEntryTarget(undefined);setGuideDivision("");
     setTeamRules(undefined);setTeamNames(undefined);setTeamFormat(undefined);setTeamRehearsal("never");setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
     setAllLiveCourts(false);setAllPracticeCourts(false);setSchedulePreview(undefined);setEditingDrawFormat(undefined);
     setCourtImpact(undefined);setShowCourtImpact(false);setCourtFocus(false);setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);setNewton(false);setSettings(false);setLiveDrawStages({});setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
@@ -187,7 +189,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   }
   function start(kinds:ActivityKind[],competition=false) {
     resetWorkspace();setScheduleDirty(false);setCurrent(null);setDraft({...emptyDraft(),timezone:initialZone(),activities:kinds.map(activity)});
-    setStarterKind(pilotWorkspace?"singles":"doubles");setSection(competition?"basics":"programme");
+    setStarterKind(pilotWorkspace?"singles":"doubles");setStarterFormat("round-robin");setSection(competition?"basics":"programme");
     setView("edit");setMessage("");setError("");setDraftSaveError("");setOpenActivity(null);setConfirmation(null);setReview(false);
   }
   function open(event:EventRecord) {
@@ -336,7 +338,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       (e.draft.title||"Untitled event").toLowerCase().includes(eventSearch.trim().toLowerCase()));
     return <div className={"es-start es-workspace-home"+(connected?" es-connected-lobby":"")+(guided?" es-new-entrance":"")}>
       <section className="es-start-top"><div><p className="es-kicker">Event Studio · <strong>{organiser.name}</strong></p><h1>{pilotWorkspace?"Your organiser dashboard":"Your events"}</h1>
-        <p>{pilotWorkspace?"You’re approved to organise. Run a free singles round robin from registration to results.":"Pick up where you left off, or start a new event."}</p>
+        <p>{pilotWorkspace?"You’re approved to run unlisted test tournaments. Set up singles, doubles or mixed divisions using round robin or pools into knockout.":"Pick up where you left off, or start a new event."}</p>
         {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
         <div className="es-actions"><button className="es-primary" onClick={()=>start([],true)}>{pilotWorkspace&&!hosted.some(e=>!e.archived)?"Create your first tournament":"Create a tournament"}</button>
         {!pilotWorkspace&&<button className="es-secondary" aria-expanded={occasionTemplates} onClick={()=>setOccasionTemplates(v=>!v)}>Other event types</button>}
@@ -376,20 +378,23 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   if(view==="edit"&&section==="basics")return <section className={"es-comp-shell es-quick-start"+(connected?" es-connected-quick":"")}>
     <button type="button" className="es-back" disabled={busy} onClick={back}>Back to your events</button>
     <p className="es-kicker">Private draft · {organiser.name}</p><h1>Start a tournament</h1>
-    <p>{pilotWorkspace?"Start with one free singles round robin. You’ll review the event page before sharing it.":"Add the essentials first. You can change the format, add divisions and plan the schedule after saving."}</p>
+    <p>{pilotWorkspace?"Start with one singles or doubles division. You can add more divisions after creating the private draft.":"Add the essentials first. You can change the format, add divisions and plan the schedule after saving."}</p>
     <form className="es-fields" onSubmit={e=>{
       e.preventDefault();if(!draft.title.trim()||!draft.venue.trim()||!draft.date)return;
-      const first=newDivision(pilotWorkspace&&!isSinglesKind(starterKind)?"singles":starterKind,crypto.randomUUID(),[]);
-      void save("create",false,{...draft,divisions:[{...first,format:"round-robin"}]});
+      const first=newDivision(pilotWorkspace&&starterKind==="team"?"singles":starterKind,crypto.randomUUID(),[]);
+      void save("create",false,{...draft,divisions:[{...first,format:pilotWorkspace?starterFormat:"round-robin"}]});
     }}>
       <fieldset disabled={busy} className="es-fields">
         <label>Tournament name<input required maxLength={100} value={draft.title} onChange={e=>change("title",e.target.value)} placeholder="e.g. Saturday Club Open"/></label>
         <label>Date<input type="date" required value={draft.date} onChange={e=>change("date",e.target.value)}/></label>
         <label>Venue<input required maxLength={160} value={draft.venue} onChange={e=>change("venue",e.target.value)} placeholder="Court or venue name"/></label>
         <label>First division<select value={starterKind} onChange={e=>{const k=e.target.value;if(Object.hasOwn(divisionKinds,k))setStarterKind(k as DivisionKind);}}>
-          {Object.entries(divisionKinds).filter(([key])=>!pilotWorkspace||isSinglesKind(key)).map(([key,value])=><option key={key} value={key}>{key==="doubles"?"Open doubles":key==="singles"?"Open singles":value.label}</option>)}</select></label>
+          {Object.entries(divisionKinds).filter(([key])=>!pilotWorkspace||key!=="team").map(([key,value])=><option key={key} value={key}>{key==="doubles"?"Open doubles":key==="singles"?"Open singles":value.label}</option>)}</select></label>
+        {pilotWorkspace&&<label>Draw format<select value={starterFormat} onChange={e=>setStarterFormat(e.target.value==="pools"?"pools":"round-robin")}>
+          <option value="round-robin">Round robin</option><option value="pools">Round robin + knockout</option>
+        </select></label>}
       </fieldset>
-      <p className="es-comp-help">Starts with a round robin. No registration opens and nothing is published.</p>
+      <p className="es-comp-help">{pilotWorkspace?"Nothing is published and entries stay closed.":"Starts with a round robin. No registration opens and nothing is published."}</p>
       {draftSaveError&&<p className="es-error" role="alert">{draftSaveError}</p>}
       <button type="submit" className="es-primary" disabled={busy}>{busy?"Creating draft…":"Create private draft"}</button>
     </form></section>;
@@ -444,16 +449,16 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   function reviewDivisionSetup(id:string){
     closeReview();chooseMode("prepare");setDivision(id);eventSetup("competition");setReadinessDivision(id);
   }
-  function pilotGuideStep(action:PilotGuideAction){
+  function pilotGuideStep(action:PilotGuideAction,target=divisionId){
     if(action==="setup"){closeReview();chooseMode("prepare");eventSetup("competition");return;}
     if(action==="publish"){openReview();return;}
-    if(action==="entries"){reviewEntries(divisionId||undefined);return;}
+    if(action==="entries"){reviewEntries(target||undefined);return;}
     if(action==="share"){shareOverview();return;}
     if(action==="rehearse"){
-      chooseMode("rehearse");if(!scheduleDirty)chooseView("home");return;
+      chooseMode("rehearse");if(!scheduleDirty){setDivision(target);chooseView("home");}return;
     }
-    chooseMode("live");setLiveDivision(divisionId);
-    chooseView(action==="check-in"?"entries":action==="courts"?"courts":action==="results"?"results":"home");
+    chooseMode("live");setLiveDivision(target);
+    chooseView(action==="check-in"?"entries":action==="courts"?"courts":action==="draw"?"draw":action==="results"?"results":"home");
   }
   function openTeam(id:string){
     closeReview();setDivision(id);
@@ -672,7 +677,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       <section className="es-connected-surface"><h1 ref={overviewHeading} tabIndex={-1}>Overview</h1>
         <p>{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""}</p>
         {managedPilot?(!review&&<FirstTournamentGuide key={current.id} event={current} workspace={entryWorkspace} dirty={dirty} issues={issues}
-          refresh={[current.revision,current.publishedRevision,entryRefresh,planningRefresh,launchRefresh].join(":")} busy={busy||savingDraft} onStep={pilotGuideStep}/>):launch}
+          refresh={[current.revision,current.publishedRevision,entryRefresh,planningRefresh,launchRefresh].join(":")} busy={busy||savingDraft} onStep={pilotGuideStep} selected={guideDivision} onSelect={setGuideDivision}/>):launch}
         <div className="es-connected-lower"><button className="es-secondary" onClick={()=>eventSetup("competition")}>Event settings</button>
           <button className="es-secondary" onClick={()=>chooseView("courts")}>Plan courts</button></div>
       </section>

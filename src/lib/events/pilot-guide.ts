@@ -2,9 +2,9 @@ import type { RegistrationStage } from "../entries/workspace.ts";
 
 export type PilotMatchProgress={
   locked:boolean;total:number;missingCourts:number;missingScores:number;
-  rehearsal:"pending"|"complete"|"unavailable";live:boolean;published:boolean;correction:boolean;signed:boolean;
+  rehearsal:"pending"|"complete"|"unavailable";live:boolean;published:boolean;correction:boolean;signed:boolean;anotherDivisionBlocked?:boolean;awaitingKnockout?:boolean;
 };
-export type PilotGuideAction="setup"|"publish"|"entries"|"share"|"check-in"|"courts"|"rehearse"|"live"|"matches"|"results";
+export type PilotGuideAction="setup"|"publish"|"entries"|"share"|"check-in"|"courts"|"draw"|"rehearse"|"live"|"matches"|"results";
 type GuideStep={step:number;title:string;detail:string;action?:PilotGuideAction;label?:string};
 const next=(step:number,title:string,detail:string,action?:PilotGuideAction,label?:string):GuideStep=>({step,title,detail,action,label});
 
@@ -30,7 +30,9 @@ export function pilotGuide(input:{published:boolean;issue?:string;registration?:
   if(p.rehearsal==="pending"&&!p.live)return next(5,"Rehearse your tournament","Review the practice draw and courts, and enter a practice score. Nothing you do in Rehearse changes the real event.","rehearse","Open Rehearse");
   if(!p.live)return next(5,"Review Go Live","The draw, courts and rehearsal are ready. Go Live allows match starts and scoring. It doesn’t start any match by itself.","live","Open Live readiness");
   if(p.missingScores)return next(6,"Run matches and verify scores",p.missingScores+" of "+p.total+" match results still need to be recorded.","matches","Open live matches");
+  if(p.awaitingKnockout)return next(6,"Prepare the knockout bracket","Pool scores are in. Confirm who advances, lock the knockout bracket and schedule its matches.","draw","Open Live Draw");
   if(p.correction)return next(7,"Review and publish the correction","The previous results are still public. Review the corrected scores before publishing a new edition.","results","Open Live Results");
   if(!p.published)return next(7,"Publish verified results","All match results are recorded. Review them before you share the results with players.","results","Open Live Results");
+  if(p.anotherDivisionBlocked)return next(8,"Finish the remaining divisions","This division’s results are public. Switch the guide to another division or check Event closeout to see what’s left.","results","Check Event closeout");
   return next(8,"Sign off the tournament","Verified results are public. Review Event closeout and sign off to create the receipt.","results","Open Event closeout");
 }

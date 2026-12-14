@@ -3,6 +3,7 @@ import { newDivision } from "../src/lib/events/competition.ts";
 import { randomUUID } from "node:crypto";
 import { emptyDraft } from "../src/lib/events/model.ts";
 import { isManagedPilotEvent } from "../src/lib/events/tournament-test-event.ts";
+import { verifyManagedFormats } from "./managed-formats-http.mjs";
 import { verifyOrganiserDay } from "./host-onboarding-http.mjs";
 
 const flow="organiser-application",verify="/api/auth/verify-code",app="/workspaces/organiser-application";
@@ -126,7 +127,7 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
 
   const fields={title:"Verified Organiser Pilot Singles",date:new Date(Date.now()+9*86400000).toISOString().slice(0,10),venue:"Fictional Courts",timezone:"Asia/Singapore"};
   const draft={...emptyDraft(),...fields};
-  const draftWithWrongFormat={...draft,divisions:[{...newDivision("doubles",randomUUID(),[]),format:"round-robin"}]};
+  const draftWithWrongFormat={...draft,divisions:[{...newDivision("team",randomUUID(),[]),format:"pools"}]};
   const create=(d,cookie=host.cookie,status=201)=>request(studio,{cookie,status,body:{action:"create",organisation:organisations[0].id,draft:d}});
   await create(draft,other.cookie,404);
   const {data:{event}}=await create(draft);
@@ -135,7 +136,7 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   await request("/events/"+event.slug,{status:404});
   const {data:{event:wrong}}=await create(draftWithWrongFormat);
   await request(studio,{cookie:host.cookie,status:422,body:{action:"publish",id:wrong.id,revision:wrong.revision}});
-  const {data:{event:badDraw}}=await create({...draft,divisions:[{...newDivision("womens-singles",randomUUID(),[]),format:"pools"}]});
+  const {data:{event:badDraw}}=await create({...draft,divisions:[{...newDivision("womens-singles",randomUUID(),[]),format:"single-elimination"}]});
   await request(studio,{cookie:host.cookie,status:422,body:{action:"publish",id:badDraw.id,revision:badDraw.revision}});
   const {data:{event:mens}}=await create({...draft,divisions:[{...newDivision("mens-singles",randomUUID(),[]),format:"round-robin"}]});
   await request(studio,{cookie:host.cookie,body:{action:"publish",id:mens.id,revision:mens.revision}});
@@ -148,5 +149,9 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   assert.match((await request(app,{cookie:other.cookie})).data,/Application declined/);
   assert.deepEqual((await request(studio,{cookie:other.cookie})).data.organisations,[]);
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:true,category:"womens-singles"});
+  const singles={...newDivision("singles",randomUUID(),[]),format:"round-robin",capacity:8};
+  const doubles={...newDivision("mixed",randomUUID(),[]),format:"pools",capacity:8};
+  const {data:{event:multi}}=await create({...draft,title:"Multi-format organiser pilot",divisions:[singles,doubles]});
+  await verifyManagedFormats({request,signIn,query,host,event:multi,singles,doubles});
   console.log("Verified email-first sign-in and registration, open applications for verified accounts, matched enquiry, explicit approval, and an unlisted singles lifecycle.");
 }
