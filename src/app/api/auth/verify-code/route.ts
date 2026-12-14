@@ -21,6 +21,7 @@ export async function POST(request:Request) {
   if (Number(request.headers.get("content-length")||0)>1024)
     return NextResponse.json({error:"Request too large"},{status:413});
   let email:string, code:string;
+  let organiserFlow=false;
   let gender: "male"|"female"|null=null;
   let name="", givenName="", familyName="", locality="", country="", consent=false, adult=false;
   try {
@@ -29,6 +30,7 @@ export async function POST(request:Request) {
         typeof body.email!=="string" || typeof body.code!=="string" || !/^\d{6}$/.test(body.code))
       return invalid();
     email=normalizeEmail(body.email); code=body.code;
+    organiserFlow="flow" in body && body.flow==="organiser-application";
     if ("gender" in body && body.gender!==null && body.gender!=="") {
       if(body.gender!=="male" && body.gender!=="female") return invalid();
       gender=body.gender;
@@ -74,8 +76,13 @@ export async function POST(request:Request) {
     if (!reserved.length) return invalid();
     if (!verifyVerificationCode(email,id,code,env.AUTH_CODE_PEPPER,String(row.secret_hash))) return invalid();
     const existing=await queryD1("SELECT account_id FROM wpu_auth_emails WHERE email_normalized=? AND verified_at IS NOT NULL",[email]);
-    if (!existing.length && (!adult || !gender || !givenName || givenName.length>80 || familyName.length>79 || !locality || locality.length>120 || name.length>160 || !/^[A-Z]{2}$/.test(country) || !consent))
-      return NextResponse.json({error:"Registration details and consent required"},{status:400});
+    if (!existing.length && (!adult || !gender || !givenName || givenName.length>80 || familyName.length>79 || !locality || locality.length>120 || name.length>160 || !/^[A-Z]{2}$/.test(country) || !consent)) {
+      // Only reveal the registration step after proof of email; leave the same
+      // challenge available for profile completion within its existing limits.
+      return organiserFlow
+        ? NextResponse.json({ok:true,verified:true,sessionCreated:false,profileRequired:true},{headers:{"Cache-Control":"no-store"}})
+        : NextResponse.json({error:"Registration details and consent required"},{status:400,headers:{"Cache-Control":"no-store"}});
+    }
     const token=createSessionToken();
     await queryD1(
       `INSERT INTO wpu_verified_signup_grants(challenge_id,email_normalized,person_id,account_id,player_code,display_name,country_code,consent_version,session_id,session_hash,session_expires_at,given_name,family_name,residence_locality,gender)

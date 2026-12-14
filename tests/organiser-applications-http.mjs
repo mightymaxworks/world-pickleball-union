@@ -5,20 +5,56 @@ import { emptyDraft } from "../src/lib/events/model.ts";
 import { isManagedPilotEvent } from "../src/lib/events/tournament-test-event.ts";
 import { verifyOrganiserDay } from "./host-onboarding-http.mjs";
 
-export async function verifyOrganiserApplications({request,signIn,query,staff}){
-  const [host,other]=await Promise.all([signIn("pilot-applicant","Pilot Applicant",63),signIn("uninvited-applicant","Other Applicant",65)]);
-  const user="/api/workspaces/organiser-application",admin="/api/workspaces/organiser-applications",app="/workspaces/organiser-application";
+const flow="organiser-application",verify="/api/auth/verify-code",app="/workspaces/organiser-application";
+const profile={givenName:"New",familyName:"Applicant",country:"SG",locality:"Singapore",gender:"female",adult:true,consent:true};
+
+async function verifyApplicationSignIn({request,signIn,query,seedSignInCode,base}){
+  assert.match((await request(app)).data,/Continue with email/);
+  const {email,code}=await seedSignInCode("new-applicant");
+  const wrong=code==="000000"?"000001":"000000";
+  const failed=await request(verify,{body:{email,code:wrong,flow},status:400});
+  assert.equal(failed.data.profileRequired,undefined,"Do not reveal account state before valid email verification.");
+  const first=await request(verify,{body:{email,code,flow}});
+  assert.equal(first.data.profileRequired,true);
+  assert.equal(first.header,null);
+  assert.equal((await query("SELECT account_id FROM wpu_auth_emails WHERE email_normalized=?",email)).length,0);
+  const noConsent=await request(verify,{body:{email,code,flow,...profile,consent:false}});
+  assert.equal(noConsent.data.profileRequired,true);
+  assert.equal((await query("SELECT account_id FROM wpu_auth_emails WHERE email_normalized=?",email)).length,0);
+  const repeat=await request(verify,{body:{email,code,flow,...profile}});
+  assert.equal(repeat.data.sessionCreated,true);
+  const cookie=repeat.header.split(";")[0];
+  const [newUser]=await query("SELECT account_id FROM wpu_auth_emails WHERE email_normalized=?",email);
+  const grants=await query("SELECT role FROM wpu_role_assignments WHERE account_id=?",newUser.account_id);
+  assert.deepEqual(grants.map(r=>r.role),["member"]);
+  assert.match((await request(app,{cookie})).data,/Submit application/);
+  assert.deepEqual((await request("/api/event-studio",{cookie})).data.organisations,[]);
+  await request(verify,{body:{email,code,flow,...profile},status:400});
+  await signIn("returning-applicant","Existing Applicant",80);
+  const returning=await seedSignInCode("returning-applicant");
+  const [original]=await query("SELECT account_id FROM wpu_auth_emails WHERE email_normalized=?",returning.email);
+  const signed=await request(verify,{body:{...returning,flow}});
+  assert.equal(signed.data.sessionCreated,true);
+  assert.equal(signed.data.profileRequired,undefined);
+  const [same]=await query("SELECT account_id FROM wpu_auth_emails WHERE email_normalized=?",returning.email);
+  assert.equal(same.account_id,original.account_id);
+  if(process.env.WPU_QA_ORGANISER_SIGNIN_BROWSER==="1"){
+    const { verifyOrganiserSignInBrowser }=await import("./organiser-signin-browser.mjs");
+    await verifyOrganiserSignInBrowser({base,seedSignInCode,app});
+  }
+  return {cookie};
+}
+
+export async function verifyOrganiserApplications({request,signIn,query,staff,seedSignInCode,base}){
+  const host=await verifyApplicationSignIn({request,signIn,query,seedSignInCode,base});
+  const other=await signIn("uninvited-applicant","Other Applicant",65);
+  const user="/api/workspaces/organiser-application",admin="/api/workspaces/organiser-applications";
   const page="/workspaces/tournament-admin",studio="/api/event-studio";
-  const [a]=await query(`SELECT p.public_player_code code,a.id FROM wpu_accounts a JOIN wpu_player_profiles p ON p.person_id=a.person_id
-   JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized='pilot-applicant@solo.wpu.test'`);
-  assert.match((await request(app,{cookie:host.cookie})).data,/by invitation during the pilot/);
+  const [a]=await query("SELECT account_id id FROM wpu_auth_emails WHERE email_normalized='new-applicant@solo.wpu.test'");
   const form={kind:"organisation",name:"New Operations Test Club",proposal:"One free singles round robin.",revision:0};
-  await request(user,{cookie:host.cookie,body:form,status:409});
-  await request(admin,{cookie:other.cookie,body:{action:"invite",passport:a.code},status:403});
-  await request(admin,{cookie:staff,body:{action:"invite",passport:a.code}});
-  await request(admin,{cookie:staff,body:{action:"invite",passport:a.code},status:409});
+  await request(user,{body:form,status:401});
   const enquiry={form_type:"competition",organisation:"Carry-over enquiry",country:"Singapore",name:"Fictional contact",
-    email:"pilot-applicant@solo.wpu.test",interest:"Venue",message:"Fictional proposal to carry forward.",consent:"yes"};
+    email:"new-applicant@solo.wpu.test",interest:"Venue",message:"Fictional proposal to carry forward.",consent:"yes"};
   await request("/api/inquiries",{body:enquiry,status:201});
   await request("/api/inquiries",{body:{...enquiry,organisation:"Unrelated private enquiry",email:"else@solo.wpu.test"},status:201});
   const [own]=await query("SELECT id FROM wpu_inquiries WHERE organisation='Carry-over enquiry'");
@@ -62,12 +98,11 @@ export async function verifyOrganiserApplications({request,signIn,query,staff}){
   const [otherId]=await query(`SELECT a.id,p.public_player_code code FROM wpu_accounts a
     JOIN wpu_player_profiles p ON p.person_id=a.person_id JOIN wpu_auth_emails e ON e.account_id=a.id
     WHERE e.email_normalized='uninvited-applicant@solo.wpu.test'`);
-  await request(admin,{cookie:staff,body:{action:"invite",passport:otherId.code}});
   await request(user,{cookie:other.cookie,body:{...form,enquiry:own.id},status:409});
   await request(user,{cookie:other.cookie,body:{...form,name:"Separate applicant"}});
   await request(admin,{cookie:staff,body:{id:otherId.id,revision:1,decision:"decline",note:"Fictional decline."}});
   assert.match((await request(app,{cookie:other.cookie})).data,/Application declined/);
   assert.deepEqual((await request(studio,{cookie:other.cookie})).data.organisations,[]);
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:true});
-  console.log("Verified separate application, existing enquiry opt-in, scoped workspace approval, no automatic event and an unlisted singles lifecycle without environment flags.");
+  console.log("Verified email-first sign-in and registration, open applications for verified accounts, matched enquiry, explicit approval, and an unlisted singles lifecycle.");
 }

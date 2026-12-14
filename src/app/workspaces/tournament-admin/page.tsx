@@ -50,7 +50,8 @@ export default async function TournamentAdmin({searchParams}:PageProps<"/workspa
     <section className="wta-section wpe-stack" id="organiser-applications" aria-labelledby="wta-organisers">
       <div className="wpe-panel wpe-stack">
         <h2 id="wta-organisers">Organiser applications</h2>
-        <p>Approval unlocks an Event Studio workspace. The organiser creates their own tournament after approval.</p>
+        <p>Any verified WPU member can apply. Approval unlocks an Event Studio workspace. The organiser creates their own tournament after approval.</p>
+        <p><Link className="wpe-inline" href="/workspaces/organiser-application">Organiser application link</Link></p>
         {!organiserReady&&<p className="wpe-notice">Organiser applications are not available yet.</p>}
         {applications===null&&<p role="status">Organiser applications couldn’t be loaded. Try refreshing the page.</p>}
       </div>
@@ -64,7 +65,7 @@ export default async function TournamentAdmin({searchParams}:PageProps<"/workspa
     <section className="wta-section wpe-stack" id="competition-enquiries" aria-labelledby="wta-enquiries">
       <div className="wpe-panel wpe-stack">
         <h2 id="wta-enquiries">Competition enquiries</h2>
-        <p>These came through the public Competition Interest form. Invite the person to apply above. They can link the enquiry after signing in with its verified email. An enquiry alone does not grant access.</p>
+        <p>These came through the public Competition Interest form. Share the organiser application link. They can link the enquiry after signing in with its verified email. An enquiry alone does not grant access.</p>
         {enquiries===null?<p role="status">Enquiries couldn’t be loaded. Try refreshing the page.</p>:
           enquiries.total===0?<p>No pending competition enquiries.</p>:
           <p><strong>{enquiries.total} pending {enquiries.total===1?"enquiry":"enquiries"}</strong></p>}

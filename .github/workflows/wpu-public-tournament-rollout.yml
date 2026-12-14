@@ -34,9 +34,10 @@ jobs:
           WPU_QA_NATIVE_D1: "1"
           WPU_QA_HOST_ONBOARDING: "1"
 
-      - name: Verify organiser applications, scoped approval and unlisted singles on the invited path
+      - name: Verify organiser applications, scoped approval and unlisted singles after open application
         if: matrix.width == 390
         run: npm run solo:tournament -- --verify-public-rollout
         env:
           WPU_QA_NATIVE_D1: "1"
           WPU_QA_ORGANISER_APPLICATIONS: "1"
+          WPU_QA_ORGANISER_SIGNIN_BROWSER: "1"
