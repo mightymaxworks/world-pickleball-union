@@ -232,6 +232,8 @@ try{
   }else if(isolatedDisk){
     const sandbox={request,signIn,organiser,organisation,query,shared,reopen:async()=>{
       await closeDatabase();if(!nativeD1)db=new DatabaseSync(dbPath);await openDatabase();
+      if(nativeD1&&(publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1"))
+        globalThis[Symbol.for("__cloudflare-context__")].env.WPU_DB=binding;
     }};
     if(publicRollout){
       const {cookie:staff}=await signIn("reviewer","Test Reviewer",4);
