@@ -1,3 +1,6 @@
+import { currentStage } from "../team-events/tournament.ts";
+import { deserializePrivateRun } from "../team-events/private-run.ts";
+import { slotName } from "../team-events/fixture.ts";
 import {isTournamentTestEvent,tournamentTestEventId} from "../events/tournament-test-event.ts";
 import {retainWalkoverTime,walkoverTooEarly} from "./court-recovery.ts";
 import { recommendOnTimeline,recommendOpenCourt,venueMinute,type AdvisoryMatch } from "../scheduling/court-recommendations.ts";
@@ -8,7 +11,7 @@ import { createHash } from "node:crypto";
 import { readEventCourtMoves, type EventCourtChange } from "./event-court-plan.ts";
 import { timeMinutes, timeText, parseScheduleBook } from "../scheduling/planner.ts";
 import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
-import { changedBookings, divisionBookings, moveRecoveryIssue, sharedCourtIssue, startRecoveryIssue } from "../scheduling/shared-courts.ts";
+import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { parseMatchFormats } from "../events/competition.ts";
 import { knockoutMatches, checkLiveKnockout, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
 import { parseLeagueScoring } from "./league.ts";
@@ -76,7 +79,8 @@ const courtDigest=(parts:unknown[])=>createHash("sha256").update(JSON.stringify(
 const courtPlanBasis=(account:string,event:string,eventRevision:number,planRevision:number,rows:{[key:string]:unknown}[])=>
   courtDigest([account,event,eventRevision,planRevision,rows.map(r=>[String(r.division_id),Number(r.revision)]).sort(([a],[b])=>String(a).localeCompare(String(b)))]);
 
-export async function eventScheduleBoard(account:string,event:string,includeSingles:boolean){
+type TeamCourtSource={fixture:string;match:string;canDelay:boolean};
+export async function eventScheduleBoard(account:string,event:string,includeSingles:boolean,includeTeams=false){
   const [rows,workspace]=await Promise.all([eventCourtRows(account,event,includeSingles),scheduleReady().then(ready=>ready?loadSchedule(account,event):null)]);
   const plan=workspace?.revision?workspace.book.plans[0]:undefined;
   const matches=rows.flatMap(row=>{
@@ -88,12 +92,46 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
         match:m.id,day:m.date??String(row.event_date),timezone:String(row.time_zone),court:resource?.name??m.court,
         courtId:m.courtId??resource?.id,time:m.time,minutes:courtMinutes(state,m),revision:Number(row.revision),
         startedAt:m.startedAt,finishedAt:m.finishedAt,estimatedFinishAt:m.estimatedFinishAt,
+        team:undefined as TeamCourtSource|undefined,stream:undefined as {url:string;provider:string}|undefined,
         deskNote:m.officialFlag?officialFlagLabel[m.officialFlag.kind]:m.officialReport?"Score awaiting verification":undefined,
         title:matchTitle(state,m.a,m.b),movable:!courtMatchLocked(state,m),
         state:m.outcome?"Finished" as const:m.finishedAt?"Awaiting score" as const:matchInPlay(m)?"In play" as const:"Upcoming" as const,
       };
     });
   });
+  if(includeTeams&&isTournamentTestEvent(event)){
+    const [team]=await queryD1(`SELECT s.revision,s.state_json,json_extract(d.value,'$.id') division_id,
+      json_extract(d.value,'$.name') division_name,json_extract(e.published_json,'$.programme.timezone') timezone
+      FROM wpu_studio_events e JOIN json_each(e.published_json,'$.programme.divisions') d
+      JOIN wpu_private_team_editions s ON s.event_id=e.id AND s.revision=(
+        SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id)
+      WHERE e.id=? AND json_extract(d.value,'$.kind')='team' AND ${organiserPredicate("e.organisation_id")}
+      AND (SELECT COUNT(*) FROM json_each(e.published_json,'$.programme.divisions') WHERE json_extract(value,'$.kind')='team')=1`,[event,account]);
+    if(team){
+      const state=deserializePrivateRun(String(team.state_json));
+      const stage=state.tournament&&currentStage(state.tournament);
+      const slots=new Map(state.tournament?.fixtures.flatMap(f=>f.state.rules.slots.map(slot=>[f.id+"/"+slot.id,{f,slot}] as const)));
+      const streams=organiserCourtBoard(teamBookings(state),state.streams);
+      for(const match of matches){
+        const number=/^court ([1-9]\d*)$/i.exec(match.court??"")?.[1];
+        if(number)match.stream=state.streams[number];
+      }
+      for(const b of streams){
+        const source=slots.get(b.id);
+        if(!source)continue;
+        const {f,slot}=source, resource=resolveCourt(plan,b);
+        matches.push({
+          id:"team:"+b.id,division:String(team.division_id),divisionName:String(team.division_name),
+          match:slot.id,day:b.date,timezone:String(team.timezone??"UTC"),court:resource?.name??b.court,courtId:resource?.id,
+          time:timeText(b.start),minutes:b.minutes??0,revision:Number(team.revision),
+          finishedAt:b.finishedAt,startedAt:undefined,estimatedFinishAt:undefined,deskNote:undefined,
+          title:f.state.sides.a.name+" vs "+f.state.sides.b.name+" · "+slotName(slot),movable:false,
+          stream:b.stream,team:{fixture:f.id,match:slot.id,canDelay:b.status==="scheduled"&&f.stage===stage&&!f.state.verified},
+          state:b.status==="complete"?"Finished":b.status==="playing"?"In play":"Upcoming",
+        });
+      }
+    }
+  }
   const basis=plan&&workspace&&rows.length&&rows.every(r=>Number(r.event_revision)===workspace.eventRevision)?
     courtPlanBasis(account,event,workspace.eventRevision,workspace.revision,rows):undefined;
   return {matches,basis,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};

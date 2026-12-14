@@ -10,7 +10,7 @@ import ScoreEditor from "./score-editor";
 type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView};
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
-export default function PrivateTeamDesk({event,run,busy,send}:{event:string;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+export default function PrivateTeamDesk({event,run,busy,send,resultsOnly=false,onDraw}:{event:string;resultsOnly?:boolean;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
   const [confirmResults,setConfirmResults]=useState(false);
   const [selection,setSelection]=useState<string>();
   const [reviewNote,setReviewNote]=useState("");
@@ -32,7 +32,7 @@ export default function PrivateTeamDesk({event,run,busy,send}:{event:string;run:
   const rosterName=(team:string,id:number)=>run.teams.find(t=>t.name===team)?.members?.find(p=>p.id===id)?.name??"Player "+id;
   const body=(f:BoardFixture)=>({fixture:f.id});
   return <section className="es-fields" aria-label="Private team tournament desk">
-    <h3>{open?open.teams.join(" vs "):"Run team ties"}</h3>
+    <h3>{resultsOnly?"Verified team results":open?open.teams.join(" vs "):"Run team ties"}</h3>
     <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · {run.publication?.revision?"Published results available":"Private results"}</p>
     {run.publication&&!open&&<section className="es-connected-surface es-fields" aria-label="Team result publication">
       <h4>Team results</h4>
@@ -49,6 +49,7 @@ export default function PrivateTeamDesk({event,run,busy,send}:{event:string;run:
       </div>:<button className="es-primary" type="button" onClick={()=>setConfirmResults(true)}>{run.publication.revision?"Review corrected results":"Review team results"}</button>:
       <p>Verify all team ties and resolve any pending correction before publishing.</p>)}
     </section>}
+    {resultsOnly?<button className="es-secondary" type="button" onClick={onDraw}>Open team draw</button>:<>
     {pending&&<form className="es-connected-surface es-fields" onSubmit={e=>{
       e.preventDefault();
       void send("resolve-correction",{accept:true,note:reviewNote},"Correction accepted.").then(ok=>{if(ok)setReviewNote("");});
@@ -133,6 +134,7 @@ export default function PrivateTeamDesk({event,run,busy,send}:{event:string;run:
       </section>)}
       {!!run.bracket?.length&&<DrawLadder label="Team knockout bracket" stackOnMobile matches={run.bracket.map(({fixture,...node})=>({...node,action:fixture&&
         <button type="button" className="es-secondary" onClick={()=>setSelection(fixture)}>Open {node.label.toLowerCase()}</button>}))}/>}
+    </>}
     </>}
   </section>;
 }
