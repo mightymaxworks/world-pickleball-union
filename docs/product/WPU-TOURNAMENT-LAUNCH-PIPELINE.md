@@ -24,6 +24,12 @@ Initial format candidates are free singles and doubles round robin or pools into
 
 Gates 2–7 define the first free self-serve release. Interface design for steps 3 and 4 can progress alongside closeout, then ship as a single organiser-to-player journey. Later workstreams do not block the first free launch, and each is released only after its own acceptance. The current managed pilot is limited to one free Open, Women’s or Men’s Singles round robin per event. Its share link is unlisted and its results do not enter official sporting records. For the pilot, completed-score reporting remains available and team scoring stays with the organiser until team referee coverage is proven.
 
+## First organiser walkthroughs
+
+The approved pilot dashboard starts empty. It never creates a tournament or loads a sample. **Create your first tournament** starts a real private singles draft. Reopening the tournament brings the organiser to a guide that reads saved publication, entry deadline, draw, courts, rehearsal, scores and sign-off state. The guide points to the real controls and makes no changes itself.
+
+Doubles and team events have separate read-only walkthroughs. A guided doubles tournament becomes available only after the independent singles run and a doubles lifecycle prove partner entry through sign-off. A guided team tournament also needs its own reviewed captain, lineup deadline, reserve and substitution lifecycle. Existing events and format access are unchanged.
+
 ## 8/88 acceptance and release discipline
 
 - One obvious next action per role. Use plain labels and large touch targets. Do not rely on colour alone. Check phone, desktop, keyboard, visible focus and large text or zoom.

@@ -2,6 +2,9 @@
 
 import { isManagedPilotEvent, pilotOrganiserPrefix } from "@/lib/events/tournament-test-event";
 import { managedPilotPublishIssues } from "@/lib/events/managed-pilot";
+import FirstTournamentGuide from "./first-tournament-guide";
+import OtherFormatGuides from "./other-format-guides";
+import type { PilotGuideAction } from "@/lib/events/pilot-guide";
 import TimeSelect from "./time-select";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -190,7 +193,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   function open(event:EventRecord) {
     resetWorkspace();setScheduleDirty(false);setCurrent(event);setDraft(event.draft);setOrganisation(event.organisation.id);
     setSection("overview");
-    if(connected&&(!isManagedPilotEvent(event.id)||event.publishedRevision!==null)){
+    if(connected&&!isManagedPilotEvent(event.id)){
       try{
         const last=readWorkspacePosition(localStorage.getItem("wpu:event-workspace:"+event.organisation.id+":"+event.id),event.publishedRevision!==null);
         if(last){
@@ -347,8 +350,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         <strong>{t.title}</strong><span>{t.description}</span></button>)}</div></section>}
       {pilotWorkspace&&<section className="es-pilot-steps es-connected-surface" aria-label="How to run your first tournament">
         <h2>From first draft to final results</h2>
-        <ol><li>Create a private draft and preview the event page.</li><li>Publish the link, then open free registration in Players.</li>
-          <li>After entries close, check in players, lock the roster, and schedule courts.</li><li>Rehearse, then go live. Verify scores, publish results, and sign off.</li></ol>
+        <p>Start with your own event. The guide follows your saved progress and shows one next step at a time. Nothing is created until you choose to create a tournament.</p>
         <p>Pilot events are accessible by link, stay off the public calendar, and don’t award WPU ranking points.</p>
       </section>}
       <section className="es-saved" aria-label="Your event list">
@@ -362,12 +364,12 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
           <button className="es-secondary" type="button" disabled={busy} onClick={()=>void archiveEvent(e,true)}>Restore as draft</button>
         </article>:<button className="es-existing" key={e.id} onClick={()=>open(e)}>
           <span><strong>{e.draft.title||"Untitled event"}</strong><small>{displayDate(e.draft.date)}{e.draft.venue?" · "+e.draft.venue:""}</small></span>
-          <WorkspaceStatus tone={e.publishedRevision===e.revision?"ready":"neutral"}>{e.publishedRevision===null?"Continue draft":e.publishedRevision===e.revision?"Published · Open event":"Published · draft changes"}</WorkspaceStatus>
+          <WorkspaceStatus tone={e.publishedRevision===e.revision?"ready":"neutral"}>{pilotWorkspace?"Continue tournament":e.publishedRevision===null?"Continue draft":e.publishedRevision===e.revision?"Published · Open event":"Published · draft changes"}</WorkspaceStatus>
         </button>)}
       </section>
-      <details className="es-practice"><summary>Practise without changing an event</summary>
+      {pilotWorkspace?<OtherFormatGuides/>:<details className="es-practice"><summary>Practise without changing an event</summary>
         <WorkspaceNext title="Try a tournament" detail="Use fictional players to practise groups, draws and schedules." action={<button className="es-secondary" onClick={()=>setRehearsal(true)}>Open sample rehearsal</button>}/>
-      </details>
+      </details>}
     </div>;
   }
 
@@ -441,6 +443,17 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   }
   function reviewDivisionSetup(id:string){
     closeReview();chooseMode("prepare");setDivision(id);eventSetup("competition");setReadinessDivision(id);
+  }
+  function pilotGuideStep(action:PilotGuideAction){
+    if(action==="setup"){closeReview();chooseMode("prepare");eventSetup("competition");return;}
+    if(action==="publish"){openReview();return;}
+    if(action==="entries"){reviewEntries(divisionId||undefined);return;}
+    if(action==="share"){shareOverview();return;}
+    if(action==="rehearse"){
+      chooseMode("rehearse");if(!scheduleDirty)chooseView("home");return;
+    }
+    chooseMode("live");setLiveDivision(divisionId);
+    chooseView(action==="check-in"?"entries":action==="courts"?"courts":action==="results"?"results":"home");
   }
   function openTeam(id:string){
     closeReview();setDivision(id);
@@ -567,7 +580,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     publication={{label:status,href:isPublic?"/events/"+current.slug:undefined}}
     milestones={summary} showNewton={!teamPractice}
     guided={guided}
-    guide={guided&&!(teamSelected&&mode==="live")&&view==="edit"&&!settings&&!review&&(mode!=="prepare"||workspaceView!=="entries"&&!(hasTeamSetup&&workspaceView==="home"))&&!teamPractice&&!rehearsalCopyOpen&&!courtFocus&&(mode!=="rehearse"||rehearsalNeedsSetup||!draft.divisions.some(d=>d.kind!=="team"))?workspaceGuide({
+    guide={guided&&!(managedPilot&&mode==="prepare"&&workspaceView==="home")&&!(teamSelected&&mode==="live")&&view==="edit"&&!settings&&!review&&(mode!=="prepare"||workspaceView!=="entries"&&!(hasTeamSetup&&workspaceView==="home"))&&!teamPractice&&!rehearsalCopyOpen&&!courtFocus&&(mode!=="rehearse"||rehearsalNeedsSetup||!draft.divisions.some(d=>d.kind!=="team"))?workspaceGuide({
       mode,view:workspaceView,hasDivisions:!!draft.divisions.length,published:isPublic,practiceReady:!rehearsalNeedsSetup,practice:practiceProgress,live:liveProgress,
     }):undefined}
     onGuide={target=>{
@@ -658,16 +671,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="home"&&<div className="es-connected-columns es-launch-overview">
       <section className="es-connected-surface"><h1 ref={overviewHeading} tabIndex={-1}>Overview</h1>
         <p>{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""}</p>
-        {launch}
-        {managedPilot&&<details className="es-pilot-steps"><summary>See all tournament steps</summary>
-          <ol>
-            <li><button className="es-back" type="button" onClick={preview}>Preview event page</button> and publish the link.</li>
-            <li><button className="es-back" type="button" onClick={()=>reviewEntries(divisionId)}>Open Players</button> to set a deadline and open free registration.</li>
-            <li>After the deadline, check in and lock the roster, then schedule courts.</li>
-            <li><button className="es-back" type="button" onClick={()=>{chooseMode("rehearse");if(!scheduleDirty)chooseView("home");}}>Open Rehearse</button> before going live.</li>
-            <li>In Live, verify scores, publish results, and sign off.</li>
-          </ol>
-        </details>}
+        {managedPilot?(!review&&<FirstTournamentGuide key={current.id} event={current} workspace={entryWorkspace} dirty={dirty} issues={issues}
+          refresh={[current.revision,current.publishedRevision,entryRefresh,planningRefresh,launchRefresh].join(":")} busy={busy||savingDraft} onStep={pilotGuideStep}/>):launch}
         <div className="es-connected-lower"><button className="es-secondary" onClick={()=>eventSetup("competition")}>Event settings</button>
           <button className="es-secondary" onClick={()=>chooseView("courts")}>Plan courts</button></div>
       </section>
