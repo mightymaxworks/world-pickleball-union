@@ -1,3 +1,4 @@
+import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { approvedHostEvent } from "@/lib/events/host-onboarding";
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
 import { isEventId } from "@/lib/events/model";
@@ -86,6 +87,7 @@ export async function POST(request:Request) {
         const settings=parseRegistrationSetup(item.settings);
         if(!isEventId(divisionId)||seen.has(divisionId)||!settings||typeof revision!=="number"||!Number.isSafeInteger(revision)||revision<0)
           return controlError(422,"Check the selected divisions, fees, closing time and contact fields.");
+        if(isManagedPilotEvent(event.id)&&settings.amount!==0)return controlError(422,"The organiser pilot supports free entries only.");
         if(!eligible.has(divisionId)||body.eventRevision!==event.revision)
           return controlError(409,"Save the latest division rules before updating registration settings.");
         seen.add(divisionId);changes.push({divisionId,revision,settings});
@@ -118,6 +120,7 @@ export async function POST(request:Request) {
       if(!setup||setup.revision!==body.setupRevision)return controlError(409,"Save or refresh the registration settings before opening entries.");
       const input=parseRegistrationInput(setup.settings);
       if(!input)return controlError(422,"Add a future closing time and a valid contact email. Paid entry also needs a fee of at least 0.50 and cancellation terms.");
+      if(isManagedPilotEvent(event.id)&&input.amount!==0)return controlError(422,"The organiser pilot supports free entries only.");
       const cfg=checkoutConfig();
       const state=await openRegistration(account,event.id,body.division,input,cfg?.origin===new URL(request.url).origin?cfg.host:null,setup.revision);
       if(state!=="ok")return controlError(422,state==="payments"?"Paid checkout is not enabled for this organisation.":

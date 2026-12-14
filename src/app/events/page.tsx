@@ -47,10 +47,11 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
         <p className="wpe-kicker">Run your event with WPU</p>
         <h2>Host a tournament</h2>
         <p>Use WPU’s free tournament management tools for registration, draws, scheduling and results.</p>
-        <div className="wpe-actions"><Link className="wpe-button wpe-primary" href={account?"/event-studio":studioRegistration}>
+        <div className="wpe-actions"><Link className="wpe-button wpe-primary" href="/workspaces/organiser-application">Become a tournament organiser</Link>
+          <Link className="wpe-button" href={account?"/event-studio":studioRegistration}>
           {account?"Open Event Studio":"Create a free WPU account"}</Link>
           {!account&&<Link className="wpe-inline" href="/join?mode=login&from=event-studio">Already have an account? Sign in</Link>}</div>
-        <p className="wpe-muted">You’ll need organiser access to run tournaments.</p>
+        <p className="wpe-muted">Apply once for organiser access. Already approved? Open Event Studio to create a tournament.</p>
       </article>
       <article className="wpe-panel wpe-stack">
         <p className="wpe-kicker">Already running your event?</p>

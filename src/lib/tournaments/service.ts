@@ -4,7 +4,7 @@ import { readRallyEvent,replayRallies,type RallyLog } from "./rally-score.ts";
 import { currentStage } from "../team-events/tournament.ts";
 import { deserializePrivateRun } from "../team-events/private-run.ts";
 import { slotName } from "../team-events/fixture.ts";
-import {isTournamentTestEvent,isAcceptanceEvent,acceptanceEventIds} from "../events/tournament-test-event.ts";
+import {isTournamentTestEvent,isAcceptanceEvent,acceptanceEventIds,pilotEventSQL} from "../events/tournament-test-event.ts";
 import {retainWalkoverTime,walkoverTooEarly} from "./court-recovery.ts";
 import { recommendOnTimeline,recommendOpenCourt,venueMinute,type AdvisoryMatch } from "../scheduling/court-recommendations.ts";
 import { eventBookingPlayers } from "../scheduling/event-booking-players.ts";
@@ -1075,7 +1075,7 @@ export async function passportSportingRecord(account:string):Promise<SportingRec
     JOIN json_each(x.state_json,'$.pairs') pos ON json_extract(pos.value,'$.id')=t.id
     LEFT JOIN wpu_tournament_run_audit audit ON audit.event_id=x.event_id AND audit.division_id=x.division_id
       AND audit.revision=x.public_revision AND audit.action='publish'
-    WHERE account.id=? AND e.id NOT IN (SELECT value FROM json_each(?)) AND account.status='active' AND (r.kind='singles' OR partner.id IS NOT NULL) AND x.public_json IS NOT NULL AND e.published_json IS NOT NULL AND o.status='verified'
+    WHERE account.id=? AND e.id NOT IN (SELECT value FROM json_each(?)) AND NOT ${pilotEventSQL("e.id")} AND account.status='active' AND (r.kind='singles' OR partner.id IS NOT NULL) AND x.public_json IS NOT NULL AND e.published_json IS NOT NULL AND o.status='verified'
     ORDER BY r.event_date DESC,audit.recorded_at DESC,e.slug,x.division_id`,[account,JSON.stringify(acceptanceEventIds())]);
   for(const row of rows){
     const index=Number(row.pair_index);

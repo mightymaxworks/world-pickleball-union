@@ -1,4 +1,4 @@
-import {acceptanceEventIds} from "../events/tournament-test-event.ts";
+import {acceptanceEventIds,pilotEventSQL} from "../events/tournament-test-event.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { dateKey, externalLink, type Listing } from "./model.ts";
@@ -23,7 +23,7 @@ export async function calendar(from:string,to:string):Promise<Listing[]> {
  COALESCE(json_array_length(e.published_json,'$.programme.divisions'),0) compete,
  EXISTS(SELECT 1 FROM wpu_event_registration r WHERE r.event_id=e.id AND r.paused=0 AND r.closes_at>?) open
  FROM wpu_studio_events e JOIN wpu_organisations o ON o.id=e.organisation_id
- WHERE ${publicScope} AND e.id NOT IN (SELECT value FROM json_each(?)) AND date BETWEEN ? AND ? ORDER BY date,e.slug`,[Math.floor(Date.now()/1000),JSON.stringify(acceptanceEventIds()),from,to]);
+ WHERE ${publicScope} AND e.id NOT IN (SELECT value FROM json_each(?)) AND NOT ${pilotEventSQL("e.id")} AND date BETWEEN ? AND ? ORDER BY date,e.slug`,[Math.floor(Date.now()/1000),JSON.stringify(acceptanceEventIds()),from,to]);
   const external=queryD1(`SELECT id,title,event_date,venue,event_type,website,registration_open,cover IS NOT NULL has_cover FROM wpu_community_listings WHERE state='approved'
     AND event_date BETWEEN ? AND ? ORDER BY event_date,id`,[from,to]).catch(async error=>{
     if(!(error instanceof Error)||!error.message.includes("no such column: cover"))throw error;

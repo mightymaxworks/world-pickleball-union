@@ -40,8 +40,9 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
     : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} initialEventId={typeof query.event==="string"?query.event:undefined} initialLive={query.step==="live"} connected guided privateTeamCourts={sharedCourtsEnabled()} privateTeamSetup={privateTeamPilotEnabled()} tournamentTestEvent={tournamentTestEventId()}/>
     : state.onboarding ? <HostSetup initial={state.draft}/>
     : <section className="es-gate"><p className="es-kicker">Organiser access</p><h1>No workspace assigned.</h1>
-      <p>Your WPU account is ready. If you have been invited to host, check that you are signed in with the invited account. Otherwise, you can send WPU an enquiry about hosting.</p>
-      <Link className="es-primary" href="/competitions#competition-interest">Ask about hosting</Link>
+      <p>Apply once to become a WPU tournament organiser. If you’ve already applied, use the same page to check your status.</p>
+      <Link className="es-primary" href="/workspaces/organiser-application">Become a tournament organiser</Link>
+      <Link className="es-secondary" href="/competitions#competition-interest">Ask about hosting</Link>
       <Link className="es-secondary" href="/passport">Go to Player Passport</Link></section>;
   const publicGate=state.status==="signed-out";
   return <>{publicGate?<SiteHeader/>:<StudioBrand/>}
