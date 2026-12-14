@@ -2,32 +2,44 @@
 
 import { useState,type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { displayDate } from "@/lib/events/model";
 import type { OrganiserApplication } from "@/lib/events/organiser-applications";
 
 export default function OrganiserQueue({items}:{items:OrganiserApplication[]}){
   const router=useRouter();
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[decided,setDecided]=useState<string[]>([]);
+  const [selected,setSelected]=useState("");
+  const [approved,setApproved]=useState(false);
   const rows=items.filter(item=>!decided.includes(item.id+":"+item.revision));
+  const current=rows.find(row=>row.id===selected)??rows[0];
   async function submit(e:FormEvent<HTMLFormElement>,row:OrganiserApplication){
     e.preventDefault();const form=e.currentTarget,fields=new FormData(form);
     const decision=((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement)?.value;
-    setBusy(true);setNotice("");
+    setBusy(true);setNotice("");setApproved(false);
     try{
       const response=await fetch("/api/workspaces/organiser-applications",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({id:row.id,revision:row.revision,decision,note:fields.get("note")})});
       if(!response.ok)throw Error((await response.json()).error);
       setDecided(old=>[...old,row.id+":"+row.revision]);
+      setApproved(decision==="approve");
       setNotice(
-        decision==="approve"?"Organiser approved. See Approved organisers below. Duplicate requests on the same WPU identity are cleared from the review queue.":
+        decision==="approve"?"Organiser approved. Duplicate requests on the same WPU identity are cleared from the review queue.":
         decision==="changes"?"Changes requested. The applicant can update their application.":"Application declined.");
       router.refresh();
     }catch(err){setNotice(err instanceof Error?err.message:"Could not save the decision.");}
     finally{setBusy(false);}
   }
   return <>
-    {notice&&<p className="wpe-notice" role="status">{notice}</p>}
+    {notice&&<div className="wpe-notice"><p role="status">{notice}</p>{approved&&<Link className="wpe-inline" href="/workspaces/tournament-admin?view=approved">View approved organisers</Link>}</div>}
     {!rows.length&&<p>No organiser applications waiting.</p>}
-    {rows.map(row=><section className="wpe-panel wpe-stack" key={row.id+":"+row.revision}>
+    {!!rows.length&&<div className="wta-queue">
+      <nav className="wta-review-list" aria-label="Applications waiting for review">
+        {rows.map(row=><button className="wpe-button" type="button" key={row.id} disabled={busy} aria-pressed={current?.id===row.id} onClick={()=>setSelected(row.id)}>
+          <span>{row.name}</span>{row.updated&&<small>{displayDate(row.updated.slice(0,10))}</small>}
+        </button>)}
+      </nav>
+      {current&&[current].map(row=><section className="wpe-panel wpe-stack wta-enquiry" key={row.id+":"+row.revision}>
       <h3>{row.name}</h3><p className="wpe-muted">{row.kind==="individual"?"Individual organiser":"Organisation"}{row.enquiry?" · Includes a linked competition enquiry":""}</p>
       <p className="wta-message">{row.proposal}</p>
       <form className="wpe-form" onSubmit={e=>void submit(e,row)}>
@@ -39,5 +51,6 @@ export default function OrganiserQueue({items}:{items:OrganiserApplication[]}){
         </div>
       </form>
     </section>)}
+    </div>}
   </>;
 }

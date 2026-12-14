@@ -1,3 +1,5 @@
+import * as testEvent from "../src/lib/events/tournament-test-event.ts";
+import * as managedPilot from "../src/lib/events/managed-pilot.ts";
 import * as rehearsalDraft from "../src/lib/rehearsal/draft.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,6 +22,8 @@ const exports={};
 vm.runInNewContext(outputText,{
  exports,
  require(id){
+   if(id==="@/lib/events/tournament-test-event")return testEvent;
+   if(id==="@/lib/events/managed-pilot")return managedPilot;
    if(id==="@/lib/events/model") return model;
    if(id==="@/lib/rehearsal/draft") return rehearsalDraft;
    if(id==="@/lib/events/competition") return competition;
@@ -45,4 +49,12 @@ test("multiple eligible hosting workspaces show a labelled picker",()=>{
  assert.match(html,/<select id="es-organisation">/);
  assert.match(html,/<option value="wpu" selected="">World Pickleball Union<\/option>/);
  assert.match(html,/<option value="bhutan">Bhutan Federation<\/option>/);
+});
+
+test("the selected approved workspace shows its own guided home without a preselected event",()=>{
+ const pilot={id:testEvent.pilotOrganiserPrefix+"club",name:"New Pilot Club"};
+ const html=renderToStaticMarkup(createElement(exports.default,{organisations:[WPU,pilot],initialOrganisationId:pilot.id,initialEvents:[]}));
+ assert.match(html,/<h1>Your organiser dashboard<\/h1>/);
+ assert.match(html,/Create your first tournament/);
+ assert.doesNotMatch(html,/Other event types/);
 });

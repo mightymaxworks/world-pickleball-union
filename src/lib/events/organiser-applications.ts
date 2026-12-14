@@ -13,7 +13,7 @@ const matchesEnquiry=(id:string)=>`EXISTS(SELECT 1 FROM wpu_auth_emails m WHERE 
 const clean=(x:unknown,max:number)=>typeof x==="string"&&x.trim().length<=max&&!/[\u0000-\u0008\u000b-\u001f\u007f]/.test(x)?x.trim():"";
 const note=(x:unknown)=>clean(x,500);
 const compact=(r:Record<string,unknown>)=>({id:String(r.account_id),revision:Number(r.revision),state:String(r.state),
-  kind:String(r.organiser_kind),name:String(r.organiser_name),proposal:String(r.proposal),note:String(r.decision_note??""),
+  updated:String(r.updated_at??""),kind:String(r.organiser_kind),name:String(r.organiser_name),proposal:String(r.proposal),note:String(r.decision_note??""),
   enquiry:typeof r.enquiry_id==="string"?r.enquiry_id:null});
 export type OrganiserApplication=ReturnType<typeof compact>;
 

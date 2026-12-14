@@ -749,3 +749,8 @@
 .es-publication-status{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .85rem;padding:.55rem .75rem;margin-bottom:.6rem;border:1px solid var(--es-line);border-radius:.6rem;background:var(--es-pale)}
 .es-publication-status a{text-decoration:underline;font-weight:700;min-height:44px;display:inline-flex;align-items:center;color:var(--es-ink)}
 .es-publication-status small{color:#46576b}
+
+.es-pilot-steps{line-height:1.55}
+.es-pilot-steps ol{margin-block:.5rem;padding-inline-start:1.5rem}
+.es-pilot-steps li+li{margin-top:.4rem}
+.es-pilot-steps summary{cursor:pointer;font-weight:750;padding-block:.65rem}

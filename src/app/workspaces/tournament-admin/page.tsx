@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { signedInAccount } from "@/lib/control/http";
 import { competitionEnquiries,hostOnboardingReady,pendingHosts,tournamentDashboardReviewer } from "@/lib/events/host-onboarding";
 import {approvedOrganisers,organiserApplicationsReady,pendingOrganiserApplications} from "@/lib/events/organiser-applications";
+import LegacySection from "./legacy-section";
 import OrganiserQueue from "./organiser-queue";
 import { displayDate } from "@/lib/events/model";
 import { workspaceSignIn } from "@/lib/public-paths";
@@ -35,49 +36,51 @@ export default async function TournamentAdmin({searchParams}:PageProps<"/workspa
   const q=await searchParams;
   const pageNumber=(raw:unknown)=>typeof raw==="string"&&/^[1-9][0-9]{0,3}$/.test(raw)?Number(raw):1;
   const page=pageNumber(q.enquiries),approvedPage=pageNumber(q.approved);
-  const [ready,organiserReady,enquiries]=await Promise.all([
-    hostOnboardingReady().catch(()=>false),
-    organiserApplicationsReady().catch(()=>false),
-    competitionEnquiries(reviewer,page).catch(()=>null),
+  const sections=[["review","Needs review"],["approved","Approved organisers"],["enquiries","Competition enquiries"],["history","Earlier pilot"]] as const;
+  const view=sections.some(([key])=>q.view===key)?q.view:q.approved?"approved":q.enquiries?"enquiries":"review";
+  const base="/workspaces/tournament-admin";
+  const [ready,organiserReady,enquiries,approved]=await Promise.all([
+    view==="history"&&hostOnboardingReady().catch(()=>false),
+    view==="review"&&organiserApplicationsReady().catch(()=>false),
+    view==="enquiries"?competitionEnquiries(reviewer,page).catch(()=>null):null,
+    view==="approved"?approvedOrganisers(reviewer,approvedPage).catch(()=>null):null,
   ]);
-  const [hosts,applications,approved]=await Promise.all([ready?pendingHosts(reviewer).catch(()=>null):[],
-    organiserReady?pendingOrganiserApplications(reviewer).catch(()=>null):[],
-    approvedOrganisers(reviewer,approvedPage).catch(()=>null)]);
-  const pageLink=(n:number)=>"/workspaces/tournament-admin"+(n>1?"?enquiries="+n:"")+"#competition-enquiries";
-  const rosterLink=(n:number)=>"/workspaces/tournament-admin"+(n>1?"?approved="+n:"")+"#approved-organisers";
+  const [hosts,applications]=await Promise.all([ready?pendingHosts(reviewer).catch(()=>null):[],
+    organiserReady?pendingOrganiserApplications(reviewer).catch(()=>null):[]]);
+  const pageLink=(n:number)=>base+"?view=enquiries&enquiries="+n;
+  const rosterLink=(n:number)=>base+"?view=approved&approved="+n;
   return <PublicShell><AdminHeading/>
-    <nav className="wpe-actions wpe-nav" aria-label="Tournament admin sections">
-      <a className="wpe-button wpe-primary" href="#organiser-applications">Organiser applications</a>
-      <a className="wpe-button" href="#approved-organisers">Approved organisers</a>
-      <a className="wpe-button" href="#competition-enquiries">Competition enquiries</a>
+    <LegacySection/>
+    <nav className="wpe-actions wpe-nav wta-navigation" aria-label="Tournament admin sections">
+      {sections.map(([key,label])=><Link key={key} className={"wpe-button"+(view===key?" wpe-primary":"")}
+        href={base+"?view="+key} aria-current={view===key?"page":undefined}>{label}</Link>)}
     </nav>
-    <section className="wta-section wpe-stack" id="organiser-applications" aria-labelledby="wta-organisers">
+    {view==="review"&&<section className="wta-section wpe-stack" id="organiser-applications" aria-labelledby="wta-organisers">
       <div className="wpe-panel wpe-stack">
         <h2 id="wta-organisers">Organiser applications</h2>
-        <p>Any verified WPU member can apply. Approval unlocks an Event Studio workspace. The organiser creates their own tournament after approval.</p>
+        <p>Review requests for Event Studio access. Approval gives the organiser their own workspace and does not create or publish a tournament.</p>
         <p><Link className="wpe-inline" href="/workspaces/organiser-application">Organiser application link</Link></p>
         {!organiserReady&&<p className="wpe-notice">Organiser applications are not available yet.</p>}
         {applications===null&&<p role="status">Organiser applications couldn’t be loaded. Try refreshing the page.</p>}
       </div>
       {organiserReady&&applications!==null&&<OrganiserQueue items={applications}/>}
-    </section>
-    {(!organiserReady||ready)&&<details className="wpe-filter-box" id="host-applications"><summary>Earlier first-host pilot requests</summary>
-      <p>The older pilot reviewed a specific draft. New organisers should use the application above.</p>
+    </section>}
+    {view==="history"&&<section className="wpe-panel wpe-stack wta-section" id="host-applications">
+      <h2>Earlier first-host pilot requests</h2>
+      <p>These older requests were for specific draft events. New applications are reviewed under Needs review.</p>
       {!ready?<p role="status">Host applications are not open yet.</p>:
         hosts===null?<p role="status">Earlier requests couldn’t be loaded.</p>:<ReviewHosts items={hosts} endpoint="/api/workspaces/tournament-admin" branded/>}
-    </details>}
-    <section className="wta-section wpe-stack" id="approved-organisers" aria-labelledby="wta-approved">
+    </section>}
+    {view==="approved"&&<section className="wta-section wpe-stack" id="approved-organisers" aria-labelledby="wta-approved">
       <div className="wpe-panel wpe-stack">
         <h2 id="wta-approved">Approved organisers</h2>
         <p>People approved through Tournament admin, including the earlier first-host pilot. Access status reflects whether their account can still use the approved workspace.</p>
         {approved===null?<p role="status">The approved list couldn’t be loaded. Try refreshing the page.</p>:
           !approved.rows.length?<p>{approvedPage===1?"No organisers approved yet.":"No approvals on this page."}</p>:null}
       </div>
-      {!!approved&&approved.rows.length>0&&<div className="wpe-card-grid">
-        {approved.rows.map(row=><article className="wpe-panel wpe-stack wta-enquiry" key={row.id}>
-          <h3>{row.workspace}</h3>
-          <p>{row.person}</p>
-          <p className="wpe-muted">Approved {displayDate(row.approved)}{row.legacy?" · Earlier first-host pilot":""}</p>
+      {!!approved&&approved.rows.length>0&&<div className="wpe-stack wta-approved-list">
+        {approved.rows.map(row=><article className="wpe-panel wta-approved-row wta-enquiry" key={row.id}>
+          <div><h3>{row.workspace}</h3><p>{row.person}</p><p className="wpe-muted">Approved {displayDate(row.approved)}{row.legacy?" · Earlier first-host pilot":""}</p></div>
           <p className="wpe-tag">{row.active?"Event Studio access active":"Event Studio access inactive"}</p>
         </article>)}
       </div>}
@@ -85,8 +88,8 @@ export default async function TournamentAdmin({searchParams}:PageProps<"/workspa
         {approvedPage>1&&<Link className="wpe-button" href={rosterLink(approvedPage-1)}>Newer approvals</Link>}
         {approved.hasMore&&approvedPage<9999&&<Link className="wpe-button" href={rosterLink(approvedPage+1)}>Older approvals</Link>}
       </nav>}
-    </section>
-    <section className="wta-section wpe-stack" id="competition-enquiries" aria-labelledby="wta-enquiries">
+    </section>}
+    {view==="enquiries"&&<section className="wta-section wpe-stack" id="competition-enquiries" aria-labelledby="wta-enquiries">
       <div className="wpe-panel wpe-stack">
         <h2 id="wta-enquiries">Competition enquiries</h2>
         <p>These came through the public Competition Interest form. Share the organiser application link. They can link the enquiry after signing in with its verified email. An enquiry alone does not grant access.</p>
@@ -110,6 +113,6 @@ export default async function TournamentAdmin({searchParams}:PageProps<"/workspa
         {page>1&&<Link className="wpe-button" href={pageLink(page-1)}>Newer enquiries</Link>}
         {page*20<enquiries.total&&page<9999&&<Link className="wpe-button" href={pageLink(page+1)}>Older enquiries</Link>}
       </nav>}
-    </section>
+    </section>}
   </PublicShell>;
 }

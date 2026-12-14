@@ -31,8 +31,8 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   env.WPU_SELF_SERVE_HOSTING_PASSPORTS="invalid, "+identity.code.toLowerCase()+" ";
   env.WPU_SELF_SERVE_HOSTING_ENABLED="false";
   await request(api,{cookie:host.cookie,status:404});
-  const pausedDashboard=(await request(dashboardPage,{cookie:staff})).data;
-  assert.match(pausedDashboard,/Host applications are not open yet/);
+  const pausedDashboard=(await request(dashboardPage+"?view=enquiries",{cookie:staff})).data;
+  assert.match((await request(dashboardPage+"?view=history",{cookie:staff})).data,/Host applications are not open yet/);
   assert.match(pausedDashboard,/Competition enquiries/);
   assert.match(pausedDashboard.replaceAll("<!-- -->",""),/1 pending enquiry/);
   assert.match(pausedDashboard,/Fictional East Coast enquiry/);
@@ -56,7 +56,7 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   assert.deepEqual(guarded,[candidate]);
   assert.equal(candidate.draft.title,fields.title);
   assert.equal(guarded.length,1,"public enquiries must never become approvable host applications");
-  assert.match((await request(dashboardPage,{cookie:staff})).data,/First Host Test/);
+  assert.match((await request(dashboardPage+"?view=history",{cookie:staff})).data,/First Host Test/);
   const payload=(decision,revision)=>({id:candidate.id,revision,decision,note:"Fictional venue check."});
   await request(dashboard,{cookie:host.cookie,status:403,body:payload("approve",2)});
   const [reviewer]=await query("SELECT id FROM wpu_role_assignments WHERE role='wpu_admin' AND scope_type='global' AND revoked_at IS NULL");
@@ -103,8 +103,8 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:false});
 }
 
-export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed}){
-  const division={...newDivision("singles",randomUUID(),[]),format:"round-robin",capacity:8};
+export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles"}){
+  const division={...newDivision(category,randomUUID(),[]),format:"round-robin",capacity:8};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
   if(!managed)globalThis[Symbol.for("__cloudflare-context__")].env.WPU_HOST_ACCEPTANCE_EVENT_ID=event.id;
   await request("/api/event-studio",{cookie:host.cookie,body:{action:"publish",id:event.id,revision:updated.revision}});
@@ -128,7 +128,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   assert.ok(choices.some(c=>c.id===division.id&&c.entrantKind==="singles"));
   let firstPlayer;
   for(const n of [1,2,3]){
-    const {cookie}=await signIn("host-entrant-"+n,"Test Entrant "+n,64+n);
+    const {cookie}=await signIn("host-entrant-"+n,"Test Entrant "+n,category==="womens-singles"?65+(n-1)*2:64+n);
     firstPlayer??=cookie;
     const entry={event:event.slug,division:division.id};
     await request("/api/events/entries",{cookie,body:{...entry,action:"birthDate",birthDate:"1990-01-01"}});

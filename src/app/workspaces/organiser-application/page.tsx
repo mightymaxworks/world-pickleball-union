@@ -27,7 +27,7 @@ export default async function OrganiserApplicationPage(){
     {!ready?<p className="wpe-notice">Organiser applications are not available yet.</p>:
       !account?<OrganiserAccess/>:
       organisations.length?<section className="wpe-panel wpe-stack"><h2>Your workspace is ready</h2>
-        <p>You don’t need to apply again to create another tournament.</p><div><Link href="/event-studio" className="wpe-button wpe-primary">Open Event Studio</Link></div></section>:
+        <p>Open your organiser dashboard to create your own tournament or continue a saved draft. You don’t need to apply again.</p><div><Link href="/event-studio?workspace=mine" className="wpe-button wpe-primary">Open my Event Studio</Link></div></section>:
       application?.state==="approved"?<section className="wpe-panel wpe-stack"><h2>Workspace access unavailable</h2><p>Contact WPU if you believe your organiser access should still be active.</p></section>:
       covered?<section className="wpe-panel wpe-stack"><h2>Organiser approval already exists</h2>
         <p>This WPU identity already has an organiser approval or workspace. Sign in with the account that was approved. Any duplicate requests are no longer waiting for review.</p></section>:

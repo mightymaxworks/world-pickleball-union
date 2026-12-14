@@ -89,12 +89,28 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   assert.equal(organisations.length,1);
   assert.deepEqual(events,[]);
   assert.match((await request(app,{cookie:host.cookie})).data,/Your workspace is ready/);
-  const adminPage=(await request(page,{cookie:staff})).data;
+  const studioHome=(await request("/event-studio?workspace=mine",{cookie:host.cookie})).data;
+  assert.match(studioHome,/Your organiser dashboard/);
+  assert.match(studioHome,/Create your first tournament/);
+  assert.match(studioHome,/From first draft to final results/);
+  assert.doesNotMatch(studioHome,/Other event types/);
+  const needsReview=(await request(page+"?view=review",{cookie:staff})).data;
+  assert.match(needsReview,/No organiser applications waiting/);
+  assert.doesNotMatch(needsReview,/Event Studio access active|Unrelated private enquiry|Duplicate linked organiser request/);
+  const adminPage=(await request(page+"?view=approved",{cookie:staff})).data;
   assert.match(adminPage,/Approved organisers/);
   assert.match(adminPage,/Event Studio access active/);
   assert.match(adminPage,/New Operations Test Club/);
   assert.doesNotMatch(adminPage,/Duplicate linked organiser request|Duplicate earlier first host request|Carry-over enquiry/);
-  assert.match(adminPage,/Unrelated private enquiry/);
+  assert.doesNotMatch(adminPage,/Unrelated private enquiry/);
+  const enquiries=(await request(page+"?view=enquiries",{cookie:staff})).data;
+  assert.match(enquiries,/Unrelated private enquiry/);
+  assert.doesNotMatch(enquiries,/Carry-over enquiry|Event Studio access active/);
+  assert.doesNotMatch((await request(page+"?view=approved",{cookie:other.cookie})).data,/New Operations Test Club/);
+  if(process.env.WPU_QA_PILOT_BROWSER==="1"||process.env.WPU_QA_ORGANISER_SIGNIN_BROWSER==="1"){
+    const {verifyGuidedPilotBrowser}=await import("./guided-pilot-browser.mjs");
+    await verifyGuidedPilotBrowser({base,host,staff});
+  }
   assert.match((await request(app,{cookie:alias.cookie})).data,/Organiser approval already exists/);
   await request(admin,{cookie:staff,status:409,body:{id:linked.id,revision:1,decision:"approve",note:"Cannot approve a duplicate."}});
   const [kept]=await query("SELECT state FROM wpu_organiser_application_audit WHERE account_id=? AND revision=1",linked.id);
@@ -110,7 +126,7 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
 
   const fields={title:"Verified Organiser Pilot Singles",date:new Date(Date.now()+9*86400000).toISOString().slice(0,10),venue:"Fictional Courts",timezone:"Asia/Singapore"};
   const draft={...emptyDraft(),...fields};
-  const draftWithWrongFormat={...draft,divisions:[newDivision("doubles",randomUUID(),[])]};
+  const draftWithWrongFormat={...draft,divisions:[{...newDivision("doubles",randomUUID(),[]),format:"round-robin"}]};
   const create=(d,cookie=host.cookie,status=201)=>request(studio,{cookie,status,body:{action:"create",organisation:organisations[0].id,draft:d}});
   await create(draft,other.cookie,404);
   const {data:{event}}=await create(draft);
@@ -119,6 +135,10 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   await request("/events/"+event.slug,{status:404});
   const {data:{event:wrong}}=await create(draftWithWrongFormat);
   await request(studio,{cookie:host.cookie,status:422,body:{action:"publish",id:wrong.id,revision:wrong.revision}});
+  const {data:{event:badDraw}}=await create({...draft,divisions:[{...newDivision("womens-singles",randomUUID(),[]),format:"pools"}]});
+  await request(studio,{cookie:host.cookie,status:422,body:{action:"publish",id:badDraw.id,revision:badDraw.revision}});
+  const {data:{event:mens}}=await create({...draft,divisions:[{...newDivision("mens-singles",randomUUID(),[]),format:"round-robin"}]});
+  await request(studio,{cookie:host.cookie,body:{action:"publish",id:mens.id,revision:mens.revision}});
   const [otherId]=await query(`SELECT a.id,p.public_player_code code FROM wpu_accounts a
     JOIN wpu_player_profiles p ON p.person_id=a.person_id JOIN wpu_auth_emails e ON e.account_id=a.id
     WHERE e.email_normalized='uninvited-applicant@solo.wpu.test'`);
@@ -127,6 +147,6 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   await request(admin,{cookie:staff,body:{id:otherId.id,revision:1,decision:"decline",note:"Fictional decline."}});
   assert.match((await request(app,{cookie:other.cookie})).data,/Application declined/);
   assert.deepEqual((await request(studio,{cookie:other.cookie})).data.organisations,[]);
-  await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:true});
+  await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:true,category:"womens-singles"});
   console.log("Verified email-first sign-in and registration, open applications for verified accounts, matched enquiry, explicit approval, and an unlisted singles lifecycle.");
 }
