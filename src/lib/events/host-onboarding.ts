@@ -28,9 +28,21 @@ export async function hostOnboardingReady(){
   return hostOnboardingEnabled()&&(await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_tournament_hosts','wpu_tournament_host_audit')"))[0]?.n===2;
 }
 const active=(id:string)=>`EXISTS(SELECT 1 FROM wpu_accounts a JOIN wpu_auth_emails h ON h.account_id=a.id AND h.verified_at IS NOT NULL WHERE a.id=${id} AND a.status='active')`;
+// The controlled WPU Event Studio release identifies its nominated operations
+// account by these active appointments. This is host-review access only.
+const tournamentReviewGrant=`(
+  EXISTS(SELECT 1 FROM wpu_role_assignments r WHERE r.account_id=a.id AND r.role='wpu_admin'
+    AND r.scope_type='global' AND r.revoked_at IS NULL)
+  OR (
+    EXISTS(SELECT 1 FROM wpu_organisation_intake_reviewers i WHERE i.account_id=a.id AND i.revoked_at IS NULL)
+    AND EXISTS(SELECT 1 FROM wpu_federation_publishers p WHERE p.account_id=a.id AND p.revoked_at IS NULL)
+    AND EXISTS(SELECT 1 FROM wpu_role_assignments r JOIN wpu_organisations o ON o.id=r.scope_id
+      WHERE r.account_id=a.id AND r.role='organiser' AND r.scope_type='organisation' AND r.revoked_at IS NULL
+      AND o.status='verified' AND lower(trim(o.name)) IN ('world pickleball union','world pickleball union (wpu)'))
+  )
+)`;
 const authorised=`EXISTS(SELECT 1 FROM wpu_accounts a JOIN wpu_auth_emails h ON h.account_id=a.id AND h.verified_at IS NOT NULL
-  JOIN wpu_role_assignments r ON r.account_id=a.id AND r.role='wpu_admin' AND r.scope_type='global' AND r.revoked_at IS NULL
-  WHERE a.id=? AND a.status='active' AND h.email_normalized=?)`;
+  WHERE a.id=? AND a.status='active' AND h.email_normalized=? AND ${tournamentReviewGrant})`;
 type Reviewer={account:string;email:string};
 /** Application dashboard identity for tournament approvals only.
  * The email is taken from the signed-in account, never from a request parameter.
@@ -38,10 +50,8 @@ type Reviewer={account:string;email:string};
 export async function tournamentDashboardReviewer(account:string):Promise<Reviewer|null>{
   const [row]=await queryD1(`SELECT h.email_normalized FROM wpu_accounts a
     JOIN wpu_auth_emails h ON h.account_id=a.id AND h.verified_at IS NOT NULL
-    WHERE a.id=? AND a.status='active' AND EXISTS(
-      SELECT 1 FROM wpu_role_assignments r WHERE r.account_id=a.id AND r.role='wpu_admin'
-      AND r.scope_type='global' AND r.revoked_at IS NULL
-    ) ORDER BY h.email_normalized LIMIT 1`,[account]);
+    WHERE a.id=? AND a.status='active' AND ${tournamentReviewGrant}
+    ORDER BY h.email_normalized LIMIT 1`,[account]);
   return typeof row?.email_normalized==="string"?{account,email:row.email_normalized}:null;
 }
 export async function canReviewHosts(reviewer:Reviewer){

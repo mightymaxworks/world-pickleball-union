@@ -9,7 +9,7 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await request(api,{status:401});
   await request(dashboard,{status:401});
   await request(dashboard,{cookie:outsider.cookie,accessToken:staffToken,status:403});
-  await request(dashboardPage,{cookie:outsider.cookie,status:404});
+  assert.match((await request(dashboardPage,{cookie:outsider.cookie})).data,/does not have tournament approval access/);
   assert.doesNotMatch((await request("/workspaces",{cookie:outsider.cookie})).data,/Tournament admin/);
   assert.match((await request("/workspaces",{cookie:staff})).data,/Tournament admin/);
   const [identity]=await query(`SELECT a.id AS account_id,p.public_player_code AS code FROM wpu_auth_emails e
@@ -50,7 +50,27 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await query("UPDATE wpu_role_assignments SET revoked_at=datetime('now') WHERE id=?",reviewer.id);
   await request(dashboard,{cookie:staff,status:403,body:payload("approve",2)});
   await query("UPDATE wpu_role_assignments SET revoked_at=NULL WHERE id=?",reviewer.id);
-  const decide=(decision,revision,status=200)=>request(dashboard,{cookie:staff,status,body:payload(decision,revision)});
+  const operator=await signIn("wpu-operations","WPU Operations",75);
+  const [operatorId]=await query("SELECT account_id FROM wpu_auth_emails WHERE email_normalized='wpu-operations@solo.wpu.test'");
+  const id=operatorId.account_id;
+  await query("INSERT INTO wpu_organisation_intake_reviewers(account_id) VALUES(?)",id);
+  await query("INSERT INTO wpu_federation_publishers(account_id) VALUES(?)",id);
+  // Two independent staff grants or an unrelated organising workspace do not suffice.
+  await request(dashboard,{cookie:operator.cookie,status:403});
+  const club=randomUUID();
+  await query("INSERT INTO wpu_organisations(id,name,status,organisation_type) VALUES(?,'Other test club','verified','tournament_organiser')",club);
+  const grant=randomUUID();
+  await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) VALUES(?,?,'organiser','organisation',?)",grant,id,club);
+  await request(dashboard,{cookie:operator.cookie,status:403});
+  const wpuOrg=randomUUID();
+  await query("INSERT INTO wpu_organisations(id,name,status,organisation_type) VALUES(?,'World Pickleball Union','verified','international')",wpuOrg);
+  await query("UPDATE wpu_role_assignments SET scope_id=? WHERE id=?",wpuOrg,grant);
+  assert.match((await request("/workspaces",{cookie:operator.cookie})).data,/Tournament admin/);
+  assert.deepEqual((await request(dashboard,{cookie:operator.cookie})).data.hosts,[candidate]);
+  await query("UPDATE wpu_federation_publishers SET revoked_at=datetime('now') WHERE account_id=?",id);
+  await request(dashboard,{cookie:operator.cookie,status:403,body:payload("approve",2)});
+  await query("UPDATE wpu_federation_publishers SET revoked_at=NULL WHERE account_id=?",id);
+  const decide=(decision,revision,status=200)=>request(dashboard,{cookie:operator.cookie,status,body:payload(decision,revision)});
   await decide("changes",2);
   assert.equal((await request(api,{cookie:host.cookie})).data.draft.state,"changes");
   await save("request",3);

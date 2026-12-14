@@ -7,7 +7,7 @@ async function scope(){
   const account=await signedInAccount();
   if(!account)return controlError(401,"Sign in to WPU first.");
   const reviewer=await tournamentDashboardReviewer(account);
-  if(!reviewer)return controlError(403,"WPU tournament administrator access is required.");
+  if(!reviewer)return controlError(403,"Your WPU account does not have tournament approval access.");
   if(!await hostOnboardingReady())return controlError(409,"Host applications are not open yet.");
   return reviewer;
 }
