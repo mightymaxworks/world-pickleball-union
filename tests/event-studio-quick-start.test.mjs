@@ -1,3 +1,5 @@
+import * as testEvent from "../src/lib/events/tournament-test-event.ts";
+import * as managedPilot from "../src/lib/events/managed-pilot.ts";
 import * as rehearsalDraft from "../src/lib/rehearsal/draft.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -39,6 +41,8 @@ test("beginner flow requests only a private draft, then shows the event overview
   },
   require(id){
    if(id==="react")return mockReact;
+   if(id==="@/lib/events/tournament-test-event")return testEvent;
+   if(id==="@/lib/events/managed-pilot")return managedPilot;
    if(id==="@/lib/events/model")return model;
    if(id==="@/lib/rehearsal/draft")return rehearsalDraft;
    if(id==="@/lib/events/workspace-guide")return workspaceGuide;
