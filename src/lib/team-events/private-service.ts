@@ -1,3 +1,4 @@
+import { matchDay } from "../tournaments/match-day.ts";
 import { isTournamentTestEvent } from "../events/tournament-test-event.ts";
 import { buildTeamResult } from "./publication.ts";
 import { playerDetails } from "../entries/external-csv.ts";
@@ -46,7 +47,9 @@ async function load(account:string,event:string):Promise<Context>{
 async function runView(account:string,event:string,state:PrivateRun,ctx:Context,revision=ctx.revision){
   const actor=ctx.actor;
   const division=isTournamentTestEvent(event)?ctx.teamDivision:undefined;
-  const view={...privateView(state,actor),...(division&&actor.organiser?{publication:{
+  const base=privateView(state,actor);
+  const schedule=division&&base.viewer?await matchDay({account,role:"captain"}).catch(()=>null):undefined;
+  const view={...base,...(schedule?{matchDay:{rows:schedule.rows,timezone:schedule.timezone}}:{}),...(division&&actor.organiser?{publication:{
     revision:ctx.publicationRevision, division:division.id, slug:ctx.slug,
     current:ctx.publicationRevision===ctx.resultRevision,
     ready:!!buildTeamResult(state,{revision,replaces:ctx.publicationRevision,division:division.id,name:division.name,timezone:ctx.timezone}),

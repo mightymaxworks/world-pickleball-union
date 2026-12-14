@@ -606,3 +606,14 @@
 .es-wpu-header strong{font-family:var(--font-montserrat),sans-serif}
 .es-wpu-studio{background:#f5f7fb;color:var(--wpu-navy)}
 .es-wpu-studio .es-primary{background:var(--wpu-lime);color:var(--wpu-navy);border-color:var(--wpu-navy)}
+
+/* Shared read-only match-day times for the public, players and captains. */
+.wpu-match-day { padding: clamp(1rem, 4vw, 2rem); margin-block: 1rem; border: 1px solid #bac7d3; border-radius: .75rem; background: #fff; color: #142d55; }
+.wpu-match-day h2,.wpu-match-day h3 { margin-block: .7em .4em; }
+.wpu-match-times { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.wpu-match-times li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: .5rem 1rem; border: 1px solid #bac7d3; border-radius: .5rem; padding: .75rem; overflow-wrap: anywhere; }
+.wpu-match-times li span { display: block; }
+.wpu-match-times li p { grid-column: 1 / -1; margin: 0; color: #684508; }
+.wpu-venue-board { font-size: clamp(1.05rem, 2vw, 1.5rem); }
+.wpu-venue-board .wpu-match-times time { font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { .wpu-match-times li { grid-template-columns: 1fr; } }

@@ -99,6 +99,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
       };
     });
   });
+  let harbourRole=false;
   if(includeTeams&&isTournamentTestEvent(event)){
     const [team]=await queryD1(`SELECT s.revision,s.state_json,json_extract(d.value,'$.id') division_id,
       json_extract(d.value,'$.name') division_name,json_extract(e.published_json,'$.programme.timezone') timezone
@@ -108,7 +109,8 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
       WHERE e.id=? AND json_extract(d.value,'$.kind')='team' AND ${organiserPredicate("e.organisation_id")}
       AND (SELECT COUNT(*) FROM json_each(e.published_json,'$.programme.divisions') WHERE json_extract(value,'$.kind')='team')=1`,[event,account]);
     if(team){
-      const state=deserializePrivateRun(String(team.state_json));
+      const state=deserializePrivateRun(String(team.state_json)) as ReturnType<typeof deserializePrivateRun>&{harbourSeed?:string;harbourRole?:string};
+      harbourRole=!!state.harbourSeed&&!state.harbourRole;
       const stage=state.tournament&&currentStage(state.tournament);
       const slots=new Map(state.tournament?.fixtures.flatMap(f=>f.state.rules.slots.map(slot=>[f.id+"/"+slot.id,{f,slot}] as const)));
       const streams=organiserCourtBoard(teamBookings(state),state.streams);
@@ -134,7 +136,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
   }
   const basis=plan&&workspace&&rows.length&&rows.every(r=>Number(r.event_revision)===workspace.eventRevision)?
     courtPlanBasis(account,event,workspace.eventRevision,workspace.revision,rows):undefined;
-  return {matches,basis,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
+  return {matches,basis,harbourRole,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
 }
 
 /** Organiser-only snapshot. Identity keys stay on the server and are used only for conflict checks. */

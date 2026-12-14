@@ -7,7 +7,7 @@ import { canSanctionDivision, tierLabel } from "@/lib/events/sanction";
 import { describeEntry, divisionKinds, drawFormats } from "@/lib/events/competition";
 import { StartingScoreSummary } from "./starting-score";
 
-export default function PublicProgramme({event, spectator=false, preview=false, registrations=[], resultIds=[], slug, artwork, publicActions}: {event:PublicEvent; spectator?:boolean;preview?:boolean;registrations?:Registration[];resultIds?:string[];slug?:string;artwork?:ReactNode;publicActions?:ReactNode}) {
+export default function PublicProgramme({event, spectator=false, preview=false, registrations=[], resultIds=[], slug, artwork, publicActions,hasMatchDay=false}: {event:PublicEvent; spectator?:boolean;preview?:boolean;registrations?:Registration[];resultIds?:string[];slug?:string;artwork?:ReactNode;publicActions?:ReactNode;hasMatchDay?:boolean}) {
   const {programme,organiser,tiers}=event;
   const scheduled=publicProgramme(programme);
   return <article className="es-public-view">
@@ -52,14 +52,14 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
       </section>;})}</div>
       <p className="es-disclaimer">{preview?"This is a preview. Publishing does not open registration.":"Only the tiers shown as sanctioned are confirmed."}</p>
     </div>}
-    <div className="es-lineup-preview"><div className="es-preview-heading"><div><p className="es-kicker">{spectator ? "Plan your visit" : "One event · Different ways to join"}</p><h2>The lineup</h2></div><span>Local time · {programme.timezone}</span></div>
-      {!scheduled.activities.length && <p>{scheduled.divisions.length?"The schedule has not been announced.":"Scheduled activities will appear here."}</p>}
+    {(!hasMatchDay||!!scheduled.activities.length)&&<div className="es-lineup-preview"><div className="es-preview-heading"><div><p className="es-kicker">{spectator ? "Plan your visit" : "One event · Different ways to join"}</p><h2>The lineup</h2></div><span>Local time · {programme.timezone}</span></div>
+      {!scheduled.activities.length && !hasMatchDay && <p>{scheduled.divisions.length?"The schedule has not been announced.":"Scheduled activities will appear here."}</p>}
       <div className="es-public-cards">{scheduled.activities.map(activity=><section key={activity.id} className={"es-kind-"+activity.kind}>
         <p className="es-kicker">{activity.time} · {kinds[activity.kind].label}</p>
         <h3>{activity.title}</h3>{activity.location && <p>{activity.location}</p>}{activity.description && <p>{activity.description}</p>}
         {spectator && activity.kind==="tournament" && <p>Check with the organiser for viewing details.</p>}
       </section>)}</div>
       <p className="es-disclaimer">Programme subject to change.{!scheduled.divisions.length?" This programme does not indicate WPU sanctioning.":""}</p>
-    </div>
+    </div>}
   </article>;
 }

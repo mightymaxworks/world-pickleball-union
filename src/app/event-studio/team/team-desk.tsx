@@ -3,9 +3,11 @@
 import {useEffect,useState} from "react";
 import {lineupCandidates,lineupIssues,newFixture,seats,slotName,type Lineup,type Team} from "@/lib/team-events/fixture";
 import type {privateView} from "@/lib/team-events/private-run";
+import MatchDayTimes from "../match-day-times";
+import type { MatchDayRow } from "@/lib/tournaments/match-day";
 import {teamFormats} from "@/lib/team-events/tournament";
 
-type State={revision:number;run:ReturnType<typeof privateView>};
+type State={revision:number;run:ReturnType<typeof privateView>&{matchDay?:{rows:MatchDayRow[];timezone:string}}};
 type Invite={team:string;invite:string};
 type Fixture=NonNullable<State["run"]["fixtures"]>[number];
 const endpoint="/api/event-studio/private-team";
@@ -90,6 +92,10 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
       {viewer&&data&&<>
         <p>{teamFormats[data.run.format]} · {viewer.captain?"You’re the captain":"Team player"}</p>
         <button type="button" className="es-secondary" disabled={pending} onClick={()=>{setError("");setReload(x=>x+1);}}>Refresh team desk</button>
+        {!!data.run.matchDay?.rows.length&&<section aria-label="Team match schedule"><h2>Confirmed team matches</h2>
+          <p>Venue time · {data.run.matchDay.timezone.replaceAll("_"," ")}</p>
+          <MatchDayTimes rows={data.run.matchDay.rows} personal/>
+        </section>}
         {!active.length&&<p>{data.run.phase==="registration"?"Your next tie will appear after the organiser locks the draw.":"No upcoming ties for your team in this stage."}</p>}
         {open&&viewer.captain&&!open.lineupsLocked&&!closed(open)?<LineupEditor key={open.id+":"+data.revision} tie={open} roster={roster} team={viewer.team}
           rules={data.run.rules} busy={pending} close={()=>setEditing(undefined)}
