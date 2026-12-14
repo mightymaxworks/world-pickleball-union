@@ -49,7 +49,9 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     await owner.getByRole("heading",{name:"Workspaces",exact:true}).waitFor();
     assert.equal(await owner.getByRole("link",{name:"WPU Control",exact:true}).count(),0);
     await owner.goto(base+"/event-studio");
-    await owner.getByRole("link",{name:"Request organiser access",exact:true}).waitFor();
+    const enquiry=owner.getByRole("link",{name:"Ask about hosting",exact:true});
+    await enquiry.waitFor();
+    assert.equal(await enquiry.getAttribute("href"),"/competitions#competition-interest");
     await org.goto(base+"/events");
     await layout(org,"Events");
     await org.locator(".public-account-menu summary").click();
