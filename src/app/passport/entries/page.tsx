@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { signedInAccount } from "@/lib/control/http";
 import { entriesReady, entryPlayer, playerEntries } from "@/lib/entries/service";
 import { WorkspaceStatus } from "../../workspace-ui/workspace";
@@ -15,6 +16,11 @@ import "../../event-studio/studio.css";
 export const dynamic="force-dynamic";
 export const metadata:Metadata={title:"My tournament entries",robots:{index:false,follow:false}};
 const entryAction=(status:string)=>status==="offered"?"Claim your place":status==="waitlisted"?"Check waitlist":status==="invited"?"Check partner invite":"View status";
+async function nextBooking(bookings:CardMatch[]){
+  if(!bookings.length)return undefined;
+  await connection();
+  return myNextMatch(bookings,Date.now());
+}
 export default async function MyEntries(){
   const account=await signedInAccount().catch(()=>null);
   const ready=await entriesReady().catch(()=>false);
@@ -37,7 +43,7 @@ export default async function MyEntries(){
   if(teamSchedule)for(const row of teamSchedule.rows){
     bookings.push({...row,slug:teamSchedule.slug,event:teamSchedule.title,timezone:teamSchedule.timezone,active:row.status==="playing"});
   }
-  const next=myNextMatch(bookings,Date.now());
+  const next=await nextBooking(bookings);
   const ordered=[...entries].sort((a,b)=>{
     const key=(id:string)=>{
       const match=assignments?.get(id);
