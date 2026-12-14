@@ -38,7 +38,7 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   assert.deepEqual((await request("/api/event-studio",{cookie:outsider.cookie})).data.events,[]);
   const audit=await query("SELECT revision,state FROM wpu_tournament_host_audit WHERE account_id=? ORDER BY revision",candidate.id);
   assert.deepEqual(audit.map(x=>x.state),["draft","requested","changes","requested","approved"]);
-  const division={...newDivision("singles",randomUUID(),[]),capacity:8};
+  const division={...newDivision("singles",randomUUID(),[]),format:"round-robin",capacity:8};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
   await request("/api/event-studio",{cookie:host.cookie,body:{action:"publish",id:event.id,revision:updated.revision}});
   const page=(await request("/events/"+event.slug)).data;
@@ -54,5 +54,34 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await request("/api/event-studio/entries",{cookie:host.cookie,body:{...params,action:"open",setupRevision:setup.revision}});
   const choices=(await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,view:"desk"}),{cookie:host.cookie})).data.divisions;
   assert.ok(choices.some(c=>c.id===division.id&&c.entrantKind==="singles"));
-  console.log("Self-serve host pilot: private draft, isolated review, stale decision guard, approved workspace and deliberate publication passed.");
+  for(const n of [1,2,3]){
+    const {cookie}=await signIn("host-entrant-"+n,"Test Entrant "+n,64+n);
+    const entry={event:event.slug,division:division.id};
+    await request("/api/events/entries",{cookie,body:{...entry,action:"birthDate",birthDate:"1990-01-01"}});
+    const {data}=await request("/api/events/entries",{cookie,body:{...entry,action:"enter"}});
+    assert.equal(data.entry.status,"confirmed");
+  }
+  // Expire only the isolated fixture's registration without changing the event date.
+  await query("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=? AND division_id=?",event.id,division.id);
+  const runApi="/api/event-studio/run";
+  const runArgs={...params,entrantKind:"singles"};
+  let run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+  async function act(action,fields={}){
+    const {data}=await request(runApi,{cookie:host.cookie,body:{...runArgs,revision:run.revision,action,...fields}});
+    run=data.run;
+  }
+  await act("check-in",{ids:run.candidates.map(c=>c.id)});
+  await act("lock");
+  await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
+  assert.match((await request("/events/"+event.slug+"?view=courts")).data,/09:00/);
+  for(const m of run.state.matches)await act("score",{match:m.id,outcome:{kind:"score",a:11,b:4}});
+  await act("publish",{confirmed:true});
+  const publicResult="/events/"+event.slug+"/results/"+division.id;
+  assert.match((await request(publicResult)).data,/Organiser-verified results/);
+  const {data:{closeout}}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:host.cookie});
+  assert.equal(closeout.status,"ready");
+  await request(runApi,{cookie:host.cookie,body:{action:"sign-event-closeout",event:event.id,confirmed:true,basis:closeout.basis}});
+  const {data:receipt}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout",receipt:"1"}),{cookie:host.cookie});
+  assert.deepEqual(receipt.divisions.map(d=>d.id),[division.id]);
+  console.log("Self-serve host pilot: private starter draft through explicit approval, free entries, draw, schedule, verified publication and signed closeout, all run by the new test host.");
 }
