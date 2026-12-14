@@ -47,7 +47,7 @@ export default function RallyDesk({match,changed}:{match:OfficialFixture;changed
     const action=rally?"rally-edit":"rally-submit";
     void send(action,{action,boardRevision:match.rally.revision,receipt:crypto.randomUUID(),rally});
   }
-  const board=match.rally?.board;
+  const board=match.rally?.board,canEdit=match.status==="playing";
   const player=(side:Side,slot:0|1)=>{
     const name=match.names[side==="a"?0:1];
     return (match.doubles?name.split(" / ")[slot]:name)??name;
@@ -61,11 +61,11 @@ export default function RallyDesk({match,changed}:{match:OfficialFixture;changed
         <button className="es-secondary" disabled={busy} onClick={()=>{try{sessionStorage.removeItem(key+":pending");}catch{}setPending(undefined);setConnected(false);}}>Discard local action</button>
       </details>
     </div>}
-    {!connected&&!pending&&<button className="es-primary" disabled={busy||!device} onClick={()=>void send("rally-claim")}>{match.rally?.held?"Resume on this device":"Use this device to score"}</button>}
+    {canEdit&&!connected&&!pending&&<button className="es-primary" disabled={busy||!device} onClick={()=>void send("rally-claim")}>{match.rally?.held?"Resume on this device":"Use this device to score"}</button>}
     {board&&<><p><strong aria-label="Confirmed score">{board.score.join(" – ")}</strong> · Confirmed score</p>
       {board.games.length>0&&<p>Games · {board.games.map(g=>g.join("–")).join(", ")}</p>}
       {board.server&&<p><strong>Serving</strong> · {player(board.server.side,board.server.player)} · {board.server.position}{match.doubles?" · Server "+board.server.number:""}</p>}
-      {connected&&!pending&&(board.complete?
+      {canEdit&&connected&&!pending&&(board.complete?
         <button className="es-primary" disabled={busy} onClick={()=>edit()}>Send score for verification</button>:board.current?
         <div className="es-reg-actions">{(["a","b"] as const).map((side,i)=><button className="es-primary" key={side} disabled={busy} onClick={()=>edit({type:"rally",winner:side})}>{match.names[i]} won rally</button>)}</div>:
         <div className="es-fields">
@@ -73,7 +73,7 @@ export default function RallyDesk({match,changed}:{match:OfficialFixture;changed
           {match.doubles&&<><label>Side A · Player on the right<select value={a} onChange={e=>setA(Number(e.target.value) as 0|1)}><option value={0}>{player("a",0)}</option><option value={1}>{player("a",1)}</option></select></label>
             <label>Side B · Player on the right<select value={b} onChange={e=>setB(Number(e.target.value) as 0|1)}><option value={0}>{player("b",0)}</option><option value={1}>{player("b",1)}</option></select></label></>}
           <button className="es-primary" disabled={busy} onClick={()=>edit({type:"game",serve,a,b})}>Start game</button></div>)}
-      {connected&&!pending&&match.rally?.canUndo&&<button className="es-secondary" disabled={busy} onClick={()=>edit({type:"undo"})}>Undo last rally</button>}
+      {canEdit&&connected&&!pending&&match.rally?.canUndo&&<button className="es-secondary" disabled={busy} onClick={()=>edit({type:"undo"})}>Undo last rally</button>}
     </>}
   </section>;
 }

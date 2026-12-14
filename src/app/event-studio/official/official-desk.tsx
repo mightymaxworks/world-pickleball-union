@@ -114,7 +114,7 @@ export default function OfficialDesk({account}:{account:string}){
         {(match.status==="playing"||match.status==="court-free")&&!match.rally?.held&&!editing&&!pending&&
           <button type="button" className="es-primary" disabled={busy} onClick={()=>setEditing(true)}>Report game scores</button>}
       </div>
-      {match.pointScoring&&match.status==="playing"&&!editing&&!pending&&<RallyDesk key={key(match)} match={match} changed={next=>{++version.current;setFixtures(old=>old?.map(f=>key(f)===key(next)?next:f));}}/>}
+      {match.pointScoring&&(match.status==="playing"||!!match.rally&&(match.status==="reported"||match.status==="verified"))&&!editing&&!pending&&<RallyDesk key={key(match)} match={match} changed={next=>{++version.current;setFixtures(old=>old?.map(f=>key(f)===key(next)?next:f));}}/>}
       {editing&&!pending&&(match.status==="playing"||match.status==="court-free")&&<ScoreEditor key={key(match)} names={match.names}
         format={match.format} reportOnly busy={busy} onCancel={()=>setEditing(false)} onSave={outcome=>submit(match,outcome)}/>}
       {match.status!=="verified"&&<details><summary>Report a court issue</summary><div className="es-reg-actions">

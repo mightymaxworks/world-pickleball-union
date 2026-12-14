@@ -73,15 +73,46 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await act("check-in",{ids:run.candidates.map(c=>c.id)});
   await act("lock");
   await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
-  assert.match((await request("/events/"+event.slug+"?view=courts")).data,/09:00/);
-  for(const m of run.state.matches)await act("score",{match:m.id,outcome:{kind:"score",a:11,b:4}});
-  await act("publish",{confirmed:true});
-  const publicResult="/events/"+event.slug+"/results/"+division.id;
-  assert.match((await request(publicResult)).data,/Organiser-verified results/);
-  const {data:{closeout}}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:host.cookie});
-  assert.equal(closeout.status,"ready");
-  await request(runApi,{cookie:host.cookie,body:{action:"sign-event-closeout",event:event.id,confirmed:true,basis:closeout.basis}});
-  const {data:receipt}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout",receipt:"1"}),{cookie:host.cookie});
-  assert.deepEqual(receipt.divisions.map(d=>d.id),[division.id]);
-  console.log("Self-serve host pilot: private starter draft through explicit approval, free entries, draw, schedule, verified publication and signed closeout, all run by the new test host.");
+  const [fixture]=run.state.matches;
+  const referee=(await signIn("host-referee","First Event Referee",72)).cookie;
+  const [reporter]=await query(`SELECT public_player_code AS code FROM wpu_player_profiles p
+    JOIN wpu_accounts a ON a.person_id=p.person_id JOIN wpu_auth_emails e ON e.account_id=a.id
+    WHERE e.email_normalized='host-referee@solo.wpu.test'`);
+  globalThis[Symbol.for("__cloudflare-context__")].env.WPU_REFEREE_RALLY_EVENT_ID=event.id;
+  await act("official-assign",{match:fixture.id,playerCode:reporter.code});
+  const officialApi="/api/event-studio/official",device=randomUUID();
+  let [assigned]=(await request(officialApi,{cookie:referee})).data.fixtures;
+  async function send(action,extra={}){
+    const {data}=await request(officialApi,{cookie:referee,body:{...params,action,match:fixture.id,device,
+      revision:assigned.revision,boardRevision:assigned.rally?.revision,receipt:randomUUID(),...extra}});
+    assigned=data.match;
+  }
+  // Move only the isolated scenario's clock to the scheduled venue-local opening.
+  const RealDate=globalThis.Date;
+  class EventDate extends RealDate{constructor(...args){super(...(args.length?args:[fields.date+"T09:15:00+08:00"]));}}
+  globalThis.Date=EventDate;
+  try{
+    await send("start-match");
+    await send("rally-claim");
+    await send("rally-edit",{rally:{type:"game",serve:"a",a:0,b:0}});
+    await send("rally-edit",{rally:{type:"rally",winner:"a"}});
+    const live=(await request("/events/"+event.slug+"?view=courts")).data;
+    assert.match(live,/Live score[^<]*1–0/);
+    assert.doesNotMatch(live,/First Event Referee|Test Entrant 1/);
+    for(let n=0;n<10;n++)await send("rally-edit",{rally:{type:"rally",winner:"a"}});
+    await send("rally-submit");
+    run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+    await act("score",{match:fixture.id,officialReceipt:run.state.matches.find(m=>m.id===fixture.id).officialReport.id});
+    assert.match((await request("/events/"+event.slug+"?view=courts")).data,/09:00/);
+    for(const m of run.state.matches.filter(m=>!m.outcome))await act("score",{match:m.id,outcome:{kind:"score",a:11,b:4}});
+    await act("publish",{confirmed:true});
+    const publicResult="/events/"+event.slug+"/results/"+division.id;
+    assert.match((await request(publicResult)).data,/Organiser-verified results/);
+    const {data:{closeout}}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:host.cookie});
+    assert.equal(closeout.status,"ready");
+    await request(runApi,{cookie:host.cookie,body:{action:"sign-event-closeout",event:event.id,confirmed:true,basis:closeout.basis}});
+    const {data:receipt}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout",receipt:"1"}),{cookie:host.cookie});
+    assert.deepEqual(receipt.divisions.map(d=>d.id),[division.id]);
+    console.log("Self-serve host pilot: private starter draft through explicit approval, free entries, draw, point-by-point referee handoff, verified publication and signed closeout, all run by the new test host.");
+  }finally{globalThis.Date=RealDate;}
 }
