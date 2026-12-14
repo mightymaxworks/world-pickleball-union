@@ -3,6 +3,8 @@ import { newDivision } from "../src/lib/events/competition.ts";
 import { randomUUID } from "node:crypto";
 import { emptyDraft } from "../src/lib/events/model.ts";
 import { isManagedPilotEvent } from "../src/lib/events/tournament-test-event.ts";
+import { verifyManagedBracket } from "./managed-bracket-http.mjs";
+import { verifyTeamPhase1 } from "./private-team-phase1-http.mjs";
 import { verifyManagedFormats } from "./managed-formats-http.mjs";
 import { verifyOrganiserDay } from "./host-onboarding-http.mjs";
 
@@ -46,7 +48,7 @@ async function verifyApplicationSignIn({request,signIn,query,seedSignInCode,base
   return {cookie};
 }
 
-export async function verifyOrganiserApplications({request,signIn,query,staff,seedSignInCode,base}){
+export async function verifyOrganiserApplications({request,signIn,query,staff,seedSignInCode,base,reopen}){
   const host=await verifyApplicationSignIn({request,signIn,query,seedSignInCode,base});
   const other=await signIn("uninvited-applicant","Other Applicant",65);
   const alias=await signIn("linked-applicant","Linked Account Fixture",66);
@@ -127,7 +129,7 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
 
   const fields={title:"Verified Organiser Pilot Singles",date:new Date(Date.now()+9*86400000).toISOString().slice(0,10),venue:"Fictional Courts",timezone:"Asia/Singapore"};
   const draft={...emptyDraft(),...fields};
-  const draftWithWrongFormat={...draft,divisions:[{...newDivision("team",randomUUID(),[]),format:"pools"}]};
+  const draftWithWrongFormat={...draft,divisions:[{...newDivision("team",randomUUID(),[]),format:"pools",name:"Team One"},{...newDivision("team",randomUUID(),[]),format:"pools",name:"Team Two"}]};
   const create=(d,cookie=host.cookie,status=201)=>request(studio,{cookie,status,body:{action:"create",organisation:organisations[0].id,draft:d}});
   await create(draft,other.cookie,404);
   const {data:{event}}=await create(draft);
@@ -136,7 +138,7 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   await request("/events/"+event.slug,{status:404});
   const {data:{event:wrong}}=await create(draftWithWrongFormat);
   await request(studio,{cookie:host.cookie,status:422,body:{action:"publish",id:wrong.id,revision:wrong.revision}});
-  const {data:{event:badDraw}}=await create({...draft,divisions:[{...newDivision("womens-singles",randomUUID(),[]),format:"single-elimination"}]});
+  const {data:{event:badDraw}}=await create({...draft,divisions:[{...newDivision("womens-singles",randomUUID(),[]),format:"double-elimination"}]});
   await request(studio,{cookie:host.cookie,status:422,body:{action:"publish",id:badDraw.id,revision:badDraw.revision}});
   const {data:{event:mens}}=await create({...draft,divisions:[{...newDivision("mens-singles",randomUUID(),[]),format:"round-robin"}]});
   await request(studio,{cookie:host.cookie,body:{action:"publish",id:mens.id,revision:mens.revision}});
@@ -153,5 +155,25 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   const doubles={...newDivision("mixed",randomUUID(),[]),format:"pools",capacity:8};
   const {data:{event:multi}}=await create({...draft,title:"Multi-format organiser pilot",divisions:[singles,doubles]});
   await verifyManagedFormats({request,signIn,query,host,event:multi,singles,doubles});
+  const bracket={...newDivision("singles",randomUUID(),[]),format:"single-elimination",capacity:8};
+  const {data:{event:knockout}}=await create({...draft,title:"Managed Knockout Trial",divisions:[bracket]});
+  await verifyManagedBracket({request,signIn,query,host,event:knockout,division:bracket});
+  const team={...newDivision("team",randomUUID(),[]),format:"pools",name:"Managed Team Trial"};
+  const {data:{event:teamEvent}}=await create({...draft,timezone:"UTC",title:"Managed Team Testing",divisions:[team]});
+  const teamApi="/api/event-studio/private-team";
+  await request(teamApi,{cookie:other.cookie,status:404,body:{event:teamEvent.id,action:"create",revision:0}});
+  await request(studio,{cookie:host.cookie,body:{action:"publish",id:teamEvent.id,revision:teamEvent.revision}});
+  await request(studio+"/run",{cookie:host.cookie,status:404,body:{event:teamEvent.id,action:"seed-harbour-courts",confirmed:true}});
+  const RealDate=globalThis.Date;
+  let virtual=RealDate.now();
+  class TestDate extends RealDate{
+    constructor(...args){super(...(args.length?args:[virtual]));}
+    static now(){return virtual;}
+  }
+  globalThis.Date=TestDate;
+  try{
+    await verifyTeamPhase1({request,signIn,query,reopen,organiser:host.cookie,managedEvent:teamEvent,base,
+      clockControl:{set:value=>{virtual=RealDate.parse(value);},advance:mins=>{virtual+=mins*60000;}}},teamEvent.id);
+  }finally{globalThis.Date=RealDate;}
   console.log("Verified email-first sign-in and registration, open applications for verified accounts, matched enquiry, explicit approval, and an unlisted singles lifecycle.");
 }

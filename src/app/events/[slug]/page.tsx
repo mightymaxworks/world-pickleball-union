@@ -1,3 +1,4 @@
+import { teamFormats } from "@/lib/team-events/tournament";
 import { publicTeamResult } from "@/lib/team-events/public-results-service";
 import type { Metadata } from "next";
 import { EventImage } from "../../public-event-tools/event-image";
@@ -33,7 +34,7 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
   const host=await publicHostSchedule(slug).catch(()=>false);
   const supportsSchedule=event.testEvent||host;
   const display=supportsSchedule&&(await searchParams).view==="courts";
-  const schedule=supportsSchedule?await matchDay({slug,host}).catch(()=>null):null;
+  const schedule=supportsSchedule?await matchDay({slug,host,hasTeam:event.programme.divisions.some(d=>d.kind==="team")}).catch(()=>null):null;
   if(display)return <PublicShell><div className="wpe-programme">{event.testEvent&&<p>WPU acceptance test event</p>}<h1>{event.programme.title}</h1><MatchDayView schedule={schedule} display/></div></PublicShell>;
   const [registrations,resultIds,presentation,teams]=await Promise.all([(async()=>await entriesReady()?publicRegistration(slug):[])().catch(()=>[]),publicResultIds(slug).catch(()=>[]),publicPresentation(slug).catch(()=>null),event.testEvent?publicTeamResult(slug):undefined]);
   const hasResults=resultIds.length>0||!!teams;
@@ -45,7 +46,7 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
     <Link className="wpe-inline" href="/events">All events</Link>
     {event.testEvent&&<p role="status">WPU acceptance test event · no official ranking points</p>}
     <div className="wpe-programme">
-      <PublicProgramme event={event} registrations={registrations} resultIds={teams?[...resultIds,teams.result.division]:resultIds} slug={slug} hasMatchDay={!!schedule}
+      <PublicProgramme event={event} registrations={registrations} resultIds={teams?[...resultIds,teams.result.division]:resultIds} slug={slug} hasMatchDay={!!schedule} teamFormatLabel={host&&event.testEvent?(teams?teamFormats[teams.result.format]:"Team entry by organiser invitation"):undefined}
         artwork={<figure className="wpe-public-art"><EventImage src={presentation?.has_cover===1?"/events/"+slug+"/cover":null} variant="banner"/>{presentation?.public_source==="illustration"&&<figcaption>AI-generated event illustration</figcaption>}</figure>}
         publicActions={<nav aria-label="Event services" className="wpe-actions">{accepting&&<a className={"wpe-button"+(next==="enter"?" wpe-primary":"")} href="#event-divisions">See registration options</a>}
           {hasResults&&supportsSchedule&&<a className={"wpe-button"+(next==="results"?" wpe-primary":"")} href="#event-divisions">Verified results</a>}

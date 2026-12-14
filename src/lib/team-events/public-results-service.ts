@@ -1,15 +1,16 @@
-import { tournamentTestEventId } from "../events/tournament-test-event.ts";
+import { isTeamAcceptanceEvent, pilotEventSQL, tournamentTestEventId } from "../events/tournament-test-event.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { queryD1 } from "../supporters-db.ts";
 import type { TeamCorrection,TeamResultEdition } from "./publication.ts";
 
 export async function publicTeamResult(slug:string,division?:string){
-  const event=tournamentTestEventId();
-  if(!event)return undefined;
-  // Leave all other event result pages independent of the pilot storage, even
-  // while the additive production schema is being installed.
-  const [allowed]=await queryD1("SELECT id FROM wpu_studio_events WHERE id=? AND slug=? AND published_json IS NOT NULL",[event,slug]);
-  if(!allowed)return undefined;
+  // Do not read team storage for regular events or test events without a team division.
+  const [allowed]=await queryD1(`SELECT e.id FROM wpu_studio_events e WHERE e.slug=? AND e.published_json IS NOT NULL
+    AND (e.id=? OR ${pilotEventSQL("e.id")})
+    AND EXISTS(SELECT 1 FROM json_each(e.published_json,'$.programme.divisions') d WHERE json_extract(d.value,'$.kind')='team')`,
+    [slug,tournamentTestEventId()??null]);
+  if(!allowed||!isTeamAcceptanceEvent(String(allowed.id)))return undefined;
+  const event=String(allowed.id);
   const [row]=await queryD1(`SELECT json_extract(p.state_json,'$.publicTeamResult') AS result,
       json_extract(e.published_json,'$.programme.title') AS title
     FROM wpu_studio_events e JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified'
@@ -24,7 +25,7 @@ export async function publicTeamResult(slug:string,division?:string){
 }
 
 export async function teamResultExport(account:string,event:string){
-  if(event!==tournamentTestEventId())return undefined;
+  if(!isTeamAcceptanceEvent(event))return undefined;
   const [current]=await queryD1(`SELECT e.slug, json_extract(p.state_json,'$.publicTeamResult') AS result,
       (SELECT json_extract(s.state_json,'$.teamCorrections') FROM wpu_private_team_editions s
         WHERE s.event_id=e.id ORDER BY s.revision DESC LIMIT 1) AS corrections,

@@ -1,7 +1,7 @@
 export default function OtherFormatGuides(){
   return <details className="es-pilot-steps es-connected-surface">
     <summary>Learn how doubles and team events work</summary>
-    <p>Run free singles, doubles or mixed doubles in the same test event. Choose Round robin or Round Robin + Knockout per division. Standalone brackets stay in Rehearse. The team walkthrough is for learning only.</p>
+    <p>Run free singles, doubles or mixed doubles in the same test event. Choose Round robin, Round Robin + Knockout, or Single elimination per singles or doubles division. Add one team division and choose its format in the team desk. Double elimination stays in Rehearse.</p>
     <details>
       <summary>How to set up doubles</summary>
       <ol>

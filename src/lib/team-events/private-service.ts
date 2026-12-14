@@ -1,5 +1,5 @@
 import { matchDay } from "../tournaments/match-day.ts";
-import { isTournamentTestEvent } from "../events/tournament-test-event.ts";
+import { isManagedPilotEvent, isTeamAcceptanceEvent } from "../events/tournament-test-event.ts";
 import { buildTeamResult } from "./publication.ts";
 import { playerDetails } from "../entries/external-csv.ts";
 import { searchRosterPassports, verifiedRosterPassport } from "../entries/roster-passports.ts";
@@ -14,16 +14,17 @@ import { parseTeamRules } from "./fixture.ts";
 import { createPrivateRun, deserializePrivateRun, privateView, readTeamField, RunError, runCommand, serializePrivateRun, type Actor, type Command, type PrivateRun, type RosterPlayer } from "./private-run.ts";
 
 export function privateTeamPilotEnabled(event?:string){
-  if(isTournamentTestEvent(event))return true;
+  if(isTeamAcceptanceEvent(event))return true;
   const context=(globalThis as unknown as Record<symbol,{env?:{WPU_PRIVATE_TEAM_PILOT_ENABLED?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
   return (context?.env?.WPU_PRIVATE_TEAM_PILOT_ENABLED??process.env.WPU_PRIVATE_TEAM_PILOT_ENABLED)==="true";
 }
 const verifiedAccount=`a.status='active' AND EXISTS(
   SELECT 1 FROM wpu_auth_emails h WHERE h.account_id=a.id AND h.verified_at IS NOT NULL)`;
 const digest=(code:string)=>createHash("sha256").update(code).digest("hex");
-type Context={actor:Actor;slug:string;teamDivision?:{id:string;name:string};publicationRevision:number|null;resultRevision:number;eventDate?:string;published:boolean;timezone:string;eventRevision:number;revision:number;state?:PrivateRun};
+type Context={actor:Actor;draftTeamCount:number;slug:string;teamDivision?:{id:string;name:string};publicationRevision:number|null;resultRevision:number;eventDate?:string;published:boolean;timezone:string;eventRevision:number;revision:number;state?:PrivateRun};
 async function load(account:string,event:string):Promise<Context>{
-  const [r]=await queryD1(`SELECT s.revision,s.state_json,e.published_revision,e.slug,e.revision AS event_revision,
+  const [r]=await queryD1(`SELECT s.revision,s.state_json,(SELECT COUNT(*) FROM json_each(e.draft_json,'$.divisions') d
+      WHERE json_extract(d.value,'$.kind')='team') AS draft_team_count,e.published_revision,e.slug,e.revision AS event_revision,
     (SELECT MAX(revision) FROM wpu_private_team_editions p WHERE p.event_id=e.id AND p.action='publish-results') AS team_publication,
     (SELECT MAX(revision) FROM wpu_private_team_editions p WHERE p.event_id=e.id AND p.action<>'stream') AS team_result_revision,
     (SELECT CASE WHEN COUNT(*)=1 THEN json_object('id',json_extract(value,'$.id'),'name',json_extract(value,'$.name')) END
@@ -40,15 +41,15 @@ async function load(account:string,event:string):Promise<Context>{
   if(r.passport&&typeof r.birth_date==="string"&&isCalendarDate(r.birth_date)&&(r.gender==="male"||r.gender==="female")){
     actor.passport={name:String(r.display_name),birthDate:r.birth_date,gender:r.gender==="male"?"men":"women"};
   }
-  return {actor,slug:String(r.slug),teamDivision:r.team_division?JSON.parse(String(r.team_division)):undefined,
+  return {actor,draftTeamCount:Number(r.draft_team_count),slug:String(r.slug),teamDivision:r.team_division?JSON.parse(String(r.team_division)):undefined,
     publicationRevision:r.team_publication===null?null:Number(r.team_publication),resultRevision:Number(r.team_result_revision??0),eventDate:typeof r.event_date==="string"&&isCalendarDate(r.event_date)?r.event_date:undefined,published:r.published_revision!==null,
     timezone:String(r.timezone??"UTC"),eventRevision:Number(r.event_revision),revision:Number(r.revision??0),state:r.state_json?deserializePrivateRun(String(r.state_json)):undefined};
 }
 async function runView(account:string,event:string,state:PrivateRun,ctx:Context,revision=ctx.revision){
   const actor=ctx.actor;
-  const division=isTournamentTestEvent(event)?ctx.teamDivision:undefined;
+  const division=isTeamAcceptanceEvent(event)?ctx.teamDivision:undefined;
   const base=privateView(state,actor);
-  const schedule=division&&base.viewer?await matchDay({account,role:"captain"}).catch(()=>null):undefined;
+  const schedule=division&&base.viewer?await matchDay({account,role:"captain",event}).catch(()=>null):undefined;
   const view={...base,...(schedule?{matchDay:{rows:schedule.rows,timezone:schedule.timezone}}:{}),...(division&&actor.organiser?{publication:{
     revision:ctx.publicationRevision, division:division.id, slug:ctx.slug,
     current:ctx.publicationRevision===ctx.resultRevision,
@@ -66,7 +67,7 @@ export async function readPrivateTeamRun(account:string,event:string) {
 export async function searchPrivateTeamPlayers(account:string,event:string,term:string){
   const ctx=await load(account,event);
   if(!ctx.actor.organiser||!ctx.state)throw new RunError(404,"Private tournament not found.");
-  if(ctx.state.tournament||ctx.published&&!isTournamentTestEvent(event))throw new RunError(409,"The team roster is locked.");
+  if(ctx.state.tournament||ctx.published&&!isTeamAcceptanceEvent(event))throw new RunError(409,"The team roster is locked.");
   const result=await searchRosterPassports(term);
   if(!result.ok)throw new RunError(result.status,result.error);
   return {players:result.players};
@@ -101,7 +102,8 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   let next:PrivateRun, invite:string|undefined;
   if(action==="create"){
     if(!ctx.actor.organiser)throw new RunError(404,"Private tournament not found.");
-    if(ctx.state||ctx.published||!ctx.eventDate)throw new RunError(409,"Choose an unpublished draft with an event date and no private run.");
+    if(isManagedPilotEvent(event)&&!ctx.published&&ctx.draftTeamCount!==1)throw new RunError(409,"Add exactly one team division before creating a team setup.");
+    if(ctx.state||ctx.published&&!(isManagedPilotEvent(event)&&ctx.teamDivision)||!ctx.eventDate)throw new RunError(409,"Choose a dated event with no team setup yet. Published test events need one team division.");
     const rules=cmd.rules===undefined?undefined:parseTeamRules(cmd.rules);
     if(cmd.rules!==undefined&&!rules)throw new RunError(422,"Review the match lines, roster size, appearance limit, rest and courts.");
     if(cmd.format!==undefined&&!isTeamFormat(cmd.format))throw new RunError(422,"Choose a competition format.");
@@ -109,7 +111,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     const names=cmd.teamNames===undefined?undefined:readTeamField(cmd.teamNames,format);
     next=createPrivateRun(ctx.eventDate,rules,format,names);
   }else if(action==="publish-results"){
-    if(!isTournamentTestEvent(event)||!ctx.published||!ctx.teamDivision)
+    if(!isTeamAcceptanceEvent(event)||!ctx.published||!ctx.teamDivision)
       throw new RunError(409,"Publish the programme with exactly one team division in the acceptance event first.");
     if(cmd.confirmed!==true)throw new RunError(422,"Confirm that you reviewed the verified team results.");
     if(ctx.resultRevision===ctx.publicationRevision)return {revision:ctx.revision,run:await runView(account,event,ctx.state!,ctx)};
@@ -163,12 +165,12 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   const written=await queryD1(`INSERT INTO wpu_private_team_editions(event_id,revision,actor_account_id,action,state_json)
     SELECT e.id,?,a.id,?,? FROM wpu_studio_events e JOIN wpu_accounts a ON a.id=? AND ${verifiedAccount}
     WHERE e.id=? AND (?=0 OR ${organiserPredicate("e.organisation_id")})
-      AND (?<>'create' OR e.published_revision IS NULL)
+      AND (?<>'create' OR e.published_revision IS NULL OR (?=1 AND e.published_revision IS NOT NULL AND e.revision=?))
       AND (?<>'publish-results' OR e.revision=?)
       AND COALESCE((SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id),0)=?
     ${guard} ${planGuard}
     ON CONFLICT(event_id,revision) DO NOTHING RETURNING revision`,[
-    ctx.revision+1,action,serializePrivateRun(next),account,event,Number(organiserOnly),account,action,action,ctx.eventRevision,ctx.revision,
+    ctx.revision+1,action,serializePrivateRun(next),account,event,Number(organiserOnly),account,action,Number(isManagedPilotEvent(event)&&ctx.published&&!!ctx.teamDivision),ctx.eventRevision,action,ctx.eventRevision,ctx.revision,
     ...(shared?[shared.guard]:[]),...(shared?.workspace?[shared.workspace.eventRevision,shared.workspace.revision]:[]),
   ]);
   if(!written.length)throw new RunError(409,"This tournament or your access changed. Reload before continuing.");

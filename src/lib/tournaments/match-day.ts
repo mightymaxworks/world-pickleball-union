@@ -1,7 +1,7 @@
 import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { replayRallies } from "./rally-score.ts";
 import { isEventSlug } from "../events/model.ts";
-import { pilotEventSQL,tournamentTestEventId } from "../events/tournament-test-event.ts";
+import { isTeamAcceptanceEvent,pilotEventSQL,tournamentTestEventId } from "../events/tournament-test-event.ts";
 import { parseScheduleBook, timeText } from "../scheduling/planner.ts";
 import { divisionBookings, teamBookings, type CourtBooking } from "../scheduling/shared-courts.ts";
 import { deserializePrivateRun } from "../team-events/private-run.ts";
@@ -20,19 +20,20 @@ const byStart=(a:MatchDayRow,b:MatchDayRow)=>a.date.localeCompare(b.date)||a.tim
 
 // This first match-day rollout is allowlisted. Read only committed, published event
 // bookings and keep identity keys, tentative lineups, logs and drafts on the server.
-export async function matchDay(input:{slug:string;host?:boolean}|{account:string;role:"player"|"captain"}){
-  const event=tournamentTestEventId();
+export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean}|{account:string;role:"player"|"captain";event?:string}){
   const spectator="slug" in input,host=spectator&&input.host===true;
+  const event=!spectator&&input.event!==undefined?isTeamAcceptanceEvent(input.event)?input.event:undefined:tournamentTestEventId();
+  const withTeams=!host||input.hasTeam===true;
   if(!event&&!host||spectator&&!isEventSlug(input.slug))return null;
   const [row]=await queryD1(`SELECT e.id,e.slug,e.published_json,p.plan_json,${spectator?"NULL":"a.person_id"} AS viewer,
-    ${host?"NULL AS team,NULL AS shifted,NULL AS before_shift":"t.state_json AS team, change.state_json AS shifted, previous.state_json AS before_shift"},
+    ${!withTeams?"NULL AS team,NULL AS shifted,NULL AS before_shift":"t.state_json AS team, change.state_json AS shifted, previous.state_json AS before_shift"},
     ${spectator?`(SELECT json_group_array(json_object('division',x.division_id,'state',x.state_json))
       FROM wpu_tournament_runs x WHERE x.event_id=e.id)`:"'[]'"} AS runs
     FROM wpu_studio_events e JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified'
     ${spectator?"":`JOIN wpu_accounts a ON a.id=? AND a.status='active' AND EXISTS
       (SELECT 1 FROM wpu_auth_emails h WHERE h.account_id=a.id AND h.verified_at IS NOT NULL)`}
     LEFT JOIN wpu_event_schedule_drafts p ON p.event_id=e.id
-    ${host?"":`LEFT JOIN wpu_private_team_editions t ON t.event_id=e.id AND t.revision=(
+    ${!withTeams?"":`LEFT JOIN wpu_private_team_editions t ON t.event_id=e.id ${host?`AND ${pilotEventSQL("e.id")}`:""} AND t.revision=(
       SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id)
     LEFT JOIN wpu_private_team_editions change ON change.event_id=e.id AND change.revision=(
       SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id AND action='shift-court')

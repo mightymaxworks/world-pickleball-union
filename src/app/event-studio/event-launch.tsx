@@ -1,3 +1,4 @@
+import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { divisionLiveAvailability } from "@/lib/tournaments/live-availability";
 import { registrationStage } from "@/lib/entries/workspace";
 import type { EventRecord } from "@/lib/events/model";
@@ -14,7 +15,7 @@ export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false
     const registration=workspace?.registered.find(r=>r.divisionId===d.id);
     const status=registrationStage({live:registration,settings:workspace?.setups.find(s=>s.divisionId===d.id)?.settings,unavailable:unavailableReason(d),page});
     const live=workspace?.live?.find(x=>x.id===d.id);
-    const availability=divisionLiveAvailability(d,{singlesLive:workspace?.singlesLive,
+    const availability=divisionLiveAvailability(d,{singlesLive:workspace?.singlesLive,standalone:isManagedPilotEvent(event.id),
       fee:registration?.fee.amount??workspace?.setups.find(s=>s.divisionId===d.id)?.settings.amount});
     const liveBlocker=availability.status!=="supported"?availability.reason:
       registration&&workspace?.live&&!live?"The saved registration doesn’t match what the Live desk supports. Review the published division setup.":

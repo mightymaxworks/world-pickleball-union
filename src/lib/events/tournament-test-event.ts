@@ -26,3 +26,6 @@ export const pilotEventId=(uuid:string)=>pilotEventPrefix+uuid.slice(pilotEventP
 export const isManagedPilotEvent=(event:string)=>isEventId(event)&&event.startsWith(pilotEventPrefix);
 export const pilotEventSQL=(field:string)=>`${field} LIKE '${pilotEventPrefix}%'`;
 export const isAcceptanceEvent=(event:string)=>isManagedPilotEvent(event)||acceptanceEventIds().includes(event);
+
+// Team operations are separate from Harbour's fixture seeding and test-role controls.
+export const isTeamAcceptanceEvent=(event?:string)=>!!event&&(isManagedPilotEvent(event)||isTournamentTestEvent(event));

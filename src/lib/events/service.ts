@@ -109,7 +109,22 @@ export async function changeEvent(account: string, id: string, revision: number,
   if (action==="publish") {
     const programme=recover?restored!.draft:current.draft;
     const issues=publishIssues(programme);
-    if(isManagedPilotEvent(id))issues.push(...managedPilotPublishIssues(programme.divisions));
+    if(isManagedPilotEvent(id)){
+      issues.push(...managedPilotPublishIssues(programme.divisions));
+      const team=programme.divisions.find(d=>d.kind==="team");
+      if(current.publishedRevision!==null||team){
+        const [saved]=await queryD1(`SELECT e.published_json,
+          (SELECT json_extract(x.state_json,'$.eventDate') FROM wpu_private_team_editions x
+           WHERE x.event_id=e.id ORDER BY x.revision DESC LIMIT 1) AS team_date
+          FROM wpu_studio_events e WHERE e.id=? AND ${eligible("e.organisation_id")}`,[id,account]);
+        const prior=typeof saved?.published_json==="string"?parseDraft(JSON.parse(saved.published_json).programme):null;
+        const priorTeam=prior?.divisions.find(d=>d.kind==="team");
+        if(priorTeam&&(priorTeam.id!==team?.id||priorTeam.name!==team.name||
+          prior?.date!==programme.date||prior?.timezone!==programme.timezone||prior?.venue!==programme.venue))
+          issues.push("Keep the published team division, date, venue and time zone. Create a separate test event to try a different setup.");
+        if(team&&saved?.team_date&&saved.team_date!==programme.date)issues.push("The event date must match the saved team setup.");
+      }
+    }
     if (issues.length) return { status:"invalid" as const, issues };
     if (current.publishedRevision===current.revision) return { status:"ok" as const,event:current };
   }

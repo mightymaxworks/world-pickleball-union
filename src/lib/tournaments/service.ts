@@ -4,7 +4,7 @@ import { readRallyEvent,replayRallies,type RallyLog } from "./rally-score.ts";
 import { currentStage } from "../team-events/tournament.ts";
 import { deserializePrivateRun } from "../team-events/private-run.ts";
 import { slotName } from "../team-events/fixture.ts";
-import {isTournamentTestEvent,isAcceptanceEvent,acceptanceEventIds,pilotEventSQL} from "../events/tournament-test-event.ts";
+import {isManagedPilotEvent,isTeamAcceptanceEvent,isAcceptanceEvent,acceptanceEventIds,pilotEventSQL} from "../events/tournament-test-event.ts";
 import {retainWalkoverTime,walkoverTooEarly} from "./court-recovery.ts";
 import { recommendOnTimeline,recommendOpenCourt,venueMinute,type AdvisoryMatch } from "../scheduling/court-recommendations.ts";
 import { eventBookingPlayers } from "../scheduling/event-booking-players.ts";
@@ -61,21 +61,28 @@ export async function runChoices(account:string,event:string,entrantKind:Entrant
 }
 
 export async function eventRunChoices(account:string,event:string,includeSingles:boolean) {
-  const [doubles,singles]=await Promise.all([
+  const standalone=isManagedPilotEvent(event);
+  const [doubles,singles,knockoutDoubles,knockoutSingles]=await Promise.all([
     runChoices(account,event),includeSingles?runChoices(account,event,"singles"):[],
+    standalone?runChoices(account,event,"doubles",true):[],standalone&&includeSingles?runChoices(account,event,"singles",true):[],
   ]);
   return [
     ...doubles.map(d=>({...d,entrantKind:"doubles" as const})),
     ...singles.map(d=>({...d,entrantKind:"singles" as const})),
+    ...knockoutDoubles.map(d=>({...d,entrantKind:"doubles" as const,format:"single-elimination" as const})),
+    ...knockoutSingles.map(d=>({...d,entrantKind:"singles" as const,format:"single-elimination" as const})),
   ].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
 }
 
-const eventCourtEligibility=(includeSingles:boolean)=>includeSingles?`(${eligible("doubles")} OR ${eligible("singles")})`:eligible("doubles");
+const eventCourtEligibility=(includeSingles:boolean,standalone:boolean)=>`(${[
+  eligible("doubles"),...(includeSingles?[eligible("singles")]:[]),
+  ...(standalone?[eligible("doubles",true),...(includeSingles?[eligible("singles",true)]:[])]:[]),
+].join(" OR ")})`;
 const matchTitle=(state:RunState,a:number,b:number)=>(state.pairs[a]?.label??"Earlier match winner")+" vs "+(state.pairs[b]?.label??"Earlier match winner");
 async function eventCourtRows(account:string,event:string,includeSingles:boolean){
   return queryD1(`SELECT r.division_id,r.division_name,r.event_date,r.time_zone,x.state_json,x.revision,e.revision AS event_revision
     ${fromRegistration} JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
-    WHERE r.event_id=? AND e.published_json IS NOT NULL AND ${eventCourtEligibility(includeSingles)}
+    WHERE r.event_id=? AND e.published_json IS NOT NULL AND ${eventCourtEligibility(includeSingles,isManagedPilotEvent(event))}
     AND ${organiserPredicate("e.organisation_id")} ORDER BY r.event_date,r.division_id`,[event,account]);
 }
 const courtDigest=(parts:unknown[])=>createHash("sha256").update(JSON.stringify(parts)).digest("hex");
@@ -103,7 +110,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
     });
   });
   let harbourRole=false;
-  if(includeTeams&&isTournamentTestEvent(event)){
+  if(includeTeams&&isTeamAcceptanceEvent(event)){
     const [team]=await queryD1(`SELECT s.revision,s.state_json,json_extract(d.value,'$.id') division_id,
       json_extract(d.value,'$.name') division_name,json_extract(e.published_json,'$.programme.timezone') timezone
       FROM wpu_studio_events e JOIN json_each(e.published_json,'$.programme.divisions') d
@@ -210,8 +217,9 @@ export async function placeEventMatch(account:string,event:string,command:Record
     return fail(400,"Choose a division, an event day, and a court from the venue plan.");
   const row=(await eventCourtRows(account,event,includeSingles)).find(r=>r.division_id===division);
   if(!row)return fail(404,"This division isn’t on the shared schedule.");
-  const kind=(JSON.parse(String(row.state_json)) as RunState).entrantKind??"doubles";
-  return changeRun(account,event,division,{...command,action:"match-court",sharedPlacement:true,shiftLater:false,court:"Venue court"},kind);
+  const state=JSON.parse(String(row.state_json)) as RunState;
+  return changeRun(account,event,division,{...command,action:"match-court",sharedPlacement:true,shiftLater:false,court:"Venue court"},
+    state.entrantKind??"doubles",isManagedPilotEvent(event)&&!!state.standaloneKnockout);
 }
 
 export async function runWorkspace(account:string,event:string,division:string,entrantKind:EntrantKind="doubles",standalone=false) {
@@ -386,8 +394,9 @@ export async function updateLiveCourtEstimate(account:string,event:string,comman
   const [division,match]=id.split(":");
   const row=(await eventCourtRows(account,event,includeSingles)).find(r=>r.division_id===division);
   if(!row)return fail(404,"That match is not available.");
-  const kind=(JSON.parse(String(row.state_json)) as RunState).entrantKind??"doubles";
-  return changeRun(account,event,division,{action:"court-estimate",match,minutes,revision},kind);
+  const state=JSON.parse(String(row.state_json)) as RunState;
+  return changeRun(account,event,division,{action:"court-estimate",match,minutes,revision},
+    state.entrantKind??"doubles",isManagedPilotEvent(event)&&!!state.standaloneKnockout);
 }
 
 export async function applyEventCourtPlan(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean,purpose?:"early"|"same-time"){

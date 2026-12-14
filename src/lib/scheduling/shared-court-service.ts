@@ -1,4 +1,4 @@
-import {isTournamentTestEvent} from "../events/tournament-test-event.ts";
+import {isTeamAcceptanceEvent} from "../events/tournament-test-event.ts";
 import { queryD1 } from "../supporters-db.ts";
 import type { PrivateRun } from "../team-events/private-run.ts";
 import { eventBookingPlayers } from "./event-booking-players.ts";
@@ -7,7 +7,7 @@ import { loadSchedule, scheduleReady } from "./service.ts";
 import { divisionBookings, teamBookings } from "./shared-courts.ts";
 
 export function sharedCourtsEnabled(event?:string){
-  if(isTournamentTestEvent(event))return true;
+  if(isTeamAcceptanceEvent(event))return true;
   const context=(globalThis as unknown as Record<symbol,{env?:Record<string,string>}|undefined>)[Symbol.for("__cloudflare-context__")];
   const enabled=(key:string)=>(context?.env?.[key]??process.env[key])==="true";
   return enabled("WPU_SHARED_COURTS_ENABLED")&&enabled("WPU_PRIVATE_TEAM_PILOT_ENABLED");
