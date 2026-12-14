@@ -64,5 +64,52 @@ export async function verifyHarbourCourtSeed({event,request,signIn,organiser,que
   }});
   assert.match(conflict.error,/player|rest/i);
   assert.ok((await readBoard()).matches.every(m=>m.state==="Upcoming"));
+  const role=(status,cookie=organiser,confirmed=true,event=id)=>request(organiserApi,{
+    cookie,status,body:{action:"take-harbour-test-role",event,confirmed},
+  });
+  const publicPage="/events/"+event.slug;
+  const playerPage="/passport/entries";
+  const captain=()=>request(teamApi+"?event="+id,{cookie:organiser});
+  const clockInHtml=(data,time)=>assert.match(data,new RegExp(">"+time+"</time>"));
+  await role(422,organiser,false);
+  await role(404,cookie);
+  await role(404,organiser,true,"ffffeeee-dddd-4ccc-8bbb-aaaaaaaaaaaa");
+  await role(200);
+  await role(409);
+  const playerBefore=(await request(playerPage,{cookie:organiser})).data;
+  assert.match(playerBefore,/My team matches/);
+  clockInHtml(playerBefore,"10:00");
+  const captainBefore=(await captain()).data;
+  assert.equal(captainBefore.run.viewer.captain,true);
+  assert.deepEqual(captainBefore.run.matchDay.rows.map(r=>r.time),["10:00","10:30","11:00"]);
+  const publicBefore=(await request(publicPage)).data;
+  clockInHtml(publicBefore,"10:00");
+  assert.match(publicBefore,/Match-day schedule/);
+  await request(teamApi+"?event="+id,{cookie,status:404});
+  assert.doesNotMatch((await request(playerPage,{cookie})).data,/My team matches/);
+  const anchorTeam=teamMatches.find(m=>m.team.match==="m1");
+  const shift={action:"shift-court",event:id,revision:captainBefore.revision,fixture:anchorTeam.team.fixture,match:anchorTeam.team.match,delay:5};
+  const {data:{preview:proposed}}=await request(teamApi,{cookie:organiser,body:{...shift,preview:true}});
+  assert.equal(proposed.changes.length,3);
+  assert.deepEqual((await captain()).data.run.matchDay,captainBefore.run.matchDay);
+  assert.doesNotMatch((await request(playerPage,{cookie:organiser})).data,/>10:05<\/time>/);
+  assert.doesNotMatch((await request(publicPage)).data,/>10:05<\/time>/);
+  await request(teamApi,{cookie:organiser,body:{...shift,confirmed:true,receipt:proposed.receipt}});
+  const playerAfter=(await request(playerPage,{cookie:organiser})).data;
+  clockInHtml(playerAfter,"10:05");
+  assert.match(playerAfter,/Schedule changed/);
+  assert.doesNotMatch(playerAfter,/>11:05<\/time>/); // The player is not on the third line.
+  const captainAfter=(await captain()).data;
+  assert.deepEqual(captainAfter.run.matchDay.rows.map(r=>[r.time,r.previous.time]),[["10:05","10:00"],["10:35","10:30"],["11:05","11:00"]]);
+  for(const path of [publicPage,publicPage+"?view=courts"]){
+    const {data}=await request(path);
+    clockInHtml(data,"10:05");
+    clockInHtml(data,"11:05");
+    clockInHtml(data,"12:10");
+    assert.doesNotMatch(data,/Test Cross-Division Player|Test Metro|Schedule changed|organiser review/);
+  }
+  const boardAfter=await readBoard();
+  assert.deepEqual(boardAfter.matches.filter(m=>!m.team),revised.matches.filter(m=>!m.team));
+  console.log("Gate A: one confirmed team delay reaches a signed-in player, captain and signed-out spectator/venue board. Private data and unconfirmed times stay hidden.");
   console.log("Harbour seeder: nine bookings, one shared identity without an account or Passport, scoped atomic setup, safe overlap rejection and an applied singles and doubles delay verified.");
 }

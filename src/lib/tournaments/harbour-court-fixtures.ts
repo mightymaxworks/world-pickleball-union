@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isTournamentTestEvent } from "../events/tournament-test-event.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { parseDraft } from "../events/model.ts";
+import { liveCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
 import { loadSchedule } from "../scheduling/service.ts";
 import { defaultRule, timeText } from "../scheduling/planner.ts";
 import { divisionBookings, sharedCourtIssue, teamBookings } from "../scheduling/shared-courts.ts";
@@ -149,4 +150,59 @@ export async function seedHarbourCourts(account:string,event:string,confirmed:un
   const committed=await queryD1(`SELECT 1 WHERE ${lease}`,leaseArgs);
   if(!committed.length)return fail(409,"Harbour changed before the fixtures could be saved. Nothing was replaced.");
   return {ok:true as const,booked:bookings.length,sharedPlayer:sharedName};
+}
+
+/** Attach the signed-in, consenting organiser to the one existing fictional
+ * participant. Match and roster IDs do not change. This does not edit a Passport. */
+export async function takeHarbourTestRole(account:string,event:string,confirmed:unknown){
+  if(!isTournamentTestEvent(event))return fail(404,"The Harbour test role is not available for this event.");
+  if(confirmed!==true)return fail(422,"Confirm you want to use your WPU account for Harbour only.");
+  const [row]=await queryD1(`SELECT e.revision,e.published_revision,s.revision AS team_revision,s.state_json,a.person_id,
+    ${liveCourtRevisionGuard("e.id")} AS run_guard,
+    (SELECT COUNT(*) FROM wpu_tournament_runs x WHERE x.event_id=e.id AND x.public_revision IS NULL
+      AND NOT EXISTS(SELECT 1 FROM json_each(x.state_json,'$.matches')
+        WHERE json_extract(value,'$.startedAt') IS NOT NULL OR json_extract(value,'$.outcome') IS NOT NULL)) AS unstarted_runs
+    FROM wpu_studio_events e JOIN wpu_accounts a ON a.id=? AND a.status='active'
+    JOIN wpu_player_profiles q ON q.person_id=a.person_id
+    JOIN wpu_private_team_editions s ON s.event_id=e.id AND s.revision=(
+      SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id)
+    WHERE e.id=? AND json_extract(e.published_json,'$.programme.title') LIKE '[WPU TEST] Harbour%'
+    AND e.published_revision=e.revision
+    AND EXISTS(SELECT 1 FROM wpu_auth_emails h WHERE h.account_id=a.id AND h.verified_at IS NOT NULL)
+    AND ${organiserPredicate("e.organisation_id")}`,[account,event,account]);
+  if(!row)return fail(404,"The Harbour test role needs a verified WPU Passport and the published Harbour test programme.");
+  const state=deserializePrivateRun(String(row.state_json)) as ReturnType<typeof deserializePrivateRun>&{harbourSeed?:string;harbourRole?:string};
+  if(!state.harbourSeed||state.harbourRole||Number(row.unstarted_runs)!==2||!state.tournament||
+    state.tournament.fixtures.some(f=>f.state.started.length||Object.keys(f.state.scores).length))
+    return fail(409,"The fictional test role is already taken or the event has changed. Nothing was replaced.");
+  const team=state.registration.find(t=>t.members.some(p=>p.name===sharedName&&p.person===t.captain));
+  const player=team?.members.find(p=>p.person===team.captain);
+  if(!team||!player)return fail(409,"The fictional shared player is not available.");
+  const person=String(row.person_id), prior=player.person;
+  if(state.registration.some(t=>t.members.some(p=>p.person===person)))
+    return fail(409,"Your Passport already has a place in the team roster.");
+  const token=randomUUID();
+  team.captain=person;
+  player.person=person;
+  state.harbourRole=token;
+  const revision=Number(row.team_revision)+1;
+  const lease="EXISTS(SELECT 1 FROM wpu_private_team_editions WHERE event_id=? AND revision=? AND action='harbour-match-day-role' AND json_extract(state_json,'$.harbourRole')=?)";
+  const leaseArgs=[event,revision,token];
+  await batchD1([{sql:`
+    INSERT INTO wpu_private_team_editions(event_id,revision,actor_account_id,action,state_json)
+    SELECT e.id,?,?,'harbour-match-day-role',? FROM wpu_studio_events e
+    WHERE e.id=? AND e.revision=? AND e.published_revision=e.revision AND ${organiserPredicate("e.organisation_id")}
+    AND (SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id)=?
+    AND ${liveCourtRevisionGuard("e.id")}=?
+    AND (SELECT COUNT(*) FROM wpu_event_entries t WHERE t.event_id=e.id AND t.lead_id=? AND t.status='confirmed')=2
+    AND NOT EXISTS(SELECT 1 FROM wpu_event_entries t WHERE t.event_id=e.id AND (t.lead_id=? OR t.partner_id=?))
+    AND EXISTS(SELECT 1 FROM wpu_accounts a JOIN wpu_player_profiles q ON q.person_id=a.person_id
+      JOIN wpu_auth_emails h ON h.account_id=a.id AND h.verified_at IS NOT NULL
+      WHERE a.id=? AND a.person_id=? AND a.status='active')
+    `,params:[revision,account,serializePrivateRun(state),event,row.revision,account,row.team_revision,row.run_guard,prior,person,person,account,person]},
+    {sql:`UPDATE wpu_event_entries SET lead_id=? WHERE event_id=? AND lead_id=? AND status='confirmed' AND ${lease}`,
+      params:[person,event,prior,...leaseArgs]}]);
+  if(!(await queryD1("SELECT 1 WHERE "+lease,leaseArgs)).length)
+    return fail(409,"Harbour or your test role changed. Nothing was replaced.");
+  return {ok:true as const};
 }

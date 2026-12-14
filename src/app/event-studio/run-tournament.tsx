@@ -702,14 +702,14 @@ function EventCourtBoard({event,reload,onChanged,openDivision,integrated,canSeed
   const [seedReview,setSeedReview]=useState(false);
   const [seeding,setSeeding]=useState(false);
   const [seedError,setSeedError]=useState("");
-  async function loadFixtures(){
+  async function loadFixtures(testRole=false){
     setSeeding(true);setSeedError("");
     try{
       const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({event,action:"seed-harbour-courts",confirmed:true})});
+        body:JSON.stringify({event,action:testRole?"take-harbour-test-role":"seed-harbour-courts",confirmed:true})});
       const data=await response.json();
       if(!response.ok){setSeedError(data.error??"Couldn’t set up the fictional matches.");return;}
-      setSeedReview(false);setNotice(data.booked+" fictional matches booked. "+data.sharedPlayer+" appears in all three divisions.");onChanged();
+      setSeedReview(false);setNotice(testRole?"Your Passport is now linked to the fictional Harbour player and captain.":data.booked+" fictional matches booked. "+data.sharedPlayer+" appears in all three divisions.");onChanged();
     }catch{setSeedError("Couldn’t confirm the fixture setup. Refresh the board before trying again.");}
     finally{setSeeding(false);}
   }
@@ -774,6 +774,12 @@ function EventCourtBoard({event,reload,onChanged,openDivision,integrated,canSeed
             <button type="button" className="es-secondary" disabled={seeding} onClick={()=>setSeedReview(false)}>Cancel</button>
             <button type="button" className="es-primary" disabled={seeding} onClick={()=>void loadFixtures()}>{seeding?"Setting up matches…":"Confirm fictional matches"}</button>
           </div></>:<button type="button" className="es-secondary" onClick={()=>setSeedReview(true)}>Set up court test matches</button>}
+      </div>}
+      {canSeed&&board.harbourRole&&<div className="es-fields">
+        {seedReview?<><p>Link your own verified WPU Passport to Harbour’s fictional shared player and captain. No match times, results or Passport profile details change.</p>
+          {seedError&&<p role="alert">{seedError}</p>}
+          <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={seeding} onClick={()=>setSeedReview(false)}>Cancel</button>
+            <button type="button" className="es-primary" disabled={seeding} onClick={()=>void loadFixtures(true)}>Confirm Harbour test role</button></div></>:<button type="button" className="es-secondary" onClick={()=>{setSeedError("");setSeedReview(true);}}>Use my Passport for the Harbour test</button>}
       </div>}
       {!canPlace&&<p>Save court names and opening hours in Prepare → Courts to assign matches here or move them between days.</p>}
       {board.basis&&canPlace&&board.matches.some(m=>m.movable)&&<button className="es-secondary" type="button" onClick={()=>setRehearsal(board)}>Rehearse across divisions</button>}
