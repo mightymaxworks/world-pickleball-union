@@ -78,6 +78,8 @@ export async function verifyHarbourCourtSeed({event,request,signIn,organiser,que
   await role(409);
   const playerBefore=(await request(playerPage,{cookie:organiser})).data;
   assert.match(playerBefore,/My team matches/);
+  assert.match(playerBefore,/<section[^>]*aria-label="My next match"[\s\S]*?>09:20<\/time>/);
+  assert.doesNotMatch((await request(playerPage,{cookie})).data,/aria-label="My next match"/);
   clockInHtml(playerBefore,"10:00");
   const captainBefore=(await captain()).data;
   assert.equal(captainBefore.run.viewer.captain,true);
@@ -108,6 +110,24 @@ export async function verifyHarbourCourtSeed({event,request,signIn,organiser,que
     clockInHtml(data,"12:10");
     assert.doesNotMatch(data,/Test Cross-Division Player|Test Metro|Schedule changed|organiser review/);
   }
+  const edit=async(showPublicTeamNames)=>{
+    const current=(await request("/api/event-studio",{cookie:organiser})).data.events.find(e=>e.id===id);
+    return (await request("/api/event-studio",{cookie:organiser,body:{action:"save",id,revision:current.revision,
+      draft:{...current.draft,showPublicTeamNames}}})).data.event;
+  };
+  const publish=updated=>request("/api/event-studio",{cookie:organiser,body:{action:"publish",id,revision:updated.revision}});
+  const withNames=await edit(true);
+  assert.doesNotMatch((await request(publicPage)).data,/Test Harbour vs Test Metro/);
+  await publish(withNames);
+  for(const path of [publicPage,publicPage+"?view=courts"]){
+    const {data}=await request(path);
+    assert.match(data,/Test Harbour vs Test Metro/);
+    assert.doesNotMatch(data,/Test Cross-Division Player|Test Harbour Starter|Test Metro Reserve|organiser review/);
+  }
+  const withoutNames=await edit(false);
+  assert.match((await request(publicPage)).data,/Test Harbour vs Test Metro/);
+  await publish(withoutNames);
+  assert.doesNotMatch((await request(publicPage)).data,/Test Harbour vs Test Metro/);
   const boardAfter=await readBoard();
   assert.deepEqual(boardAfter.matches.filter(m=>!m.team),revised.matches.filter(m=>!m.team));
   console.log("Gate A: one confirmed team delay reaches a signed-in player, captain and signed-out spectator/venue board. Private data and unconfirmed times stay hidden.");

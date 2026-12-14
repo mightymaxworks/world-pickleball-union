@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { signedInAccount } from "@/lib/control/http";
 import { entriesReady, entryPlayer, playerEntries } from "@/lib/entries/service";
 import { WorkspaceStatus } from "../../workspace-ui/workspace";
 import { playerCourtUpdates, playerMatchAssignments, publicResultLinks } from "@/lib/tournaments/service";
 import { displayDate } from "@/lib/events/model";
+import { myNextMatch,previousTimeFor,type CardMatch } from "@/lib/tournaments/next-match-card";
 import { matchDay } from "@/lib/tournaments/match-day";
 import MatchDayTimes from "../../event-studio/match-day-times";
 import RefreshSchedule from "./refresh-schedule";
@@ -14,6 +16,11 @@ import "../../event-studio/studio.css";
 export const dynamic="force-dynamic";
 export const metadata:Metadata={title:"My tournament entries",robots:{index:false,follow:false}};
 const entryAction=(status:string)=>status==="offered"?"Claim your place":status==="waitlisted"?"Check waitlist":status==="invited"?"Check partner invite":"View status";
+async function nextBooking(bookings:CardMatch[]){
+  if(!bookings.length)return undefined;
+  await connection();
+  return myNextMatch(bookings,Date.now());
+}
 export default async function MyEntries(){
   const account=await signedInAccount().catch(()=>null);
   const ready=await entriesReady().catch(()=>false);
@@ -26,6 +33,17 @@ export default async function MyEntries(){
     account?playerCourtUpdates(account,confirmed.map(e=>e.id)).catch(()=>null):null,
     account?matchDay({account,role:"player"}).catch(()=>null):null,
   ]);
+  const bookings:CardMatch[]=confirmed.flatMap(entry=>{
+    const m=assignments?.get(entry.id);
+    if(!m||!("time" in m)||results.has(entry.eventSlug+"/"+entry.divisionId))return [];
+    const time={date:m.day,time:m.time,court:m.court};
+    return [{...time,key:entry.id,slug:entry.eventSlug,event:entry.eventTitle,division:entry.name,
+      timezone:m.timezone,active:m.status==="in-play",detail:m.detail,previous:previousTimeFor(time,updates?.get(entry.id)??[])}];
+  });
+  if(teamSchedule)for(const row of teamSchedule.rows){
+    bookings.push({...row,slug:teamSchedule.slug,event:teamSchedule.title,timezone:teamSchedule.timezone,active:row.status==="playing"});
+  }
+  const next=await nextBooking(bookings);
   const ordered=[...entries].sort((a,b)=>{
     const key=(id:string)=>{
       const match=assignments?.get(id);
@@ -36,6 +54,16 @@ export default async function MyEntries(){
   return <main className="es"><div className="es-shell"><section className="es-gate es-entry-loop">
     <Link href="/passport">Player Passport</Link><h1>My tournament entries</h1><p>See what’s confirmed and what needs your attention.</p>
     {(confirmed.length>0||!!teamSchedule?.rows.length)&&<div className="es-reg-actions"><RefreshSchedule/></div>}
+    {next&&<section className="es-player-match wpu-next-match" aria-label="My next match">
+      <h2>{next.active?"Your match is in play":"My next match"}</h2>
+      <p><strong><time dateTime={next.date+"T"+next.time}>{next.time}</time> · {next.court}</strong></p>
+      <p>{next.division} · {next.event}</p>
+      <p>{displayDate(next.date)} · Venue time · {next.timezone.replaceAll("_"," ")}</p>
+      {next.detail&&<p>{next.detail}</p>}
+      {next.previous&&<p><strong>Schedule changed</strong> · Was {next.previous.time} · {next.previous.court}
+        {next.previous.date!==next.date?" · "+displayDate(next.previous.date):""}</p>}
+      <Link href={"/events/"+next.slug}>View event</Link>
+    </section>}
     {!!teamSchedule?.rows.length&&<section aria-label="My team match schedule"><h2>My team matches</h2>
       <p>Upcoming team matches from {teamSchedule.title} · Venue time · {teamSchedule.timezone.replaceAll("_"," ")}</p>
       <MatchDayTimes rows={teamSchedule.rows} personal/>

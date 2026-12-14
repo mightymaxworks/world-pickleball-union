@@ -10,7 +10,7 @@ export const kinds = {
 
 export type ActivityKind = keyof typeof kinds;
 export type Activity = { id: string; kind: ActivityKind; title: string; time: string; location: string; description: string };
-export type EventDraft = { title: string; date: string; timezone: string; venue: string; description: string; activities: Activity[]; divisions: Division[] };
+export type EventDraft = { title: string; date: string; timezone: string; venue: string; description: string; showPublicTeamNames?:boolean; activities: Activity[]; divisions: Division[] };
 export type Organisation = { id: string; name: string };
 export type EventRecord = {
   id: string; organisation: Organisation; slug: string; revision: number; publishedRevision: number | null;
@@ -47,8 +47,9 @@ export function parseDraft(input: unknown): EventDraft | null {
     ids.add(item.id);
     activities.push({ id:item.id, kind:item.kind, title, time, location, description });
   }
+  if(input.showPublicTeamNames!==undefined&&typeof input.showPublicTeamNames!=="boolean")return null;
   const divisions=parseDivisions(input.divisions,isEventId);
-  return divisions ? {title:title!,date:date!,timezone,venue:venue!,description:description!,activities,divisions} : null;
+  return divisions ? {title:title!,date:date!,timezone,venue:venue!,description:description!,...(input.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}),activities,divisions} : null;
 }
 
 export function publishIssues(draft: EventDraft) {
@@ -64,7 +65,7 @@ export function publishIssues(draft: EventDraft) {
 export function publicProgramme(draft: EventDraft): EventDraft {
   // Copy an explicit set of public fields, not the editor record and its metadata.
   return { title:draft.title, date:draft.date, timezone:draft.timezone, venue:draft.venue,
-    description:draft.description, activities:draft.activities.filter(a=>a.title && a.time)
+    description:draft.description,...(draft.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}), activities:draft.activities.filter(a=>a.title && a.time)
       .map(a=>({id:a.id,kind:a.kind,title:a.title,time:a.time,location:a.location,description:a.description}))
       .sort((a,b)=>a.time.localeCompare(b.time)), divisions:publicDivisions(draft.divisions) };
 }

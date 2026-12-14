@@ -24,7 +24,7 @@ async function loadStudio() {
     if (!account) return {status:"signed-out" as const};
     if (!await eventStudioReady()) return {status:"pending" as const};
     const [organisations,events]=await Promise.all([listOrganisations(account),listEvents(account)]);
-    const onboarding=organisations.length===0&&hostStartAllowed(account)&&await hostOnboardingReady().catch(()=>false);
+    const onboarding=organisations.length===0&&await hostOnboardingReady().catch(()=>false)&&await hostStartAllowed(account).catch(()=>false);
     return {status:"ready" as const,organisations,events,onboarding,draft:onboarding?await hostDraft(account):null};
   } catch { return {status:"unavailable" as const}; }
 }

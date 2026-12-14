@@ -59,6 +59,11 @@ export function EventDetails({draft,change,compact=false}:{draft:EventDraft;chan
   const extra=<>
     <label>Time zone<input list="es-timezones" maxLength={100} value={draft.timezone} onChange={e=>change("timezone",e.target.value)}/></label>
     <datalist id="es-timezones">{["UTC",...Intl.supportedValuesOf("timeZone")].map(z=><option key={z} value={z}/>)}</datalist>
+    {draft.divisions.some(d=>d.kind==="team")&&<div className="es-fields">
+      <label className="es-run-toggle"><input type="checkbox" checked={draft.showPublicTeamNames===true}
+        onChange={e=>change("showPublicTeamNames",e.target.checked)}/>Show team names on the public court board</label>
+      <p>Changing this takes effect when you publish. Player names and lineups are never added to the public board.</p>
+    </div>}
     <label><span className="es-field-caption">Public introduction <small>Optional</small></span><textarea rows={3} maxLength={700} value={draft.description} onChange={e=>change("description",e.target.value)}/></label>
   </>;
   const basics=<>

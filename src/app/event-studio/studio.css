@@ -617,3 +617,6 @@
 .wpu-venue-board { font-size: clamp(1.05rem, 2vw, 1.5rem); }
 .wpu-venue-board .wpu-match-times time { font-variant-numeric: tabular-nums; }
 @media (max-width: 420px) { .wpu-match-times li { grid-template-columns: 1fr; } }
+
+.wpu-next-match { border-inline-start: .3rem solid #537400; margin-block: 1rem; padding: 1rem; overflow-wrap: anywhere; }
+.wpu-next-match > p { margin-block: .45rem; }

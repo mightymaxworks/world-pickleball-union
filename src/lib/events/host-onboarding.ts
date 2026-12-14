@@ -2,16 +2,27 @@ import { randomUUID } from "node:crypto";
 import { batchD1, queryD1 } from "../supporters-db.ts";
 import { emptyDraft,eventSlug,parseDraft } from "./model.ts";
 import { organiserPredicate } from "./organiser-scope.ts";
+import { completePassport } from "../entries/roster-passports.ts";
 import { isCalendarDate } from "./competition.ts";
 
 export function hostOnboardingEnabled(){
   const context=(globalThis as unknown as Record<symbol,{env?:Record<string,string>}|undefined>)[Symbol.for("__cloudflare-context__")];
   return (context?.env?.WPU_SELF_SERVE_HOSTING_ENABLED??process.env.WPU_SELF_SERVE_HOSTING_ENABLED)==="true";
 }
-export function hostStartAllowed(account:string){
+export async function hostStartAllowed(account:string){
+  if(!hostOnboardingEnabled())return false;
   const context=(globalThis as unknown as Record<symbol,{env?:Record<string,string>}|undefined>)[Symbol.for("__cloudflare-context__")];
   const invited=context?.env?.WPU_SELF_SERVE_HOSTING_ACCOUNTS??process.env.WPU_SELF_SERVE_HOSTING_ACCOUNTS;
-  return hostOnboardingEnabled()&&!!invited?.split(",").some(id=>id.trim()===account);
+  if(invited?.split(",").some(id=>id.trim()===account))return true;
+  const configured=context?.env?.WPU_SELF_SERVE_HOSTING_PASSPORTS??process.env.WPU_SELF_SERVE_HOSTING_PASSPORTS;
+  const passports=new Set(configured?.split(",").map(code=>code.trim().toUpperCase()).filter(code=>completePassport.test(code)));
+  if(!passports.size)return false;
+  const [profile]=await queryD1(`SELECT p.public_player_code FROM wpu_accounts a
+    JOIN wpu_player_profiles p ON p.person_id=a.person_id
+    WHERE a.id=? AND a.status='active' AND EXISTS(
+      SELECT 1 FROM wpu_auth_emails h WHERE h.account_id=a.id AND h.verified_at IS NOT NULL
+    )`,[account]);
+  return typeof profile?.public_player_code==="string"&&passports.has(profile.public_player_code.toUpperCase());
 }
 export async function hostOnboardingReady(){
   return hostOnboardingEnabled()&&(await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_tournament_hosts','wpu_tournament_host_audit')"))[0]?.n===2;
