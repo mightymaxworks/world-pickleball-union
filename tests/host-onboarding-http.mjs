@@ -40,10 +40,15 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   assert.deepEqual(audit.map(x=>x.state),["draft","requested","changes","requested","approved"]);
   const division={...newDivision("singles",randomUUID(),[]),format:"round-robin",capacity:8};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
+  globalThis[Symbol.for("__cloudflare-context__")].env.WPU_HOST_ACCEPTANCE_EVENT_ID=event.id;
   await request("/api/event-studio",{cookie:host.cookie,body:{action:"publish",id:event.id,revision:updated.revision}});
   const page=(await request("/events/"+event.slug)).data;
   assert.match(page,/First Host Test/);
   assert.match(page,/Registration not open/);
+  assert.match(page,/WPU acceptance test event/);
+  const calendar=(await request("/events?from="+fields.date+"&to="+fields.date)).data;
+  assert.doesNotMatch(calendar,/First Host Test/);
+  await request("/api/event-studio/run",{cookie:host.cookie,status:404,body:{event:event.id,action:"seed-harbour-courts",confirmed:true}});
   assert.match(page,/Match-day schedule/);
   assert.match((await request("/events/"+event.slug+"?view=courts")).data,/Venue court board/);
   const {data:{singlesLive}}=await request("/api/event-studio/entries?event="+event.id,{cookie:host.cookie});
@@ -54,8 +59,10 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await request("/api/event-studio/entries",{cookie:host.cookie,body:{...params,action:"open",setupRevision:setup.revision}});
   const choices=(await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,view:"desk"}),{cookie:host.cookie})).data.divisions;
   assert.ok(choices.some(c=>c.id===division.id&&c.entrantKind==="singles"));
+  let firstPlayer;
   for(const n of [1,2,3]){
     const {cookie}=await signIn("host-entrant-"+n,"Test Entrant "+n,64+n);
+    firstPlayer??=cookie;
     const entry={event:event.slug,division:division.id};
     await request("/api/events/entries",{cookie,body:{...entry,action:"birthDate",birthDate:"1990-01-01"}});
     const {data}=await request("/api/events/entries",{cookie,body:{...entry,action:"enter"}});
@@ -113,6 +120,8 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
     await request(runApi,{cookie:host.cookie,body:{action:"sign-event-closeout",event:event.id,confirmed:true,basis:closeout.basis}});
     const {data:receipt}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout",receipt:"1"}),{cookie:host.cookie});
     assert.deepEqual(receipt.divisions.map(d=>d.id),[division.id]);
+    const {data:{passport}}=await request("/api/passport",{cookie:firstPlayer});
+    assert.deepEqual(passport.sportingRecord,{records:[],seasons:[]});
     console.log("Self-serve host pilot: private starter draft through explicit approval, free entries, draw, point-by-point referee handoff, verified publication and signed closeout, all run by the new test host.");
   }finally{globalThis.Date=RealDate;}
 }

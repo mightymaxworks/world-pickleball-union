@@ -1,3 +1,4 @@
+import { acceptanceEventIds,isAcceptanceEvent } from "../events/tournament-test-event.ts";
 import { createHash,createHmac,randomBytes,timingSafeEqual } from "node:crypto";
 import { normalizeEmail } from "../auth/challenge.ts";
 import { authEnvironment } from "../auth/runtime.ts";
@@ -84,7 +85,7 @@ export async function claimedSportingResults(account:string){
   if(!await passportClaimsReady())return [];
   const rows=await queryD1(`SELECT v.* FROM wpu_accounts a JOIN ${claims} c ON c.person_id=a.person_id AND c.action='claim'
     JOIN ${verified} v ON v.event_id=c.event_id AND v.player_key=c.player_key
-    WHERE a.id=? AND a.status='active' ORDER BY v.event_date DESC,v.division_id LIMIT 60`,[account]);
+    WHERE a.id=? AND a.status='active' AND v.event_id NOT IN (SELECT value FROM json_each(?)) ORDER BY v.event_date DESC,v.division_id LIMIT 60`,[account,JSON.stringify(acceptanceEventIds())]);
   return withPlacements(rows);
 }
 
@@ -92,7 +93,7 @@ export async function passportClaim(account:string,command:Record<string,unknown
   if(typeof command.token!=="string"||!tokenPattern.test(command.token)||!await passportClaimsReady())return unavailable();
   const tokenHash=digest(command.token);
   const [claim]=await queryD1(`SELECT event_id,player_key,email_hash,expires_at,person_id,revision FROM ${claims} WHERE token_hash=?`,[tokenHash]);
-  if(!claim||!externalRosterEnabled(String(claim.event_id)))return unavailable();
+  if(!claim||isAcceptanceEvent(String(claim.event_id))||!externalRosterEnabled(String(claim.event_id)))return unavailable();
   const user=await queryD1(`SELECT a.person_id,p.display_name,em.email_normalized FROM wpu_accounts a
     JOIN wpu_persons p ON p.id=a.person_id JOIN wpu_auth_emails em ON em.account_id=a.id AND em.verified_at IS NOT NULL
     WHERE a.id=? AND a.status='active' ORDER BY em.created_at,em.email_normalized`,[account]);

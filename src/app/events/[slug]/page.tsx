@@ -30,7 +30,7 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
   const {slug}=await params;
   const event=await eventFor(slug);
   if (!event) notFound();
-  const host=!event.testEvent&&await publicHostSchedule(slug).catch(()=>false);
+  const host=await publicHostSchedule(slug).catch(()=>false);
   const supportsSchedule=event.testEvent||host;
   const display=supportsSchedule&&(await searchParams).view==="courts";
   const schedule=supportsSchedule?await matchDay({slug,host}).catch(()=>null):null;
@@ -39,7 +39,8 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
   const hasResults=resultIds.length>0||!!teams;
   const accepting=registrations.some(r=>r.accepting&&!r.external);
   const playing=schedule?.rows.some(r=>r.status==="playing")??false;
-  const next=playing?"schedule":accepting?"enter":hasResults?"results":"schedule";
+  const upcoming=schedule?.rows.some(r=>r.status==="scheduled")??false;
+  const next=playing?"schedule":accepting?"enter":upcoming?"schedule":hasResults?"results":"schedule";
   return <PublicShell>
     <Link className="wpe-inline" href="/events">All events</Link>
     {event.testEvent&&<p role="status">WPU acceptance test event · no official ranking points</p>}
