@@ -86,7 +86,7 @@ function SetupEditor({choices,setups,payments,freeOnly,busy,onSave,onCancel}:{
           <label>Deadline time <small>Device time zone</small><TimeSelect value={closeTime} onChange={setCloseTime}/></label></div>
         <label>Organiser contact email <small>Shown to players when entries open</small><input type="email" maxLength={254} value={contact} onChange={e=>setContact(e.target.value)}/></label>
       </div>
-      {freeOnly?<p><strong>Free entry</strong> for this singles pilot.</p>:<label>Entry payment<select value={paid?"paid":"free"} onChange={e=>setPaid(e.target.value==="paid")}>
+      {freeOnly?<p><strong>Free entry</strong> for this tournament pilot.</p>:<label>Entry payment<select value={paid?"paid":"free"} onChange={e=>setPaid(e.target.value==="paid")}>
         <option value="free">Free entry</option><option value="paid">Online card checkout</option>
       </select></label>}
       {paid&&<><div className="es-comp-edit-row es-reg-fees">

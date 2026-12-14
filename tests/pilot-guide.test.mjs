@@ -28,6 +28,8 @@ test("guide advances on saved match-day state and only completes after a current
   assert.equal(flow(live).action,"matches");
   const scored={...live,missingScores:0};
   assert.equal(flow(scored).title,"Publish verified results");
+  assert.equal(flow({...scored,awaitingKnockout:true}).action,"draw");
+  assert.equal(flow({...scored,published:true,anotherDivisionBlocked:true}).title,"Finish the remaining divisions");
   assert.equal(flow({...scored,published:true}).title,"Sign off the tournament");
   assert.equal(flow({...scored,published:true,correction:true}).title,"Review and publish the correction");
   assert.equal(flow({...scored,published:true,signed:true}).title,"Tournament signed off");
