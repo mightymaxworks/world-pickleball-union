@@ -52,15 +52,15 @@ export default function OrganiserAccess(){
     {step==="email"&&<p>Use the email on your WPU account. If you’re new, we’ll help you create one after you verify your email.</p>}
     {step==="profile"&&<p>Your email is verified. These details create your free WPU account before you submit your organiser application.</p>}
     <form className="wpe-form" onSubmit={e=>void submit(e)}>
-      {step==="email"&&<label>Email address<input name="email" type="email" required maxLength={254} autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>}
+      {step==="email"&&<label>Email address<input name="email" type="email" required disabled={busy} maxLength={254} autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>}
       {step==="code"&&<><p>Enter the six-digit code for <strong>{email.trim()}</strong>.</p>
-        <label>Verification code<input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value)}/></label></>}
+        <label>Verification code<input required disabled={busy} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value)}/></label></>}
       {step==="profile"&&<>
         <label>Given name(s)<input required maxLength={80} autoComplete="given-name" value={profile.givenName} onChange={e=>update("givenName",e.target.value)}/></label>
         <label>Family name (surname)<input maxLength={79} autoComplete="family-name" value={profile.familyName} onChange={e=>update("familyName",e.target.value)}/>
           <small className="wpe-public-field-note">Leave blank if you have only one name.</small></label>
-        <label>Gender<select required value={profile.gender} onChange={e=>update("gender",e.target.value)}><option value="">Select gender</option><option value="male">Male</option><option value="female">Female</option></select></label>
-        <label>Country of residence<select required autoComplete="country" value={profile.country} onChange={e=>update("country",e.target.value)}>
+        <label><span id="organiser-gender-label">Gender</span><select aria-labelledby="organiser-gender-label" required value={profile.gender} onChange={e=>update("gender",e.target.value)}><option value="">Select gender</option><option value="male">Male</option><option value="female">Female</option></select></label>
+        <label><span id="organiser-country-label">Country of residence</span><select aria-labelledby="organiser-country-label" required autoComplete="country" value={profile.country} onChange={e=>update("country",e.target.value)}>
           <option value="">Select your country or territory</option>{residenceCountries.map(c=><option value={c.code} key={c.code}>{c.name}</option>)}</select></label>
         <label>City, town or locality<input required autoComplete="address-level2" maxLength={120} value={profile.locality} onChange={e=>update("locality",e.target.value)}/></label>
         <label className="wpe-check"><input required type="checkbox" checked={profile.adult} onChange={e=>update("adult",e.target.checked)}/> I confirm I am 18 years of age or older.</label>
