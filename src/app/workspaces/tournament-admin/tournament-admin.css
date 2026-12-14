@@ -3,3 +3,11 @@
 .wta-enquiry .wpe-filter-box{margin-block:0}
 .wta-enquiry-details{display:grid;gap:.65rem;padding:.5rem 0 .9rem}
 .wta-message{white-space:pre-wrap}
+.wta-queue{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2fr);gap:1rem;align-items:start}
+.wta-review-list{display:grid;gap:.5rem;min-width:0}
+.wta-review-list button{display:grid;justify-items:start;text-align:start;min-height:3rem;overflow-wrap:anywhere}
+.wta-review-list [aria-pressed=true]{border-color:var(--wpe-ink,#122755);box-shadow:inset .2rem 0 var(--wpe-ink,#122755)}
+.wta-approved-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem 1rem}
+.wta-approved-row p{margin-block:.25rem}
+.wta-navigation .wpe-button{min-height:2.75rem}
+@media(max-width:42rem){.wta-queue{grid-template-columns:1fr}.wta-review-list{max-height:16rem;overflow:auto;padding:.15rem}}

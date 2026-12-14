@@ -1,4 +1,4 @@
-import { tournamentTestEventId } from "@/lib/events/tournament-test-event";
+import { pilotOrganiserPrefix, tournamentTestEventId } from "@/lib/events/tournament-test-event";
 import type { Metadata } from "next";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
@@ -30,14 +30,14 @@ async function loadStudio() {
 }
 export default async function EventStudioPage({searchParams}:PageProps<"/event-studio">) {
   const query=await searchParams;
-  if(query.workspace!==undefined)redirect("/event-studio");
+  if(query.workspace!==undefined&&query.workspace!=="mine")redirect("/event-studio");
   const state=await loadStudio();
   const content=state.status==="signed-out" ? <section className="es-gate"><p className="es-kicker">Organiser workspace</p>
     <h1>Make it an event.</h1><p>Sign in with your WPU account to find your organisation’s workspace.</p>
     <Link className="es-primary" href="/join?mode=login&from=event-studio">Sign in to WPU</Link></section>
     : state.status==="pending" ? <section className="es-gate"><h1>Event Studio is not available yet.</h1><p>Please check back shortly.</p></section>
     : state.status==="unavailable" ? <section className="es-gate"><h1>Event Studio is temporarily unavailable.</h1><p>Reload the page to try again.</p></section>
-    : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} initialEventId={typeof query.event==="string"?query.event:undefined} initialLive={query.step==="live"} connected guided privateTeamCourts={sharedCourtsEnabled()} privateTeamSetup={privateTeamPilotEnabled()} tournamentTestEvent={tournamentTestEventId()}/>
+    : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} initialOrganisationId={query.workspace==="mine"?state.organisations.find(o=>o.id.startsWith(pilotOrganiserPrefix))?.id:undefined} initialEventId={typeof query.event==="string"?query.event:undefined} initialLive={query.step==="live"} connected guided privateTeamCourts={sharedCourtsEnabled()} privateTeamSetup={privateTeamPilotEnabled()} tournamentTestEvent={tournamentTestEventId()}/>
     : state.onboarding ? <HostSetup initial={state.draft}/>
     : <section className="es-gate"><p className="es-kicker">Organiser access</p><h1>No workspace assigned.</h1>
       <p>Apply once to become a WPU tournament organiser. If you’ve already applied, use the same page to check your status.</p>

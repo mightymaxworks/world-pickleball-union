@@ -1,3 +1,4 @@
+import { managedPilotPublishIssues } from "./managed-pilot.ts";
 import {isAcceptanceEvent,isManagedPilotEvent,pilotEventId,pilotOrganiserPrefix} from "./tournament-test-event.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -108,8 +109,7 @@ export async function changeEvent(account: string, id: string, revision: number,
   if (action==="publish") {
     const programme=recover?restored!.draft:current.draft;
     const issues=publishIssues(programme);
-    if(isManagedPilotEvent(id)&&(programme.divisions.length!==1||programme.divisions.some(d=>d.kind!=="singles"||d.format!=="round-robin")))
-      issues.push("The first organiser pilot supports one free singles round robin.");
+    if(isManagedPilotEvent(id))issues.push(...managedPilotPublishIssues(programme.divisions));
     if (issues.length) return { status:"invalid" as const, issues };
     if (current.publishedRevision===current.revision) return { status:"ok" as const,event:current };
   }

@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+export async function verifyGuidedPilotBrowser({base,host,staff}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  const context=await browser.newContext({viewport:{width:390,height:850}});
+  async function useCookie(cookie){
+    const [name,...value]=cookie.split("=");
+    await context.clearCookies();
+    await context.addCookies([{name,value:value.join("="),url:"https://localhost",secure:true,httpOnly:true}]);
+  }
+  try{
+    await useCookie(host.cookie);
+    const page=await context.newPage();
+    await page.goto(base+"/workspaces/organiser-application");
+    await page.getByRole("link",{name:"Open my Event Studio"}).click();
+    await page.getByRole("heading",{name:"Your organiser dashboard"}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.getByRole("button",{name:"Create your first tournament"}).click();
+    assert.deepEqual(await page.getByLabel("First division").locator("option").evaluateAll(options=>options.map(o=>o.value)),
+      ["singles","mens-singles","womens-singles"]);
+    assert.equal(await page.getByLabel("First division").inputValue(),"singles");
+    await page.getByLabel("Tournament name").fill("Phone organiser pilot");
+    await page.getByLabel("Date",{exact:true}).fill(new Date(Date.now()+6*86400000).toISOString().slice(0,10));
+    await page.getByLabel("Venue",{exact:true}).fill("Fictional Phone Courts");
+    await page.getByLabel("First division").selectOption("womens-singles");
+    await page.getByRole("button",{name:"Create private draft"}).click();
+    await page.getByRole("region",{name:"Event readiness"}).getByRole("button",{name:"Review & publish"}).click();
+    await page.getByRole("button",{name:"Publish event page",exact:true}).click();
+    await page.getByRole("button",{name:"Publish event",exact:true}).click();
+    await page.getByRole("heading",{name:"Share event"}).waitFor();
+    await page.getByRole("region",{name:"Event readiness"}).getByRole("button",{name:/Review registration|Review opening/}).first().click();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await useCookie(staff);
+    await page.goto(base+"/workspaces/tournament-admin#approved-organisers");
+    await page.getByRole("heading",{name:"Approved organisers",exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.getByRole("link",{name:"Competition enquiries",exact:true}).click();
+    await page.getByRole("heading",{name:"Competition enquiries",exact:true}).waitFor();
+    assert.equal(await page.getByRole("heading",{name:"Approved organisers",exact:true}).count(),0);
+  }finally{await browser.close();}
+  console.log("Mobile guided pilot created and published Women’s Singles, opened Players, and separated admin tabs including an old bookmarked link.");
+}
