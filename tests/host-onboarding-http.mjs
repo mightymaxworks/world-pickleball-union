@@ -5,7 +5,13 @@ import {newDivision} from "../src/lib/events/competition.ts";
 export async function verifyHostOnboarding({request,signIn,staff,staffToken,query}){
   const [host,outsider]=await Promise.all([signIn("first-host","First Host",63),signIn("unrelated-host","Other Host",64)]);
   const api="/api/event-studio/host",review="/api/control/tournament-hosts";
+  const dashboard="/api/workspaces/tournament-admin",dashboardPage="/workspaces/tournament-admin";
   await request(api,{status:401});
+  await request(dashboard,{status:401});
+  await request(dashboard,{cookie:outsider.cookie,accessToken:staffToken,status:403});
+  await request(dashboardPage,{cookie:outsider.cookie,status:404});
+  assert.doesNotMatch((await request("/workspaces",{cookie:outsider.cookie})).data,/Tournament admin/);
+  assert.match((await request("/workspaces",{cookie:staff})).data,/Tournament admin/);
   const [identity]=await query(`SELECT a.id AS account_id,p.public_player_code AS code FROM wpu_auth_emails e
     JOIN wpu_accounts a ON a.id=e.account_id JOIN wpu_player_profiles p ON p.person_id=a.person_id
     WHERE e.email_normalized='first-host@solo.wpu.test'`);
@@ -18,6 +24,8 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   env.WPU_SELF_SERVE_HOSTING_PASSPORTS="invalid, "+identity.code.toLowerCase()+" ";
   env.WPU_SELF_SERVE_HOSTING_ENABLED="false";
   await request(api,{cookie:host.cookie,status:404});
+  assert.match((await request(dashboardPage,{cookie:staff})).data,/Host applications are not open yet/);
+  await request(dashboard,{cookie:staff,status:409});
   env.WPU_SELF_SERVE_HOSTING_ENABLED="true";
   assert.match((await request("/event-studio",{cookie:host.cookie})).data,/Save private draft/);
   const fields={name:"Test Venue Club",title:"First Host Test",date:new Date(Date.now()+9*86400000).toISOString().slice(0,10),venue:"Fictional Indoor Courts",timezone:"Asia/Singapore"};
@@ -30,10 +38,19 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await save("save",1,409);
   await request(review,{cookie:host.cookie,accessToken:staffToken,status:403});
   await request(review,{cookie:staff,status:403});
-  const authorised={cookie:staff,accessToken:staffToken};
-  const [candidate]=(await request(review,authorised)).data.hosts;
+  const guarded=(await request(review,{cookie:staff,accessToken:staffToken})).data.hosts;
+  const [candidate]=(await request(dashboard,{cookie:staff})).data.hosts;
+  assert.deepEqual(guarded,[candidate]);
   assert.equal(candidate.draft.title,fields.title);
-  const decide=(decision,revision,status=200)=>request(review,{...authorised,status,body:{id:candidate.id,revision,decision,note:"Fictional venue check."}});
+  assert.match((await request(dashboardPage,{cookie:staff})).data,/First Host Test/);
+  const payload=(decision,revision)=>({id:candidate.id,revision,decision,note:"Fictional venue check."});
+  await request(dashboard,{cookie:host.cookie,status:403,body:payload("approve",2)});
+  const [reviewer]=await query("SELECT id FROM wpu_role_assignments WHERE role='wpu_admin' AND scope_type='global' AND revoked_at IS NULL");
+  assert.ok(reviewer?.id);
+  await query("UPDATE wpu_role_assignments SET revoked_at=datetime('now') WHERE id=?",reviewer.id);
+  await request(dashboard,{cookie:staff,status:403,body:payload("approve",2)});
+  await query("UPDATE wpu_role_assignments SET revoked_at=NULL WHERE id=?",reviewer.id);
+  const decide=(decision,revision,status=200)=>request(dashboard,{cookie:staff,status,body:payload(decision,revision)});
   await decide("changes",2);
   assert.equal((await request(api,{cookie:host.cookie})).data.draft.state,"changes");
   await save("request",3);

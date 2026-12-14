@@ -3,7 +3,7 @@
 import {useState,type FormEvent} from "react";
 import type { HostDraft } from "@/lib/events/host-onboarding";
 type Request=HostDraft&{id:string};
-export default function ReviewHosts({items}:{items:Request[]}){
+export default function ReviewHosts({items,endpoint="/api/control/tournament-hosts"}:{items:Request[];endpoint?:string}){
   const [rows,setRows]=useState(items),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
   async function decide(e:FormEvent<HTMLFormElement>,row:Request){
     e.preventDefault();
@@ -12,7 +12,7 @@ export default function ReviewHosts({items}:{items:Request[]}){
     const note=new FormData(e.currentTarget).get("note");
     setBusy(true);setNotice("");
     try{
-      const r=await fetch("/api/control/tournament-hosts",{method:"POST",headers:{"Content-Type":"application/json"},
+      const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({id:row.id,revision:row.revision,note,decision})});
       if(!r.ok)throw Error((await r.json()).error);
       setRows(old=>old.filter(r=>r.id!==row.id));
