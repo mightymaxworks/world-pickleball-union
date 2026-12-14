@@ -5,6 +5,7 @@ import { readLaunchReadiness, saveLaunchReadiness } from "@/lib/events/launch-se
 import { getEvent } from "@/lib/events/service";
 import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
 import { externalSinglesInUse } from "@/lib/entries/external-roster";
+import { seedHarbourCourts } from "@/lib/tournaments/harbour-court-fixtures";
 import { privateRankingPreview } from "@/lib/tournaments/ranking-preview-service";
 import { eventCloseoutReady, readEventCloseout, signEventCloseout } from "@/lib/tournaments/event-closeout-service";
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
@@ -92,6 +93,10 @@ export async function POST(request:Request) {
     if(!body)return controlError(400,"Choose a division.");
     const ctx=await scope(body.event);
     if(ctx instanceof Response)return ctx;
+    if(body.action==="seed-harbour-courts"){
+      const result=await seedHarbourCourts(ctx.account,ctx.event,body.confirmed);
+      return result.ok?controlJson(result):controlError(result.status,result.error);
+    }
     if(body.action==="save-rehearsal"||body.action==="confirm-launch"){
       const saved=await saveLaunchReadiness(ctx.account,ctx.event,body);
       return "status" in saved?controlError(saved.status??503,saved.error??"Launch readiness is temporarily unavailable."):controlJson(saved);

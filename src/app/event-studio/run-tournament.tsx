@@ -670,7 +670,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
       <button className="es-secondary" type="button" aria-pressed={allCourts} onClick={()=>onAllCourts?.(true)}>All divisions</button>
     </div>}
     {connected&&view==="courts"&&id&&(integratedCourts||allCourts&&hasSharedBoard)?
-      <EventCourtBoard key={id} integrated={integratedCourts} event={id} reload={reload} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(integratedCourts)onView?.("pools");else onAllCourts?.(false);}}/>:
+      <EventCourtBoard key={id} integrated={integratedCourts} canSeed={integratedCourts&&published!=null} event={id} reload={reload} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(integratedCourts)onView?.("pools");else onAllCourts?.(false);}}/>:
       run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
       <WorkspaceNext title="Check-in complete" detail={run.state.pairs.length+(kind==="singles"?" players":" pairs")+" are locked in this division."}
         action={<button type="button" className="es-primary" onClick={()=>onView?.("pools")}>Open draw</button>}/>
@@ -682,7 +682,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
   </section>;
 }
 
-function EventCourtBoard({event,reload,onChanged,openDivision,integrated}:{event:string;integrated:boolean;reload:number;onChanged:()=>void;openDivision:(id:string)=>void}){
+function EventCourtBoard({event,reload,onChanged,openDivision,integrated,canSeed}:{event:string;integrated:boolean;canSeed:boolean;reload:number;onChanged:()=>void;openDivision:(id:string)=>void}){
   type Board=Awaited<ReturnType<typeof eventScheduleBoard>>;
   type Slot=Board["matches"][number];
   const guided=useContext(GuidedStudioContext);
@@ -699,6 +699,20 @@ function EventCourtBoard({event,reload,onChanged,openDivision,integrated}:{event
   const [estimateBusy,setEstimateBusy]=useState(false);
   const [estimateError,setEstimateError]=useState("");
   const [notice,setNotice]=useState("");
+  const [seedReview,setSeedReview]=useState(false);
+  const [seeding,setSeeding]=useState(false);
+  const [seedError,setSeedError]=useState("");
+  async function loadFixtures(){
+    setSeeding(true);setSeedError("");
+    try{
+      const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({event,action:"seed-harbour-courts",confirmed:true})});
+      const data=await response.json();
+      if(!response.ok){setSeedError(data.error??"Couldn’t set up the fictional matches.");return;}
+      setSeedReview(false);setNotice(data.booked+" fictional matches booked. "+data.sharedPlayer+" appears in all three divisions.");onChanged();
+    }catch{setSeedError("Couldn’t confirm the fixture setup. Refresh the board before trying again.");}
+    finally{setSeeding(false);}
+  }
   useEffect(()=>{
     const abort=new AbortController();
     async function refresh(){
@@ -753,6 +767,14 @@ function EventCourtBoard({event,reload,onChanged,openDivision,integrated}:{event
     <h2>All division courts</h2><p>{integrated?"Teams, singles and doubles share this timeline. Open a division to start or score a match.":"Assign and move matches across divisions and event days. Open a division to start or score a match."}</p>
     {notice&&<p className="es-message" role="status">{notice}</p>}
     {error?<p className="es-error" role="alert">{error}</p>:!board?<p role="status">Loading court bookings…</p>:<>
+      {canSeed&&!board.matches.length&&<div className="es-fields">
+        {seedReview?<><p>This sets up fictional matches on Harbour only, locks its test draws, and leaves registration closed. No messages are sent, no scores are entered, and no matches are started.</p>
+          {seedError&&<p role="alert">{seedError}</p>}
+          <div className="es-reg-actions">
+            <button type="button" className="es-secondary" disabled={seeding} onClick={()=>setSeedReview(false)}>Cancel</button>
+            <button type="button" className="es-primary" disabled={seeding} onClick={()=>void loadFixtures()}>{seeding?"Setting up matches…":"Confirm fictional matches"}</button>
+          </div></>:<button type="button" className="es-secondary" onClick={()=>setSeedReview(true)}>Set up court test matches</button>}
+      </div>}
       {!canPlace&&<p>Save court names and opening hours in Prepare → Courts to assign matches here or move them between days.</p>}
       {board.basis&&canPlace&&board.matches.some(m=>m.movable)&&<button className="es-secondary" type="button" onClick={()=>setRehearsal(board)}>Rehearse across divisions</button>}
       {days.length>0&&<label htmlFor="es-shared-event-day">Event day</label>}

@@ -49,3 +49,9 @@ This integration is scoped to the Harbour acceptance event. Other events keep th
 7. Check that the public calendar does not list Harbour, the share-link page is marked as a test, and testers’ official sporting records do not show Harbour. Keep the event isolation in place while test records are retained.
 
 The public test results deliberately show team names, standings and match outcomes without disclosing personal roster information or organiser review notes. The real Manshi Cup is not part of any of these steps.
+
+## Harbour court-only test
+
+Harbour’s unlisted test page must be published. In **Live → Courts**, choose **Set up court test matches** and confirm once. This preserves the six existing fictional rosters, adds fictional captains without sign-in accounts, and schedules one team tie plus three singles and three doubles matches. It leaves entries closed and every match unstarted. The action is organiser-only, tied to the configured Harbour event ID, and refuses to replace any existing draw, entry setup, or registration.
+
+**Test Cross-Division Player** appears in singles, doubles and the booked team tie. Preview a five-minute delay from the first **Court 1** match. The first three singles matches and the later Court 1 doubles match should move together only after confirmation. The team tie and Court 2 stay in place. Open a team booking and use **Delay team match** for a separate preview. A move that gives the shared player overlapping matches or insufficient rest should be rejected.

@@ -12,11 +12,12 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   const date=new Date(Date.now()+86400000*(shared?2:14)).toISOString().slice(0,10);
   const singles={...newDivision("singles",randomUUID(),[]),name:"Shared Singles",format:"round-robin",capacity:8};
   const doubles={...newDivision("doubles",randomUUID(),[]),name:"Shared Doubles",format:"round-robin",capacity:8};
+  const courtSeed=process.env.WPU_QA_HARBOUR_COURT_SEED==="1";
   const phase1=process.env.WPU_QA_TEAM_PHASE1==="1";
   const captainBrowser=process.env.WPU_QA_TEAM_CAPTAIN_BROWSER==="1";
   const teamDivision={...newDivision("team",randomUUID(),[]),name:"Test Teams",format:"pools",capacity:6};
   const {data:{event}}=await request("/api/event-studio",{cookie:organiser,
-    body:{action:"create",organisation,draft:{...emptyDraft(),title:tournamentDay?"Harbour Tournament Day QA":"Private Teams QA",date,timezone:"UTC",venue:"Sandbox Courts",divisions:shared?[singles,doubles,...(tournamentDay?[teamDivision]:[])]:(phase1||captainBrowser)?[teamDivision]:[]}},status:201});
+    body:{action:"create",organisation,draft:{...emptyDraft(),title:tournamentDay?(courtSeed?"[WPU TEST] Harbour Seed QA":"Harbour Tournament Day QA"):"Private Teams QA",date,timezone:"UTC",venue:"Sandbox Courts",divisions:shared?[singles,doubles,...(tournamentDay?[teamDivision]:[])]:(phase1||captainBrowser)?[teamDivision]:[]}},status:201});
   if(process.env.WPU_QA_TEAM_SETUP_BROWSER==="1"){
     const division={...newDivision("team",randomUUID(),[]),name:"Club Teams",format:"pools",capacity:6};
     const {data:{event:setup}}=await request("/api/event-studio",{cookie:organiser,status:201,
@@ -38,6 +39,10 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   if(phase1){
     const {verifyTeamPhase1}=await import("./private-team-phase1-http.mjs");
     return verifyTeamPhase1({request,signIn,organiser,query,reopen,clockControl,base},id);
+  }
+  if(courtSeed){
+    const {verifyHarbourCourtSeed}=await import("./harbour-court-seed-http.mjs");
+    return verifyHarbourCourtSeed({event,request,signIn,organiser,query});
   }
   let revision=0, run;
   async function cmd(action,focus={},cookie=organiser,status=200){
