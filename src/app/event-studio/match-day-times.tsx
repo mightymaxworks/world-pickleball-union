@@ -5,6 +5,7 @@ const status={scheduled:"Upcoming",playing:"In play",complete:"Finished"} as con
 export default function MatchDayTimes({rows,personal=false}:{rows:MatchDayRow[];personal?:boolean}){
   return <ul className="wpu-match-times">{rows.map(row=><li key={row.key}>
     <div><strong><time dateTime={row.date+"T"+row.time}>{row.time}</time> · {row.court}</strong>
+      {row.publicLabel&&<span><strong>{row.publicLabel}</strong></span>}
       <span>{row.division}{personal&&row.detail?" · "+row.detail:""}</span></div>
     <div><span>{status[row.status]}</span>{row.liveScore&&<span>Live score {row.liveScore} · Not a result</span>}{personal&&<span>{displayDate(row.date)}</span>}</div>
     {personal&&row.previous&&<p><strong>Schedule changed</strong> · Was {row.previous.time} · {row.previous.court}

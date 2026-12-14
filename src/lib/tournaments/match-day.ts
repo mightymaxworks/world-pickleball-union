@@ -11,7 +11,7 @@ import type { RunState } from "./round-robin.ts";
 
 export type MatchDayRow = {
   key:string; date:string; time:string; court:string; division:string; detail?:string;
-  status:CourtBooking["status"]; liveScore?:string; previous?:{date:string;time:string;court:string};
+  status:CourtBooking["status"]; publicLabel?:string; liveScore?:string; previous?:{date:string;time:string;court:string};
 };
 const safeSlot=(key:string,division:string,b:CourtBooking):MatchDayRow=>({
   key,date:b.date,time:timeText(b.start),court:b.court,division,status:b.status,
@@ -41,7 +41,7 @@ export async function matchDay(input:{slug:string;host?:boolean}|{account:string
     ${spectator?"AND e.slug=?":""}`,
     spectator?(host?[input.slug]:[event,input.slug]):[input.account,event]);
   if(!row)return null;
-  const {programme}=JSON.parse(String(row.published_json)) as {programme:{title:string;date:string;timezone:string;divisions:{id:string;name:string;kind:string}[]}};
+  const {programme}=JSON.parse(String(row.published_json)) as {programme:{title:string;date:string;timezone:string;showPublicTeamNames?:unknown;divisions:{id:string;name:string;kind:string}[]}};
   const rows:MatchDayRow[]=[];
   const plan=row.plan_json?parseScheduleBook(JSON.parse(String(row.plan_json)))?.plans[0]:undefined;
   if(spectator)for(const {division,state} of JSON.parse(String(row.runs)) as {division:string;state:string}[]){
@@ -74,6 +74,7 @@ export async function matchDay(input:{slug:string;host?:boolean}|{account:string
       if(!spectator&&(!own||b.status==="complete"||(input.role==="player"?!b.players.includes(person!):
         own.name!==f.state.sides.a.name&&own.name!==f.state.sides.b.name)))continue;
       const output=safeSlot("team:"+b.id,teamDivision[0].name,b);
+      if(spectator&&programme.showPublicTeamNames===true)output.publicLabel=f.state.sides.a.name+" vs "+f.state.sides.b.name;
       if(!spectator){
         output.detail=slotName(slot)+" · vs "+(own?.name===f.state.sides.a.name?f.state.sides.b.name:f.state.sides.a.name);
         const old=previous.get(b.id), saved=shifted.get(b.id);

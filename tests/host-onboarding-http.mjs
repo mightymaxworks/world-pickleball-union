@@ -6,8 +6,19 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   const [host,outsider]=await Promise.all([signIn("first-host","First Host",63),signIn("unrelated-host","Other Host",64)]);
   const api="/api/event-studio/host",review="/api/control/tournament-hosts";
   await request(api,{status:401});
-  const [identity]=await query("SELECT account_id FROM wpu_auth_emails WHERE email_normalized='first-host@solo.wpu.test'");
-  globalThis[Symbol.for("__cloudflare-context__")].env.WPU_SELF_SERVE_HOSTING_ACCOUNTS=identity.account_id;
+  const [identity]=await query(`SELECT a.id AS account_id,p.public_player_code AS code FROM wpu_auth_emails e
+    JOIN wpu_accounts a ON a.id=e.account_id JOIN wpu_player_profiles p ON p.person_id=a.person_id
+    WHERE e.email_normalized='first-host@solo.wpu.test'`);
+  const env=globalThis[Symbol.for("__cloudflare-context__")].env;
+  env.WPU_SELF_SERVE_HOSTING_PASSPORTS=identity.code.slice(0,-1);
+  await request(api,{cookie:host.cookie,status:404});
+  env.WPU_SELF_SERVE_HOSTING_ACCOUNTS=identity.account_id;
+  await request(api,{cookie:host.cookie});
+  delete env.WPU_SELF_SERVE_HOSTING_ACCOUNTS;
+  env.WPU_SELF_SERVE_HOSTING_PASSPORTS="invalid, "+identity.code.toLowerCase()+" ";
+  env.WPU_SELF_SERVE_HOSTING_ENABLED="false";
+  await request(api,{cookie:host.cookie,status:404});
+  env.WPU_SELF_SERVE_HOSTING_ENABLED="true";
   assert.match((await request("/event-studio",{cookie:host.cookie})).data,/Save private draft/);
   const fields={name:"Test Venue Club",title:"First Host Test",date:new Date(Date.now()+9*86400000).toISOString().slice(0,10),venue:"Fictional Indoor Courts",timezone:"Asia/Singapore"};
   const save=(action,revision,status=200)=>request(api,{cookie:host.cookie,status,body:{...fields,action,revision}});

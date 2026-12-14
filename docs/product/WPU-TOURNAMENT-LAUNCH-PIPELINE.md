@@ -38,6 +38,6 @@ Use the [launch test guide](../engineering/WPU-TOURNAMENT-LAUNCH-TEST-GUIDE.md) 
 
 ## Start here
 
-**Next is step 2, Gate C.** Build on existing closeout rather than rebuilding it. Document the target event, expected results and correction scenario, then compare the public edition, Passport where applicable, export and sign-off from that same run. Arrange the outstanding Gate B role rehearsal as part of the first whole-event run, without repurposing the existing live Harbour fixture.
+**Next launch decision is the first invited live rehearsal, step 7.** Gates A–C and the invited first-host and scoring paths have automated evidence in the test guide, but the four-person workflow still needs independent human sign-off. Start with free singles, then run doubles and team acceptance before advertising those formats. Keep any later format or commerce work scoped separately so it cannot turn on public hosting or official records.
 
 References: [Harbour whole-event evidence](../engineering/WPU-TOURNAMENT-DAY-ACCEPTANCE.md), [Gate B runbook](../engineering/WPU-TOURNAMENT-GATE-B.md), [backend roadmap](../WPU-TOURNAMENT-BACKEND-ROADMAP.md), [team delivery](../WPU-TEAM-TOURNAMENT-DELIVERY.md), [public rollout](PUBLIC-TOURNAMENT-ROLLOUT.md), [official score reporting](../engineering/OFFICIAL-SCORE-REPORTING.md) and [ranking policy](RANKING-POLICY.md).
