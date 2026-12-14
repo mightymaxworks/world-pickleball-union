@@ -24,6 +24,8 @@ jobs:
       - name: Verify the Harbour-only court fixtures and mixed division delay
         run: WPU_QA_HARBOUR_COURT_SEED=1 npm run solo:tournament -- --verify-tournament-day
       - run: npx playwright install --with-deps chromium
+      - name: Verify Harbour entry, captain and score-reporting handoffs in one event
+        run: WPU_QA_GATE_B=1 npm run solo:tournament -- --verify-tournament-day
       - name: Verify Harbour from entry to closeout, including the unified mobile workspace
         run: WPU_QA_HARBOUR_STUDIO_BROWSER=1 npm run solo:tournament -- --verify-tournament-day
       - name: Run a seeded five-team tournament through a verified final
