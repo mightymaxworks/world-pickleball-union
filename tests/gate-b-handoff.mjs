@@ -73,6 +73,10 @@ export async function verifyGateBHandoff({request,officialCookie,organiser,outsi
   await live(doubles,"official-assign",{match:match.id,playerCode:await passportFor("gateb-scorer")});
   assert.deepEqual((await assigned()).map(m=>m.id),[match.id]);
   assert.deepEqual(await assigned(outsider),[]);
+  if(process.env.WPU_QA_REFEREE_RALLY==="1"){
+    const {verifyRallyPilot}=await import("./referee-rally-http.mjs");
+    return verifyRallyPilot({request,event,doubles,match,officialCookie,outsider,live,runs,organiser,base,query});
+  }
   const receipt=await verifyOfficialScoring({base,cookie:officialCookie,retryAfterCommit:true});
   assert.equal((await assigned())[0].status,"reported");
   const {data:{run}}=await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,division:doubles.id,entrantKind:"doubles"}),{cookie:organiser});

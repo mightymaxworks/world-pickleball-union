@@ -1,3 +1,6 @@
+import { approvedHostEvent } from "../events/host-onboarding.ts";
+import { rallyPilotEnabled } from "./rally-pilot.ts";
+import { readRallyEvent,replayRallies,type RallyLog } from "./rally-score.ts";
 import { currentStage } from "../team-events/tournament.ts";
 import { deserializePrivateRun } from "../team-events/private-run.ts";
 import { slotName } from "../team-events/fixture.ts";
@@ -616,7 +619,7 @@ export async function changeEventCourtDelay(account:string,event:string,command:
 }
 
 export async function changeRun(account:string,event:string,division:string,command:Record<string,unknown>,entrantKind:EntrantKind="doubles",standalone=false,officialActor?:string) {
-  const delegated=["start-match","official-finish","official-report","official-flag"].includes(String(command.action));
+  const delegated=["start-match","official-finish","official-report","official-flag","rally-claim","rally-edit","rally-submit"].includes(String(command.action));
   if(officialActor&&!delegated||!officialActor&&command.action!=="start-match"&&delegated)return fail(403,"This action isn’t available to this role.");
   const scoped=runScope(entrantKind,standalone);
   const unit=entrantKind==="singles"?"player":"pair";
@@ -633,7 +636,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   let planGuard:{event:number;schedule:number;single?:boolean}|null=null;
   let peerGuard:string|null=null, teamGuard:number|null=null;
   const teamCourts=sharedCourtsEnabled(event);
-  const initial=officialActor||state.matches.some(m=>m.finishedAt)||run.hasOrganiserRoster||teamCourts||singlesRunEnabled(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
+  const initial=officialActor||state.matches.some(m=>m.finishedAt)||run.hasOrganiserRoster||teamCourts||singlesRunEnabled(event)||await approvedHostEvent(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
   async function checkEventRecovery(next:RunState,operation=command.action){
     if(!initial||(!initial.matches.some(m=>m.court)&&!next.matches.some(m=>m.court)))return;
     const [team,players,live]=await Promise.all([
@@ -677,10 +680,53 @@ export async function changeRun(account:string,event:string,division:string,comm
         return fail(422,"Assign an official who is not playing in this match.");
       match.official={account:official,assignedBy:account,name:String(person.display_name)};
     }else delete match.official;
+    if(match.rally?.device&&old?.account!==match.official?.account){delete match.rally.device;match.rally.revision++;}
     action="schedule";detail={kind:"official-assignment",match:match.id,previous:old?.account,assigned:match.official?.account};
+  }else if(action==="rally-claim"||action==="rally-edit"||action==="rally-submit"||action==="rally-release"){
+    const match=officialMatch??state.matches.find(m=>m.id===command.match);
+    if(!rallyPilotEnabled(event)||!match||!match.official||!match.startedAt||match.finishedAt||match.outcome||match.officialReport)
+      return fail(409,"Point scoring is not available for this match.");
+    const log:RallyLog=match.rally??{revision:0,events:[]};
+    const {device,boardRevision,receipt}=command;
+    const validId=(id:unknown):id is string=>typeof id==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
+    const config={doubles:entrantKind==="doubles",bestOf:(match.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool)??1};
+    if(action==="rally-release"){
+      if(!log.device)return fail(409,"No scorer device is holding this match.");
+      delete log.device;
+    }else{
+      if(!officialActor||!validId(device))return fail(422,"Open point scoring on the official’s device.");
+      if(action==="rally-claim"){
+        if(log.device===device)return {ok:true as const,run};
+        if(log.device)return fail(409,"Another device is scoring. Ask the tournament desk to release it.");
+        log.device=device;
+      }else{
+        if(log.device!==device)return fail(409,"This device doesn’t hold the score. Ask the desk to review the handover.");
+        if(!validId(receipt)||boardRevision!==log.revision)return fail(409,"The score changed. Refresh and review before retrying.");
+        if(action==="rally-edit"){
+          const value=readRallyEvent(command.rally);
+          if(!value||log.events.length>=600||log.events.some(x=>x.id===receipt))return fail(422,"This rally could not be recorded.");
+          const events=[...log.events,{id:receipt,value}];
+          if(!replayRallies(config,events.map(x=>x.value)))return fail(422,"Check the game state before recording this rally.");
+          log.events=events;
+        }else{
+          const board=replayRallies(config,log.events.map(x=>x.value));
+          if(!board?.complete)return fail(422,"Finish the match before sending it for verification.");
+          const outcome=parseOutcome(config.bestOf===1?{kind:"score",a:board.games[0][0],b:board.games[0][1]}:{kind:"series",games:board.games},config.bestOf);
+          if(!outcome||outcome.kind==="walkover")return fail(422,"The confirmed games don’t produce a valid final score.");
+          const at=new Date().toISOString();
+          match.officialReport={id:receipt,outcome,at,name:match.official.name};
+          match.finishedAt=at;delete match.estimatedFinishAt;delete log.device;
+        }
+      }
+    }
+    log.revision++;match.rally=log;
+    detail={kind:action,match:match.id,boardRevision:log.revision,receipt,rally:readRallyEvent(command.rally)};
+    action="schedule";
   }else if(action==="official-finish"||action==="official-report"||action==="official-flag"){
     const match=officialMatch!;
     if(match.outcome||!match.court||!match.time)return fail(409,"This match is no longer open for reporting.");
+    if(match.rally?.device&&(action==="official-finish"||action==="official-report"))
+      return fail(409,"Point scoring is active. Submit its score or ask the desk to end that session.");
     const at=new Date().toISOString();
     if(action==="official-flag"){
       if(!officialFlags.includes(command.flag as OfficialFlag))return fail(422,"Choose a court update to report.");
@@ -873,6 +919,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else if(action==="score"){
     const match=state.matches.find(m=>m.id===command.match);
     const reported=match?.officialReport;
+    if(match?.rally?.device&&!reported&&!match.outcome)return fail(409,"Point scoring is active. Release the scorer device before entering a desk result.");
     if(reported&&command.officialReceipt!==reported.id)return fail(409,"Review or return the official’s report before entering a different score.");
     if(command.officialReceipt!==undefined&&reported?.id!==command.officialReceipt)return fail(409,"This score report changed before verification.");
     const outcome=parseOutcome(reported?.outcome??command.outcome,match?.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool);

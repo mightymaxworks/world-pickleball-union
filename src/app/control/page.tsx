@@ -18,6 +18,7 @@ import FederationRosterPanel from "./federation-roster";
 import {
   controlHref, OperationsActivity, OperationsOverview, OrganisationRequests, Organisations, WorkspaceUnavailable, type ControlQuery,
 } from "./operations-workspace";
+import { canReviewHosts } from "@/lib/events/host-onboarding";
 import { canReviewSanctions } from "@/lib/events/sanction-service";
 import CompetitionSanctionWorkspace from "./competition-sanction-workspace";
 import ControlWorkspace from "./workspace";
@@ -53,6 +54,7 @@ export default async function ControlPage({searchParams}: {searchParams: Promise
     canReviewSanctions(staff).catch(() => false),
   ]) : [[],false,false,false,false] as const;
   const publicReview=staff && (await queryD1(`SELECT 1 WHERE ${staffScope}`,[staff.account,staff.email]).catch(()=>[])).length>0;
+  const hostReview=staff&&await canReviewHosts(staff).catch(()=>false);
   const network = intake && activation;
   const allowed = {
     overview:network, requests:intake, organisations:network, activity:network, competition,
@@ -68,6 +70,7 @@ export default async function ControlPage({searchParams}: {searchParams: Promise
     <div className="wc-content wc-operations">
       <p className="wc-label">Operations</p><h1>WPU Control</h1>
       {publicReview&&<Link className="wc-link-button" href="/control/public-events">Public event and officiating review</Link>}
+      {hostReview&&<Link className="wc-link-button" href="/control/tournament-hosts">First-time tournament hosts</Link>}
       {!email ? <section className="wc-box">
         <h2>Staff verification required</h2>
         <p>Open this workspace through the WPU staff access portal. A WPU member sign-in on its own does not grant staff access.</p>

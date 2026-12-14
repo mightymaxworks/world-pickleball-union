@@ -6,6 +6,7 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
   const closeout=async()=> (await request(api+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:organiser})).data.closeout;
   const download=(d,file,options={})=>request(api+"?"+new URLSearchParams({event:event.id,division:d.id,view:"export",file,
     entrantKind:d.kind==="singles"?"singles":"doubles"}),{cookie:organiser,...options});
+  const receipt=(n,options={})=>request(api+"?"+new URLSearchParams({event:event.id,view:"event-closeout",receipt:String(n)}),{cookie:organiser,...options});
   const score=(a,b)=>({kind:"score",a,b});
 
   for(const d of divisions){
@@ -67,9 +68,13 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
   await teamExport("json",{cookie:outsider,status:404});
   const signable=await closeout();
   assert.equal(signable.status,"ready");
+  await receipt(1,{status:409});
   const firstReceipt=(await sign(signable.basis)).data.closeout.receipt;
   assert.equal(firstReceipt.edition,1);
   assert.equal(firstReceipt.divisions.length,3);
+  assert.deepEqual((await receipt(1)).data,{event:event.id,...firstReceipt});
+  await receipt(1,{cookie:outsider,status:404});
+  await receipt(1,{cookie:undefined,status:401});
   const staleBasis=signable.basis;
   await getRun();
   const final=fixture("F1"),newChampion=final.teams[1];
@@ -78,6 +83,7 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
   assert.equal((await closeout()).divisions.find(d=>d.id===teamDivision.id).block,"correction");
   await cmd("publish-results",{confirmed:true},organiser,409);
   await sign(staleBasis,409);
+  await receipt(1,{status:409});
   assert.match((await request(results(teamDivision))).data,new RegExp("Team champion</h2><p><strong>"+publishedChampion));
   assert.deepEqual((await teamExport("json")).data.verifiedResults,firstTeam.verifiedResults);
   await cmd("verify",{fixture:final.id});
@@ -93,6 +99,8 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
   assert.equal(signed.status,"closed");
   assert.equal(signed.receipt.edition,2);
   assert.equal(signed.receipt.divisions.find(d=>d.id===teamDivision.id).verifiedRevision,correctedTeam.verifiedResults.revision);
+  await receipt(1,{status:409});
+  assert.deepEqual((await receipt(2)).data,{event:event.id,...signed.receipt});
   const {data:{passport}}=await request("/api/passport",{cookie:sharedEntrant});
   assert.deepEqual(passport.sportingRecord,{records:[],seasons:[]});
   console.log("Tournament day: team, singles and doubles publication, audited republication, private exports and two event sign-off editions verified. No official rankings or Passport sporting records were generated.");

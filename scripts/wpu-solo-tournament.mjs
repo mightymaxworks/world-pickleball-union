@@ -16,6 +16,7 @@ const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
 const publicRollout=process.argv.includes("--verify-public-rollout");
 const phase1Demo=process.argv.includes("--team-phase1");
+const hostQa=publicRollout&&process.env.WPU_QA_HOST_ONBOARDING==="1";
 const gateB=process.env.WPU_QA_GATE_B==="1";
 const tournamentDay=process.argv.includes("--verify-tournament-day");
 const privateTeam=phase1Demo||tournamentDay||process.argv.includes("--verify-private-team");
@@ -43,7 +44,7 @@ async function openDatabase(){
 }
 await openDatabase();
 for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3",
-  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","event-closeout-v1","private-team-tournament-v1",...(process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[])]){
+  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","event-closeout-v1","private-team-tournament-v1",...(process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(hostQa?["tournament-hosts-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[])]){
   const sql=readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8");
   if(nativeD1){
     const {unstable_splitSqlQuery}=await import("wrangler");
@@ -63,6 +64,7 @@ function staffAssertion(email){
 }
 globalThis[Symbol.for("__cloudflare-context__")]={env:{
   AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam&&!tournamentDay?"true":"false",WPU_SHARED_COURTS_ENABLED:shared&&!tournamentDay?"true":"false",WPU_SINGLES_RUN_ENABLED:(singles||shared&&!tournamentDay)?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
+  ...(hostQa?{WPU_SELF_SERVE_HOSTING_ENABLED:"true"}:{}),
   ...(publicRollout?{WPU_AFFILIATION_PILOT_ENABLED:"true",WPU_CONTROL_ACCESS_ISSUER:staffIssuer,WPU_CONTROL_ACCESS_AUDIENCE:staffAudience,
     WPU_CONTROL_ACCESS_JWKS:JSON.stringify({keys:[staffJwk]})}:{}),
   ...(publicRollout&&process.env.WPU_QA_ART_AI==="1"?{
@@ -95,9 +97,9 @@ const sandboxIP=i=>"192.0.2."+(i+10);
 
 function mail(actor){return actor+"@solo.wpu.test";}
 const html=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function request(path,{body,cookie,ip=sandboxIP(0),status=200}={}){
+async function request(path,{body,cookie,ip=sandboxIP(0),status=200,accessToken}={}){
   const r=await fetch(base+path,{method:body?"POST":"GET",headers:{"Origin":base,"cf-connecting-ip":ip,
-    ...(body?{"Content-Type":"application/json"}:{}),...(cookie?{Cookie:cookie}:{})},body:body?JSON.stringify(body):undefined,redirect:"manual"});
+    ...(body?{"Content-Type":"application/json"}:{}),...(cookie?{Cookie:cookie}:{}),...(accessToken?{"cf-access-jwt-assertion":accessToken}:{})},body:body?JSON.stringify(body):undefined,redirect:"manual"});
   const txt=await r.text();
   assert.equal(r.status,status,path+": "+txt.slice(0,500));
   const data=r.headers.get("content-type")?.startsWith("application/json")?JSON.parse(txt):txt;
@@ -229,8 +231,13 @@ try{
     if(publicRollout){
       const {cookie:staff}=await signIn("reviewer","Test Reviewer",4);
       await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'wpu_admin','global',NULL FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),mail("reviewer"));
-      const {verifyPublicRollout}=await import("../tests/public-event-rollout-browser.mjs");
-      await verifyPublicRollout({...sandbox,base,staff,staffToken:staffAssertion(mail("reviewer"))});
+      if(hostQa){
+        const {verifyHostOnboarding}=await import("../tests/host-onboarding-http.mjs");
+        await verifyHostOnboarding({...sandbox,base,staff,staffToken:staffAssertion(mail("reviewer"))});
+      }else{
+        const {verifyPublicRollout}=await import("../tests/public-event-rollout-browser.mjs");
+        await verifyPublicRollout({...sandbox,base,staff,staffToken:staffAssertion(mail("reviewer"))});
+      }
     }else if(external){
       const {verifyExternal}=await import("../tests/external-roster-http.mjs");
       await verifyExternal({...sandbox,base});

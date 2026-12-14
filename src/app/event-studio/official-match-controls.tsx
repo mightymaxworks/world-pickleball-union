@@ -13,6 +13,8 @@ export default function OfficialMatchControls({match,busy,send}:{match:Match;bus
       <div className="es-reg-actions"><button className="es-secondary" type="submit" disabled={busy}>{match.official?"Change official":"Assign official"}</button>
         {match.official&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>send({action:"official-assign",match:match.id,playerCode:""})}>Remove assignment</button>}</div>
     </form>}
+    {match.rally?.device&&!match.finishedAt&&<details><summary>Move scoring to another device</summary><p>The confirmed rallies will stay. The old device can’t send more rallies after release.</p>
+      <button className="es-secondary" type="button" disabled={busy} onClick={()=>send({action:"rally-release",match:match.id})}>Release scorer device</button></details>}
     {match.officialFlag&&<div>
       <strong>{officialFlagLabel[match.officialFlag.kind]}</strong>
       <button className="es-secondary" type="button" disabled={busy} onClick={()=>send({action:"official-clear-flag",match:match.id})}>Clear court update</button>

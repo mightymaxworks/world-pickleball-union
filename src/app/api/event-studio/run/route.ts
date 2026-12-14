@@ -1,3 +1,4 @@
+import { approvedHostEvent } from "@/lib/events/host-onboarding";
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
 import { isCalendarDate } from "@/lib/events/competition";
 import { isEventId } from "@/lib/events/model";
@@ -40,9 +41,19 @@ export async function GET(request:Request) {
     if(q.get("view")==="event-closeout"){
       if(!await eventCloseoutReady())return controlError(503,"Event closeout is temporarily unavailable.");
       const closeout=await readEventCloseout(ctx.account,ctx.event);
-      return closeout?controlJson({closeout}):controlError(404,"Tournament not available in your workspace.");
+      if(!closeout)return controlError(404,"Tournament not available in your workspace.");
+      const receipt=q.get("receipt");
+      if(receipt===null)return controlJson({closeout});
+      if(!/^[1-9][0-9]{0,9}$/.test(receipt))return controlError(400,"Choose a signed receipt edition.");
+      if(closeout.status!=="closed"||!closeout.receipt||closeout.receipt.edition!==Number(receipt))
+        return controlError(409,"This receipt is no longer current. Refresh Event closeout and review the latest results.");
+      return new Response(JSON.stringify({event:ctx.event,...closeout.receipt},null,2),{headers:{
+        "Content-Type":"application/json; charset=utf-8",
+        "Content-Disposition":'attachment; filename="wpu-event-closeout-'+receipt+'.json"',
+        "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff",
+      }});
     }
-    const includeSingles=singlesRunEnabled(ctx.event)||await externalSinglesInUse(ctx.event);
+    const includeSingles=singlesRunEnabled(ctx.event)||await approvedHostEvent(ctx.event)||await externalSinglesInUse(ctx.event);
     if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,includeSingles)});
     if(q.get("view")==="court-recommendations"){
       const date=q.get("date"),court=q.get("court");
@@ -115,7 +126,7 @@ export async function POST(request:Request) {
       const result=await signEventCloseout(ctx.account,ctx.event,body);
       return "status" in result?controlError(result.status,result.error):controlJson({closeout:result.closeout});
     }
-    const includeSingles=singlesRunEnabled(ctx.event)||await externalSinglesInUse(ctx.event);
+    const includeSingles=singlesRunEnabled(ctx.event)||await approvedHostEvent(ctx.event)||await externalSinglesInUse(ctx.event);
     if(body.action==="event-court-suggestion"){
       const result=await reviewLiveCourtRecommendation(ctx.account,ctx.event,body,includeSingles);
       return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({applied:result.applied})):controlError(result.status,result.error);

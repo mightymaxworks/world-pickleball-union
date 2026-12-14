@@ -1,6 +1,7 @@
 "use client";
 
 import {useCallback,useEffect,useRef,useState} from "react";
+import RallyDesk from "./rally-desk";
 import ScoreEditor from "../score-editor";
 import {officialFlagLabel,outcomeText,type Outcome,type OfficialFlag} from "@/lib/tournaments/round-robin";
 import type {OfficialFixture} from "@/lib/tournaments/official-reporting";
@@ -109,10 +110,11 @@ export default function OfficialDesk({account}:{account:string}){
       {match.outcome&&<p>{outcomeText(match.outcome)}</p>}{match.report&&<p>Reported · {outcomeText(match.report)}</p>}
       <div className="es-reg-actions">
         {match.status==="upcoming"&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("start-match",match)}>Start match</button>}
-        {match.status==="playing"&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("official-finish",match)}>Court free</button>}
-        {(match.status==="playing"||match.status==="court-free")&&!editing&&!pending&&
+        {match.status==="playing"&&!match.rally?.held&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("official-finish",match)}>Court free</button>}
+        {(match.status==="playing"||match.status==="court-free")&&!match.rally?.held&&!editing&&!pending&&
           <button type="button" className="es-primary" disabled={busy} onClick={()=>setEditing(true)}>Report game scores</button>}
       </div>
+      {match.pointScoring&&match.status==="playing"&&!editing&&!pending&&<RallyDesk key={key(match)} match={match} changed={next=>{++version.current;setFixtures(old=>old?.map(f=>key(f)===key(next)?next:f));}}/>}
       {editing&&!pending&&(match.status==="playing"||match.status==="court-free")&&<ScoreEditor key={key(match)} names={match.names}
         format={match.format} reportOnly busy={busy} onCancel={()=>setEditing(false)} onSave={outcome=>submit(match,outcome)}/>}
       {match.status!=="verified"&&<details><summary>Report a court issue</summary><div className="es-reg-actions">

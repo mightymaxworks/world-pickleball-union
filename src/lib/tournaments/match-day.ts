@@ -1,3 +1,5 @@
+import { rallyPilotEnabled } from "./rally-pilot.ts";
+import { replayRallies } from "./rally-score.ts";
 import { isEventSlug } from "../events/model.ts";
 import { tournamentTestEventId } from "../events/tournament-test-event.ts";
 import { parseScheduleBook, timeText } from "../scheduling/planner.ts";
@@ -9,7 +11,7 @@ import type { RunState } from "./round-robin.ts";
 
 export type MatchDayRow = {
   key:string; date:string; time:string; court:string; division:string; detail?:string;
-  status:CourtBooking["status"]; previous?:{date:string;time:string;court:string};
+  status:CourtBooking["status"]; liveScore?:string; previous?:{date:string;time:string;court:string};
 };
 const safeSlot=(key:string,division:string,b:CourtBooking):MatchDayRow=>({
   key,date:b.date,time:timeText(b.start),court:b.court,division,status:b.status,
@@ -18,25 +20,26 @@ const byStart=(a:MatchDayRow,b:MatchDayRow)=>a.date.localeCompare(b.date)||a.tim
 
 // This first match-day rollout is allowlisted. Read only committed, published event
 // bookings and keep identity keys, tentative lineups, logs and drafts on the server.
-export async function matchDay(input:{slug:string}|{account:string;role:"player"|"captain"}){
+export async function matchDay(input:{slug:string;host?:boolean}|{account:string;role:"player"|"captain"}){
   const event=tournamentTestEventId();
-  if(!event||("slug" in input&&!isEventSlug(input.slug)))return null;
-  const spectator="slug" in input;
-  const [row]=await queryD1(`SELECT e.slug,e.published_json,p.plan_json,${spectator?"NULL":"a.person_id"} AS viewer,
-    t.state_json AS team, change.state_json AS shifted, previous.state_json AS before_shift,
+  const spectator="slug" in input,host=spectator&&input.host===true;
+  if(!event&&!host||spectator&&!isEventSlug(input.slug))return null;
+  const [row]=await queryD1(`SELECT e.id,e.slug,e.published_json,p.plan_json,${spectator?"NULL":"a.person_id"} AS viewer,
+    ${host?"NULL AS team,NULL AS shifted,NULL AS before_shift":"t.state_json AS team, change.state_json AS shifted, previous.state_json AS before_shift"},
     ${spectator?`(SELECT json_group_array(json_object('division',x.division_id,'state',x.state_json))
       FROM wpu_tournament_runs x WHERE x.event_id=e.id)`:"'[]'"} AS runs
     FROM wpu_studio_events e JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified'
     ${spectator?"":`JOIN wpu_accounts a ON a.id=? AND a.status='active' AND EXISTS
       (SELECT 1 FROM wpu_auth_emails h WHERE h.account_id=a.id AND h.verified_at IS NOT NULL)`}
     LEFT JOIN wpu_event_schedule_drafts p ON p.event_id=e.id
-    LEFT JOIN wpu_private_team_editions t ON t.event_id=e.id AND t.revision=(
+    ${host?"":`LEFT JOIN wpu_private_team_editions t ON t.event_id=e.id AND t.revision=(
       SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id)
     LEFT JOIN wpu_private_team_editions change ON change.event_id=e.id AND change.revision=(
       SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id AND action='shift-court')
-    LEFT JOIN wpu_private_team_editions previous ON previous.event_id=e.id AND previous.revision=change.revision-1
-    WHERE e.id=? AND e.published_json IS NOT NULL ${spectator?"AND e.slug=?":""}`,
-    spectator?[event,input.slug]:[input.account,event]);
+    LEFT JOIN wpu_private_team_editions previous ON previous.event_id=e.id AND previous.revision=change.revision-1`}
+    WHERE e.published_json IS NOT NULL AND ${host?`EXISTS(SELECT 1 FROM wpu_tournament_hosts h WHERE h.organisation_id=e.organisation_id AND h.state='approved')`:"e.id=?"}
+    ${spectator?"AND e.slug=?":""}`,
+    spectator?(host?[input.slug]:[event,input.slug]):[input.account,event]);
   if(!row)return null;
   const {programme}=JSON.parse(String(row.published_json)) as {programme:{title:string;date:string;timezone:string;divisions:{id:string;name:string;kind:string}[]}};
   const rows:MatchDayRow[]=[];
@@ -44,8 +47,17 @@ export async function matchDay(input:{slug:string}|{account:string;role:"player"
   if(spectator)for(const {division,state} of JSON.parse(String(row.runs)) as {division:string;state:string}[]){
     const d=programme.divisions.find(d=>d.id===division&&d.kind!=="team");
     if(!d)continue;
-    for(const b of divisionBookings(division,programme.date,JSON.parse(state) as RunState,new Map(),plan))
-      rows.push(safeSlot(division+":"+b.id,d.name,b));
+    const run=JSON.parse(state) as RunState;
+    for(const b of divisionBookings(division,programme.date,run,new Map(),plan)){
+      const entry=safeSlot(division+":"+b.id,d.name,b);
+      if(b.status==="playing"&&rallyPilotEnabled(String(row.id))){
+        const fixture=run.matches.find(m=>m.id===b.id);
+        const bestOf=(fixture?.stage==="knockout"?run.matchFormats?.knockout:run.matchFormats?.pool)??1;
+        const board=fixture?.rally&&replayRallies({doubles:run.entrantKind!=="singles",bestOf},fixture.rally.events.map(e=>e.value));
+        if(board&&(board.current||board.complete))entry.liveScore=board.score.join("–");
+      }
+      rows.push(entry);
+    }
   }
   const teamDivision=programme.divisions.filter(d=>d.kind==="team");
   if(row.team&&teamDivision.length===1){

@@ -32,6 +32,10 @@ Gates 2–7 define the first free self-serve release. Interface design for steps
 - Use dedicated fictional or consenting test participants and a fresh acceptance event when the scenario needs it. Never use Manshi Cup as a test fixture. No official points for test events.
 - After each step, record what shipped, source or release links, what passed in isolation vs live, exact retest steps, remaining blockers and the next phase. A merge or deploy does not count as an uncoached human pass.
 
+## Acceptance and test instructions
+
+Use the [launch test guide](../engineering/WPU-TOURNAMENT-LAUNCH-TEST-GUIDE.md) for the current isolated checks and the human pilot walkthrough.
+
 ## Start here
 
 **Next is step 2, Gate C.** Build on existing closeout rather than rebuilding it. Document the target event, expected results and correction scenario, then compare the public edition, Passport where applicable, export and sign-off from that same run. Arrange the outstanding Gate B role rehearsal as part of the first whole-event run, without repurposing the existing live Harbour fixture.
