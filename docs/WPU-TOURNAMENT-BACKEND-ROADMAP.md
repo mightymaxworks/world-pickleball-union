@@ -1,5 +1,7 @@
 # Tournament backend and completion plan
 
+For current launch sequencing and evidence, use the [WPU tournament launch pipeline](product/WPU-TOURNAMENT-LAUNCH-PIPELINE.md). This document retains the detailed engineering and pilot history.
+
 ## Current coverage
 
 Discipline and draw format are separate dimensions. Registration and a visible rehearsal are not proof that a format can run live.

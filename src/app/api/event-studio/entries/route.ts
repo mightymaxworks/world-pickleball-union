@@ -1,3 +1,4 @@
+import { approvedHostEvent } from "@/lib/events/host-onboarding";
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
 import { isEventId } from "@/lib/events/model";
 import { MAX_DIVISIONS } from "@/lib/events/competition";
@@ -48,7 +49,7 @@ export async function GET(request:Request) {
     if(division!==null&&(!isEventId(division)||!registered.some(r=>r.divisionId===division)||!/^\d{1,5}$/.test(offset)))
       return controlError(400,"Choose a division with registration.");
     const cfg=checkoutConfig();
-    const singlesLive=singlesRunEnabled(event.id)||registered.some(r=>r.external&&r.kind==="singles")&&await externalSinglesInUse(event.id);
+    const singlesLive=singlesRunEnabled(event.id)||await approvedHostEvent(event.id)||registered.some(r=>r.external&&r.kind==="singles")&&await externalSinglesInUse(event.id);
     const [setups,live,publicEvent,results]=await Promise.all([
       setupReady?organiserRegistrationSetup(account,event.id):[],
       event.publishedRevision!==null?eventRunChoices(account,event.id,singlesLive).catch(()=>null):null,

@@ -1,3 +1,4 @@
+import { approvedHostEvent } from "./host-onboarding.ts";
 import { createHash } from "node:crypto";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "./organiser-scope.ts";
@@ -21,7 +22,7 @@ export async function readLaunchReadiness(account:string,event:string):Promise<R
     queryD1("SELECT state_json,division_id FROM wpu_tournament_runs WHERE event_id=? ORDER BY division_id",[event]),
     scheduleReady().then(ready=>ready?loadSchedule(account,event):null),
     queryD1("SELECT division_id,fee_minor FROM wpu_event_registration WHERE event_id=?",[event]),
-    singlesRunEnabled(event)||externalSinglesInUse(event),
+    singlesRunEnabled(event)||approvedHostEvent(event).then(enabled=>enabled||externalSinglesInUse(event)),
   ]);
   const saved=runs.map(r=>({id:String(r.division_id),state:JSON.parse(String(r.state_json)) as {matches:Match[];matchFormats?:unknown}}));
   const fixtures=saved.flatMap(r=>r.state.matches);

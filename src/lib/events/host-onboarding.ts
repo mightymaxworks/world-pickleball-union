@@ -1,0 +1,108 @@
+import { randomUUID } from "node:crypto";
+import { batchD1, queryD1 } from "../supporters-db.ts";
+import { emptyDraft,eventSlug,parseDraft } from "./model.ts";
+import { organiserPredicate } from "./organiser-scope.ts";
+import { isCalendarDate } from "./competition.ts";
+
+export function hostOnboardingEnabled(){
+  const context=(globalThis as unknown as Record<symbol,{env?:Record<string,string>}|undefined>)[Symbol.for("__cloudflare-context__")];
+  return (context?.env?.WPU_SELF_SERVE_HOSTING_ENABLED??process.env.WPU_SELF_SERVE_HOSTING_ENABLED)==="true";
+}
+export function hostStartAllowed(account:string){
+  const context=(globalThis as unknown as Record<symbol,{env?:Record<string,string>}|undefined>)[Symbol.for("__cloudflare-context__")];
+  const invited=context?.env?.WPU_SELF_SERVE_HOSTING_ACCOUNTS??process.env.WPU_SELF_SERVE_HOSTING_ACCOUNTS;
+  return hostOnboardingEnabled()&&!!invited?.split(",").some(id=>id.trim()===account);
+}
+export async function hostOnboardingReady(){
+  return hostOnboardingEnabled()&&(await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_tournament_hosts','wpu_tournament_host_audit')"))[0]?.n===2;
+}
+const active=(id:string)=>`EXISTS(SELECT 1 FROM wpu_accounts a JOIN wpu_auth_emails h ON h.account_id=a.id AND h.verified_at IS NOT NULL WHERE a.id=${id} AND a.status='active')`;
+const authorised=`EXISTS(SELECT 1 FROM wpu_accounts a JOIN wpu_auth_emails h ON h.account_id=a.id AND h.verified_at IS NOT NULL
+  JOIN wpu_role_assignments r ON r.account_id=a.id AND r.role='wpu_admin' AND r.scope_type='global' AND r.revoked_at IS NULL
+  WHERE a.id=? AND a.status='active' AND h.email_normalized=?)`;
+type Reviewer={account:string;email:string};
+export async function canReviewHosts(reviewer:Reviewer){
+  return await hostOnboardingReady()&&(await queryD1("SELECT 1 WHERE "+authorised,[reviewer.account,reviewer.email])).length>0;
+}
+const view=(r:Record<string,unknown>)=>({name:String(r.organiser_name),revision:Number(r.revision),state:String(r.state),
+  note:r.decision_note?String(r.decision_note):null,event:r.event_id?String(r.event_id):null,draft:parseDraft(JSON.parse(String(r.draft_json)))!});
+export type HostDraft=ReturnType<typeof view>;
+export async function hostDraft(account:string){
+  const [r]=await queryD1(`SELECT * FROM wpu_tournament_hosts WHERE account_id=? AND ${active("account_id")}`,[account]);
+  return r?view(r):null;
+}
+const clean=(v:unknown,max:number)=>typeof v==="string"&&v.trim().length>0&&v.trim().length<=max&&!/\p{Cc}/u.test(v)?v.trim():undefined;
+export async function editHostDraft(account:string,command:Record<string,unknown>){
+  const action=command.action,revision=command.revision;
+  if(!Number.isSafeInteger(revision)||Number(revision)<0||(action!=="save"&&action!=="request"))
+    return {status:422,error:"Check the draft and try again."} as const;
+  const current=await hostDraft(account);
+  if(!current&&(await queryD1(`SELECT 1 FROM wpu_organisations o WHERE ${organiserPredicate("o.id")} LIMIT 1`,[account])).length)
+    return {status:409,error:"You already have an organiser workspace."} as const;
+  if(current?.state==="approved"||current?.state==="requested"||Number(revision)!==(current?.revision??0))
+    return {status:409,error:"This workspace has changed. Reload to see its status."} as const;
+  const name=clean(command.name,100),title=clean(command.title,100),venue=clean(command.venue,100);
+  const date=clean(command.date,10),timezone=clean(command.timezone,60);
+  const draft=parseDraft({...emptyDraft(),title,venue,date,timezone});
+  if(!name||!title||!venue||!date||!isCalendarDate(date)||!timezone||!draft||draft.timezone!==timezone)
+    return {status:422,error:"Enter a host name, tournament name, venue, date and venue time zone."} as const;
+  const next=Number(revision)+1,state=action==="request"?"requested":"draft";
+  const rows=await queryD1(`INSERT INTO wpu_tournament_hosts(account_id,revision,organiser_name,draft_json,state,requested_at)
+    SELECT ?,?,?,?,?,CASE WHEN ?='requested' THEN datetime('now') END WHERE ${active("?")}
+    ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision,organiser_name=excluded.organiser_name,draft_json=excluded.draft_json,
+      state=excluded.state,requested_at=excluded.requested_at,decision_note=NULL,reviewer_id=NULL,updated_at=datetime('now')
+    WHERE wpu_tournament_hosts.revision=? AND wpu_tournament_hosts.state IN ('draft','changes') RETURNING *`,
+  [account,next,name,JSON.stringify(draft),state,state,account,revision]);
+  return rows.length?{draft:view(rows[0])}:{status:409,error:"The draft changed. Reload and try again."};
+}
+export async function pendingHosts(reviewer:Reviewer){
+  const rows=await queryD1(`SELECT h.* FROM wpu_tournament_hosts h WHERE h.state='requested' AND ${active("h.account_id")} AND ${authorised}
+    ORDER BY h.requested_at,h.account_id LIMIT 50`,[reviewer.account,reviewer.email]);
+  return rows.map(r=>({...view(r),id:String(r.account_id)}));
+}
+export async function reviewHost(reviewer:Reviewer,command:Record<string,unknown>){
+  const {id,revision,decision}=command,note=clean(command.note,500);
+  if(typeof id!=="string"||!id||id.length>128||!Number.isSafeInteger(revision)||Number(revision)<1||!note||
+    (decision!=="approve"&&decision!=="changes")||id===reviewer.account) return false;
+  const [r]=await queryD1(`SELECT draft_json FROM wpu_tournament_hosts WHERE account_id=? AND revision=? AND state='requested'
+    AND ${authorised}`,[id,revision,reviewer.account,reviewer.email]);
+  if(!r)return false;
+  const approved=decision==="approve",host="host:"+randomUUID(),event=randomUUID(),leaseRevision=Number(revision)+1;
+  const guard=[id,revision,reviewer.account,reviewer.email];
+  const lease="SELECT * FROM wpu_tournament_hosts WHERE account_id=? AND revision=? AND organisation_id=? AND event_id=?";
+  if(!approved){
+    // A single update wins, and its database trigger records the reviewer in the same write.
+    return (await queryD1(`UPDATE wpu_tournament_hosts SET state='changes',revision=revision+1,reviewer_id=?,decision_note=?,updated_at=datetime('now')
+      WHERE account_id=? AND revision=? AND state='requested' AND ${active("account_id")} AND ${authorised} RETURNING revision`,
+    [reviewer.account,note,...guard])).length===1;
+  }
+  const draft=parseDraft(JSON.parse(String(r.draft_json)));
+  if(!draft)return false;
+  const bind=[id,leaseRevision,host,event];
+  await batchD1([
+    {sql:`UPDATE wpu_tournament_hosts SET state='approved',revision=revision+1,reviewer_id=?,decision_note=?,organisation_id=?,event_id=?,updated_at=datetime('now')
+      WHERE account_id=? AND revision=? AND state='requested' AND ${active("account_id")} AND ${authorised}`,params:[reviewer.account,note,host,event,...guard]},
+    {sql:`INSERT INTO wpu_organisations(id,name,status,organisation_type)
+      SELECT organisation_id,organiser_name,'verified','tournament_organiser' FROM (${lease})`,params:bind},
+    {sql:`INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id,granted_by_account_id)
+      SELECT ?,account_id,'organiser','organisation',organisation_id,reviewer_id FROM (${lease})`,params:[randomUUID(),...bind]},
+    {sql:`INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id)
+      SELECT event_id,organisation_id,?,draft_json,account_id FROM (${lease})`,params:[eventSlug(draft.title,event),...bind]},
+  ]);
+  return (await queryD1("SELECT 1 FROM ("+lease+")",bind)).length===1;
+}
+
+
+export async function publicHostSchedule(slug:string){
+  if(!await hostOnboardingReady())return false;
+  return (await queryD1(`SELECT 1 FROM wpu_studio_events e JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified'
+    JOIN wpu_tournament_hosts h ON h.organisation_id=o.id AND h.state='approved'
+    WHERE e.slug=? AND e.published_json IS NOT NULL`,[slug])).length>0;
+}
+
+
+export async function approvedHostEvent(event:string){
+  if(!await hostOnboardingReady())return false;
+  return (await queryD1(`SELECT 1 FROM wpu_studio_events e JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified'
+    JOIN wpu_tournament_hosts h ON h.organisation_id=o.id AND h.state='approved' WHERE e.id=?`,[event])).length>0;
+}

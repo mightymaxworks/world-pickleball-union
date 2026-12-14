@@ -74,6 +74,7 @@ export default function EventCloseoutPanel({event,refreshKey,timezone,canOpen,op
       })}</ul>}
       {data.receipt&&<details><summary>{data.status==="closed"?"Sign-off receipt":"Previous sign-off receipt"} · {data.receipt.edition}</summary>
         <p>Signed <time dateTime={data.receipt.signedAt}>{new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:timezone}).format(new Date(data.receipt.signedAt))}</time> ({timezone}).</p>
+        {data.status==="closed"&&<a className="es-secondary" href={endpoint+"?"+new URLSearchParams({event,view:"event-closeout",receipt:String(data.receipt.edition)})}>Download signed receipt</a>}
         <ul>{data.receipt.divisions.map(d=><li key={d.id}>{d.name} · Verified revision {d.verifiedRevision}</li>)}</ul>
       </details>}
       {data.basis&&(reviewing!==data.basis?

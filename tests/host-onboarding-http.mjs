@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import {newDivision} from "../src/lib/events/competition.ts";
+
+export async function verifyHostOnboarding({request,signIn,staff,staffToken,query}){
+  const [host,outsider]=await Promise.all([signIn("first-host","First Host",63),signIn("unrelated-host","Other Host",64)]);
+  const api="/api/event-studio/host",review="/api/control/tournament-hosts";
+  await request(api,{status:401});
+  const [identity]=await query("SELECT account_id FROM wpu_auth_emails WHERE email_normalized='first-host@solo.wpu.test'");
+  globalThis[Symbol.for("__cloudflare-context__")].env.WPU_SELF_SERVE_HOSTING_ACCOUNTS=identity.account_id;
+  assert.match((await request("/event-studio",{cookie:host.cookie})).data,/Save private draft/);
+  const fields={name:"Test Venue Club",title:"First Host Test",date:new Date(Date.now()+9*86400000).toISOString().slice(0,10),venue:"Fictional Indoor Courts",timezone:"Asia/Singapore"};
+  const save=(action,revision,status=200)=>request(api,{cookie:host.cookie,status,body:{...fields,action,revision}});
+  assert.equal((await save("save",0)).data.draft.state,"draft");
+  await request(api,{cookie:outsider.cookie,status:404});
+  assert.deepEqual((await request("/api/event-studio",{cookie:host.cookie})).data.organisations,[]);
+  const ready=(await save("request",1)).data.draft;
+  assert.equal(ready.state,"requested");
+  await save("save",1,409);
+  await request(review,{cookie:host.cookie,accessToken:staffToken,status:403});
+  await request(review,{cookie:staff,status:403});
+  const authorised={cookie:staff,accessToken:staffToken};
+  const [candidate]=(await request(review,authorised)).data.hosts;
+  assert.equal(candidate.draft.title,fields.title);
+  const decide=(decision,revision,status=200)=>request(review,{...authorised,status,body:{id:candidate.id,revision,decision,note:"Fictional venue check."}});
+  await decide("changes",2);
+  assert.equal((await request(api,{cookie:host.cookie})).data.draft.state,"changes");
+  await save("request",3);
+  await decide("approve",2,409);
+  await decide("approve",4);
+  await decide("approve",4,409);
+  const {data:{events,organisations}}=await request("/api/event-studio",{cookie:host.cookie});
+  assert.equal(organisations.length,1);
+  const [event]=events;
+  assert.equal(events.length,1);
+  assert.equal(event.publishedRevision,null);
+  await request("/events/"+event.slug,{status:404});
+  assert.deepEqual((await request("/api/event-studio",{cookie:outsider.cookie})).data.events,[]);
+  const audit=await query("SELECT revision,state FROM wpu_tournament_host_audit WHERE account_id=? ORDER BY revision",candidate.id);
+  assert.deepEqual(audit.map(x=>x.state),["draft","requested","changes","requested","approved"]);
+  const division={...newDivision("singles",randomUUID(),[]),format:"round-robin",capacity:8};
+  const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
+  globalThis[Symbol.for("__cloudflare-context__")].env.WPU_HOST_ACCEPTANCE_EVENT_ID=event.id;
+  await request("/api/event-studio",{cookie:host.cookie,body:{action:"publish",id:event.id,revision:updated.revision}});
+  const page=(await request("/events/"+event.slug)).data;
+  assert.match(page,/First Host Test/);
+  assert.match(page,/Registration not open/);
+  assert.match(page,/WPU acceptance test event/);
+  const calendar=(await request("/events?from="+fields.date+"&to="+fields.date)).data;
+  assert.doesNotMatch(calendar,/First Host Test/);
+  await request("/api/event-studio/run",{cookie:host.cookie,status:404,body:{event:event.id,action:"seed-harbour-courts",confirmed:true}});
+  assert.match(page,/Match-day schedule/);
+  assert.match((await request("/events/"+event.slug+"?view=courts")).data,/Venue court board/);
+  const {data:{singlesLive}}=await request("/api/event-studio/entries?event="+event.id,{cookie:host.cookie});
+  assert.equal(singlesLive,true);
+  const params={event:event.id,division:division.id};
+  const options={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:"test@solo.wpu.test",terms:"Fictional entry."};
+  const {data:{setup}}=await request("/api/event-studio/entries",{cookie:host.cookie,body:{...params,action:"save-setup",eventRevision:updated.revision,setupRevision:0,settings:options}});
+  await request("/api/event-studio/entries",{cookie:host.cookie,body:{...params,action:"open",setupRevision:setup.revision}});
+  const choices=(await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,view:"desk"}),{cookie:host.cookie})).data.divisions;
+  assert.ok(choices.some(c=>c.id===division.id&&c.entrantKind==="singles"));
+  let firstPlayer;
+  for(const n of [1,2,3]){
+    const {cookie}=await signIn("host-entrant-"+n,"Test Entrant "+n,64+n);
+    firstPlayer??=cookie;
+    const entry={event:event.slug,division:division.id};
+    await request("/api/events/entries",{cookie,body:{...entry,action:"birthDate",birthDate:"1990-01-01"}});
+    const {data}=await request("/api/events/entries",{cookie,body:{...entry,action:"enter"}});
+    assert.equal(data.entry.status,"confirmed");
+  }
+  // Expire only the isolated fixture's registration without changing the event date.
+  await query("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=? AND division_id=?",event.id,division.id);
+  const runApi="/api/event-studio/run";
+  const runArgs={...params,entrantKind:"singles"};
+  let run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+  async function act(action,fields={}){
+    const {data}=await request(runApi,{cookie:host.cookie,body:{...runArgs,revision:run.revision,action,...fields}});
+    run=data.run;
+  }
+  await act("check-in",{ids:run.candidates.map(c=>c.id)});
+  await act("lock");
+  await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
+  const [fixture]=run.state.matches;
+  const referee=(await signIn("host-referee","First Event Referee",72)).cookie;
+  const [reporter]=await query(`SELECT public_player_code AS code FROM wpu_player_profiles p
+    JOIN wpu_accounts a ON a.person_id=p.person_id JOIN wpu_auth_emails e ON e.account_id=a.id
+    WHERE e.email_normalized='host-referee@solo.wpu.test'`);
+  globalThis[Symbol.for("__cloudflare-context__")].env.WPU_REFEREE_RALLY_EVENT_ID=event.id;
+  await act("official-assign",{match:fixture.id,playerCode:reporter.code});
+  const officialApi="/api/event-studio/official",device=randomUUID();
+  let [assigned]=(await request(officialApi,{cookie:referee})).data.fixtures;
+  async function send(action,extra={}){
+    const {data}=await request(officialApi,{cookie:referee,body:{...params,action,match:fixture.id,device,
+      revision:assigned.revision,boardRevision:assigned.rally?.revision,receipt:randomUUID(),...extra}});
+    assigned=data.match;
+  }
+  // Move only the isolated scenario's clock to the scheduled venue-local opening.
+  const RealDate=globalThis.Date;
+  class EventDate extends RealDate{constructor(...args){super(...(args.length?args:[fields.date+"T09:15:00+08:00"]));}}
+  globalThis.Date=EventDate;
+  try{
+    await send("start-match");
+    await send("rally-claim");
+    await send("rally-edit",{rally:{type:"game",serve:"a",a:0,b:0}});
+    await send("rally-edit",{rally:{type:"rally",winner:"a"}});
+    const live=(await request("/events/"+event.slug+"?view=courts")).data;
+    assert.match(live,/Live score[^<]*1–0/);
+    assert.doesNotMatch(live,/First Event Referee|Test Entrant 1/);
+    for(let n=0;n<10;n++)await send("rally-edit",{rally:{type:"rally",winner:"a"}});
+    await send("rally-submit");
+    run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+    await act("score",{match:fixture.id,officialReceipt:run.state.matches.find(m=>m.id===fixture.id).officialReport.id});
+    assert.match((await request("/events/"+event.slug+"?view=courts")).data,/09:00/);
+    for(const m of run.state.matches.filter(m=>!m.outcome))await act("score",{match:m.id,outcome:{kind:"score",a:11,b:4}});
+    await act("publish",{confirmed:true});
+    const publicResult="/events/"+event.slug+"/results/"+division.id;
+    assert.match((await request(publicResult)).data,/Organiser-verified results/);
+    const {data:{closeout}}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:host.cookie});
+    assert.equal(closeout.status,"ready");
+    await request(runApi,{cookie:host.cookie,body:{action:"sign-event-closeout",event:event.id,confirmed:true,basis:closeout.basis}});
+    const {data:receipt}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout",receipt:"1"}),{cookie:host.cookie});
+    assert.deepEqual(receipt.divisions.map(d=>d.id),[division.id]);
+    const {data:{passport}}=await request("/api/passport",{cookie:firstPlayer});
+    assert.deepEqual(passport.sportingRecord,{records:[],seasons:[]});
+    console.log("Self-serve host pilot: private starter draft through explicit approval, free entries, draw, point-by-point referee handoff, verified publication and signed closeout, all run by the new test host.");
+  }finally{globalThis.Date=RealDate;}
+}

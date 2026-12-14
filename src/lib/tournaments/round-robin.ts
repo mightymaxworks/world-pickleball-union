@@ -1,4 +1,5 @@
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueScoring, type LeagueRow } from "./league.ts";
+import type { RallyLog } from "./rally-score.ts";
 import type { Entrant, EntrantKind } from "./entrant.ts";
 import type { LiveKnockout, LivePools } from "./live-pools.ts";
 export const MIN_PAIRS=3, MAX_PAIRS=16;
@@ -13,7 +14,7 @@ export type OfficialReport={id:string;outcome:Outcome;name:string;at:string};
 export const officialFlags=["running-late","player-missing","call-desk"] as const;
 export type OfficialFlag=typeof officialFlags[number];
 export const officialFlagLabel={"running-late":"Running late","player-missing":"Player missing","call-desk":"Help requested"} as const;
-export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;official?:OfficialAssignment;officialReport?:OfficialReport;acceptedOfficialReceipt?:string;returnedOfficialReceipt?:string;officialNote?:string;officialFlag?:{kind:OfficialFlag;at:string};estimatedFinishAt?:string;walkoverNotBefore?:{date:string;time:string};outcome?:Outcome;pool?:number;stage?:"knockout"};
+export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;official?:OfficialAssignment;rally?:RallyLog;officialReport?:OfficialReport;acceptedOfficialReceipt?:string;returnedOfficialReceipt?:string;officialNote?:string;officialFlag?:{kind:OfficialFlag;at:string};estimatedFinishAt?:string;walkoverNotBefore?:{date:string;time:string};outcome?:Outcome;pool?:number;stage?:"knockout"};
 export const matchInPlay=(match:Match)=>!!match.startedAt&&!match.finishedAt&&!match.outcome;
 export type RunState={checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;matchFormats?:MatchFormats;pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
 export const emptyRun=():RunState=>({checkedIn:[],pairs:[],matches:[]});

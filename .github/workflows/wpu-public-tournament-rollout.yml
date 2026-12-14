@@ -26,3 +26,10 @@ jobs:
           WPU_QA_NATIVE_D1: '1'
           WPU_QA_ART_AI: '1'
           WPU_QA_PUBLIC_WIDTH: ${{ matrix.width }}
+
+      - name: Verify first-host approval and public pilot pages
+        if: matrix.width == 390
+        run: npm run solo:tournament -- --verify-public-rollout
+        env:
+          WPU_QA_NATIVE_D1: "1"
+          WPU_QA_HOST_ONBOARDING: "1"

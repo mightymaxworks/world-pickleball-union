@@ -10,6 +10,8 @@ import { eventStudioReady, listEvents, listOrganisations } from "@/lib/events/se
 import { sharedCourtsEnabled } from "@/lib/scheduling/shared-court-service";
 import { privateTeamPilotEnabled } from "@/lib/team-events/private-service";
 import Studio from "./studio";
+import HostSetup from "./host-setup";
+import { hostDraft,hostOnboardingReady,hostStartAllowed } from "@/lib/events/host-onboarding";
 import "./studio.css";
 import "./connected.css";
 
@@ -22,7 +24,8 @@ async function loadStudio() {
     if (!account) return {status:"signed-out" as const};
     if (!await eventStudioReady()) return {status:"pending" as const};
     const [organisations,events]=await Promise.all([listOrganisations(account),listEvents(account)]);
-    return {status:"ready" as const,organisations,events};
+    const onboarding=organisations.length===0&&hostStartAllowed(account)&&await hostOnboardingReady().catch(()=>false);
+    return {status:"ready" as const,organisations,events,onboarding,draft:onboarding?await hostDraft(account):null};
   } catch { return {status:"unavailable" as const}; }
 }
 export default async function EventStudioPage({searchParams}:PageProps<"/event-studio">) {
@@ -35,6 +38,7 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
     : state.status==="pending" ? <section className="es-gate"><h1>Event Studio is not available yet.</h1><p>Please check back shortly.</p></section>
     : state.status==="unavailable" ? <section className="es-gate"><h1>Event Studio is temporarily unavailable.</h1><p>Reload the page to try again.</p></section>
     : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} initialEventId={typeof query.event==="string"?query.event:undefined} initialLive={query.step==="live"} connected guided privateTeamCourts={sharedCourtsEnabled()} privateTeamSetup={privateTeamPilotEnabled()} tournamentTestEvent={tournamentTestEventId()}/>
+    : state.onboarding ? <HostSetup initial={state.draft}/>
     : <section className="es-gate"><p className="es-kicker">Organiser access</p><h1>No workspace assigned.</h1>
       <p>Your WPU account is ready. To run a tournament, request organiser access for your organisation.</p>
       <Link className="es-primary" href="/competitions#competition-interest">Request organiser access</Link>
