@@ -754,3 +754,9 @@
 .es-pilot-steps ol{margin-block:.5rem;padding-inline-start:1.5rem}
 .es-pilot-steps li+li{margin-top:.4rem}
 .es-pilot-steps summary{cursor:pointer;font-weight:750;padding-block:.65rem}
+
+.es-pilot-guide{display:grid;gap:.65rem;padding:1rem;border:1px solid #c0ceae;border-inline-start:4px solid #4b7143;border-radius:.75rem;background:#f4f8eb;margin-block:1rem}
+.es-pilot-guide h2,.es-pilot-guide p{margin:0}
+.es-pilot-guide .es-primary{justify-self:start;min-height:2.75rem}
+.es-pilot-guide .es-pilot-steps [aria-current="step"]{font-weight:750}
+.es-pilot-steps details{border-top:1px solid #d4ddcc}

@@ -140,20 +140,27 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   const runApi="/api/event-studio/run";
   const runArgs={...params,entrantKind:"singles"};
   let run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+  const guidance=async()=>(await request(runApi+"?"+new URLSearchParams({event:event.id,view:"pilot-guide"}),{cookie:host.cookie,status:managed?200:404})).data.progress;
+  if(managed)assert.equal((await guidance()).locked,false);
+  else await guidance();
   async function act(action,fields={}){
     const {data}=await request(runApi,{cookie:host.cookie,body:{...runArgs,revision:run.revision,action,...fields}});
     run=data.run;
   }
   await act("check-in",{ids:run.candidates.map(c=>c.id)});
   await act("lock");
+  if(managed)assert.equal((await guidance()).missingCourts,3);
   await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
   if(managed){
+    assert.equal((await guidance()).rehearsal,"pending");
     const launchUrl=runApi+"?"+new URLSearchParams({event:event.id,view:"launch"});
     const launch=async()=>(await request(launchUrl,{cookie:host.cookie})).data.readiness;
     const {basis}=await launch();
     await request(runApi,{cookie:host.cookie,body:{action:"save-rehearsal",event:event.id,basis,steps:["draw","courts","score"]}});
     const review=await launch();
+    assert.equal((await guidance()).rehearsal,"complete");
     await request(runApi,{cookie:host.cookie,body:{action:"confirm-launch",event:event.id,basis:review.basis,launchBasis:review.launchBasis,confirmed:true}});
+    assert.equal((await guidance()).live,true);
   }
 
   const [fixture]=run.state.matches;
@@ -189,6 +196,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     assert.match((await request("/events/"+event.slug+"?view=courts")).data,/09:00/);
     for(const m of run.state.matches.filter(m=>!m.outcome))await act("score",{match:m.id,outcome:{kind:"score",a:11,b:4}});
     await act("publish",{confirmed:true});
+    if(managed)assert.equal((await guidance()).published,true);
     const publicResult="/events/"+event.slug+"/results/"+division.id;
     assert.match((await request(publicResult)).data,/Organiser-verified results/);
     const {data:{closeout}}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:host.cookie});
@@ -196,6 +204,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     await request(runApi,{cookie:host.cookie,body:{action:"sign-event-closeout",event:event.id,confirmed:true,basis:closeout.basis}});
     const {data:receipt}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout",receipt:"1"}),{cookie:host.cookie});
     assert.deepEqual(receipt.divisions.map(d=>d.id),[division.id]);
+    if(managed)assert.equal((await guidance()).signed,true);
     const {data:{passport}}=await request("/api/passport",{cookie:firstPlayer});
     assert.deepEqual(passport.sportingRecord,{records:[],seasons:[]});
     console.log("Self-serve host pilot: private starter draft through explicit approval, free entries, draw, point-by-point referee handoff, verified publication and signed closeout, all run by the new test host.");

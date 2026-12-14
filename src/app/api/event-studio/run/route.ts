@@ -1,3 +1,5 @@
+import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
+import type { PilotMatchProgress } from "@/lib/events/pilot-guide";
 import { approvedHostEvent } from "@/lib/events/host-onboarding";
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
 import { isCalendarDate } from "@/lib/events/competition";
@@ -29,8 +31,9 @@ async function scope(event:unknown) {
   if(!account)return controlError(401,"Sign in to Event Studio.");
   if(!isEventId(event))return controlError(400,"Choose a tournament.");
   if(!await tournamentRunReady())return unavailable();
-  if(!await getEvent(account,event))return controlError(404,"Tournament not available in your workspace.");
-  return {account,event};
+  const record=await getEvent(account,event);
+  if(!record)return controlError(404,"Tournament not available in your workspace.");
+  return {account,event,record};
 }
 export async function GET(request:Request) {
   try {
@@ -38,6 +41,25 @@ export async function GET(request:Request) {
     const ctx=await scope(q.get("event"));
     if(ctx instanceof Response)return ctx;
     if(q.get("view")==="launch")return controlJson({readiness:await readLaunchReadiness(ctx.account,ctx.event)});
+    if(q.get("view")==="pilot-guide"){
+      if(!isManagedPilotEvent(ctx.event)||ctx.record.publishedRevision===null)
+        return controlError(404,"No published singles pilot in this workspace.");
+      if(!await eventCloseoutReady())return unavailable();
+      const closeout=await readEventCloseout(ctx.account,ctx.event);
+      const division=closeout?.divisions[0];
+      if(!closeout||!division)return controlError(404,"No published singles division is available.");
+      // The guide is read-only. Use the same published-draw and closeout state that the desk uses.
+      // Unsaved or unpublished edits do not reset a live event’s progress.
+      const ready=division.locked&&division.total&&!division.missingCourts?
+        await readLaunchReadiness(ctx.account,ctx.event):null;
+      const progress:PilotMatchProgress={
+        locked:Boolean(division.locked),total:division.total,missingCourts:division.missingCourts,missingScores:division.missingScores,
+        rehearsal:!ready?"unavailable":Object.values(ready.checks).every(Boolean)?"complete":"pending",
+        live:Boolean(ready?.active||ready?.confirmed||division.total>division.missingScores),
+        published:division.verifiedRevision!==null,correction:division.block==="correction",signed:closeout.status==="closed",
+      };
+      return controlJson({progress});
+    }
     if(q.get("view")==="event-closeout"){
       if(!await eventCloseoutReady())return controlError(503,"Event closeout is temporarily unavailable.");
       const closeout=await readEventCloseout(ctx.account,ctx.event);
