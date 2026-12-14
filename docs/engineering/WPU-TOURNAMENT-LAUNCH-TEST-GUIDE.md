@@ -25,6 +25,8 @@ Use Node 24, `npm ci`, `npm run build`, and `npx playwright install chromium`. T
 
 Use `WPU_QA_ORGANISER_APPLICATIONS=1 WPU_QA_NATIVE_D1=1 npm run solo:tournament -- --verify-public-rollout` for the isolated lifecycle. The earlier event-first pilot remains separate.
 
+After approval, check **Approved organisers** in Tournament admin. It shows the workspace and whether access is active. Pending requests tied to the same WPU Passport identity leave the review queue without being deleted, and an old review link cannot approve them again. A linked competition enquiry also leaves the pending inbox. Unlinked enquiries and other applicants stay in place.
+
 ## First session with four people
 
 Use a **new, unlisted acceptance event** with one free singles round robin and no real rankings. The organiser also plays. Two other people register as players. The fourth person referees and checks the spectator view in a signed-out window. Arrange a separate WPU admin for the approval step. The organiser must have a verified account with no existing organiser workspace. Collect the organiser's and referee's **WPU Passport IDs** privately. Do not share passwords or sign-in codes.
