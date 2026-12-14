@@ -107,8 +107,8 @@ function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
   </form>;
 }
 
-export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,division,onProgress,onWorkspace,target,onShare,onLive,refreshKey=0}:{
-  event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;division?:string;onProgress?:(p:EntryProgress|undefined)=>void;
+export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,division,onProgress,onWorkspace,target,onShare,onLive,refreshKey=0,scopeDivision}:{
+  scopeDivision?:string;event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;division?:string;onProgress?:(p:EntryProgress|undefined)=>void;
   refreshKey?:number;onWorkspace?:(data:EntryWorkspace|undefined)=>void;target?:EntryTarget;onShare?:()=>void;onLive?:(id:string)=>void;
 }){
   const [panel,setPanel]=useState<Panel>({kind:"overview"});
@@ -181,9 +181,9 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   const eligible=new Map(workspace?.divisions.map(d=>[d.id,d]));
   const all=event?.draft.divisions??[];
   const rows=[...all.map(d=>({id:d.id,name:live.get(d.id)?.name??d.name,unavailable:unavailableReason(d)})),
-    ...[...live.values()].filter(r=>!all.some(d=>d.id===r.divisionId)).map(r=>({id:r.divisionId,name:r.name,unavailable:undefined}))];
+    ...[...live.values()].filter(r=>!all.some(d=>d.id===r.divisionId)).map(r=>({id:r.divisionId,name:r.name,unavailable:undefined}))].filter(d=>!scopeDivision||d.id===scopeDivision);
   const canConfigure=!!workspace?.setupReady&&!dirty&&fresh;
-  const configurable=workspace?.divisions.filter(d=>!live.has(d.id))??[];
+  const configurable=workspace?.divisions.filter(d=>(!scopeDivision||d.id===scopeDivision)&&!live.has(d.id))??[];
   const unconfigured=configurable.filter(d=>!setups.has(d.id));
   const chosen=selection.filter(id=>configurable.some(d=>d.id===id));
   const editing=panel.kind==="edit"?panel.ids.flatMap(id=>{

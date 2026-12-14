@@ -50,7 +50,7 @@ export async function GET(request:Request) {
       const result=await eventCourtRecommendations(ctx.account,ctx.event,includeSingles,date,court);
       return result?controlJson(result):controlError(422,"No advisory view for this court and day. Check your saved venue hours and booked divisions.");
     }
-    if(q.get("view")==="schedule")return controlJson(await eventScheduleBoard(ctx.account,ctx.event,includeSingles));
+    if(q.get("view")==="schedule")return controlJson(await eventScheduleBoard(ctx.account,ctx.event,includeSingles,true));
     if(q.get("view")==="courts")return controlJson({slots:await eventCourtBoard(ctx.account,ctx.event,includeSingles)});
     const entrantKind=entrant(q.get("entrantKind"),includeSingles);
     if(entrantKind instanceof Response)return entrantKind;

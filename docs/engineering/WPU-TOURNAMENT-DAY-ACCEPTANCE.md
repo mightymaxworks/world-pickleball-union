@@ -32,13 +32,19 @@ Open the [Harbour draft in Event Studio](https://worldpickleball.world/event-stu
 4. The organiser verifies results, corrects one score with a reason, republishes, and exports the verified programme. Players see only the intended published edition. The event can close only after all divisions are supported and verified.
 5. Record where each role hesitates, asks for help, or cannot tell which change was saved. Repeat on desktop and phone, with keyboard navigation and larger text. Finish in the normal Event Studio UI, without editing the test database or using an administrative shortcut.
 
+## One organiser workspace
+
+Use the **Division** selector to switch between singles, doubles and teams in Prepare, Rehearse and Live. **Players**, **Draw**, and **Results** show the selected division’s tools. **Live → Courts** is event-wide and shows all booked divisions on the same timeline. Open a match’s division to work on the draw, or preview a team delay directly from its booking. Team delay previews move only eligible upcoming matches in that tie on the same court. Singles and doubles delay previews leave team bookings in place and check them for conflicts. Captains still have their separate invitation and lineup desk.
+
+This integration is scoped to the Harbour acceptance event. Other events keep their existing workspace and are not modified by the test.
+
 ## Exact match-day handoff
 
 1. In **Prepare → Overview**, use **Team event setup** to save the private run before publishing the programme. Choose Pools + knockout and six fictional team names. Use consenting existing WPU test accounts for captains. No test passwords or sign-in links are created on their behalf.
 2. In **Prepare → Players**, set up free entries for the small singles and doubles draws and enter the volunteers. Use the team picker, direct invite, or manual roster controls to fill each team. Nominate reserves, check in all teams, then lock the team draw.
 3. In **Draw**, set the first tie deadline. Have both captains open **My team** from their invite and submit from separate devices. Close and reopen the deadline once. Lock both lineups and allocate courts. Request and review one reserve replacement.
 4. In **Live → Courts**, test a delay on an overlapping booking. Confirm an in-play match stays pinned. Finish and verify all six pool ties, cross-over semifinals and the final in **Live → Draw**.
-5. In the team draw, use **Back to team ties → Review team results → Confirm publication**. Open **View public team results** and download CSV and JSON. Publish the other two divisions from **Live → Results**.
+5. In **Live → Results**, select the team division, then **Review team results → Confirm publication**. Open **View public team results** and download CSV and JSON. Publish the other two divisions from **Live → Results**.
 6. In **Live → Results → Event closeout**, review and sign off. Correct one team final score with a reason in Draw. The old public edition should remain unchanged. Verify the tie, republish, then confirm **Needs review** and sign off again.
 7. Check that the public calendar does not list Harbour, the share-link page is marked as a test, and testers’ official sporting records do not show Harbour. Keep the event isolation in place while test records are retained.
 

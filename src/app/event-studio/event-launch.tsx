@@ -4,8 +4,8 @@ import type { EventRecord } from "@/lib/events/model";
 import { WorkspaceNext } from "../workspace-ui/workspace";
 import { unavailableReason, type EntryWorkspace } from "./entries";
 
-export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false,onReview,onSetup,onEntries,onLive,onFormat}:{
-  event:EventRecord;workspace?:EntryWorkspace;dirty:boolean;issues:string[];liveOnly?:boolean;
+export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false,onReview,onSetup,onEntries,onLive,onFormat,teamDesk}:{
+  teamDesk?:(id:string)=>void;event:EventRecord;workspace?:EntryWorkspace;dirty:boolean;issues:string[];liveOnly?:boolean;
   onReview:()=>void;onSetup:()=>void;onEntries:(id?:string)=>void;onLive:(id:string)=>void;onFormat:(id:string)=>void;
 }) {
   const isPublic=event.publishedRevision!==null;
@@ -49,7 +49,10 @@ export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false
       detail={isPublic?"No division can run in this desk yet. Check the reasons below.":"Publishing the page and opening registration are separate steps."}
       action={<button className="es-primary" type="button" onClick={isPublic?()=>onEntries():onReview}>{isPublic?"Review registration":"Review & publish"}</button>}/>:
       <WorkspaceNext title={next.title} detail={next.detail} action={<button className="es-primary" type="button" onClick={next.action}>{next.label}</button>}/>}
-    {!!rows.length&&<ul className="es-launch-divisions" aria-label="Division readiness">{rows.map(({division,registration,status,live,liveBlocker,availability})=><li key={division.id}>
+    {!!rows.length&&<ul className="es-launch-divisions" aria-label="Division readiness">{rows.map(({division,registration,status,live,liveBlocker,availability})=>(teamDesk&&division.kind==="team"?<li key={division.id}>
+      <div><strong>{division.name}</strong><p>Team desk available</p><p>Manage rosters, captain check-in and team ties in Event Studio.</p></div>
+      <button type="button" className="es-secondary" onClick={()=>teamDesk(division.id)}>Open team desk</button>
+    </li>:<li key={division.id}>
       <div><strong>{division.name}</strong><p>{status.label}{registration?" · "+(registration.counts?.confirmed??0)+" confirmed":""}</p>
         {liveBlocker&&<p>{availability.status==="rehearsal-only"&&<strong>Rehearsal only · </strong>}{liveBlocker}</p>}
       </div>
@@ -57,6 +60,6 @@ export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false
       {availability.fix==="draw"&&<button className="es-secondary" type="button" onClick={()=>onFormat(division.id)}>Review division setup</button>}
       {(!live||liveOnly)&&availability.fix!=="draw"&&availability.status!=="rehearsal-only"&&status.stage!=="unavailable"&&<button className="es-secondary" type="button" onClick={()=>onEntries(division.id)}>
         {status.stage==="ready"?"Review opening":registration?"Manage entries":"Review setup"}</button>}
-    </li>)}</ul>}
+    </li>))}</ul>}
   </section>;
 }

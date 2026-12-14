@@ -20,10 +20,10 @@ jobs:
       - run: npm run solo:tournament -- --verify
       - run: WPU_QA_NATIVE_D1=1 npm run solo:tournament -- --verify-private-team
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_SHARED_COURTS=1 npm run solo:tournament -- --verify-private-team
-      - name: Run a single multi-division tournament from entry to closeout
-        run: npm run solo:tournament -- --verify-tournament-day
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_KNOCKOUT=1 npm run solo:tournament -- --verify-singles
       - run: npx playwright install --with-deps chromium
+      - name: Verify Harbour from entry to closeout, including the unified mobile workspace
+        run: WPU_QA_HARBOUR_STUDIO_BROWSER=1 npm run solo:tournament -- --verify-tournament-day
       - name: Run a seeded five-team tournament through a verified final
         run: WPU_QA_NATIVE_D1=1 WPU_QA_TEAM_FIELD_HTTP=1 npm run solo:tournament -- --verify-private-team
       - name: Rehearse a seven-team field on phone and desktop

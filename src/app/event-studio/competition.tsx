@@ -86,9 +86,9 @@ export function DivisionDrawFormat({division,onChange}:{division:Division;onChan
 }
 
 export default function Competition({
-  draft, change, isPublic, preview, event, ready, workspace, updateSanction, refreshSanction, sanctionError, selectedDivision, onSelectDivision,
+  draft, change, isPublic, preview, event, ready, workspace, updateSanction, refreshSanction, sanctionError, selectedDivision, onSelectDivision, openTeamFormat,
 }: {draft:EventDraft;change:Update;isPublic:boolean;preview:()=>void;event:EventRecord|null;ready:boolean;workspace:SanctionWorkspace|undefined;
-    updateSanction:(value:SanctionWorkspace)=>void;refreshSanction:()=>void;sanctionError:string;selectedDivision?:string;onSelectDivision?:(id:string)=>void}) {
+    updateSanction:(value:SanctionWorkspace)=>void;refreshSanction:()=>void;sanctionError:string;selectedDivision?:string;openTeamFormat?:(id:string)=>void;onSelectDivision?:(id:string)=>void}) {
   const [localEditor,setEditing]=useState<string|null>(null);
   const [closedDivision,setClosedDivision]=useState<string>();
   const editing=selectedDivision===undefined?localEditor:selectedDivision!==closedDivision?selectedDivision:null;
@@ -159,7 +159,7 @@ export default function Competition({
             </select></label>}
             <label>Division name<input maxLength={MAX_DIVISION_NAME} value={d.name} onChange={e=>update(d,{name:e.target.value})}/></label>
             <div className="es-comp-edit-row">
-              <DivisionDrawFormat division={d} onChange={format=>update(d,divisionFormatPatch(d,format))}/>
+              {d.kind==="team"&&openTeamFormat?<div><p>Team competition format is managed in the team desk.</p><button type="button" className="es-secondary" onClick={()=>openTeamFormat(d.id)}>Manage team format</button></div>:<DivisionDrawFormat division={d} onChange={format=>update(d,divisionFormatPatch(d,format))}/>}
               <label>Capacity ({meta.units})<input type="number" inputMode="numeric" min={2} max={MAX_DIVISION_CAPACITY} step={1} value={d.capacity??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{capacity:Number.isSafeInteger(n)&&n>=0?n:null});}}/></label>
             </div>
             {d.kind!=="team"&&<fieldset className="es-fields es-league-settings">

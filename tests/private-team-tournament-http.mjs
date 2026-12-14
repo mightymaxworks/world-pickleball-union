@@ -253,6 +253,21 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
       await cmd("review-substitution",{fixture:"A1",match:"m1",side:"a",approve:true,note:"Reserve eligibility checked"});
       assert.deepEqual(fixture("A1").lineups.a.m1,[picks.a.m1[0],reserve]);
       assert.deepEqual(fixture("A1").courts,assigned);
+      const schedule=livePath+"?"+new URLSearchParams({event:id,view:"schedule"});
+      const {data:{matches}}=await request(schedule,{cookie:organiser});
+      assert.deepEqual(new Set(matches.map(m=>m.division)),new Set([singles.id,doubles.id,teamDivision.id]));
+      const teamMatch=matches.find(m=>m.team?.fixture==="A1"&&m.team.match==="m1");
+      assert.equal(teamMatch.court,"Court "+first.court);
+      assert.equal(teamMatch.time,clock(first.start));
+      assert.equal(teamMatch.movable,false);
+      assert.equal(teamMatch.team.canDelay,true);
+      assert.ok(!JSON.stringify(matches).includes("Taylor Testreserve"));
+      await request(schedule,{cookie:outsider,status:404});
+      if(process.env.WPU_QA_HARBOUR_STUDIO_BROWSER==="1"){
+        const {verifyHarbourStudio}=await import("./harbour-studio-browser.mjs");
+        await verifyHarbourStudio({cookie:organiser,base,event:id,team:teamDivision,singles,doubles,first,teams:fixture("A1").teams});
+        await getRun();
+      }
     }
     const start=runs.get(singles.id).state.matches[0];
     const active=runs.get(singles.id).state.matches.find(m=>m.id===sharedSingleMatch&&m.court==="Court "+first.court);

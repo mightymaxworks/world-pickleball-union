@@ -17,8 +17,8 @@ const presetFor=(rules:Rules):Preset=>{
   return (Object.keys(presets) as (keyof typeof presets)[]).find(p=>JSON.stringify(parseTeamRules(presets[p]()))===value)??"custom";
 };
 
-export default function PrivateTeamSetup({event,published,ready,onRehearse,onPlayers,onDraw,view}:{
-  event:string;published:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[])=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw";
+export default function PrivateTeamSetup({event,published,ready,onRehearse,onPlayers,onDraw,view,onSetup,onChanged,onResults}:{
+  event:string;published:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[])=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onResults?:()=>void;onSetup?:()=>void;onChanged?:()=>void;
 }){
   const [state,setState]=useState<State|null>();
   const [rules,setRules]=useState(manshiRules);
@@ -76,6 +76,7 @@ export default function PrivateTeamSetup({event,published,ready,onRehearse,onPla
         url.hash=new URLSearchParams({team:String(body.team),invite:result.invite}).toString();
         setInviteLink(url.href);
       }
+      onChanged?.();
       setMessage(result.invite?"Invite link ready. Share it with "+String(body.team)+" players.":success??"Saved.");
       if(action==="create"||action==="configure")setEditing(false);
       return true;
@@ -85,7 +86,7 @@ export default function PrivateTeamSetup({event,published,ready,onRehearse,onPla
   if(state===undefined&&!error)return <p role="status">Loading team setup…</p>;
   const checked=state?.run.teams.filter(t=>t.checkedIn).length??0;
   return <section className="es-connected-surface es-fields" aria-labelledby="team-pilot-title">
-    <div><h2 id="team-pilot-title">{view==="overview"?"Team event setup":view==="draw"?"Team draw":"Teams and check-in"}</h2>
+    <div><h2 id="team-pilot-title">{view==="overview"?"Team event setup":view==="draw"?"Team draw":view==="results"?"Team results":view==="rehearse"?"Team rehearsal":view==="liveOverview"?"Team overview":"Teams and check-in"}</h2>
       <p>Private pilot · {state?.run.teams.length??teamNames.length} teams · {state?.run.publication?.revision?"A verified results edition is public.":"Nothing is published here."}</p></div>
     {error&&<p role="alert" className="es-error">{error} <button type="button" className="es-back" onClick={()=>{setError("");setReload(x=>x+1);}}>Reload setup</button></p>}
     {message&&<p role="status" className="es-message">{message}</p>}
@@ -94,9 +95,18 @@ export default function PrivateTeamSetup({event,published,ready,onRehearse,onPla
       <button type="button" className="es-secondary" onClick={()=>void navigator.clipboard.writeText(inviteLink).then(()=>setMessage("Team invite link copied."),()=>setMessage("Select and copy the link above."))}>Copy invite link</button>
       <p>Creating another link for the same team replaces its previous link.</p>
     </div>}
-    {view==="draw"?locked&&state?<PrivateTeamDesk event={event} run={state.run} busy={busy} send={send}/>:<>
+    {view==="liveOverview"?<>
+      <p>{!state?"Save the team format and roster first.":locked?state.run.champion?"Champion · "+state.run.champion:"The draw is locked. Open a tie to manage lineups, courts and scores.":checked+" of "+state.run.teams.length+" teams checked in."}</p>
+      <button type="button" className="es-primary" onClick={!state?onSetup:state.run.champion?onResults:locked?onDraw:onPlayers}>
+        {!state?"Open team setup":state.run.champion?"Open team results":locked?"Open team draw":"Open team check-in"}</button>
+    </>:view==="rehearse"?<>
+      <p>Practise the team competition with sample scores. This won’t change saved matches or public results.</p>
+      <button type="button" className="es-primary" onClick={()=>onRehearse(rules,format,teamNames)}>Start team rehearsal</button>
+    </>:view==="draw"||view==="results"?locked&&state?<PrivateTeamDesk event={event} run={state.run} busy={busy} send={send}
+      resultsOnly={view==="results"} onDraw={onDraw}/>:<>
       <p>{state?"Check in all teams and lock the draw to see the ties here.":"Save a private team setup first."}</p>
-      {state&&<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>}
+      {state?<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>:
+        onSetup&&<button className="es-primary" type="button" onClick={onSetup}>Open team setup</button>}
     </>:view==="players"?state?<>
       {locked?<><p>Team draw locked · {checked} teams checked in.</p>
         <button type="button" className="es-primary" onClick={onDraw}>Open team draw</button>
@@ -117,7 +127,7 @@ export default function PrivateTeamSetup({event,published,ready,onRehearse,onPla
       </li>)}</ul>
       {!locked&&checked===state.run.teams.length&&<button className="es-primary" type="button" disabled={busy} onClick={()=>void send("lock-registration",{},"Team draw locked.").then(ok=>{if(ok){setInviteLink("");onDraw();}})}>Lock team draw</button>}
       </>}
-    </>:<p>Save a team setup in Overview first.</p>:<>
+    </>:<><p>Save a team setup in Overview first.</p>{onSetup&&<button className="es-primary" type="button" onClick={onSetup}>Open team setup</button>}</>:<>
       {!editing&&<>
         <p><strong>{teamFormats[format]}</strong> · {teamFormatDetail(format,teamNames.length)}</p>
         <p>{rules.slots.length} match lines per team tie. {rules.minRoster}–{rules.maxRoster} players per team. {locked?"The team draw is locked.":state?"Your rules are saved privately.":"Start with the Manshi five-line preset, or choose another format."}</p>
