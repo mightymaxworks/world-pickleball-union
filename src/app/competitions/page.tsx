@@ -550,7 +550,7 @@ export default function CompetitionsPage() {
 
             <p>
               Tell WPU about your organisation, destination, venue or proposed
-              competition.
+              competition. This is an enquiry and does not request access to Event Studio.
             </p>
           </div>
 
