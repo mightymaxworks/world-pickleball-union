@@ -18,10 +18,10 @@ Use Node 24, `npm ci`, `npm run build`, and `npx playwright install chromium`. T
 
 ## Organiser applications pilot
 
-1. In [Tournament admin](https://worldpickleball.world/workspaces/tournament-admin#organiser-applications), choose **Invite an organiser to the pilot** and use the nominated organiser's verified WPU Passport ID. This permits an application only and does not send a message.
-2. The organiser opens [Become a tournament organiser](https://worldpickleball.world/workspaces/organiser-application) with the invited account, optionally selects an earlier enquiry matching their verified email, and submits. They can see their status on the same page.
+1. Share [Become a tournament organiser](https://worldpickleball.world/workspaces/organiser-application). There is no invitation step. From that page, one email code signs in existing members or leads new users through account creation and consent.
+2. The organiser opens [Become a tournament organiser](https://worldpickleball.world/workspaces/organiser-application) with their verified account, optionally selects an earlier enquiry matching their verified email, and submits. They can see their status on the same page.
 3. In Tournament admin, enter a decision note. Use **Request changes**, **Decline**, or **Approve organiser**. Approval gives the organiser a workspace and no event. They open Event Studio and create their own private tournament.
-4. The invited workspace currently runs one free singles round robin per event. Its links are unlisted, excluded from rankings and official sporting records, and show the test label. Normal referee assignment and explicit Go Live still apply. Never use a real event for this run.
+4. The approved pilot workspace currently runs one free singles round robin per event. Its links are unlisted, excluded from rankings and official sporting records, and show the test label. Normal referee assignment and explicit Go Live still apply. Never use a real event for this run.
 
 Use `WPU_QA_ORGANISER_APPLICATIONS=1 WPU_QA_NATIVE_D1=1 npm run solo:tournament -- --verify-public-rollout` for the isolated lifecycle. The earlier event-first pilot remains separate.
 

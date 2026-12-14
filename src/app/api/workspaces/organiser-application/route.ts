@@ -13,6 +13,6 @@ export async function POST(request:Request){
     if(!body)return controlError(422,"Check the form and try again.");
     const status=await submitOrganiserApplication(account,body);
     return status===200?controlJson({ok:true}):controlError(status,status===409?
-      "The application or invitation has changed. Reload and check your status.":"Choose who you’re organising for and fill in the required fields.");
+      "The application could not be submitted. Refresh to check your status and confirm any linked enquiry belongs to your WPU account.":"Choose who you’re organising for and fill in the required fields.");
   }catch{return controlError(503,"The application could not be saved. Try again shortly.");}
 }

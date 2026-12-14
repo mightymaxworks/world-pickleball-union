@@ -106,11 +106,15 @@ async function request(path,{body,cookie,ip=sandboxIP(0),status=200,accessToken}
   const data=r.headers.get("content-type")?.startsWith("application/json")?JSON.parse(txt):txt;
   return {data,header:r.headers.get("set-cookie")};
 }
-async function signIn(actor,name,i=0){
+async function seedSignInCode(actor){
   const email=mail(actor), code=generateVerificationCode(), id=randomUUID(), at=new Date(Math.max(Date.now(),(lastChallenge.get(email)??0)+1));
   lastChallenge.set(email,at.getTime());
   const created=new Date(at.getTime()).toISOString(), expires=new Date(at.getTime()+600_000).toISOString();
   await query("INSERT INTO wpu_auth_challenges(id,email_normalized,secret_hash,purpose,expires_at,created_at,delivered_at) VALUES(?,?,?,'signin',?,?,?)",id,email,digestVerificationCode(email,id,code,pepper),expires,created,created);
+  return {email,code};
+}
+async function signIn(actor,name,i=0){
+  const {email,code}=await seedSignInCode(actor);
   const [givenName,...last]=name.split(" ");
   const {header}=await request("/api/auth/verify-code",{ip:sandboxIP(i),body:{email,code,givenName,familyName:last.join(" "),
     country:"SG",locality:"Singapore",gender:i%2?"female":"male",adult:true,consent:true}});
@@ -234,7 +238,7 @@ try{
       await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'wpu_admin','global',NULL FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),mail("reviewer"));
       if(organiserQa){
         const {verifyOrganiserApplications}=await import("../tests/organiser-applications-http.mjs");
-        await verifyOrganiserApplications({...sandbox,base,staff});
+        await verifyOrganiserApplications({...sandbox,base,staff,seedSignInCode});
       }else if(hostQa){
         const {verifyHostOnboarding}=await import("../tests/host-onboarding-http.mjs");
         await verifyHostOnboarding({...sandbox,base,staff,staffToken:staffAssertion(mail("reviewer"))});

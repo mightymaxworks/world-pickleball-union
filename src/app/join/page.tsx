@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { isEventId, isEventSlug } from "@/lib/events/model";
 import { entryReturnPath } from "@/lib/entries/model";
 import { controlConfig } from "@/lib/control/access";
@@ -9,7 +10,8 @@ export const dynamic = "force-dynamic";
 
 export default async function MembershipPage({ searchParams }: { searchParams: Promise<{ federation?: string | string[]; mode?: string | string[]; from?: string | string[]; event?: string | string[]; division?: string | string[]; invite?: string | string[] }> }) {
   const { federation, mode, from, event, division, invite } = await searchParams;
+  if(from==="organiser-application")redirect("/workspaces/organiser-application");
   const returnToFederation = isFederationSlug(federation) && federationPilotEnabled() && controlConfig()
     && await federationPortal(federation, null).catch(() => null) ? federation : null;
-  return <MembershipForm federation={returnToFederation} eventStudio={!returnToFederation && from === "event-studio"} entryPath={!returnToFederation&&from==="match-official"?"/event-studio/official":from==="team-desk"&&isEventId(event)?"/event-studio/team?event="+event:from==="event-entry"?entryReturnPath(event,division,invite):from==="passport-entries"?"/passport/entries":from==="workspaces"?"/workspaces":from==="organiser-application"?"/workspaces/organiser-application":from==="community-event"?"/events/submit":from==="official-application"?"/officiating"+(isEventSlug(event)?"?event="+event:""):null} passportClaim={from==="passport-claim"} initialMode={mode === "login" ? "login" : "register"} />;
+  return <MembershipForm federation={returnToFederation} eventStudio={!returnToFederation && from === "event-studio"} entryPath={!returnToFederation&&from==="match-official"?"/event-studio/official":from==="team-desk"&&isEventId(event)?"/event-studio/team?event="+event:from==="event-entry"?entryReturnPath(event,division,invite):from==="passport-entries"?"/passport/entries":from==="workspaces"?"/workspaces":from==="community-event"?"/events/submit":from==="official-application"?"/officiating"+(isEventSlug(event)?"?event="+event:""):null} passportClaim={from==="passport-claim"} initialMode={mode === "login" ? "login" : "register"} />;
 }
