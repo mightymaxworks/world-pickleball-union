@@ -1,10 +1,12 @@
 import { controlBody,controlError,controlJson,isSameOrigin,signedInAccount } from "@/lib/control/http";
-import { editHostDraft,hostDraft,hostOnboardingReady } from "@/lib/events/host-onboarding";
+import { editHostDraft,hostDraft,hostOnboardingReady,hostStartAllowed } from "@/lib/events/host-onboarding";
 
 export const dynamic="force-dynamic";
 async function scope(){
   if(!await hostOnboardingReady())return controlError(404,"Host setup is not available.");
-  return await signedInAccount()??controlError(401,"Sign in to WPU first.");
+  const account=await signedInAccount();
+  if(!account)return controlError(401,"Sign in to WPU first.");
+  return hostStartAllowed(account)?account:controlError(404,"Host setup is not available.");
 }
 export async function GET(){
   try{

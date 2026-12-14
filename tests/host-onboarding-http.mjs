@@ -6,11 +6,13 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   const [host,outsider]=await Promise.all([signIn("first-host","First Host",63),signIn("unrelated-host","Other Host",64)]);
   const api="/api/event-studio/host",review="/api/control/tournament-hosts";
   await request(api,{status:401});
+  const [identity]=await query("SELECT account_id FROM wpu_auth_emails WHERE email_normalized='first-host@solo.wpu.test'");
+  globalThis[Symbol.for("__cloudflare-context__")].env.WPU_SELF_SERVE_HOSTING_ACCOUNTS=identity.account_id;
   assert.match((await request("/event-studio",{cookie:host.cookie})).data,/Save private draft/);
   const fields={name:"Test Venue Club",title:"First Host Test",date:new Date(Date.now()+9*86400000).toISOString().slice(0,10),venue:"Fictional Indoor Courts",timezone:"Asia/Singapore"};
   const save=(action,revision,status=200)=>request(api,{cookie:host.cookie,status,body:{...fields,action,revision}});
   assert.equal((await save("save",0)).data.draft.state,"draft");
-  assert.equal((await request(api,{cookie:outsider.cookie})).data.draft,null);
+  await request(api,{cookie:outsider.cookie,status:404});
   assert.deepEqual((await request("/api/event-studio",{cookie:host.cookie})).data.organisations,[]);
   const ready=(await save("request",1)).data.draft;
   assert.equal(ready.state,"requested");

@@ -8,6 +8,11 @@ export function hostOnboardingEnabled(){
   const context=(globalThis as unknown as Record<symbol,{env?:Record<string,string>}|undefined>)[Symbol.for("__cloudflare-context__")];
   return (context?.env?.WPU_SELF_SERVE_HOSTING_ENABLED??process.env.WPU_SELF_SERVE_HOSTING_ENABLED)==="true";
 }
+export function hostStartAllowed(account:string){
+  const context=(globalThis as unknown as Record<symbol,{env?:Record<string,string>}|undefined>)[Symbol.for("__cloudflare-context__")];
+  const invited=context?.env?.WPU_SELF_SERVE_HOSTING_ACCOUNTS??process.env.WPU_SELF_SERVE_HOSTING_ACCOUNTS;
+  return hostOnboardingEnabled()&&!!invited?.split(",").some(id=>id.trim()===account);
+}
 export async function hostOnboardingReady(){
   return hostOnboardingEnabled()&&(await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_tournament_hosts','wpu_tournament_host_audit')"))[0]?.n===2;
 }
