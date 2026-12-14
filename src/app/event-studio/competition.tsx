@@ -1,3 +1,4 @@
+import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { useState } from "react";
 import {
   changeDoublesCategory, changeSinglesCategory, describeEntry, divisionKinds, doublesCategoryLabel, doublesKinds, drawFormats, isDoublesKind, isSinglesKind,
@@ -84,9 +85,9 @@ export function divisionFormatPatch(division:Division,format:DrawFormat):Partial
   return {format,leagueScoring:format==="pools"||format==="round-robin"?division.leagueScoring:undefined};
 }
 
-export function DivisionDrawFormat({division,onChange}:{division:Division;onChange:(format:DrawFormat)=>void}) {
+export function DivisionDrawFormat({division,onChange,standalone=false}:{division:Division;standalone?:boolean;onChange:(format:DrawFormat)=>void}) {
   return <label>Format<select aria-label="Format" value={division.format} onChange={e=>onChange(e.target.value as DrawFormat)}>
-    {Object.entries(drawFormats).map(([value,name])=><option key={value} value={value}>{name}{division.kind==="team"||value==="double-elimination"||value==="single-elimination"?" — rehearsal only":""}</option>)}
+    {Object.entries(drawFormats).map(([value,name])=><option key={value} value={value}>{name}{division.kind==="team"||value==="double-elimination"||value==="single-elimination"&&!standalone?" — rehearsal only":""}</option>)}
   </select></label>;
 }
 
@@ -164,7 +165,7 @@ export default function Competition({
             </select></label>}
             <label>Division name<input maxLength={MAX_DIVISION_NAME} value={d.name} onChange={e=>update(d,{name:e.target.value})}/></label>
             <div className="es-comp-edit-row">
-              {d.kind==="team"&&openTeamFormat?<div><p>Team competition format is managed in the team desk.</p><button type="button" className="es-secondary" onClick={()=>openTeamFormat(d.id)}>Manage team format</button></div>:<DivisionDrawFormat division={d} onChange={format=>update(d,divisionFormatPatch(d,format))}/>}
+              {d.kind==="team"&&openTeamFormat?<div><p>Team competition format is managed in the team desk.</p><button type="button" className="es-secondary" onClick={()=>openTeamFormat(d.id)}>Manage team format</button></div>:<DivisionDrawFormat division={d} standalone={!!event&&isManagedPilotEvent(event.id)} onChange={format=>update(d,divisionFormatPatch(d,format))}/>}
               <label>Capacity ({meta.units})<input type="number" inputMode="numeric" min={2} max={MAX_DIVISION_CAPACITY} step={1} value={d.capacity??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{capacity:Number.isSafeInteger(n)&&n>=0?n:null});}}/></label>
             </div>
             {d.kind!=="team"&&<fieldset className="es-fields es-league-settings">

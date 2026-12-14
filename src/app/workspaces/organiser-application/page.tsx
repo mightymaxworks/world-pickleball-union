@@ -22,7 +22,7 @@ export default async function OrganiserApplicationPage(){
     <header className="wpe-lead">
       <p><Link className="wpe-inline" href="/workspaces">Back to Workspaces</Link></p>
       <p className="wpe-kicker">Event Studio</p><h1>Become a tournament organiser</h1>
-      <p>Apply once for an organiser workspace. After approval, you can create your own tournaments.</p>
+      <p>Apply once for an organiser workspace. Approved pilot organisers can test singles, doubles and team competitions in unlisted events.</p>
     </header>
     {!ready?<p className="wpe-notice">Organiser applications are not available yet.</p>:
       !account?<OrganiserAccess/>:

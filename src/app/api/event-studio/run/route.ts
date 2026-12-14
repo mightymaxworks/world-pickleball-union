@@ -21,10 +21,10 @@ function entrant(value:unknown,includeSingles:boolean):EntrantKind|Response {
   if(value!=="singles")return controlError(400,"Choose singles or doubles.");
   return includeSingles?"singles":controlError(404,"Division not available in Run tournament.");
 }
-function standaloneFormat(value:unknown):boolean|Response {
+function standaloneFormat(value:unknown,event:string):boolean|Response {
   if(value===null||value===undefined)return false;
   if(value!=="single-elimination")return controlError(400,"Unknown draw format.");
-  return standaloneKnockoutEnabled()||controlError(404,"Division not available in Run tournament.");
+  return isManagedPilotEvent(event)||standaloneKnockoutEnabled()||controlError(404,"Division not available in Run tournament.");
 }
 async function scope(event:unknown) {
   const account=await signedInAccount();
@@ -91,7 +91,7 @@ export async function GET(request:Request) {
     if(q.get("view")==="courts")return controlJson({slots:await eventCourtBoard(ctx.account,ctx.event,includeSingles)});
     const entrantKind=entrant(q.get("entrantKind"),includeSingles);
     if(entrantKind instanceof Response)return entrantKind;
-    const standalone=standaloneFormat(q.get("format"));
+    const standalone=standaloneFormat(q.get("format"),ctx.event);
     if(standalone instanceof Response)return standalone;
     const division=q.get("division");
     if(division===null)return controlJson({divisions:await runChoices(ctx.account,ctx.event,entrantKind,standalone)});
@@ -175,7 +175,7 @@ export async function POST(request:Request) {
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
     const entrantKind=entrant(body.entrantKind,includeSingles);
     if(entrantKind instanceof Response)return entrantKind;
-    const standalone=standaloneFormat(body.format);
+    const standalone=standaloneFormat(body.format,ctx.event);
     if(standalone instanceof Response)return standalone;
     const result=await changeRun(ctx.account,ctx.event,body.division,body,entrantKind,standalone);
     return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({run:result.run})):controlError(result.status,result.error);

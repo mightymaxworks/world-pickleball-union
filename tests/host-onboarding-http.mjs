@@ -201,6 +201,10 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     assert.match((await request(publicResult)).data,/Organiser-verified results/);
     const {data:{closeout}}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:host.cookie});
     assert.equal(closeout.status,"ready");
+    if(managed){
+      assert.ok(closeout.divisions.every(d=>!("standalonePilot" in d)&&!("teamPilot" in d)),
+        "Enabling new test formats does not change existing standard-division sign-off records");
+    }
     await request(runApi,{cookie:host.cookie,body:{action:"sign-event-closeout",event:event.id,confirmed:true,basis:closeout.basis}});
     const {data:receipt}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout",receipt:"1"}),{cookie:host.cookie});
     assert.deepEqual(receipt.divisions.map(d=>d.id),[division.id]);

@@ -1,4 +1,4 @@
-import {isTournamentTestEvent} from "../events/tournament-test-event.ts";
+import {isManagedPilotEvent,isTeamAcceptanceEvent} from "../events/tournament-test-event.ts";
 import { createHash } from "node:crypto";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { queryD1 } from "../supporters-db.ts";
@@ -6,7 +6,7 @@ import { closeoutBlock, type EventCloseout, type EventCloseoutBasis } from "./ev
 
 // One database snapshot, using the published programme rather than the currently selected
 // division or the eligible Live desk list. An unsupported published division remains visible.
-const snapshot=(teams:boolean)=>{
+const snapshot=(teams:boolean,standalone=false)=>{
 const team=teams?`json_extract(d.value,'$.kind')='team' AND
     (SELECT COUNT(*) FROM json_each(e.published_json,'$.programme.divisions') item WHERE json_extract(item.value,'$.kind')='team')=1`:"0";
 const teamValue=(value:string,other:string)=>teams?`CASE WHEN ${team} THEN ${value} ELSE ${other} END`:other;
@@ -14,10 +14,11 @@ return `WITH event AS (
   SELECT e.id,e.published_revision,e.published_json FROM wpu_studio_events e
   WHERE e.id=? AND ${organiserPredicate("e.organisation_id")}
 ), divisions AS (
-  SELECT json_object(
+  SELECT ${standalone?"json_remove(":""}json_object(
     'id',json_extract(d.value,'$.id'),'name',json_extract(d.value,'$.name'),
     'kind',json_extract(d.value,'$.kind'),'format',json_extract(d.value,'$.format'),
     ${teams?`'teamPilot',${team},`:""}
+    ${standalone?"'standalonePilot',1,":""}
     'registered',${teamValue("s.revision IS NOT NULL","r.division_id IS NOT NULL")},
     'locked',${teamValue("json_type(s.state_json,'$.tournament')='object'","coalesce(json_array_length(x.state_json,'$.pairs'),0)>0")},
     'liveRevision',${teamValue("s.revision","x.revision")},'verifiedRevision',${teamValue("p.revision","x.public_revision")},
@@ -27,7 +28,10 @@ return `WITH event AS (
       "(SELECT count(*) FROM json_each(x.state_json,'$.matches') m WHERE json_extract(m.value,'$.outcome') IS NULL)")},
     'missingCourts',(SELECT count(*) FROM json_each(x.state_json,'$.matches') m
       WHERE json_extract(m.value,'$.court') IS NULL),
-    'drawLocked',${teamValue("p.revision IS NOT NULL","coalesce(json_type(x.state_json,'$.pools.knockout')='object',0)")}) AS division
+    'drawLocked',${teamValue("p.revision IS NOT NULL","coalesce(json_type(x.state_json,'$.pools.knockout')='object',0)")})
+    ${standalone?`, CASE WHEN ${team} THEN '$.__unused' ELSE '$.teamPilot' END,
+      CASE WHEN json_extract(d.value,'$.format')='single-elimination' AND json_extract(d.value,'$.kind')<>'team'
+      THEN '$.__unused' ELSE '$.standalonePilot' END)`:""} AS division
   FROM event e JOIN json_each(e.published_json,'$.programme.divisions') d
   LEFT JOIN wpu_event_registration r ON r.event_id=e.id AND r.division_id=json_extract(d.value,'$.id')
   LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
@@ -53,7 +57,7 @@ export async function eventCloseoutReady(){
 }
 
 async function read(account:string,event:string){
-  const [row]=await queryD1(`${snapshot(isTournamentTestEvent(event))}
+  const [row]=await queryD1(`${snapshot(isTeamAcceptanceEvent(event),isManagedPilotEvent(event))}
     SELECT c.basis_json,p.edition,p.signed_at,p.basis_json AS previous_basis
     FROM current c LEFT JOIN previous p ON 1`,[event,account]);
   if(!row)return null;
@@ -84,7 +88,7 @@ export async function signEventCloseout(account:string,event:string,command:Reco
   if(current.closeout.basis!==command.basis)
     return {status:409,error:"Results or sign-off changed. Review the latest event closeout before confirming."} as const;
   // Check the same programme, revisions and latest receipt inside the write.
-  const rows=await queryD1(`${snapshot(isTournamentTestEvent(event))}
+  const rows=await queryD1(`${snapshot(isTeamAcceptanceEvent(event),isManagedPilotEvent(event))}
     INSERT INTO wpu_event_closeouts(event_id,edition,actor_account_id,basis_json)
     SELECT c.id,?, ?,c.basis_json FROM current c
     WHERE c.basis_json=? AND coalesce((SELECT edition FROM previous),0)=?

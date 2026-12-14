@@ -1,3 +1,4 @@
+import { isManagedPilotEvent } from "./tournament-test-event.ts";
 import { approvedHostEvent } from "./host-onboarding.ts";
 import { createHash } from "node:crypto";
 import { queryD1 } from "../supporters-db.ts";
@@ -38,7 +39,7 @@ export async function readLaunchReadiness(account:string,event:string):Promise<R
   };
   const checks={draw:row.draw_check===basis.draw,courts:row.courts_check===basis.courts,score:row.score_check===basis.score};
   const fees=new Map(registrations.map(r=>[String(r.division_id),Number(r.fee_minor)]));
-  const desk=draft.divisions.map(d=>({name:d.name,availability:divisionLiveAvailability(d,{singlesLive,fee:fees.get(d.id)})}));
+  const desk=draft.divisions.map(d=>({name:d.name,availability:divisionLiveAvailability(d,{singlesLive,fee:fees.get(d.id),standalone:isManagedPilotEvent(event)})}));
   const openingMatch=fixtures.some(m=>m.court&&m.time&&m.a>=0&&m.b>=0);
   const blockers=[
     ...(!row.published_json?["Publish the event page before opening live play."]:[]),

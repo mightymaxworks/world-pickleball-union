@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { clubRules, newFixture, suggestLineup } from "../src/lib/team-events/fixture.ts";
 
 export async function verifyTeamPhase1(sandbox,id){
-  const {request,signIn,organiser,query,reopen,clockControl,base}=sandbox;
+  const {request,signIn,organiser,query,reopen,clockControl,base,managedEvent}=sandbox;
   const api="/api/event-studio/private-team", teamNames=["Test Harbour","Test Summit"];
   const rules=clubRules();
   rules.slots[0]={...rules.slots[0],category:"men-singles",minAge:19};
@@ -111,12 +111,41 @@ export async function verifyTeamPhase1(sandbox,id){
   assert.deepEqual(run.fixtures[0].courts,courts);
   assert.deepEqual(run.fixtures[0].lineups.a.m1,[reserve]);
   assert.equal((await read(a)).run.fixtures[0].substitutions[0].status,"approved");
+  if(managedEvent)clockControl.set(run.eventDate+"T09:30:00Z");
   await cmd("start",{fixture,match:"m1"});
   await cmd("request-substitution",{...requestBody,outPlayer:reserve},a,409);
   await reopen();
   const savedTie=(await read()).run.fixtures[0];
   assert.equal(savedTie.substitutions[0].status,"approved");
   assert.deepEqual(savedTie.lineups.a.m1,[reserve]);
-  assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",id))[0].published_revision,null);
+  if(managedEvent){
+    const division=managedEvent.draft.divisions.find(d=>d.kind==="team");
+    const page="/events/"+managedEvent.slug;
+    const path=page+"/results/"+division.id;
+    const scope="/api/event-studio/run?"+new URLSearchParams({event:id});
+    await request(scope.replace("?", "?view=schedule&"),{cookie:organiser});
+    const board=(await request(page+"?view=courts")).data;
+    assert.match(board,/Managed Team Trial/);
+    assert.doesNotMatch(board,/Test Reserve Man|Darren Phaseone/);
+    assert.equal((await request(api+"?event="+id,{cookie:a})).data.run.matchDay.rows.length>0,true);
+    await cmd("score",{fixture,match:"m1",outcome:{kind:"score",a:11,b:5}});
+    for(const slot of rules.slots.slice(1)){
+      clockControl.advance(45);
+      await cmd("start",{fixture,match:slot.id});
+      await cmd("score",{fixture,match:slot.id,outcome:{kind:"score",a:11,b:5}});
+    }
+    await cmd("verify",{fixture});
+    await cmd("publish-results",{confirmed:true});
+    assert.match((await request(path)).data,/Team champion/);
+    const exported=(await request(api+"?"+new URLSearchParams({event:id,view:"export",file:"json"}),{cookie:organiser})).data;
+    assert.equal(exported.verifiedResults.ties.length,1);
+    assert.doesNotMatch(JSON.stringify(exported),/inviteDigest|Test Reserve Man/);
+    const {data:{closeout}}=await request(scope+"&view=event-closeout",{cookie:organiser});
+    assert.equal(closeout.status,"ready");
+    const response=await request("/api/event-studio/run",{cookie:organiser,body:{event:id,action:"sign-event-closeout",basis:closeout.basis,confirmed:true}});
+    assert.equal(response.data.closeout.status,"closed");
+    assert.deepEqual(response.data.closeout.receipt.divisions.map(d=>d.id),[division.id]);
+    console.log("Approved organiser team pilot: captain views, unlisted schedule, verified team results, export and event receipt passed.");
+  }else assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",id))[0].published_revision,null);
   console.log("Phase 1: private Passport name/ID, manual entry, reserve eligibility, deadline, blind submissions, decline/approval, match protection and storage reopen passed.");
 }

@@ -50,10 +50,10 @@ export default function FirstTournamentGuide({event,workspace,issues,dirty,refre
       {eligible.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
     </select></label>}
     <div aria-live="polite">
-      <h2>{needProgress&&active?.error?"Couldn’t check match-day progress":next.title}</h2>
-      <p>{needProgress&&active?.error?"Refresh the guide or use the Live tools as usual. Your event hasn’t changed.":next.detail}</p>
+      <h2>{published&&division?.kind==="team"?"Run the team division":needProgress&&active?.error?"Couldn’t check match-day progress":next.title}</h2>
+      <p>{published&&division?.kind==="team"?"Use the team desk for the format, captains, lineups, courts and verified team results.":needProgress&&active?.error?"Refresh the guide or use the Live tools as usual. Your event hasn’t changed.":next.detail}</p>
     </div>
-    {next.action?<button className="es-primary" type="button" disabled={busy} onClick={()=>next.action&&onStep(next.action,divisionId)}>{next.label}</button>:
+    {published&&division?.kind==="team"?<button className="es-primary" type="button" disabled={busy} onClick={()=>onStep("setup",divisionId)}>Open team desk</button>:next.action?<button className="es-primary" type="button" disabled={busy} onClick={()=>next.action&&onStep(next.action,divisionId)}>{next.label}</button>:
       needProgress&&active?.error?<button className="es-primary" type="button" onClick={()=>setRetry(n=>n+1)}>Refresh guide</button>:
       !workspace&&published?<button className="es-secondary" type="button" disabled={busy} onClick={()=>onStep("entries",divisionId)}>Open Players</button>:null}
     <details className="es-pilot-steps">
