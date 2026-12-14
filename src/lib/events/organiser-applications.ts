@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { batchD1,queryD1 } from "../supporters-db.ts";
 import { tournamentReviewAuthority } from "./host-onboarding.ts";
 import { organiserPredicate } from "./organiser-scope.ts";
+import { organiserApprovalSources,personOrganiserApproval } from "./organiser-identity.ts";
 import { pilotOrganiserPrefix } from "./tournament-test-event.ts";
 
 type Reviewer={account:string;email:string};
@@ -45,9 +46,10 @@ export async function submitOrganiserApplication(account:string,body:Record<stri
   const enquiry=body.enquiry??null;
   if(!Number.isSafeInteger(revision)||Number(revision)<0||!(kind==="individual"||kind==="organisation")||
     !name||!proposal||!(enquiry===null||typeof enquiry==="string"&&/^[0-9a-f-]{36}$/.test(enquiry)))return 422;
+  const sources=await organiserApprovalSources();
   const rows=await queryD1(`INSERT INTO wpu_organiser_applications(account_id,revision,state,organiser_kind,organiser_name,proposal,enquiry_id)
    SELECT ?,?,'requested',?,?,?,? WHERE ${verified("?")}
-   AND NOT EXISTS(SELECT 1 FROM wpu_organisations o WHERE ${organiserPredicate("o.id")})
+   AND NOT EXISTS(SELECT 1 FROM wpu_accounts candidate WHERE candidate.id=? AND (${personOrganiserApproval("candidate.id",sources)}))
    AND (EXISTS(SELECT 1 FROM wpu_organiser_applications WHERE account_id=? AND revision=? AND state='changes') OR
       (?=0 AND NOT EXISTS(SELECT 1 FROM wpu_organiser_applications WHERE account_id=?)))
    AND (? IS NULL OR EXISTS(SELECT 1 FROM wpu_inquiries q WHERE q.id=? AND q.form_type='competition'
@@ -63,8 +65,9 @@ export async function submitOrganiserApplication(account:string,body:Record<stri
 }
 
 export async function pendingOrganiserApplications(reviewer:Reviewer){
+  const sources=await organiserApprovalSources();
   return (await queryD1(`SELECT x.* FROM wpu_organiser_applications x WHERE x.state='requested'
-    AND ${verified("x.account_id")} AND ${tournamentReviewAuthority}
+    AND NOT (${personOrganiserApproval("x.account_id",sources)}) AND ${verified("x.account_id")} AND ${tournamentReviewAuthority}
     ORDER BY x.updated_at,x.account_id LIMIT 50`,[reviewer.account,reviewer.email])).map(compact);
 }
 
@@ -72,10 +75,13 @@ export async function decideOrganiserApplication(reviewer:Reviewer,body:Record<s
   const {id,revision,decision}=body,reason=note(body.note);
   if(typeof id!=="string"||!id||id.length>128||id===reviewer.account||!Number.isSafeInteger(revision)||!reason||
     !(decision==="approve"||decision==="changes"||decision==="decline"))return false;
+  const sources=await organiserApprovalSources();
   const match=`account_id=? AND revision=? AND state='requested' AND ${verified("wpu_organiser_applications.account_id")}
-   AND NOT EXISTS(SELECT 1 FROM wpu_organisations o WHERE ${organiserPredicate("o.id","wpu_organiser_applications.account_id")})
+   AND NOT (${personOrganiserApproval("wpu_organiser_applications.account_id",sources)})
+   AND NOT EXISTS(SELECT 1 FROM wpu_accounts approver JOIN wpu_accounts applicant ON applicant.person_id=approver.person_id
+     WHERE approver.id=? AND applicant.id=wpu_organiser_applications.account_id)
    AND ${tournamentReviewAuthority}`;
-  const guard=[id,revision,reviewer.account,reviewer.email];
+  const guard=[id,revision,reviewer.account,reviewer.account,reviewer.email];
   if(decision!=="approve"){
     return (await queryD1(`UPDATE wpu_organiser_applications SET state=?,revision=revision+1,reviewer_id=?,decision_note=?,updated_at=datetime('now')
      WHERE ${match} RETURNING revision`,[decision==="decline"?"declined":"changes",reviewer.account,reason,...guard])).length===1;
@@ -92,4 +98,25 @@ export async function decideOrganiserApplication(reviewer:Reviewer,body:Record<s
       SELECT ?,account_id,'organiser','organisation',organisation_id,reviewer_id FROM (${lease})`,params:[randomUUID(),...args]},
   ]);
   return (await queryD1("SELECT 1 FROM ("+lease+")",args)).length===1;
+}
+
+
+export async function approvedOrganisers(reviewer:Reviewer,page:number){
+  const sources=await organiserApprovalSources();
+  const queries=[
+    ...(sources.current?["SELECT account_id,organisation_id,organiser_name,updated_at, 'application' AS source FROM wpu_organiser_applications WHERE state='approved'"]:[]),
+    ...(sources.legacy?["SELECT account_id,organisation_id,organiser_name,updated_at, 'first-host' AS source FROM wpu_tournament_hosts WHERE state='approved'"]:[]),
+  ];
+  if(!queries.length)return {rows:[],hasMore:false};
+  const from=`FROM (${queries.join(" UNION ALL ")}) approval
+    JOIN wpu_accounts member ON member.id=approval.account_id
+    JOIN wpu_persons person ON person.id=member.person_id
+    JOIN wpu_organisations org ON org.id=approval.organisation_id`;
+  const rows=await queryD1(`SELECT approval.organisation_id,org.name AS workspace,person.display_name,
+    approval.updated_at,approval.source,${organiserPredicate("approval.organisation_id","approval.account_id")} has_access
+    ${from} WHERE ${tournamentReviewAuthority}
+    ORDER BY approval.updated_at DESC,approval.organisation_id LIMIT 21 OFFSET ?`,
+  [reviewer.account,reviewer.email,(page-1)*20]);
+  return {hasMore:rows.length>20,rows:rows.slice(0,20).map(r=>({id:String(r.organisation_id),workspace:String(r.workspace),
+    person:String(r.display_name),approved:String(r.updated_at).slice(0,10),legacy:r.source==="first-host",active:r.has_access===1}))};
 }

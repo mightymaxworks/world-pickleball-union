@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signedInAccount } from "@/lib/control/http";
 import { competitionEnquiries,hostOnboardingReady,pendingHosts,tournamentDashboardReviewer } from "@/lib/events/host-onboarding";
-import {organiserApplicationsReady,pendingOrganiserApplications} from "@/lib/events/organiser-applications";
+import {approvedOrganisers,organiserApplicationsReady,pendingOrganiserApplications} from "@/lib/events/organiser-applications";
 import OrganiserQueue from "./organiser-queue";
 import { displayDate } from "@/lib/events/model";
 import { workspaceSignIn } from "@/lib/public-paths";
@@ -32,19 +32,23 @@ export default async function TournamentAdmin({searchParams}:PageProps<"/workspa
     <p>If you expected access, check that you are signed in with your WPU operations or platform administrator account.</p>
   </section></PublicShell>;
 
-  const raw=(await searchParams).enquiries;
-  const page=typeof raw==="string"&&/^[1-9][0-9]{0,3}$/.test(raw)?Number(raw):1;
+  const q=await searchParams;
+  const pageNumber=(raw:unknown)=>typeof raw==="string"&&/^[1-9][0-9]{0,3}$/.test(raw)?Number(raw):1;
+  const page=pageNumber(q.enquiries),approvedPage=pageNumber(q.approved);
   const [ready,organiserReady,enquiries]=await Promise.all([
     hostOnboardingReady().catch(()=>false),
     organiserApplicationsReady().catch(()=>false),
     competitionEnquiries(reviewer,page).catch(()=>null),
   ]);
-  const [hosts,applications]=await Promise.all([ready?pendingHosts(reviewer).catch(()=>null):[],
-    organiserReady?pendingOrganiserApplications(reviewer).catch(()=>null):[]]);
+  const [hosts,applications,approved]=await Promise.all([ready?pendingHosts(reviewer).catch(()=>null):[],
+    organiserReady?pendingOrganiserApplications(reviewer).catch(()=>null):[],
+    approvedOrganisers(reviewer,approvedPage).catch(()=>null)]);
   const pageLink=(n:number)=>"/workspaces/tournament-admin"+(n>1?"?enquiries="+n:"")+"#competition-enquiries";
+  const rosterLink=(n:number)=>"/workspaces/tournament-admin"+(n>1?"?approved="+n:"")+"#approved-organisers";
   return <PublicShell><AdminHeading/>
     <nav className="wpe-actions wpe-nav" aria-label="Tournament admin sections">
       <a className="wpe-button wpe-primary" href="#organiser-applications">Organiser applications</a>
+      <a className="wpe-button" href="#approved-organisers">Approved organisers</a>
       <a className="wpe-button" href="#competition-enquiries">Competition enquiries</a>
     </nav>
     <section className="wta-section wpe-stack" id="organiser-applications" aria-labelledby="wta-organisers">
@@ -62,6 +66,26 @@ export default async function TournamentAdmin({searchParams}:PageProps<"/workspa
       {!ready?<p role="status">Host applications are not open yet.</p>:
         hosts===null?<p role="status">Earlier requests couldn’t be loaded.</p>:<ReviewHosts items={hosts} endpoint="/api/workspaces/tournament-admin" branded/>}
     </details>}
+    <section className="wta-section wpe-stack" id="approved-organisers" aria-labelledby="wta-approved">
+      <div className="wpe-panel wpe-stack">
+        <h2 id="wta-approved">Approved organisers</h2>
+        <p>People approved through Tournament admin, including the earlier first-host pilot. Access status reflects whether their account can still use the approved workspace.</p>
+        {approved===null?<p role="status">The approved list couldn’t be loaded. Try refreshing the page.</p>:
+          !approved.rows.length?<p>{approvedPage===1?"No organisers approved yet.":"No approvals on this page."}</p>:null}
+      </div>
+      {!!approved&&approved.rows.length>0&&<div className="wpe-card-grid">
+        {approved.rows.map(row=><article className="wpe-panel wpe-stack wta-enquiry" key={row.id}>
+          <h3>{row.workspace}</h3>
+          <p>{row.person}</p>
+          <p className="wpe-muted">Approved {displayDate(row.approved)}{row.legacy?" · Earlier first-host pilot":""}</p>
+          <p className="wpe-tag">{row.active?"Event Studio access active":"Event Studio access inactive"}</p>
+        </article>)}
+      </div>}
+      {!!approved&&(approvedPage>1||approved.hasMore)&&<nav className="wpe-actions" aria-label="Approved organiser pages">
+        {approvedPage>1&&<Link className="wpe-button" href={rosterLink(approvedPage-1)}>Newer approvals</Link>}
+        {approved.hasMore&&approvedPage<9999&&<Link className="wpe-button" href={rosterLink(approvedPage+1)}>Older approvals</Link>}
+      </nav>}
+    </section>
     <section className="wta-section wpe-stack" id="competition-enquiries" aria-labelledby="wta-enquiries">
       <div className="wpe-panel wpe-stack">
         <h2 id="wta-enquiries">Competition enquiries</h2>

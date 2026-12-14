@@ -48,6 +48,10 @@ async function verifyApplicationSignIn({request,signIn,query,seedSignInCode,base
 export async function verifyOrganiserApplications({request,signIn,query,staff,seedSignInCode,base}){
   const host=await verifyApplicationSignIn({request,signIn,query,seedSignInCode,base});
   const other=await signIn("uninvited-applicant","Other Applicant",65);
+  const alias=await signIn("linked-applicant","Linked Account Fixture",66);
+  const [linked]=await query("SELECT account_id id FROM wpu_auth_emails WHERE email_normalized='linked-applicant@solo.wpu.test'");
+  await query(`UPDATE wpu_accounts SET person_id=(SELECT a.person_id FROM wpu_accounts a
+    JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized='new-applicant@solo.wpu.test') WHERE id=?`,linked.id);
   const user="/api/workspaces/organiser-application",admin="/api/workspaces/organiser-applications";
   const page="/workspaces/tournament-admin",studio="/api/event-studio";
   const [a]=await query("SELECT account_id id FROM wpu_auth_emails WHERE email_normalized='new-applicant@solo.wpu.test'");
@@ -64,6 +68,10 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   assert.doesNotMatch(formPage,/Unrelated private enquiry/);
   await request(user,{cookie:host.cookie,body:{...form,enquiry:foreign.id},status:409});
   await request(user,{cookie:host.cookie,body:{...form,enquiry:own.id}});
+  await request(user,{cookie:alias.cookie,body:{...form,name:"Duplicate linked organiser request"}});
+  await query(`INSERT INTO wpu_tournament_hosts(account_id,revision,organiser_name,draft_json,state,requested_at)
+    VALUES(?,1,'Duplicate earlier first host request',?,'requested',datetime('now'))`,linked.id,JSON.stringify(emptyDraft()));
+  assert.match((await request(page,{cookie:staff})).data,/Duplicate linked organiser request/);
   await request(user,{cookie:host.cookie,body:form,status:409});
   assert.match((await request(app,{cookie:host.cookie})).data,/Awaiting review/);
   assert.match((await request(page,{cookie:staff})).data,/New Operations Test Club/);
@@ -81,6 +89,22 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   assert.equal(organisations.length,1);
   assert.deepEqual(events,[]);
   assert.match((await request(app,{cookie:host.cookie})).data,/Your workspace is ready/);
+  const adminPage=(await request(page,{cookie:staff})).data;
+  assert.match(adminPage,/Approved organisers/);
+  assert.match(adminPage,/Event Studio access active/);
+  assert.match(adminPage,/New Operations Test Club/);
+  assert.doesNotMatch(adminPage,/Duplicate linked organiser request|Duplicate earlier first host request|Carry-over enquiry/);
+  assert.match(adminPage,/Unrelated private enquiry/);
+  assert.match((await request(app,{cookie:alias.cookie})).data,/Organiser approval already exists/);
+  await request(admin,{cookie:staff,status:409,body:{id:linked.id,revision:1,decision:"approve",note:"Cannot approve a duplicate."}});
+  const [kept]=await query("SELECT state FROM wpu_organiser_application_audit WHERE account_id=? AND revision=1",linked.id);
+  assert.equal(kept.state,"requested","duplicate history is retained");
+  const env=globalThis[Symbol.for("__cloudflare-context__")].env;
+  env.WPU_SELF_SERVE_HOSTING_ENABLED="true";
+  const legacy="/api/workspaces/tournament-admin";
+  assert.deepEqual((await request(legacy,{cookie:staff})).data.hosts,[]);
+  await request(legacy,{cookie:staff,status:409,body:{id:linked.id,revision:1,decision:"approve",note:"Cannot approve an earlier duplicate."}});
+  delete env.WPU_SELF_SERVE_HOSTING_ENABLED;
   const audit=await query("SELECT state FROM wpu_organiser_application_audit WHERE account_id=? ORDER BY revision",a.id);
   assert.deepEqual(audit.map(x=>x.state),["requested","changes","requested","approved"]);
 
