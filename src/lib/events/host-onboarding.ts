@@ -88,6 +88,27 @@ export async function editHostDraft(account:string,command:Record<string,unknown
   [account,next,name,JSON.stringify(draft),state,state,account,revision]);
   return rows.length?{draft:view(rows[0])}:{status:409,error:"The draft changed. Reload and try again."};
 }
+/** Competition Interest submissions are correspondence, never applications or role grants. */
+export async function competitionEnquiries(reviewer:Reviewer,page:number){
+  const offset=(page-1)*20;
+  const filter=`i.form_type='competition' AND i.status='pending' AND i.consent=1 AND ${authorised}`;
+  const params=[reviewer.account,reviewer.email];
+  const [[count],rows]=await Promise.all([
+    queryD1(`SELECT count(*) AS total FROM wpu_inquiries i WHERE ${filter}`,params),
+    queryD1(`SELECT i.id,i.organisation,i.country,i.contact_name,i.email,i.details_json,i.created_at
+      FROM wpu_inquiries i WHERE ${filter} ORDER BY i.created_at DESC,i.id LIMIT 20 OFFSET ?`,[...params,offset]),
+  ]);
+  return {total:Number(count?.total??0),rows:rows.map(i=>{
+    let details:Record<string,unknown>={};
+    try{
+      const raw=JSON.parse(String(i.details_json));
+      if(raw&&typeof raw==="object"&&!Array.isArray(raw))details=raw;
+    }catch{/* Invalid older details leave the rest of the enquiry readable. */}
+    const field=(key:string)=>typeof details[key]==="string"?details[key]:"";
+    return {id:String(i.id),organisation:String(i.organisation),country:String(i.country),contact:String(i.contact_name),
+      email:String(i.email),received:String(i.created_at).slice(0,10),interest:field("interest"),date:field("date"),message:field("message")};
+  })};
+}
 export async function pendingHosts(reviewer:Reviewer){
   const rows=await queryD1(`SELECT h.* FROM wpu_tournament_hosts h WHERE h.state='requested' AND ${active("h.account_id")} AND ${authorised}
     ORDER BY h.requested_at,h.account_id LIMIT 50`,[reviewer.account,reviewer.email]);

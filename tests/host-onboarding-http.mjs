@@ -12,6 +12,13 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   assert.match((await request(dashboardPage,{cookie:outsider.cookie})).data,/does not have tournament approval access/);
   assert.doesNotMatch((await request("/workspaces",{cookie:outsider.cookie})).data,/Tournament admin/);
   assert.match((await request("/workspaces",{cookie:staff})).data,/Tournament admin/);
+  const enquiry={form_type:"competition",organisation:"Fictional East Coast enquiry",country:"Singapore",
+    name:"Fictional contact",email:"enquiry@solo.wpu.test",interest:"Venue",date:"Next summer",
+    message:"A venue proposal, not a host application.",consent:"yes"};
+  await request("/api/inquiries",{status:201,body:enquiry});
+  await request("/api/inquiries",{status:201,body:{...enquiry,form_type:"membership",organisation:"Matching membership not for tournament admin",contactName:"Member contact"}});
+  const outsiderPage=(await request(dashboardPage,{cookie:outsider.cookie})).data;
+  assert.doesNotMatch(outsiderPage,/Fictional East Coast enquiry|enquiry@solo.wpu.test/);
   const [identity]=await query(`SELECT a.id AS account_id,p.public_player_code AS code FROM wpu_auth_emails e
     JOIN wpu_accounts a ON a.id=e.account_id JOIN wpu_player_profiles p ON p.person_id=a.person_id
     WHERE e.email_normalized='first-host@solo.wpu.test'`);
@@ -24,7 +31,13 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   env.WPU_SELF_SERVE_HOSTING_PASSPORTS="invalid, "+identity.code.toLowerCase()+" ";
   env.WPU_SELF_SERVE_HOSTING_ENABLED="false";
   await request(api,{cookie:host.cookie,status:404});
-  assert.match((await request(dashboardPage,{cookie:staff})).data,/Host applications are not open yet/);
+  const pausedDashboard=(await request(dashboardPage,{cookie:staff})).data;
+  assert.match(pausedDashboard,/Host applications are not open yet/);
+  assert.match(pausedDashboard,/Competition enquiries/);
+  assert.match(pausedDashboard.replaceAll("<!-- -->",""),/1 pending enquiry/);
+  assert.match(pausedDashboard,/Fictional East Coast enquiry/);
+  assert.doesNotMatch(pausedDashboard,/Matching membership not for tournament admin|Approve host/);
+  assert.match(pausedDashboard,/wpu-public/);
   await request(dashboard,{cookie:staff,status:409});
   env.WPU_SELF_SERVE_HOSTING_ENABLED="true";
   assert.match((await request("/event-studio",{cookie:host.cookie})).data,/Save private draft/);
@@ -42,6 +55,7 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   const [candidate]=(await request(dashboard,{cookie:staff})).data.hosts;
   assert.deepEqual(guarded,[candidate]);
   assert.equal(candidate.draft.title,fields.title);
+  assert.equal(guarded.length,1,"public enquiries must never become approvable host applications");
   assert.match((await request(dashboardPage,{cookie:staff})).data,/First Host Test/);
   const payload=(decision,revision)=>({id:candidate.id,revision,decision,note:"Fictional venue check."});
   await request(dashboard,{cookie:host.cookie,status:403,body:payload("approve",2)});
