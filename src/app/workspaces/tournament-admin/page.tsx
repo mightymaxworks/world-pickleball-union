@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound,redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { signedInAccount } from "@/lib/control/http";
 import { hostOnboardingReady,pendingHosts,tournamentDashboardReviewer } from "@/lib/events/host-onboarding";
 import { workspaceSignIn } from "@/lib/public-paths";
@@ -13,7 +13,10 @@ export default async function TournamentAdmin(){
   const account=await signedInAccount().catch(()=>null);
   if(!account)redirect(workspaceSignIn);
   const reviewer=await tournamentDashboardReviewer(account).catch(()=>null);
-  if(!reviewer)notFound();
+  if(!reviewer)return <main className="wc"><div className="wc-content"><Link href="/workspaces">Back to Workspaces</Link>
+    <h1>Tournament admin</h1><p>Your WPU account does not have tournament approval access.</p>
+    <p>If you expected access, check that you are signed in with your WPU operations or platform administrator account.</p>
+  </div></main>;
   const ready=await hostOnboardingReady().catch(()=>false);
   return <main className="wc"><div className="wc-content"><Link href="/workspaces">Back to Workspaces</Link>
     <h1>Tournament admin</h1>
