@@ -16,6 +16,7 @@ const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
 const publicRollout=process.argv.includes("--verify-public-rollout");
 const phase1Demo=process.argv.includes("--team-phase1");
+const gateB=process.env.WPU_QA_GATE_B==="1";
 const tournamentDay=process.argv.includes("--verify-tournament-day");
 const privateTeam=phase1Demo||tournamentDay||process.argv.includes("--verify-private-team");
 const shared=tournamentDay||privateTeam&&process.env.WPU_QA_SHARED_COURTS==="1";
@@ -42,7 +43,7 @@ async function openDatabase(){
 }
 await openDatabase();
 for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3",
-  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","event-closeout-v1","private-team-tournament-v1",...(process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||process.env.WPU_QA_HARBOUR_COURT_SEED==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[])]){
+  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","event-closeout-v1","private-team-tournament-v1",...(process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[])]){
   const sql=readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8");
   if(nativeD1){
     const {unstable_splitSqlQuery}=await import("wrangler");
@@ -80,7 +81,7 @@ globalThis[Symbol.for("__cloudflare-context__")]={env:{
     }},
     WPU_REHEARSAL_RATE:{limit:async()=>({success:true})},
   }:{}),
-  WPU_DB:(publicRollout||process.env.WPU_QA_HARBOUR_COURT_SEED==="1")&&nativeD1?binding:{prepare:sql=>({bind:(...args)=>({sql,args,all:async()=>({results:await query(sql,...args)})})}),
+  WPU_DB:(publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1")&&nativeD1?binding:{prepare:sql=>({bind:(...args)=>({sql,args,all:async()=>({results:await query(sql,...args)})})}),
     batch:async statements=>{db.exec("BEGIN");try{for(const s of statements)db.prepare(s.sql).run(...s.args);db.exec("COMMIT");}catch(e){db.exec("ROLLBACK");throw e;}}},
 }};
 const app=next({dev:false,hostname:"localhost",port});

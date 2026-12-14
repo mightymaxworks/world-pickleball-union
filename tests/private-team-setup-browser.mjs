@@ -46,7 +46,7 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
   } finally {await browser.close();}
 }
 
-export async function verifyCaptainBrowser(base,event,auth,invite,fixture,lineup,roster){
+export async function verifyCaptainBrowser(base,event,auth,invite,fixture,lineup,roster,teamName="Manshi"){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
     const path=base+"/event-studio/team?event="+event;
@@ -56,15 +56,15 @@ export async function verifyCaptainBrowser(base,event,auth,invite,fixture,lineup
     const page=await context.newPage();
     page.setDefaultTimeout(15000);
     if(invite){
-      await page.goto(path+"#"+new URLSearchParams({team:"Manshi",invite}));
+      await page.goto(path+"#"+new URLSearchParams({team:teamName,invite}));
       await page.getByRole("link",{name:"Sign in",exact:true}).waitFor();
       await page.getByRole("link",{name:"Sign in",exact:true}).click();
       assert.equal(new URL(page.url()).hash,"");
       assert.equal(await page.evaluate(event=>!!sessionStorage.getItem("wpu.team.invite."+event),event),true);
       await context.addCookies([{domain:"localhost",path:"/",name,value,secure:true}]);
       await page.goto(path);
-      await page.getByRole("button",{name:"Join Manshi",exact:true}).click();
-      await page.getByRole("status").filter({hasText:"You joined Manshi."}).waitFor();
+      await page.getByRole("button",{name:"Join "+teamName,exact:true}).click();
+      await page.getByRole("status").filter({hasText:"You joined "+teamName+"."}).waitFor();
       assert.equal(await page.evaluate(event=>sessionStorage.getItem("wpu.team.invite."+event),event),null);
     }else{
       await context.addCookies([{domain:"localhost",path:"/",name,value,secure:true}]);

@@ -13,6 +13,7 @@ import "../../event-studio/studio.css";
 
 export const dynamic="force-dynamic";
 export const metadata:Metadata={title:"My tournament entries",robots:{index:false,follow:false}};
+const entryAction=(status:string)=>status==="offered"?"Claim your place":status==="waitlisted"?"Check waitlist":status==="invited"?"Check partner invite":"View status";
 export default async function MyEntries(){
   const account=await signedInAccount().catch(()=>null);
   const ready=await entriesReady().catch(()=>false);
@@ -41,7 +42,7 @@ export default async function MyEntries(){
       <Link href={"/events/"+teamSchedule.slug+"#match-day"}>See all courts</Link>
     </section>}
     {confirmed.length>0&&assignments===null&&<p role="status">Court assignments are temporarily unavailable. Try refreshing the schedule.</p>}
-    {!account?<Link className="es-primary" href="/join?mode=login">Sign in to WPU</Link>:
+    {!account?<Link className="es-primary" href="/join?mode=login&from=passport-entries">Sign in to WPU</Link>:
       !ready?<p>Tournament entries are temporarily unavailable.</p>:
       !entries.length&&!teamSchedule?.rows.length?<div><p>No tournament entries yet.</p><Link className="es-primary" href="/events">Find an event</Link></div>:<ul className="es-entry-list">{ordered.map(entry=>{
       const match=assignments?.get(entry.id);
@@ -62,7 +63,7 @@ export default async function MyEntries(){
             match.status==="awaiting-court"?<p>{match.detail} · Court and time not assigned yet.</p>:<p>Waiting for the next fixture to be confirmed.</p>}
         </section>}
         <div className="es-reg-actions">
-          <Link className="es-secondary" href={"/events/"+entry.eventSlug+"/enter/"+entry.divisionId}>View status</Link>
+          <Link className="es-secondary" href={"/events/"+entry.eventSlug+"/enter/"+entry.divisionId}>{entryAction(entry.status)}</Link>
           {verified&&
             <Link className="es-primary" href={"/events/"+entry.eventSlug+"/results/"+entry.divisionId}>View verified results</Link>}
         </div>

@@ -21,16 +21,18 @@ export default function OfficialDesk({account}:{account:string}){
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
+  const version=useRef(0);
   const load=useCallback(async (quiet=false)=>{
+    const requested=++version.current;
     try{
       const res=await fetch(endpoint,{cache:"no-store"});
       const data=await res.json();
       if(!res.ok)throw Error(data.error??"Couldn’t load your matches.");
-      if(!lock.current){
+      if(!lock.current&&version.current===requested){
         setFixtures(data.fixtures);
         if(!quiet)setError("");
       }
-    }catch(e){if(!quiet)setError(e instanceof Error?e.message:"Couldn’t load your matches.");}
+    }catch(e){if(!quiet&&!lock.current&&version.current===requested)setError(e instanceof Error?e.message:"Couldn’t load your matches.");}
   },[]);
   useEffect(()=>{
     queueMicrotask(()=>{
@@ -50,7 +52,7 @@ export default function OfficialDesk({account}:{account:string}){
   }
   async function send(action:string,m:OfficialFixture,more:Record<string,unknown>={}){
     if(lock.current)return;
-    lock.current=true;setBusy(true);setError("");setNotice("");
+    lock.current=true;++version.current;setBusy(true);setError("");setNotice("");
     let refresh=false;
     try{
       const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
@@ -86,7 +88,7 @@ export default function OfficialDesk({account}:{account:string}){
     <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy} onClick={()=>void load()}>Refresh matches</button>
       {selected&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>{setSelected("");setEditing(false);}}>All assigned matches</button>}</div>
     {pending&&<section className="es-run-card" aria-label="Saved score to sync">
-      <h2>Saved score to sync</h2><p>{outcomeText(pending.outcome)} · Waiting for confirmation from WPU.</p>
+      <h2>Saved score to sync</h2><p>{outcomeText(pending.outcome)} · Waiting for confirmation from WPU.</p><p>When you reconnect, retry this saved score. There’s no need to enter it again.</p>
       <button type="button" disabled={busy||!fixtures?.some(m=>key(m)===pending.target)} className="es-primary" onClick={()=>{
         const target=fixtures?.find(m=>key(m)===pending.target);
         if(target)void send("official-report",target,pending);

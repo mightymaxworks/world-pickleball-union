@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 
-export async function verifyOfficialScoring({base,cookie}){
+export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
     const page=await browser.newPage({viewport:{width:390,height:800},hasTouch:true});
@@ -19,16 +19,38 @@ export async function verifyOfficialScoring({base,cookie}){
     await scores.nth(0).fill("11");
     await scores.nth(1).fill("7");
     assert.equal(await page.getByRole("combobox",{name:"Outcome",exact:true}).count(),0);
-    await page.route("**/api/event-studio/official",route=>route.request().method()==="POST"?route.abort():route.continue());
+    let firstReceipt;
+    let sent=0;
+    await page.route("**/api/event-studio/official",async route=>{
+      if(route.request().method()!=="POST")return route.continue();
+      if(!retryAfterCommit)return route.abort();
+      const body=route.request().postDataJSON();
+      if(++sent===1){
+        firstReceipt=body.receipt;
+        const committed=await route.fetch();
+        assert.equal(committed.status(),200);
+        return route.abort(); // The scorer never sees the successful response.
+      }
+      assert.equal(body.receipt,firstReceipt);
+      return route.continue();
+    });
     await page.getByRole("button",{name:"Submit result",exact:true}).click();
     await page.getByText(/Score not confirmed as sent/).waitFor();
     await page.getByRole("heading",{name:"Saved score to sync",exact:true}).waitFor();
     await page.reload();
     await page.getByRole("heading",{name:"Saved score to sync",exact:true}).waitFor();
-    // Leave room for the HTTP suite to exercise the return and verification flow.
-    await page.getByText("Discard local copy",{exact:true}).click();
-    await page.getByRole("button",{name:"Discard saved copy",exact:true}).click();
+    if(retryAfterCommit){
+      await page.getByRole("button",{name:"Retry saved score",exact:true}).click();
+      await page.getByText("Score sent to the desk for verification.",{exact:true}).waitFor();
+      assert.equal(await page.getByRole("heading",{name:"Saved score to sync",exact:true}).count(),0);
+      assert.equal(sent,2);
+    }else{
+      // Leave room for the older regression to exercise report return through HTTP.
+      await page.getByText("Discard local copy",{exact:true}).click();
+      await page.getByRole("button",{name:"Discard saved copy",exact:true}).click();
+    }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
-    console.log("Mobile officials view: game scores only, court release and dropped-connection recovery survived a reload.");
+    console.log("Mobile officials view: dropped-connection recovery survived a reload."+ (retryAfterCommit?" The same receipt was retried after the original report had already committed.":""));
+    return firstReceipt;
   }finally{await browser.close();}
 }

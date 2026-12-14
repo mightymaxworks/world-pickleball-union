@@ -104,6 +104,7 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
             const side=f.teams[0]===viewer.team?"a":"b";
             return <li key={f.id}><h2>vs {f.teams[side==="a"?1:0]}</h2>
               <p>{f.lineupsLocked?"Lineups locked":f.lineups?.[side]?"Lineup submitted":"Lineup needed"}</p>
+              {!f.lineupsLocked&&f.lineups?.[side]&&<p>Waiting for the organiser to lock both lineups. Your picks stay hidden from the other team until then.</p>}
               {f.deadline&&<p>{!f.lineupsLocked&&closed(f)?"Submissions closed":"Lineup deadline"} · {new Date(f.deadline).toLocaleString()}</p>}
               {viewer.captain&&!f.lineupsLocked&&!closed(f)&&<button className="es-primary" onClick={()=>setEditing(f.id)}>{f.lineups?.[side]?"Edit lineup":"Choose lineup"}</button>}
               {f.lineupsLocked&&<ReserveRequests tie={f} roster={roster} team={viewer.team} captain={viewer.captain}
