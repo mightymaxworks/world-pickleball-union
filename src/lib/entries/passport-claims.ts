@@ -1,4 +1,4 @@
-import { acceptanceEventIds,isAcceptanceEvent } from "../events/tournament-test-event.ts";
+import { acceptanceEventIds,pilotEventSQL,isAcceptanceEvent } from "../events/tournament-test-event.ts";
 import { createHash,createHmac,randomBytes,timingSafeEqual } from "node:crypto";
 import { normalizeEmail } from "../auth/challenge.ts";
 import { authEnvironment } from "../auth/runtime.ts";
@@ -85,7 +85,7 @@ export async function claimedSportingResults(account:string){
   if(!await passportClaimsReady())return [];
   const rows=await queryD1(`SELECT v.* FROM wpu_accounts a JOIN ${claims} c ON c.person_id=a.person_id AND c.action='claim'
     JOIN ${verified} v ON v.event_id=c.event_id AND v.player_key=c.player_key
-    WHERE a.id=? AND a.status='active' AND v.event_id NOT IN (SELECT value FROM json_each(?)) ORDER BY v.event_date DESC,v.division_id LIMIT 60`,[account,JSON.stringify(acceptanceEventIds())]);
+    WHERE a.id=? AND a.status='active' AND v.event_id NOT IN (SELECT value FROM json_each(?)) AND NOT ${pilotEventSQL("v.event_id")} ORDER BY v.event_date DESC,v.division_id LIMIT 60`,[account,JSON.stringify(acceptanceEventIds())]);
   return withPlacements(rows);
 }
 

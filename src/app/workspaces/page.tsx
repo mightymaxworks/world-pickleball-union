@@ -35,6 +35,7 @@ export default async function Workspaces(){
   ]);
   const links=[
     ["Open Event Studio","Create and manage tournaments.","/event-studio"],
+    ["Become a tournament organiser","Apply or check your organiser application.","/workspaces/organiser-application"],
     ["My Passport","Manage your player identity, entries and credentials.","/passport"],
     ["Federations","Find a federation and check its public affiliation options.","/federations"],
     ["Become a WPU Official","Apply to report scores or officiate matches.","/officiating"],

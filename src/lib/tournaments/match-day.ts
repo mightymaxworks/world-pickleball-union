@@ -1,7 +1,7 @@
 import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { replayRallies } from "./rally-score.ts";
 import { isEventSlug } from "../events/model.ts";
-import { tournamentTestEventId } from "../events/tournament-test-event.ts";
+import { pilotEventSQL,tournamentTestEventId } from "../events/tournament-test-event.ts";
 import { parseScheduleBook, timeText } from "../scheduling/planner.ts";
 import { divisionBookings, teamBookings, type CourtBooking } from "../scheduling/shared-courts.ts";
 import { deserializePrivateRun } from "../team-events/private-run.ts";
@@ -37,7 +37,7 @@ export async function matchDay(input:{slug:string;host?:boolean}|{account:string
     LEFT JOIN wpu_private_team_editions change ON change.event_id=e.id AND change.revision=(
       SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id AND action='shift-court')
     LEFT JOIN wpu_private_team_editions previous ON previous.event_id=e.id AND previous.revision=change.revision-1`}
-    WHERE e.published_json IS NOT NULL AND ${host?`EXISTS(SELECT 1 FROM wpu_tournament_hosts h WHERE h.organisation_id=e.organisation_id AND h.state='approved')`:"e.id=?"}
+    WHERE e.published_json IS NOT NULL AND ${host?`(${pilotEventSQL("e.id")} OR EXISTS(SELECT 1 FROM wpu_tournament_hosts h WHERE h.organisation_id=e.organisation_id AND h.state='approved'))`:"e.id=?"}
     ${spectator?"AND e.slug=?":""}`,
     spectator?(host?[input.slug]:[event,input.slug]):[input.account,event]);
   if(!row)return null;

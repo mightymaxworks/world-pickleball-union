@@ -1,3 +1,4 @@
+import { isManagedPilotEvent } from "./tournament-test-event.ts";
 import { randomUUID } from "node:crypto";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "./organiser-scope.ts";
@@ -66,6 +67,7 @@ export async function organiserSanctions(account:string,event:EventRecord):Promi
 }
 
 export async function submitSanctions(account:string,event:EventRecord,ids:string[],tier:HigherTier,evidence:Evidence) {
+  if(isManagedPilotEvent(event.id))return false;
   if (publishIssues(event.draft).length) return "incomplete";
   if (event.draft.divisions.some(d=>ids.includes(d.id)&&!canSanctionDivision(d))) return "participation";
   const choices=asRequests(event.draft).filter(d=>ids.includes(d.divisionId)).map(d=>({...d,id:randomUUID()}));

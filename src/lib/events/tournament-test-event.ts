@@ -19,4 +19,10 @@ export function hostAcceptanceEventId(){
 export function acceptanceEventIds(){
   return [tournamentTestEventId(),hostAcceptanceEventId()].filter((id):id is string=>!!id);
 }
-export const isAcceptanceEvent=(event:string)=>acceptanceEventIds().includes(event);
+// A server-reserved UUID v8 prefix marks events created in approved pilot workspaces.
+export const pilotOrganiserPrefix="organiser-pilot:";
+const pilotEventPrefix="a2d2e9d7-7a58-8";
+export const pilotEventId=(uuid:string)=>pilotEventPrefix+uuid.slice(pilotEventPrefix.length);
+export const isManagedPilotEvent=(event:string)=>isEventId(event)&&event.startsWith(pilotEventPrefix);
+export const pilotEventSQL=(field:string)=>`${field} LIKE '${pilotEventPrefix}%'`;
+export const isAcceptanceEvent=(event:string)=>isManagedPilotEvent(event)||acceptanceEventIds().includes(event);

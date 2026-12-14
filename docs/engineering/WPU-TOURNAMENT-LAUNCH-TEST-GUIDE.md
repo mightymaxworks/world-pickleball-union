@@ -16,6 +16,15 @@ Use Node 24, `npm ci`, `npm run build`, and `npx playwright install chromium`. T
 | 6. Operational regressions | Run Gate C and `WPU_QA_NATIVE_D1=1 WPU_QA_LAUNCH=1 WPU_QA_MANSHI_BROWSER=1 npm run solo:tournament -- --verify-manshi`. | Uses a **fictional** Manshi fixture only. Checks Go Live, mobile and desktop operations, shared courts and real rest, an active match that stays put, and a stale delay that must not apply. In-venue recoverability is a separate human test. |
 | 8. Standalone knockout readiness | `WPU_QA_NATIVE_D1=1 WPU_QA_KNOCKOUT=1 npm run solo:tournament -- --verify-singles` | Sandbox evidence for the existing standalone single-elimination pilot, not a general release. |
 
+## Organiser applications pilot
+
+1. In [Tournament admin](https://worldpickleball.world/workspaces/tournament-admin#organiser-applications), choose **Invite an organiser to the pilot** and use the nominated organiser's verified WPU Passport ID. This permits an application only and does not send a message.
+2. The organiser opens [Become a tournament organiser](https://worldpickleball.world/workspaces/organiser-application) with the invited account, optionally selects an earlier enquiry matching their verified email, and submits. They can see their status on the same page.
+3. In Tournament admin, enter a decision note. Use **Request changes**, **Decline**, or **Approve organiser**. Approval gives the organiser a workspace and no event. They open Event Studio and create their own private tournament.
+4. The invited workspace currently runs one free singles round robin per event. Its links are unlisted, excluded from rankings and official sporting records, and show the test label. Normal referee assignment and explicit Go Live still apply. Never use a real event for this run.
+
+Use `WPU_QA_ORGANISER_APPLICATIONS=1 WPU_QA_NATIVE_D1=1 npm run solo:tournament -- --verify-public-rollout` for the isolated lifecycle. The earlier event-first pilot remains separate.
+
 ## First session with four people
 
 Use a **new, unlisted acceptance event** with one free singles round robin and no real rankings. The organiser also plays. Two other people register as players. The fourth person referees and checks the spectator view in a signed-out window. Arrange a separate WPU admin for the approval step. The organiser must have a verified account with no existing organiser workspace. Collect the organiser's and referee's **WPU Passport IDs** privately. Do not share passwords or sign-in codes.

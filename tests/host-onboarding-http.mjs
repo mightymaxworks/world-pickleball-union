@@ -100,16 +100,20 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   assert.deepEqual((await request("/api/event-studio",{cookie:outsider.cookie})).data.events,[]);
   const audit=await query("SELECT revision,state FROM wpu_tournament_host_audit WHERE account_id=? ORDER BY revision",candidate.id);
   assert.deepEqual(audit.map(x=>x.state),["draft","requested","changes","requested","approved"]);
+  await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:false});
+}
+
+export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed}){
   const division={...newDivision("singles",randomUUID(),[]),format:"round-robin",capacity:8};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
-  globalThis[Symbol.for("__cloudflare-context__")].env.WPU_HOST_ACCEPTANCE_EVENT_ID=event.id;
+  if(!managed)globalThis[Symbol.for("__cloudflare-context__")].env.WPU_HOST_ACCEPTANCE_EVENT_ID=event.id;
   await request("/api/event-studio",{cookie:host.cookie,body:{action:"publish",id:event.id,revision:updated.revision}});
   const page=(await request("/events/"+event.slug)).data;
-  assert.match(page,/First Host Test/);
+  assert.ok(page.includes(fields.title));
   assert.match(page,/Registration not open/);
   assert.match(page,/WPU acceptance test event/);
   const calendar=(await request("/events?from="+fields.date+"&to="+fields.date)).data;
-  assert.doesNotMatch(calendar,/First Host Test/);
+  assert.ok(!calendar.includes(fields.title));
   await request("/api/event-studio/run",{cookie:host.cookie,status:404,body:{event:event.id,action:"seed-harbour-courts",confirmed:true}});
   assert.match(page,/Match-day schedule/);
   assert.match((await request("/events/"+event.slug+"?view=courts")).data,/Venue court board/);
@@ -117,6 +121,7 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   assert.equal(singlesLive,true);
   const params={event:event.id,division:division.id};
   const options={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:"test@solo.wpu.test",terms:"Fictional entry."};
+  if(managed)await request("/api/event-studio/entries",{cookie:host.cookie,status:422,body:{...params,action:"save-setup",eventRevision:updated.revision,setupRevision:0,settings:{...options,amount:100}}});
   const {data:{setup}}=await request("/api/event-studio/entries",{cookie:host.cookie,body:{...params,action:"save-setup",eventRevision:updated.revision,setupRevision:0,settings:options}});
   await request("/api/event-studio/entries",{cookie:host.cookie,body:{...params,action:"open",setupRevision:setup.revision}});
   const choices=(await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,view:"desk"}),{cookie:host.cookie})).data.divisions;
@@ -142,12 +147,21 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await act("check-in",{ids:run.candidates.map(c=>c.id)});
   await act("lock");
   await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
+  if(managed){
+    const launchUrl=runApi+"?"+new URLSearchParams({event:event.id,view:"launch"});
+    const launch=async()=>(await request(launchUrl,{cookie:host.cookie})).data.readiness;
+    const {basis}=await launch();
+    await request(runApi,{cookie:host.cookie,body:{action:"save-rehearsal",event:event.id,basis,steps:["draw","courts","score"]}});
+    const review=await launch();
+    await request(runApi,{cookie:host.cookie,body:{action:"confirm-launch",event:event.id,basis:review.basis,launchBasis:review.launchBasis,confirmed:true}});
+  }
+
   const [fixture]=run.state.matches;
   const referee=(await signIn("host-referee","First Event Referee",72)).cookie;
   const [reporter]=await query(`SELECT public_player_code AS code FROM wpu_player_profiles p
     JOIN wpu_accounts a ON a.person_id=p.person_id JOIN wpu_auth_emails e ON e.account_id=a.id
     WHERE e.email_normalized='host-referee@solo.wpu.test'`);
-  globalThis[Symbol.for("__cloudflare-context__")].env.WPU_REFEREE_RALLY_EVENT_ID=event.id;
+  if(!managed)globalThis[Symbol.for("__cloudflare-context__")].env.WPU_REFEREE_RALLY_EVENT_ID=event.id;
   await act("official-assign",{match:fixture.id,playerCode:reporter.code});
   const officialApi="/api/event-studio/official",device=randomUUID();
   let [assigned]=(await request(officialApi,{cookie:referee})).data.fixtures;

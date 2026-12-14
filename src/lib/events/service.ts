@@ -1,4 +1,4 @@
-import {isAcceptanceEvent} from "./tournament-test-event.ts";
+import {isAcceptanceEvent,isManagedPilotEvent,pilotEventId,pilotOrganiserPrefix} from "./tournament-test-event.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { queryD1 } from "../supporters-db.ts";
@@ -53,7 +53,7 @@ export async function getEvent(account: string, id: string) {
 }
 
 export async function createEvent(account: string, organisation: string, draft: EventDraft) {
-  const id=randomUUID();
+  const uuid=randomUUID(),id=organisation.startsWith(pilotOrganiserPrefix)?pilotEventId(uuid):uuid;
   const rows=await queryD1(`INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id)
     SELECT ?,o.id,?,?,? FROM wpu_organisations o WHERE o.id=? AND ${eligible("o.id")}
     RETURNING id`,[id,eventSlug(draft.title,id),JSON.stringify(draft),account,organisation,account]);
@@ -106,7 +106,10 @@ export async function changeEvent(account: string, id: string, revision: number,
     return {status:"invalid" as const,issues:["The settings changed since you reviewed them. No changes were published. Close this review and reopen it to see the latest settings."]};
   const recover=!!(restored&&recoveryToken);
   if (action==="publish") {
-    const issues=publishIssues(recover?restored!.draft:current.draft);
+    const programme=recover?restored!.draft:current.draft;
+    const issues=publishIssues(programme);
+    if(isManagedPilotEvent(id)&&(programme.divisions.length!==1||programme.divisions.some(d=>d.kind!=="singles"||d.format!=="round-robin")))
+      issues.push("The first organiser pilot supports one free singles round robin.");
     if (issues.length) return { status:"invalid" as const, issues };
     if (current.publishedRevision===current.revision) return { status:"ok" as const,event:current };
   }
