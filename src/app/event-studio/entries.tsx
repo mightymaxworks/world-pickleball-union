@@ -1,3 +1,4 @@
+import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { GuidedStudioContext } from "./connected-workspace";
 import PassportClaims from "./passport-claims";
 import ExternalRosterEditor from "./external-roster-editor";
@@ -35,8 +36,8 @@ export function unavailableReason(division:Division) {
   return "Online registration for starting-score handicaps isn’t available.";
 }
 
-function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
-  choices:Choice[];setups:SavedRegistrationSetup[];payments:boolean;busy:boolean;
+function SetupEditor({choices,setups,payments,freeOnly,busy,onSave,onCancel}:{
+  choices:Choice[];setups:SavedRegistrationSetup[];payments:boolean;freeOnly:boolean;busy:boolean;
   onSave:(changes:RegistrationSetupChange[])=>void;onCancel:()=>void;
 }) {
   const batch=choices.length>1;
@@ -45,7 +46,7 @@ function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
   const deadline=localTime(starting.closesAt);
   const [closeDate,setCloseDate]=useState(deadline.slice(0,10));
   const [closeTime,setCloseTime]=useState(deadline.slice(11));
-  const [paid,setPaid]=useState(starting.amount!==0);
+  const [paid,setPaid]=useState(!freeOnly&&starting.amount!==0);
   const [playerFee,setPlayerFee]=useState(starting.amount&&feeUnit(choices[0].kind)==="per player"?String(starting.amount/100):"");
   const [pairFee,setPairFee]=useState(starting.amount&&feeUnit(choices[0].kind)==="per pair"?String(starting.amount/100):"");
   const [currency,setCurrency]=useState<Currency>(starting.currency);
@@ -85,9 +86,9 @@ function SetupEditor({choices,setups,payments,busy,onSave,onCancel}:{
           <label>Deadline time <small>Device time zone</small><TimeSelect value={closeTime} onChange={setCloseTime}/></label></div>
         <label>Organiser contact email <small>Shown to players when entries open</small><input type="email" maxLength={254} value={contact} onChange={e=>setContact(e.target.value)}/></label>
       </div>
-      <label>Entry payment<select value={paid?"paid":"free"} onChange={e=>setPaid(e.target.value==="paid")}>
+      {freeOnly?<p><strong>Free entry</strong> for this singles pilot.</p>:<label>Entry payment<select value={paid?"paid":"free"} onChange={e=>setPaid(e.target.value==="paid")}>
         <option value="free">Free entry</option><option value="paid">Online card checkout</option>
-      </select></label>
+      </select></label>}
       {paid&&<><div className="es-comp-edit-row es-reg-fees">
         {hasPlayers&&<label>Fee per player<input inputMode="decimal" maxLength={8} value={playerFee} onChange={e=>setPlayerFee(e.target.value)}/></label>}
         {hasPairs&&<label>Fee per pair<input inputMode="decimal" maxLength={8} value={pairFee} onChange={e=>setPairFee(e.target.value)}/></label>}
@@ -318,7 +319,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       event&&workspace&&(panel.kind==="add"||panel.kind==="roster")&&importChoice?<ExternalRosterEditor key={importChoice.id+panel.kind}
         event={event.id} division={importChoice} startAdd={panel.kind==="add"} onDone={done} onClose={backToDivisions} onImport={()=>show({kind:"import",id:importChoice.id})}/>:
       workspace&&panel.kind==="edit"?editing.length===panel.ids.length&&!dirty?
-      <SetupEditor key={panel.ids.join(",")} choices={editing} setups={workspace.setups} payments={workspace.payments} busy={busy||!fresh}
+      <SetupEditor key={panel.ids.join(",")} choices={editing} setups={workspace.setups} payments={workspace.payments} freeOnly={isManagedPilotEvent(eventId??"")} busy={busy||!fresh}
         onCancel={backToDivisions} onSave={changes=>void mutate({action:"save-setups",eventRevision:revision,setups:changes},
           ()=>done(changes.length===1?"Registration settings saved.":changes.length+" division setups saved."))}/>:<p>This selection is no longer editable. Return to all divisions to check its status.</p>:
     workspace&&panel.kind==="open"?selectedOpening&&openingSetup&&registrationStage({settings:openingSetup.settings,page}).stage==="ready"?

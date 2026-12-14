@@ -1,3 +1,4 @@
+import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import {timeText} from "@/lib/scheduling/planner";
 import { matchForCourtProposal, type CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import { workspaceDivisionId, type CourtImpact, type LiveProgress, type LiveView, type WorkspaceDivision } from "@/lib/events/workspace.ts";
@@ -441,7 +442,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
       {correctionMode&&<p>The last verified version stays public until you publish these corrections.</p>}
       {result?.outcome&&!correctionMode&&<div><p>Final</p><RecordedWinner match={result} pairs={pairs}/></div>}
       {!canPublish?<p>{complete<matches.length||pools&&!pools.knockout?"Finish the competition and record all scores before publishing.":"This version is already public."}</p>:<>
-        <p>Publishing shares display names, scores and standings. {run.externalRoster?" Organiser-entered players can claim verified records on Passport. No ranking points are awarded.":" Eligible doubles results may show provisional points in Passport. This does not publish official rankings."}</p>
+        <p>Publishing shares display names, scores and standings. {isManagedPilotEvent(eventId??"")?" This pilot does not award ranking points or create official sporting records.":run.externalRoster?" Organiser-entered players can claim verified records on Passport. No ranking points are awarded.":" Eligible doubles results may show provisional points in Passport. This does not publish official rankings."}</p>
         <label className="es-run-toggle"><input type="checkbox" checked={verified} disabled={busy} onChange={e=>setVerified(e.target.checked)}/>I’ve checked the match outcomes and standings.</label>
         <button className="es-primary" type="button" disabled={!verified||busy} onClick={()=>{setVerified(false);send({action:"publish",confirmed:true});}}>
           {correctionMode?"Publish corrected results":"Publish verified results"}</button>

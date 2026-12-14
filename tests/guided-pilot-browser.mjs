@@ -4,13 +4,13 @@ import { chromium } from "playwright";
 export async function verifyGuidedPilotBrowser({base,host,staff}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   const context=await browser.newContext({viewport:{width:390,height:850}});
-  async function useCookie(cookie){
+  async function setFixtureCookie(cookie){
     const [name,...value]=cookie.split("=");
     await context.clearCookies();
     await context.addCookies([{name,value:value.join("="),url:"https://localhost",secure:true,httpOnly:true}]);
   }
   try{
-    await useCookie(host.cookie);
+    await setFixtureCookie(host.cookie);
     const page=await context.newPage();
     await page.goto(base+"/workspaces/organiser-application");
     await page.getByRole("link",{name:"Open my Event Studio"}).click();
@@ -30,8 +30,17 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     await page.getByRole("button",{name:"Publish event",exact:true}).click();
     await page.getByRole("heading",{name:"Share event"}).waitFor();
     await page.getByRole("region",{name:"Event readiness"}).getByRole("button",{name:/Review registration|Review opening/}).first().click();
+    await page.getByText("for this singles pilot.",{exact:false}).waitFor();
+    assert.equal(await page.getByLabel("Entry payment",{exact:true}).count(),0);
+    await page.getByLabel("Entry deadline date").fill(new Date(Date.now()+4*86400000).toISOString().slice(0,10));
+    await page.getByLabel(/Deadline time/).selectOption("10");
+    await page.getByLabel(/Organiser contact email/).fill("phone-organiser@solo.wpu.test");
+    await page.getByRole("button",{name:"Save registration settings"}).click();
+    await page.getByRole("button",{name:/Open registration for/}).click();
+    await page.getByRole("button",{name:"Confirm and open registration"}).click();
+    await page.getByText("Ready to invite players",{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-    await useCookie(staff);
+    await setFixtureCookie(staff);
     await page.goto(base+"/workspaces/tournament-admin#approved-organisers");
     await page.getByRole("heading",{name:"Approved organisers",exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
