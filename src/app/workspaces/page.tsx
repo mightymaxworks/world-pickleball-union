@@ -11,6 +11,7 @@ import { canPublishFederation } from "@/lib/federations/activation";
 import { federationAdminScopes, federationPilotEnabled } from "@/lib/federations/service";
 import { staffScope } from "@/lib/public-events/service";
 import { queryD1 } from "@/lib/supporters-db";
+import { tournamentDashboardReviewer } from "@/lib/events/host-onboarding";
 import { officialFixtures } from "@/lib/tournaments/official-reporting";
 import { PublicShell } from "../public-event-tools/public-shell";
 import "../public-event-tools/public-events.css";
@@ -23,13 +24,14 @@ export default async function Workspaces(){
   const request=await headers(), assertion=request.get("cf-access-jwt-assertion"), config=controlConfig();
   const email=config&&assertion?accessEmail(assertion,config,"page"):null;
   const staff=account&&email&&await identityMatchesAccess(account,email).catch(()=>false)?{account,email}:null;
-  const [claims,assignments,scopes,control]=await Promise.all([
+  const [claims,assignments,scopes,control,tournamentAdmin]=await Promise.all([
     account?queryD1("SELECT credential FROM wpu_official_applications WHERE account_id=? AND state='approved'",[account]).catch(()=>[]):[],
     account?officialFixtures(account).catch(()=>[]):[],
     staff&&federationPilotEnabled()?federationAdminScopes(staff).catch(()=>[]):[],
     staff?Promise.all([queryD1(`SELECT 1 WHERE ${staffScope}`,[staff.account,staff.email]).then(rows=>rows.length>0).catch(()=>false),
       canReviewOrganisationIntake(staff).catch(()=>false),hasAffiliationRole(staff.account).catch(()=>false),
-      canReviewSanctions(staff).catch(()=>false),canPublishFederation(staff).catch(()=>false)]).then(rights=>rights.some(Boolean)):false
+      canReviewSanctions(staff).catch(()=>false),canPublishFederation(staff).catch(()=>false)]).then(rights=>rights.some(Boolean)):false,
+    tournamentDashboardReviewer(account).catch(()=>null),
   ]);
   const links=[
     ["Open Event Studio","Create and manage tournaments.","/event-studio"],
@@ -38,6 +40,7 @@ export default async function Workspaces(){
     ["Become a WPU Official","Apply to report scores or officiate matches.","/officiating"],
     ...(claims.length||assignments.length?[["My assignments","Open your match official desk.","/event-studio/official"]]:[]),
     ...(scopes.length?[["Federation tools","Manage federation members and rosters.","/control?view=members"]]:[]),
+    ...(tournamentAdmin?[["Tournament admin","Review and approve tournament host applications.","/workspaces/tournament-admin"]]:[]),
     ...(control?[["WPU Control","Open the WPU staff console.","/control"]]:[]),
   ];
   return <PublicShell><header className="wpe-lead"><p className="wpe-kicker">World Pickleball Union</p><h1>Workspaces</h1><p>Go straight to the tools you need.</p></header>

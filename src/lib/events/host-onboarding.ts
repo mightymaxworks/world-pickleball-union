@@ -32,6 +32,18 @@ const authorised=`EXISTS(SELECT 1 FROM wpu_accounts a JOIN wpu_auth_emails h ON 
   JOIN wpu_role_assignments r ON r.account_id=a.id AND r.role='wpu_admin' AND r.scope_type='global' AND r.revoked_at IS NULL
   WHERE a.id=? AND a.status='active' AND h.email_normalized=?)`;
 type Reviewer={account:string;email:string};
+/** Application dashboard identity for tournament approvals only.
+ * The email is taken from the signed-in account, never from a request parameter.
+ * Other WPU Control tools continue to require the staff access gate. */
+export async function tournamentDashboardReviewer(account:string):Promise<Reviewer|null>{
+  const [row]=await queryD1(`SELECT h.email_normalized FROM wpu_accounts a
+    JOIN wpu_auth_emails h ON h.account_id=a.id AND h.verified_at IS NOT NULL
+    WHERE a.id=? AND a.status='active' AND EXISTS(
+      SELECT 1 FROM wpu_role_assignments r WHERE r.account_id=a.id AND r.role='wpu_admin'
+      AND r.scope_type='global' AND r.revoked_at IS NULL
+    ) ORDER BY h.email_normalized LIMIT 1`,[account]);
+  return typeof row?.email_normalized==="string"?{account,email:row.email_normalized}:null;
+}
 export async function canReviewHosts(reviewer:Reviewer){
   return await hostOnboardingReady()&&(await queryD1("SELECT 1 WHERE "+authorised,[reviewer.account,reviewer.email])).length>0;
 }
