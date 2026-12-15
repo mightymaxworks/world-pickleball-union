@@ -21,7 +21,6 @@ export default function PrivateTeamDesk({event,revision,run,busy,send,resultsOnl
   const [reviewNote,setReviewNote]=useState("");
   const [scoring,setScoring]=useState<string>();
   const [confirm,setConfirm]=useState<"advance"|"lock-lineups">();
-  const [editingGroups,setEditingGroups]=useState(false);
   const counts=teamGroupCounts(run.format,run.teams.length);
   const rows=run.fixtures??[];
   const current=rows.filter(f=>f.stage===run.phase);
@@ -41,19 +40,19 @@ export default function PrivateTeamDesk({event,revision,run,busy,send,resultsOnl
   return <section className="es-fields" aria-label="Private team tournament desk">
     <h3>{resultsOnly?"Verified team results":open?open.teams.join(" vs "):"Run team ties"}</h3>
     <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · {run.publication?.revision?"Published results available":"Private results"}</p>
-    {!resultsOnly&&!open&&counts.length>0&&(counts.length>1||run.poolCount>1)&&(run.groupsLocked?
-      <p role="status">Groups locked · scores have been saved.</p>:
-      <button type="button" className="es-secondary" onClick={()=>setEditingGroups(true)}>Edit groups</button>)}
-    {editingGroups&&<EditGroups entries={run.teams.map(team=>({id:team.name,name:team.name}))}
+    {!resultsOnly&&!open&&counts.length>0&&!!run.standings&&<EditGroups key={event} entries={run.teams.map(team=>({id:team.name,name:team.name}))}
       groups={Object.values(run.standings??{}).map(group=>group.map(row=>row.team))}
       counts={counts} maxSize={16} revision={revision} locked={run.groupsLocked} busy={busy} scoring={run.scoring} team
+      standing={(id,index)=>{
+        const row=Object.values(run.standings??{})[index]?.find(row=>row.team===id);
+        return row&&row.played>0?<small>{row.wins} wins · {row.points} pts</small>:null;
+      }}
       fixtures={rows.map(fixture=>({a:fixture.teams[0],b:fixture.teams[1],active:fixture.started.length>0,
         courts:Object.keys(fixture.courts).length,hasSetup:!!(fixture.deadline||fixture.lineupsLocked||
           Object.keys(fixture.lineups??{}).length||Object.keys(fixture.officials??{}).length)}))}
       onApply={async(groups,basis,poolScoring)=>{
-        if(await send("edit-groups",{groups,basis,poolScoring},"Group settings saved. Unchanged ties kept their setup."))setEditingGroups(false);
-        else return "The groups could not be saved. Check the message in Team event setup.";
-      }} onClose={()=>setEditingGroups(false)}/>}
+        if(!await send("edit-groups",{groups,basis,poolScoring},"Group settings saved. Unchanged ties kept their setup."))return "The groups could not be saved. Check the message in Team event setup.";
+      }}/>}
     {run.publication&&!open&&(resultsOnly||run.publication.ready||run.publication.revision!==null)&&<section className="es-connected-surface es-fields" aria-label="Team result publication">
       <h4>Team results</h4>
       <p>{run.publication.current?"The verified results are public.":run.publication.revision?"The public page still shows the last verified edition.":"Team results aren’t public yet."}</p>

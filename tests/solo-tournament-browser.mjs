@@ -65,11 +65,10 @@ try{
  await drawHeading.waitFor();
  const pools=page.getByRole("region",{name:"Pool stage standings",exact:true});
  await pools.getByRole("heading",{name:"Group A",exact:true}).waitFor();
- await pools.getByRole("button",{name:"Edit groups",exact:true}).click();
- await pools.getByRole("button",{name:/^Move /}).first().click();
- const poolEditor=page.getByRole("dialog",{name:"Move or swap a pair"});
- await poolEditor.getByRole("button",{name:"Close",exact:true}).click();
- await pools.getByRole("button",{name:"Done editing",exact:true}).click();
+ const firstMove=pools.getByRole("button",{name:/^Move /}).first();
+ await firstMove.click();
+ await pools.getByLabel("Destination pool").waitFor();
+ await firstMove.click();
  await view("Players","entries");
  await page.getByRole("region",{name:"Rehearsal player list"}).waitFor();
  await view("Draw","draw");

@@ -1,23 +1,29 @@
 "use client";
 
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type ReactNode} from "react";
 import {balancedGroups,groupPairKey,groupPairs,readGroupEdit,sameGroups} from "@/lib/tournaments/group-edits";
 import {poolLabel} from "@/lib/rehearsal/pool-draw";
 import {countbackNames,DEFAULT_POOL_SCORING,poolPointsRule,type LeagueScoring} from "@/lib/tournaments/league";
 import PoolScoringSettings from "./pool-scoring-settings";
-import WorkspacePanel from "./workspace-panel";
+import PoolCardHeading from "./pool-card-heading";
+import PlayerLabel from "./player-label";
 
 type Entry={id:string;name:string};
 type Fixture={a:string;b:string;active:boolean;courts:number;hasSetup?:boolean};
 
-export default function EditGroups({entries,groups,counts,revision,locked,busy,maxSize,fixtures,scoring,team=false,rankByWins=false,legacyRule,planning=false,onApply,onClose}:{
+export default function EditGroups({entries,groups,counts,revision,locked,busy,maxSize,fixtures,scoring,team=false,rankByWins=false,legacyRule,planning=false,heading="All pools",prefix="Pool",cards=[],poolIdPrefix,onViewPool,standing,next,onApply}:{
   entries:Entry[];groups:string[][];counts:readonly number[];revision:number;locked:boolean;busy:boolean;maxSize:number;fixtures:Fixture[];
   scoring?:LeagueScoring;team?:boolean;rankByWins?:boolean;legacyRule?:string;planning?:boolean;
-  onApply:(groups:string[][],basis:number,scoring?:LeagueScoring)=>Promise<string|undefined>;onClose:()=>void;
+  heading?:string;prefix?:string;poolIdPrefix?:string;cards?:{advances:number;played:number;total:number}[];
+  onViewPool?:(index:number)=>void;standing?:(id:string,index:number)=>ReactNode;next?:ReactNode;
+  onApply:(groups:string[][],basis:number,scoring?:LeagueScoring)=>Promise<string|undefined>;
 }){
-  const [snapshot]=useState(()=>({groups,fixtures,revision,scoring}));
-  const [draft,setDraft]=useState(groups);
-  const [rules,setRules]=useState(scoring);
+  const [pending,setPending]=useState<{groups:string[][];revision:number;scoring?:LeagueScoring}>();
+  const draft=!locked&&pending?pending.groups:groups;
+  const rules=!locked&&pending?pending.scoring:scoring;
+  function update(groups:string[][],scoring?:LeagueScoring){
+    setPending({groups,scoring,revision:pending?.revision??revision});
+  }
   const [error,setError]=useState("");
   const [placement,setPlacement]=useState<{id:string;from:number;to:number;swap:string}>();
   const [placementMessage,setPlacementMessage]=useState("");
@@ -32,30 +38,31 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
     if(moved.current)controls.current.get(moved.current)?.focus();
     moved.current=undefined;
   },[draft]);
-  const original=groupPairs(snapshot.groups),proposed=groupPairs(draft);
-  const affected=snapshot.fixtures.filter(f=>!proposed.has(groupPairKey(f.a,f.b)));
+  const original=groupPairs(groups),proposed=groupPairs(draft);
+  const affected=fixtures.filter(f=>!proposed.has(groupPairKey(f.a,f.b)));
   const added=[...proposed].filter(key=>!original.has(key)).length;
   const activeIssue=affected.some(f=>f.active);
   const courts=affected.reduce((n,f)=>n+f.courts,0);
   const setup=affected.some(f=>f.hasSetup);
-  const stale=snapshot.revision!==revision;
-  const changed=!sameGroups(snapshot.groups,draft);
-  const changedRules=JSON.stringify(snapshot.scoring)!==JSON.stringify(rules);
+  const stale=!locked&&!!pending&&pending.revision!==revision;
+  const changed=!sameGroups(groups,draft);
+  const changedRules=JSON.stringify(scoring)!==JSON.stringify(rules);
   const shownRules=rules??(rankByWins?{mode:"league" as const,win:1,loss:0}:DEFAULT_POOL_SCORING);
   const standardRule=legacyRule??"Match-line difference, then point difference, then seed order.";
   const valid=readGroupEdit(draft,entries.map(e=>e.id),counts,maxSize);
-  const groupName=(index:number)=>"Pool "+poolLabel(index);
+  const groupName=(index:number)=>prefix+" "+poolLabel(index);
   const nameOf=(id:string)=>entries.find(e=>e.id===id)?.name??id;
   const disabled=busy||locked||stale;
-  const moveNeedsSwap=placement&&(draft[placement.from].length<=2||draft[placement.to].length>=maxSize);
+  const canPlace=placement&&draft[placement.from]?.includes(placement.id)&&!!draft[placement.to];
+  const moveNeedsSwap=canPlace&&(draft[placement.from].length<=2||draft[placement.to].length>=maxSize);
   function balance(count:number){
     setPlacement(undefined);
     setPlacementMessage("");
-    setDraft(balancedGroups(entries.map(entry=>entry.id),count));
+    update(balancedGroups(entries.map(entry=>entry.id),count),rules);
     setError("");
   }
   function place(){
-    if(!placement||disabled||moveNeedsSwap&&!placement.swap)return;
+    if(!placement||!canPlace||disabled||moveNeedsSwap&&!placement.swap)return;
     const {id,from,to,swap}=placement;
     const next=draft.map((group,index)=>{
       if(index===from)return swap?group.map(entry=>entry===id?swap:entry):group.filter(entry=>entry!==id);
@@ -64,44 +71,53 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
     });
     setPlacementMessage(swap?`${nameOf(id)} and ${nameOf(swap)} swapped pools.`:`${nameOf(id)} moved to ${groupName(to)}.`);
     moved.current=id;
-    setDraft(next);
+    update(next,rules);
     setPlacement(undefined);
     setError("");
   }
-  return <WorkspacePanel title="Edit groups" busy={busy} onClose={onClose} className="es-group-editor">
-    <p>{planning?"Try pool changes in this private draw. Apply your competition rules in Live before the first score.":"Set up the pools before the first score is saved."}</p>
+  function discard(){
+    setPending(undefined);
+    setPlacement(undefined);
+    setPlacementMessage("");
+    setError("");
+  }
+  const dirty=changed||changedRules||stale;
+  return <section className="es-pool-board es-inline-pools" aria-label="Pool assignments">
+    <h2>{heading}</h2>
+    {planning&&<p>Private draw preview. Save competition changes in Live.</p>}
+    {locked?<p role="status">{planning?"Groups locked in this rehearsal.":"Groups locked · scores have been saved."}</p>:<>
     <div className="es-comp-edit-row">
       <label>Number of pools<select value={draft.length} disabled={busy||locked||stale} onChange={e=>balance(Number(e.target.value))}>
         {counts.map(count=><option key={count} value={count}>{count}</option>)}
       </select></label>
       <button type="button" className="es-secondary" disabled={busy||locked||stale} onClick={()=>balance(draft.length)}>Auto-balance</button>
     </div>
-    <div className="es-comp-edit-row es-pool-rule-preview" role="status">
-      <p><strong>Current groups</strong><br/>{snapshot.groups.map(g=>g.length).join(" · ")}</p>
-      <p><strong>Preview</strong><br/>{draft.map(g=>g.length).join(" · ")}</p>
-    </div>
     <details className="es-group-editor-section">
       <summary>Points and countback <small>{!rules&&rankByWins?"Most match wins":poolPointsRule(shownRules)} · {rules?.countback?countbackNames[rules.countback]:"Standard countback"}</small></summary>
       <fieldset className="es-group-editor-rules" disabled={busy||locked||stale}>
-        <PoolScoringSettings scoring={shownRules} onChange={setRules} team={team} legacyRule={standardRule}/>
+        <PoolScoringSettings scoring={shownRules} onChange={next=>update(draft,next)} team={team} legacyRule={standardRule}/>
       </fieldset>
     </details>
-    <section className="es-group-editor-section es-group-members" aria-label="Pool assignments">
-      <h3>Pool assignments</h3>
-      <p>{draft.length>1?"Choose Move beside a name to move it or swap it with someone in another pool.":"Add another pool to move entries between pools."}</p>
-      {placementMessage&&<p role="status">{placementMessage} Select Apply changes to save.</p>}
-      <div className="es-team-grid">
-      {draft.map((group,i)=><section className="es-connected-surface es-fields" key={i} aria-label={groupName(i)}>
-        <h4>{groupName(i)} · {group.length}</h4>
+    </>}
+    {changed&&<p role="status">Preview · {draft.map(group=>group.length).join(" · ")}</p>}
+    {!locked&&placementMessage&&<p role="status">{placementMessage}</p>}
+    <div className="es-connected-pools es-group-members">
+      {draft.map((group,i)=><section className="es-connected-pool es-pool-card" key={i} aria-label={groupName(i)}
+        id={poolIdPrefix?poolIdPrefix+i:undefined} tabIndex={poolIdPrefix?-1:undefined}>
+        <PoolCardHeading name={groupName(i)} entries={group.length} advances={Math.min(group.length,cards[i]?.advances??cards[0]?.advances??0)}
+          played={cards[i]?.played??0} total={cards[i]?.total??0} simplified/>
         <ul>
         {group.map(id=><li key={id}>
-          <div className="es-group-member"><span>{nameOf(id)}</span>
-            {draft.length>1&&<button type="button" className="es-secondary" aria-label={"Move "+nameOf(id)}
+          <div className="es-group-member"><div className="es-pool-identity">
+            {team?nameOf(id):<PlayerLabel name={nameOf(id)}/>}
+            {locked&&standing?.(id,i)}
+          </div>
+            {!locked&&draft.length>1&&<button type="button" className="es-secondary" aria-label={"Move "+nameOf(id)}
               aria-expanded={placement?.id===id} disabled={disabled}
               ref={node=>{if(node)controls.current.set(id,node);else controls.current.delete(id);}}
               onClick={()=>setPlacement(placement?.id===id?undefined:{id,from:i,to:i===0?1:0,swap:""})}>Move</button>}
           </div>
-          {placement?.id===id&&<div className="es-group-placement" aria-label={"Move "+nameOf(id)}>
+          {!locked&&canPlace&&placement.id===id&&<div className="es-group-placement" aria-label={"Move "+nameOf(id)}>
             <label>Destination pool<select ref={destination} value={placement.to} disabled={disabled} onChange={e=>setPlacement({...placement,to:Number(e.target.value),swap:""})}>
               {draft.map((_,j)=>i!==j&&<option value={j} key={j}>{groupName(j)}</option>)}
             </select></label>
@@ -116,17 +132,21 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
           </div>}
         </li>)}
         </ul>
+        {!dirty&&onViewPool&&<button type="button" className="es-secondary es-pool-open"
+          onClick={()=>onViewPool(i)}>View {groupName(i)}</button>}
       </section>)}
-      </div>
-    </section>
-    {changed&&<p role="status">{added} new matchups · {affected.length} matchups replaced.{courts>0?" "+courts+" court bookings will need new assignments.":""}{setup?" Replaced matches will need new lineup or referee assignments.":""}</p>}
-    {(locked||stale||activeIssue||!valid||error)&&<p role="alert" className="es-error">
-      {locked?"Groups locked when the first score was saved.":stale?"The draw changed. Close this panel and reopen Edit groups.":activeIssue?"Keep the entries in each match already in play together.":!valid?"Each pool needs at least two entries and must stay within its size limit.":error}
-    </p>}
-    <div className="es-group-save">
-      <button type="button" className="es-primary" disabled={(!changed&&!changedRules)||!valid||activeIssue||disabled} onClick={async()=>{
-        setError(await onApply(draft,snapshot.revision,changedRules?rules:undefined)??"");
-      }}>{busy?"Applying…":"Apply changes"}</button>
     </div>
-  </WorkspacePanel>;
+    {changed&&<p role="status">{added} new matchups · {affected.length} matchups replaced.{courts>0?" "+courts+" court bookings will need new assignments.":""}{setup?" Replaced matches will need new lineup or referee assignments.":""}</p>}
+    {(dirty&&(stale||activeIssue||!valid)||error)&&<p role="alert" className="es-error">
+      {stale?"The saved draw changed. Discard your draft to see the latest version.":activeIssue?"Keep the entries in each match already in play together.":!valid?"Each pool needs at least two entries and must stay within its size limit.":error}
+    </p>}
+    {dirty?<div className="es-group-save">
+      <button type="button" className="es-primary" disabled={!valid||activeIssue||disabled} onClick={async()=>{
+        const error=await onApply(draft,pending?.revision??revision,changedRules?rules:undefined);
+        if(error)setError(error);
+        else discard();
+      }}>{busy?"Saving…":"Save draw changes"}</button>
+      <button type="button" className="es-secondary" disabled={busy} onClick={discard}>Discard changes</button>
+    </div>:next}
+  </section>;
 }
