@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { once } from "node:events";
+
+const buildId = (await readFile(new URL("../.next/BUILD_ID", import.meta.url), "utf8")).trim();
+const basePort = Number(process.env.WAYPOINT_PROOF_PORT ?? 3210);
+assert.ok(Number.isInteger(basePort) && basePort >= 1024 && basePort < 65535);
+const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+  !/^(AUTH_|WPU_|WAYPOINT_|CLOUDFLARE_|CF_|RESEND_)/.test(key) || key === "WPU_SOLO_CHROMIUM"));
+
+function start(port, brand) {
+  const origin = "http://localhost:" + port;
+  const child = fork(new URL("./wpu-solo-tournament.mjs", import.meta.url), ["--verify-public-rollout"], {
+    env: {
+      ...inherited,
+      NEXT_TELEMETRY_DISABLED: "1",
+      WAYPOINT_QA_INSTANCE_PROOF: "1",
+      WAYPOINT_INSTANCE_NAME: brand ?? "",
+      WPU_SOLO_PORT: String(port),
+      WPU_QA_NATIVE_D1: "1",
+      WPU_QA_ORGANISER_APPLICATIONS: "1",
+      WPU_QA_ORGANISER_SIGNIN_BROWSER: "1",
+    },
+  });
+  const exit = once(child, "exit");
+  const fixture = Promise.race([
+    once(child, "message").then(([message]) => message),
+    exit.then(([code, signal]) => { throw new Error(origin + " exited before acceptance (" + (signal ?? code) + ")"); }),
+  ]);
+  return {origin, child, exit, fixture};
+}
+
+async function verify(origin, path, status, cookie) {
+  const result = await fetch(origin + path, {
+    headers: cookie ? {Cookie: cookie} : {},
+    redirect: "manual",
+    signal: AbortSignal.timeout(15000),
+  });
+  assert.equal(result.status, status, origin + path);
+  return result.text();
+}
+
+const instances = [start(basePort), start(basePort + 1, "Waypoint Partner Sandbox")];
+try {
+  console.log("Shared Next production build", buildId);
+  const [wpu, partner] = await Promise.all(instances.map(async instance => ({
+    origin: instance.origin,
+    ...await instance.fixture,
+  })));
+  assert.ok(wpu.eventId !== partner.eventId, "Instances must create different fixture records");
+  const studioApi = "/api/event-studio";
+  const studioPage = "/event-studio?workspace=mine";
+  for (const [home, remote, brand] of [
+    [wpu, partner, /aria-label="World Pickleball Union home"/],
+    [partner, wpu, /aria-label="Waypoint Partner Sandbox home"/],
+  ]) {
+    const dashboard = JSON.parse(await verify(home.origin, studioApi, 200, home.cookie));
+    assert.ok(dashboard.events.some(event => event.id === home.eventId));
+    assert.ok(dashboard.events.every(event => event.id !== remote.eventId));
+    assert.match(await verify(home.origin, studioPage, 200, home.cookie), brand);
+    await verify(home.origin, studioApi, 401, remote.cookie);
+    await verify(home.origin, "/events/" + home.eventSlug, 200);
+    await verify(home.origin, "/events/" + remote.eventSlug, 404);
+    console.log(home.origin, "own event and configured brand visible, foreign session and event rejected");
+  }
+} finally {
+  for (const {child} of instances) {
+    if (child.connected) child.disconnect();
+    if (child.exitCode === null && child.signalCode === null) {
+      const timer = setTimeout(() => child.kill("SIGKILL"), 10000);
+      timer.unref();
+    }
+  }
+}
+for (const {exit} of instances) {
+  const [status] = await exit;
+  assert.equal(status, 0, "An instance failed to cleanly close");
+}
+console.log("Two-instance Waypoint acceptance passed.");

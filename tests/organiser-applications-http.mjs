@@ -191,4 +191,5 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
       clockControl:{set:value=>{virtual=RealDate.parse(value);},advance:mins=>{virtual+=mins*60000;}}},teamEvent.id);
   }finally{globalThis.Date=RealDate;}
   console.log("Verified email-first sign-in and registration, open applications for verified accounts, matched enquiry, explicit approval, and an unlisted singles lifecycle.");
+  return {cookie:host.cookie, eventId:event.id, eventSlug:event.slug};
 }

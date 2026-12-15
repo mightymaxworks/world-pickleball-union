@@ -37,6 +37,16 @@ Run these gates alongside the competitive feature pipeline. Free-hosting accepta
 
 After each stage link the revision, release record and environment, list what passed per platform, and give exact human retest steps, blockers and the next gate. A common repository is in use. The independent second instance and automated cross-platform promotion still need their own proof.
 
+### Two-instance rehearsal
+
+Run the [two-instance acceptance](../../.github/workflows/waypoint-instance-proof.yml) check on the PR before provisioning a hosted partner instance. It tests one production-mode Next build under the default WPU configuration and the Waypoint Partner Sandbox configuration. Each process uses its own local D1 store, session credentials and fictional accounts. The partner name appears in the signed-in Event Studio header. The existing identity and registration flows run on both instances using local verification codes.
+
+1. Check out the Waypoint sprint PR revision with Node.js 24. Run `npm ci` and `npx playwright install chromium`.
+2. Run `npm run build`, then `node scripts/waypoint-instance-proof.mjs`. Use `WAYPOINT_PROOF_PORT=3220` to choose a different pair of consecutive local ports if needed.
+3. Check that both organiser lifecycles reach signed closeout and that both instances accept their own session and reject the other instance's session and event URL. Expect `Two-instance Waypoint acceptance passed.` at the end. All mutations are to freshly seeded loopback fixtures, and each process removes its local D1 store when it exits normally.
+
+This rehearsal verifies application behaviour under two configurations. Hosted acceptance requires a dedicated partner URL, a distinct staging Worker and data bindings, hosted authentication and independent testers. Use staging credentials and fresh fictional events for that gate. Keep production event IDs, secrets and bindings out of the partner configuration.
+
 ### 8/88 checks at every gate
 
 - Ask a first-time operator to find the next action, explain what it changes and tell whether it succeeded. Run the same check for a player, captain, referee and spectator where the phase affects them.

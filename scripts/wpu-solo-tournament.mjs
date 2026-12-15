@@ -240,7 +240,13 @@ try{
       await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'wpu_admin','global',NULL FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),mail("reviewer"));
       if(organiserQa){
         const {verifyOrganiserApplications}=await import("../tests/organiser-applications-http.mjs");
-        await verifyOrganiserApplications({...sandbox,base,staff,seedSignInCode});
+        const fixture = await verifyOrganiserApplications({...sandbox,base,staff,seedSignInCode});
+        if (process.env.WAYPOINT_QA_INSTANCE_PROOF === "1" && process.send) {
+          await new Promise(resolve => {
+            process.once("disconnect", resolve);
+            process.send(fixture);
+          });
+        }
       }else if(hostQa){
         const {verifyHostOnboarding}=await import("../tests/host-onboarding-http.mjs");
         await verifyHostOnboarding({...sandbox,base,staff,staffToken:staffAssertion(mail("reviewer"))});
