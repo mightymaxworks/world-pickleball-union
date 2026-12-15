@@ -60,6 +60,8 @@ export async function verifyManagedHandicap({request,signIn,query,host,event,div
     await send("rally-claim");
     await send("rally-edit",{rally:{type:"game",serve:boosted,a:0,b:0}});
     assert.deepEqual(assignment.rally.board.score,match.gameRules.start);
+    const board=(await request("/events/"+event.slug+"?view=courts")).data.replaceAll("<!-- -->","");
+    assert.ok(board.includes("Live score "+match.gameRules.start.join("–")));
     assert.equal(assignment.rally.board.server.position,"right");
     await send("rally-edit",{rally:{type:"rally",winner:boosted}});
     assert.equal(assignment.rally.board.server.position,"left");

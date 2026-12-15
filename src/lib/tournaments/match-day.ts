@@ -5,6 +5,7 @@ import { isTeamAcceptanceEvent,pilotEventSQL,tournamentTestEventId } from "../ev
 import { parseScheduleBook, timeText } from "../scheduling/planner.ts";
 import { divisionBookings, teamBookings, type CourtBooking } from "../scheduling/shared-courts.ts";
 import { deserializePrivateRun } from "../team-events/private-run.ts";
+import { teamRallyConfig } from "../team-events/team-officiating.ts";
 import { slotName } from "../team-events/fixture.ts";
 import { queryD1 } from "../supporters-db.ts";
 import type { RunState } from "./round-robin.ts";
@@ -49,12 +50,15 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
     const d=programme.divisions.find(d=>d.id===division&&d.kind!=="team");
     if(!d)continue;
     const run=JSON.parse(state) as RunState;
+    const fixtures=new Map(run.matches.map(m=>[m.id,m]));
     for(const b of divisionBookings(division,programme.date,run,new Map(),plan)){
       const entry=safeSlot(division+":"+b.id,d.name,b);
+      const fixture=fixtures.get(b.id);
+      if(fixture?.bracketPhase)entry.detail=fixture.bracketPhase==="Final reset"&&fixture.a<0?
+        "Final reset · If needed":fixture.bracketPhase;
       if(b.status==="playing"&&rallyPilotEnabled(String(row.id))){
-        const fixture=run.matches.find(m=>m.id===b.id);
         const bestOf=(fixture?.stage==="knockout"?run.matchFormats?.knockout:run.matchFormats?.pool)??1;
-        const board=fixture?.rally&&replayRallies({doubles:run.entrantKind!=="singles",bestOf},fixture.rally.events.map(e=>e.value));
+        const board=fixture?.rally&&replayRallies({doubles:run.entrantKind!=="singles",bestOf,rules:fixture.gameRules},fixture.rally.events.map(e=>e.value));
         if(board&&(board.current||board.complete))entry.liveScore=board.score.join("–");
       }
       rows.push(entry);
@@ -76,6 +80,11 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
         own.name!==f.state.sides.a.name&&own.name!==f.state.sides.b.name)))continue;
       const output=safeSlot("team:"+b.id,teamDivision[0].name,b);
       if(spectator&&programme.showPublicTeamNames===true)output.publicLabel=f.state.sides.a.name+" vs "+f.state.sides.b.name;
+      const rally=f.state.officiating?.[slot.id]?.rally;
+      if(spectator&&b.status==="playing"&&rally&&rallyPilotEnabled(String(row.id))){
+        const board=replayRallies(teamRallyConfig(slot),rally.events.map(e=>e.value));
+        if(board&&(board.current||board.complete))output.liveScore=board.score.join("–");
+      }
       if(!spectator){
         output.detail=slotName(slot)+" · vs "+(own?.name===f.state.sides.a.name?f.state.sides.b.name:f.state.sides.a.name);
         const old=previous.get(b.id), saved=shifted.get(b.id);

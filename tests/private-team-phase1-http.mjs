@@ -144,6 +144,8 @@ export async function verifyTeamPhase1(sandbox,id){
     await officiate("rally-edit",saved);
     await officiate("rally-edit",saved);
     assert.deepEqual(assigned.rally.board.score,[1,0]);
+    const courtPage=(await request("/events/"+managedEvent.slug+"?view=courts")).data.replaceAll("<!-- -->","");
+    assert.match(courtPage,/Live score 1–0/);
     await officiate("rally-edit",{rally:{type:"undo"}});
     ({run,revision}=await read());
     await cmd("score",{fixture,match:"m1",outcome:{kind:"score",a:11,b:5}},organiser,409);
