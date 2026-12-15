@@ -14,6 +14,8 @@ import { eventCloseoutReady, readEventCloseout, signEventCloseout } from "@/lib/
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
 import { updateLiveCourtEstimate, reviewLiveCourtRecommendation, applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventCourtRecommendations, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
+import { isStandaloneFormat } from "@/lib/events/competition";
+
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Run tournament is temporarily unavailable.");
 function entrant(value:unknown,includeSingles:boolean):EntrantKind|Response {
@@ -23,8 +25,8 @@ function entrant(value:unknown,includeSingles:boolean):EntrantKind|Response {
 }
 function standaloneFormat(value:unknown,event:string):boolean|Response {
   if(value===null||value===undefined)return false;
-  if(value!=="single-elimination")return controlError(400,"Unknown draw format.");
-  return isManagedPilotEvent(event)||standaloneKnockoutEnabled()||controlError(404,"Division not available in Run tournament.");
+  if(!isStandaloneFormat(value))return controlError(400,"Unknown draw format.");
+  return isManagedPilotEvent(event)||(value==="single-elimination"&&standaloneKnockoutEnabled())||controlError(404,"Division not available in Run tournament.");
 }
 async function scope(event:unknown) {
   const account=await signedInAccount();

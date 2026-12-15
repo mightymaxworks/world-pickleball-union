@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 export async function verifyManagedBracket({request,signIn,query,host,event,division}){
+  const double=division.format==="double-elimination";
   const cookie=host.cookie,studio="/api/event-studio",id=event.id,api=studio+"/run";
   await request(studio,{cookie,body:{action:"publish",id,revision:event.revision}});
   const params={event:id,division:division.id};
@@ -16,8 +17,8 @@ export async function verifyManagedBracket({request,signIn,query,host,event,divi
   }
   await query("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?",id);
   const get=async args=>(await request(api+"?"+new URLSearchParams({event:id,...args}),{cookie})).data;
-  assert.equal((await get({view:"desk"})).divisions.find(d=>d.id===division.id).format,"single-elimination");
-  const args={...params,entrantKind:"singles",format:"single-elimination"};
+  assert.equal((await get({view:"desk"})).divisions.find(d=>d.id===division.id).format,division.format);
+  const args={...params,entrantKind:"singles",format:division.format};
   let {run}=await get(args);
   const act=async(action,fields={})=>{run=(await request(api,{cookie,body:{...args,action,revision:run.revision,...fields}})).data.run;};
   const ids=run.candidates.map(p=>p.id);
@@ -25,7 +26,7 @@ export async function verifyManagedBracket({request,signIn,query,host,event,divi
   await act("lock",{seedOrder:ids,confirmed:true});
   assert.equal(run.state.standaloneKnockout.receipt.byeRecipients[0].seed,1);
   await act("schedule",{stage:"knockout",start:"09:00",minutes:20,courts:["Court 1"]});
-  assert.equal((await get({view:"schedule"})).matches.filter(m=>m.division===division.id).length,2);
+  assert.equal((await get({view:"schedule"})).matches.filter(m=>m.division===division.id).length,double?5:2);
   let {readiness}=await get({view:"launch"});
   await request(api,{cookie,body:{event:id,action:"save-rehearsal",basis:readiness.basis,steps:["draw","courts","score"]}});
   ({readiness}=await get({view:"launch"}));
@@ -71,12 +72,42 @@ export async function verifyManagedBracket({request,signIn,query,host,event,divi
   while(run.state.matches.some(m=>!m.outcome)){
     const match=run.state.matches.find(m=>m.a>=0&&m.b>=0&&!m.outcome);
     assert.ok(match,"a bracket match is ready to score");
-    await act("score",{match:match.id,outcome:{kind:"score",a:11,b:6}});
+    if(double&&match.bracketPhase==="Grand final"){
+      await act("score",{match:match.id,outcome:{kind:"score",a:6,b:11}});
+      const reset=run.state.matches.find(m=>m.bracketPhase==="Final reset");
+      assert.deepEqual([reset.a,reset.b],[match.a,match.b]);
+      await request(api,{cookie,status:422,body:{...args,action:"publish",revision:run.revision,confirmed:true}});
+      await act("score",{match:reset.id,outcome:{kind:"score",a:11,b:9}});
+      await request(api,{cookie,status:409,body:{...args,action:"score",revision:run.revision,match:match.id,
+        outcome:{kind:"score",a:11,b:6},reason:"This would remove the completed reset."}});
+
+    }else{
+      await act("score",{match:match.id,outcome:{kind:"score",a:11,b:6}});
+    }
   }
   await act("publish",{confirmed:true});
-  assert.match((await request("/events/"+event.slug+"/results/"+division.id)).data,/Organiser-verified results/);
+  const results=(await request("/events/"+event.slug+"/results/"+division.id)).data;
+  assert.match(results,/Organiser-verified results/);
+  if(double)assert.match(results,/Final reset/);
   const {closeout}=await get({view:"event-closeout"});
   assert.equal(closeout.status,"ready");
   assert.equal((await request(api,{cookie,body:{event:id,action:"sign-event-closeout",confirmed:true,basis:closeout.basis}})).data.closeout.status,"closed");
-  console.log("Managed single elimination: WPU entries, seed and bye, referee point scoring, verified advancement and signed receipt passed.");
+  if(double){
+    const reset=run.state.matches.find(m=>m.bracketPhase==="Final reset");
+    await act("score",{match:reset.id,outcome:{kind:"score",a:9,b:11},reason:"Correct the reset score."});
+    assert.equal((await get({view:"event-closeout"})).closeout.status,"needs-review");
+    const stale=await get({...args,view:"export",file:"json"});
+    assert.deepEqual(stale.verifiedResults.matches.at(-1).outcome,{kind:"score",a:11,b:9});
+    await act("publish",{confirmed:true});
+    const corrected=await get({...args,view:"export",file:"json"});
+    assert.equal(corrected.verifiedResults.format,"double-elimination");
+    assert.deepEqual(corrected.verifiedResults.matches.at(-1).outcome,{kind:"score",a:9,b:11});
+    assert.equal(corrected.corrections[0].reason,"Correct the reset score.");
+    assert.match(await get({...args,view:"export",file:"csv"}),/Final reset/);
+    const ready=(await get({view:"event-closeout"})).closeout;
+    const signed=(await request(api,{cookie,body:{event:id,action:"sign-event-closeout",confirmed:true,basis:ready.basis}})).data.closeout;
+    assert.equal(signed.status,"closed");
+    assert.ok(signed.receipt.edition>1);
+  }
+  console.log("Managed "+division.format+": WPU entries, seed and bye, referee point scoring, verified advancement and signed receipt passed.");
 }

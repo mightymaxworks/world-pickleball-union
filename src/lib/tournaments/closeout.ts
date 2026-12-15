@@ -27,7 +27,7 @@ function cell(value:string|number){
 export function verifiedMatchesCsv(closeout:DivisionCloseout){
   const {division,eventDate,timezone,verifiedRevision,verifiedResults}=closeout;
   const rows=verifiedResults.matches.map(match=>[
-    division,verifiedRevision,match.id,match.stage==="knockout"?"Knockout":match.pool!==undefined?"Pool":"Round robin",
+    division,verifiedRevision,match.id,match.bracketPhase??(match.stage==="knockout"?"Knockout":match.pool!==undefined?"Pool":"Round robin"),
     match.pool===undefined?"":match.pool+1,match.round,match.date??eventDate,match.time??"",timezone,match.court??"",
     match.startedAt??"",verifiedResults.pairs[match.a]??"",verifiedResults.pairs[match.b]??"",
     match.outcome?outcomeText(match.outcome):"",match.outcome?verifiedResults.pairs[match[outcomeWinner(match.outcome)]]??"":"",

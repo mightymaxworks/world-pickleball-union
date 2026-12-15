@@ -40,6 +40,8 @@ export const isDoublesKind=(value:unknown):value is DoublesKind=>doublesKinds.so
 export const doublesCategoryLabel=(kind:DoublesKind)=>kind==="doubles"?"Open Doubles":divisionKinds[kind].label;
 
 export type DrawFormat = keyof typeof drawFormats;
+export type StandaloneFormat = Extract<DrawFormat,"single-elimination"|"double-elimination">;
+export const isStandaloneFormat=(format:unknown):format is StandaloneFormat=>format==="single-elimination"||format==="double-elimination";
 export type RankingTrack = keyof typeof rankingTracks;
 export type EntryRule = { mode:"open" } |
   { mode:"ranking"; track:RankingTrack | null; minimum:number | null; cutoffDate:string };

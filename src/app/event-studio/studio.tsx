@@ -11,7 +11,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, type Activity, type ActivityKind, type PublishRecovery, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
-import { divisionKinds, drawFormats, isSinglesKind, newDivision, type DivisionKind } from "@/lib/events/competition";
+import { divisionKinds, drawFormats, isSinglesKind, isStandaloneFormat, newDivision, type DivisionKind } from "@/lib/events/competition";
 import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
 import Entries, { type EntryTarget, type EntryWorkspace } from "./entries";
@@ -62,7 +62,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [draft,setDraft]=useState<EventDraft>(()=>initialEvent?.draft??emptyDraft());
   const [view,setView]=useState<"list"|"edit"|"preview">(initialEvent?"edit":"list");
   const [starterKind,setStarterKind]=useState<DivisionKind>("doubles");
-  const [starterFormat,setStarterFormat]=useState<"round-robin"|"pools"|"single-elimination">("round-robin");
+  const [starterFormat,setStarterFormat]=useState<"round-robin"|"pools"|"single-elimination"|"double-elimination">("round-robin");
   const [section,setSection]=useState<"basics"|"overview"|"programme"|"competition"|"registration"|"schedule"|"run">("overview");
   const [scheduleDirty,setScheduleDirty]=useState(false);
   const [rehearsal,setRehearsal]=useState(false);
@@ -390,8 +390,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         <label>Venue<input required maxLength={160} value={draft.venue} onChange={e=>change("venue",e.target.value)} placeholder="Court or venue name"/></label>
         <label>First division<select value={starterKind} onChange={e=>{const k=e.target.value;if(Object.hasOwn(divisionKinds,k))setStarterKind(k as DivisionKind);}}>
           {Object.entries(divisionKinds).map(([key,value])=><option key={key} value={key}>{key==="doubles"?"Open doubles":key==="singles"?"Open singles":value.label}</option>)}</select></label>
-        {pilotWorkspace&&starterKind!=="team"&&<label>Draw format<select value={starterFormat} onChange={e=>setStarterFormat(e.target.value==="pools"?"pools":e.target.value==="single-elimination"?"single-elimination":"round-robin")}>
-          <option value="round-robin">Round robin</option><option value="pools">Round robin + knockout</option><option value="single-elimination">Single elimination</option>
+        {pilotWorkspace&&starterKind!=="team"&&<label>Draw format<select value={starterFormat} onChange={e=>setStarterFormat(e.target.value==="pools"?"pools":isStandaloneFormat(e.target.value)?e.target.value:"round-robin")}>
+          <option value="round-robin">Round robin</option><option value="pools">Round robin + knockout</option><option value="single-elimination">Single elimination</option><option value="double-elimination">Double elimination</option>
         </select></label>}
       </fieldset>
       <p className="es-comp-help">{pilotWorkspace?"Nothing is published and entries stay closed.":"Starts with a round robin. No registration opens and nothing is published."}</p>
@@ -421,7 +421,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     mode==="prepare"&&!teamOnly&&!teamSelected&&(workspaceView==="groups"||workspaceView==="draw"));
   const connectedSchedule=view==="edit"&&mode==="prepare"&&workspaceView==="courts"&&!settings;
   const connectedRun=view==="edit"&&mode==="live"&&!settings;
-  const liveView:LiveView=workspaceView==="entries"?"players":workspaceView==="draw"?liveDrawStages[selectedLiveDivision]??(draft.divisions.find(d=>d.id===selectedLiveDivision)?.format==="single-elimination"?"knockout":"pools"):liveViews[workspaceView];
+  const liveView:LiveView=workspaceView==="entries"?"players":workspaceView==="draw"?liveDrawStages[selectedLiveDivision]??(isStandaloneFormat(draft.divisions.find(d=>d.id===selectedLiveDivision)?.format)?"knockout":"pools"):liveViews[workspaceView];
   const connectedEntries=view==="edit"&&workspaceView==="entries"&&!settings&&mode==="prepare";
   const summary=teamPractice?[]:workspaceMilestones(mode,entryProgress,managedPilot&&mode==="prepare"?undefined:practiceProgress,liveProgress,courtImpact);
   const reportCourtImpact=(value:CourtImpact|undefined)=>setCourtImpact(value);
@@ -458,7 +458,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       chooseMode("rehearse");if(!scheduleDirty){setDivision(target);chooseView("home");}return;
     }
     chooseMode("live");if(integrated)setDivision(target);else setLiveDivision(target);
-    if(action==="draw"&&draft.divisions.find(d=>d.id===target)?.format==="single-elimination")setLiveDrawStages(previous=>({...previous,[target]:"knockout"}));
+    if(action==="draw"&&isStandaloneFormat(draft.divisions.find(d=>d.id===target)?.format))setLiveDrawStages(previous=>({...previous,[target]:"knockout"}));
     chooseView(action==="check-in"?"entries":action==="courts"?"courts":action==="draw"?"draw":action==="results"?"results":"home");
   }
   function openTeam(id:string){

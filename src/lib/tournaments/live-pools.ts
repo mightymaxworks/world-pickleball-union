@@ -1,3 +1,4 @@
+import { doubleEliminationMatches, type DoubleEliminationGame } from "./double-elimination.ts";
 import { buildBracket, defaultPoolCount, lotOrder, openingByes, poolLabel, qualification, qualifierKey, seededRanks, seedPools, type Seat } from "../rehearsal/pool-draw.ts";
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueRow } from "./league.ts";
 import { circleDraw, lockedKnockout, outcomeWinner, outcomePoints, type Match, type RunState } from "./round-robin.ts";
@@ -5,6 +6,7 @@ import { circleDraw, lockedKnockout, outcomeWinner, outcomePoints, type Match, t
 export const MIN_POOL_PAIRS=4, MAX_POOL_PAIRS=64;
 export type LiveDrawMode="seeded"|"random";
 export type LiveKnockout={
+  doubleElimination?:DoubleEliminationGame[];
   seats:Seat[];entries:Record<string,number>;seedRanks?:Record<string,number>;
   receipt?:{mode:LiveDrawMode;drawSeed:string;seedingPoints?:Record<string,number>;byeRecipients:{slot:string;seed?:number}[]};
 };
@@ -84,6 +86,7 @@ export function liveKnockoutPreview(state:RunState){
 }
 export function knockoutMatches(state:RunState):Match[] {
   const draw=lockedKnockout(state);if(!draw)return [];
+  if(draw.doubleElimination)return doubleEliminationMatches(draw.doubleElimination,state.matches);
   const previous=new Map(state.matches.filter(m=>m.stage==="knockout").map(m=>[m.id,m]));
   let field=draw.seats.map(key=>key?draw.entries[key]:null),round=1;
   const matches:Match[]=[];
@@ -97,7 +100,7 @@ export function knockoutMatches(state:RunState):Match[] {
         outcome:prior?.a===a&&prior?.b===b?prior.outcome:undefined,startedAt:prior?.a===a&&prior?.b===b?prior.startedAt:undefined,
         finishedAt:prior?.a===a&&prior?.b===b?prior.finishedAt:undefined,
         estimatedFinishAt:prior?.a===a&&prior?.b===b?prior.estimatedFinishAt:undefined,walkoverNotBefore:prior?.walkoverNotBefore,
-        ...(prior?.a===a&&prior?.b===b?{official:prior.official,officialReport:prior.officialReport,acceptedOfficialReceipt:prior.acceptedOfficialReceipt,returnedOfficialReceipt:prior.returnedOfficialReceipt,officialFlag:prior.officialFlag,officialNote:prior.officialNote}:{})};
+        ...(prior?.a===a&&prior?.b===b?{rally:prior.rally,official:prior.official,officialReport:prior.officialReport,acceptedOfficialReceipt:prior.acceptedOfficialReceipt,returnedOfficialReceipt:prior.returnedOfficialReceipt,officialFlag:prior.officialFlag,officialNote:prior.officialNote}:{})};
       matches.push(match);next.push(matchWinner(match)??-1);
     }
     field=next;round++;

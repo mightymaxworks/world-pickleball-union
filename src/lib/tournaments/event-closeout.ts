@@ -1,3 +1,5 @@
+import { isStandaloneFormat } from "../events/competition.ts";
+
 export type CloseoutDivisionBasis={
   id:string;name:string;kind:string;format:string;teamPilot?:0|1;standalonePilot?:0|1;registered:0|1;locked:0|1;
   liveRevision:number|null;verifiedRevision:number|null;
@@ -23,7 +25,7 @@ export function closeoutBlock(d:CloseoutDivisionBasis):CloseoutBlock|null {
     if(d.verifiedRevision===null)return "publish";
     return null;
   }
-  if(!kinds.has(d.kind)||(d.format!=="round-robin"&&d.format!=="pools"&&!(d.format==="single-elimination"&&d.standalonePilot)))return "unsupported";
+  if(!kinds.has(d.kind)||(d.format!=="round-robin"&&d.format!=="pools"&&!(isStandaloneFormat(d.format)&&d.standalonePilot)))return "unsupported";
   if(!d.registered)return "setup";
   if(!d.locked)return "roster";
   if(d.verifiedRevision!==null&&d.liveRevision!==d.verifiedRevision)return "correction";
