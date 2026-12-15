@@ -48,6 +48,8 @@ try{
  const fixture=events.find(event=>event.draft.title==="Solo Test Cup");
  const venueApi=studioApi+"/schedule";
  const {book,revision}=await (await page.request.get(venueApi+"?event="+fixture.id)).json();
+ // Leave room for the rehearsed delay and the knockout on the same day.
+ for(const plan of book.plans)for(const window of plan.windows)window.end=22*60;
  const planned=await page.request.post(venueApi,{headers:{Origin:base},data:{event:fixture.id,revision,book}});
  assert.equal(planned.status(),200,await planned.text());
  const rehearsalWrites=[];
@@ -298,5 +300,5 @@ try{
    assert.ok(!headers.referer,"Private entry requests must not include a referrer");
  }
  console.log("Solo roles, private previews, confirmed live court changes, tournament UI, corrections and Passport discovery passed at",width);
-}catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(0,2000)).catch(()=>null));process.exitCode=1;}
+}catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(-5500)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}
