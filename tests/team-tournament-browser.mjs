@@ -23,7 +23,7 @@ try{
   await btn("Try team event rehearsal").click();
   await btn("Pools + knockout").click();
   await heading("Pools + knockout").waitFor();
-  await page.getByText("6 teams · Pools of 3 and 3. The top two in each pool reach the semifinals.",{exact:true}).waitFor();
+  await page.getByText("6 teams · 2 pools of 3, 3. The top two in each pool reach the semifinals.",{exact:true}).waitFor();
   await btn("Open tournament draw").click();
   assert.equal(await btn("Create semifinals").count(),0);
   const bracket=page.getByRole("region",{name:"Knockout bracket"});

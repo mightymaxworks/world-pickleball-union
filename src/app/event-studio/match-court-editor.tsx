@@ -3,8 +3,9 @@ import { courtMinutes, type CourtChange, type CourtEdit } from "@/lib/tournament
 import type { Match, RunState } from "@/lib/tournaments/round-robin";
 
 type Check=(edit:CourtEdit)=>Promise<{changes:CourtChange[]}|{error:string}>;
-export default function MatchCourtEditor({match,state,busy,check,apply,practice=false,extraCourts=[]}:{match:Match;state:RunState;busy:boolean;check:Check;apply:(edit:CourtEdit)=>void;practice?:boolean;extraCourts?:string[]}){
+export default function MatchCourtEditor({match,state,busy,check,apply,practice=false,extraCourts=[],savedCourts,editVenue}:{match:Match;state:RunState;busy:boolean;check:Check;apply:(edit:CourtEdit)=>void;practice?:boolean;extraCourts?:string[];savedCourts?:{id:string;name:string}[];editVenue?:()=>void}){
   const [court,setCourt]=useState(match.court??"");
+  const resource=savedCourts?.find(item=>item.name===court);
   const [time,setTime]=useState(match.time??"");
   const known=courtMinutes(state,match),[minutes,setMinutes]=useState("20");
   const [shift,setShift]=useState(false),[checking,setChecking]=useState(false);
@@ -13,10 +14,13 @@ export default function MatchCourtEditor({match,state,busy,check,apply,practice=
   const courts=[...new Set([...extraCourts,...state.matches.flatMap(m=>m.court?[m.court]:[])])].sort();
   const canShift=!!match.court&&court.trim().toLowerCase()===match.court.toLowerCase()&&!!match.time&&time>match.time;
   const label=(a:number,b:number)=>(state.pairs[a]?.label??"Earlier match winner")+" vs "+(state.pairs[b]?.label??"Earlier match winner");
+  if(savedCourts&&!savedCourts.length)return <section><p>No saved courts are open for this match day.</p>
+    {editVenue&&<button className="es-primary" type="button" onClick={editVenue}>Set up venue courts</button>}
+  </section>;
   return <form className="es-fields es-match-court-editor" onSubmit={async e=>{
     e.preventDefault();
     if(review){apply(review.edit);return;}
-    const edit={match:match.id,court,time,...(known?{}:{minutes:Number(minutes)}),shiftLater:canShift&&shift};
+    const edit={match:match.id,court,courtId:resource?.id,time,...(known?{}:{minutes:Number(minutes)}),shiftLater:canShift&&shift};
     setChecking(true);setError("");
     try{
       const result=await check(edit);
@@ -27,8 +31,12 @@ export default function MatchCourtEditor({match,state,busy,check,apply,practice=
   }}>
     <p><strong>{label(match.a,match.b)}</strong></p>
     {!review?<fieldset className="es-fields es-setup-fields" disabled={checking||busy}>
-      <label>Court<input required maxLength={30} list="es-live-court-names" value={court} onChange={e=>setCourt(e.target.value)} placeholder="e.g. Court 1"/></label>
-      <datalist id="es-live-court-names">{courts.map(name=><option key={name} value={name}/>)}</datalist>
+      {savedCourts?<label>Court<select required value={resource?court:""} onChange={e=>setCourt(e.target.value)}>
+        <option value="">Choose an open court</option>{savedCourts.map(item=><option key={item.id} value={item.name}>{item.name}</option>)}
+      </select></label>:<>
+        <label>Court<input required maxLength={40} list="es-live-court-names" value={court} onChange={e=>setCourt(e.target.value)}/></label>
+        <datalist id="es-live-court-names">{courts.map(name=><option key={name} value={name}/>)}</datalist>
+      </>}
       <label>Start time<input type="time" required value={time} onChange={e=>setTime(e.target.value)}/></label>
       {!known&&<label>Minutes per match slot<input type="number" min={5} max={120} required value={minutes} onChange={e=>setMinutes(e.target.value)}/></label>}
       {canShift&&<label className="es-run-toggle"><input type="checkbox" checked={shift} onChange={e=>setShift(e.target.checked)}/>Also delay the following matches on this court</label>}

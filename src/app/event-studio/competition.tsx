@@ -10,7 +10,7 @@ import {
 } from "@/lib/events/competition";
 import { displayDate, type EventDraft, type EventRecord } from "@/lib/events/model";
 import { canSanctionDivision, tierLabel, type SanctionWorkspace } from "@/lib/events/sanction";
-import { DEFAULT_POOL_SCORING } from "@/lib/tournaments/league";
+import { countbackNames, DEFAULT_POOL_SCORING } from "@/lib/tournaments/league";
 import Sanctions from "./sanctions";
 import PoolScoringSettings from "./pool-scoring-settings";
 import MatchFormatSettings from "./match-format-settings";
@@ -93,6 +93,21 @@ export function DivisionDrawFormat({division,onChange,standalone=false}:{divisio
   return <label>Format<select aria-label="Format" value={division.format} onChange={e=>onChange(e.target.value as DrawFormat)}>
     {Object.entries(drawFormats).map(([value,name])=><option key={value} value={value}>{name}{division.kind==="team"||isStandaloneFormat(value)&&!standalone?" — rehearsal only":""}</option>)}
   </select></label>;
+}
+
+export function DivisionRuleSummary({division}:{division:Division}){
+  const stages=division.format==="pools"?["pool","knockout"] as const:division.format==="round-robin"?["pool"] as const:["knockout"] as const;
+  const scoring=division.leagueScoring;
+  return <dl className="es-rule-summary">
+    {division.format==="pools"&&<>
+      <div><dt>Who advances</dt><dd>{division.poolAdvance===1?"Pool winners":"Top two from each pool"}</dd></div>
+      <div><dt>Knockout draw</dt><dd>{division.knockoutSeeding==="seeded"?"Seeded + random":"Full random"}</dd></div>
+    </>}
+    {stages.map(stage=><div key={stage}><dt>{stage==="pool"?"Pool matches":"Knockout matches"}</dt><dd>{seriesLabel(division.matchFormats?.[stage]??1)} · {gameRuleLabel(division.matchFormats?.rules?.[stage]??{target:division.startingScore?.gameTo??11})}</dd></div>)}
+    {(division.format==="pools"||division.format==="round-robin")&&<div><dt>Standings</dt>
+      <dd>{scoring?.mode==="league"?`Win ${scoring.win} · loss ${scoring.loss}`:division.format==="pools"?"Pool points":"Match wins"}
+        {scoring?.countback?" · "+countbackNames[scoring.countback]:""}</dd></div>}
+  </dl>;
 }
 
 export function DivisionRules({division:d,change}:{division:Division;change:(patch:Partial<Division>)=>void}){

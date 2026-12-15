@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import {defaultPlan} from "../src/lib/scheduling/planner.ts";
 import {newDivision} from "../src/lib/events/competition.ts";
 
 export async function verifyHostOnboarding({request,signIn,staff,staffToken,query}){
@@ -151,6 +152,11 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   await act("check-in",{ids:run.candidates.map(c=>c.id)});
   await act("lock",{poolCount});
   if(inlineTrial){
+    const plan=defaultPlan(run.eventDate);
+    plan.courts[0].name="Centre Show Court";
+    plan.courts[1].name="Riverside East";
+    plan.windows=plan.windows.filter(window=>window.court==="court-1").map(window=>({...window,end:1380}));
+    await request("/api/event-studio/schedule",{cookie:host.cookie,body:{event:event.id,revision:0,book:{plans:[plan]}}});
     const {chromium}=await import("playwright");
     const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
     try{
@@ -192,7 +198,20 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
       await pool("B").getByRole("button",{name:swapped,exact:true}).waitFor();
       assert.equal(await board.getByRole("listitem").count(),13);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-      console.log("Live Draw: all 13 entries visible across four pools, move and swap saved in one request and verified after reload.");
+      await page.getByRole("button",{name:"Assign court times",exact:true}).click();
+      await page.getByText("Assign courts",{exact:true}).first().click();
+      const venue=page.getByRole("group",{name:"Courts to use"});
+      await venue.getByRole("checkbox",{name:/Centre Show Court/}).waitFor();
+      assert.equal(await venue.getByRole("checkbox").count(),1);
+      await page.getByRole("button",{name:"Preview court assignments",exact:true}).click();
+      const review=page.getByRole("region",{name:"Schedule preview"});
+      await review.getByText(/Centre Show Court/).first().waitFor();
+      const inspected=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+      assert.ok(inspected.state.matches.every(match=>!match.court));
+      await page.getByRole("button",{name:"Save court assignments",exact:true}).click();
+      await page.getByRole("status").filter({hasText:"Court times saved."}).waitFor();
+      assert.ok((await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run.state.matches.every(match=>match.courtId==="court-1"));
+      console.log("Live Draw: all 13 entries visible, moved and swapped. Saved venue court assigned from preview, with closed court excluded.");
     }finally{await browser.close();}
     run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
     assert.equal(run.state.pools.advance,1);
@@ -244,7 +263,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     assert.deepEqual(run.state.pools.groups,[[0,2],[1,3]]);
     assert.equal(run.state.matches.length,2);
   }
-  await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
+  if(!inlineTrial)await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
   if(managed){
     assert.equal((await guidance()).rehearsal,"pending");
     const launchUrl=runApi+"?"+new URLSearchParams({event:event.id,view:"launch"});
@@ -307,7 +326,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
       assert.equal(run.state.matches.filter(match=>match.stage==="knockout").length,3);
       assert.equal(run.state.matchFormats.knockout,5);
       assert.ok(run.state.matches.filter(match=>match.stage==="knockout").every(match=>match.gameRules.target===21));
-      await act("schedule",{stage:"knockout",start:"17:00",minutes:25,courts:["Court 1"]});
+      await act("schedule",{stage:"knockout",start:"17:00",minutes:25,courts:["Centre Show Court"]});
       for(const m of run.state.matches.filter(m=>m.stage==="knockout"&&!m.outcome))
         await act("score",{match:m.id,outcome:{kind:"series",games:[[21,12],[18,21],[21,15],[21,17]]}});
       console.log("13-entry tournament: rally to 15 via referee with undo, pool winners advance, best of five rally to 21 enforced in knockout.");

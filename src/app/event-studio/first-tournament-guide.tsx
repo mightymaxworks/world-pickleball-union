@@ -6,14 +6,27 @@ import { registrationStage } from "@/lib/entries/workspace";
 import type { EventRecord } from "@/lib/events/model";
 import { unavailableReason, type EntryWorkspace } from "./entries";
 
-export default function FirstTournamentGuide({event,workspace,issues,dirty,refresh,busy,onStep,selected,onSelect}:{
+export default function FirstTournamentGuide({event,workspace,issues,dirty,refresh,busy,onStep,selected,onSelect,onVenue}:{
   event:EventRecord;workspace?:EntryWorkspace;issues:string[];dirty:boolean;refresh:string;busy:boolean;
-  onStep:(action:PilotGuideAction,division?:string)=>void;selected:string;onSelect:(id:string)=>void;
+  onStep:(action:PilotGuideAction,division?:string)=>void;selected:string;onSelect:(id:string)=>void;onVenue?:()=>void;
 }){
   const [hidden,setHidden]=useState(false);
   const [retry,setRetry]=useState(0);
   const [loaded,setLoaded]=useState<{key:string;progress?:PilotMatchProgress;error?:boolean}>();
   const published=event.publishedRevision!==null;
+  const showVenue=!!onVenue;
+  const [venueReady,setVenueReady]=useState<boolean>();
+  useEffect(()=>{
+    if(!showVenue||published)return;
+    const abort=new AbortController();
+    fetch("/api/event-studio/schedule?"+new URLSearchParams({event:event.id}),{signal:abort.signal,cache:"no-store"})
+      .then(async response=>{
+        if(!response.ok)return;
+        const data=await response.json();
+        if(!abort.signal.aborted)setVenueReady(Boolean(data.revision&&data.book?.plans?.[0]?.windows?.length));
+      }).catch(()=>{});
+    return ()=>abort.abort();
+  },[event.id,published,showVenue]);
   const eligible=published&&workspace?.share?event.draft.divisions.filter(d=>workspace.share?.divisions.includes(d.id)):event.draft.divisions;
   const division=eligible.find(d=>d.id===selected)??eligible[0];
   const divisionId=division?.id;
@@ -44,8 +57,14 @@ export default function FirstTournamentGuide({event,workspace,issues,dirty,refre
   }).format(new Date(registered.closesAt*1000))+" ("+event.draft.timezone+")":undefined;
   const next=pilotGuide({published,issue:issues[0],registration:stage?.stage,registrationDetail:stage?.detail,
     confirmed:registered?.counts?.confirmed??0,deadline,progress:active?.progress});
+  if(!published&&!issues.length&&venueReady===false&&onVenue)return <section className="es-pilot-guide" aria-label="Tournament guide">
+    <h2>Set up your venue courts</h2>
+    <p>Add court names and opening hours once. You’ll use these same courts to assign matches.</p>
+    <button className="es-primary" type="button" disabled={busy} onClick={onVenue}>Set up venue courts</button>
+    <button className="es-back" type="button" disabled={busy} onClick={()=>onStep("publish",divisionId)}>Review the event page</button>
+  </section>;
   return <section className="es-pilot-guide" aria-label="Tournament guide">
-    <p className="es-kicker">{next.step} of 8 · Tournament guide</p>
+    <p className="es-kicker">{next.step===8?"Finish the event":"Next step"}</p>
     {eligible.length>1&&<label>Guide division<select value={divisionId??""} onChange={e=>onSelect(e.target.value)}>
       {eligible.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
     </select></label>}

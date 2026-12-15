@@ -15,12 +15,15 @@ const views:readonly [View,string][]=[["estimate","Estimate extra days"],["court
 
 const effectiveRule=(plan:Plan,d:Division)=>plan.rules.find(r=>r.division===d.id)??{...defaultRule(d),...plan.timing};
 const updateRules=(plan:Plan,rules:Rule[])=>({...plan,rules:[...plan.rules.filter(r=>!rules.some(x=>x.division===r.division)),...rules]});
+function SchedulePractice({collapsed,children}:{collapsed:boolean;children:React.ReactNode}){
+  return collapsed?<details className="es-schedule-scenario"><summary>Practise the schedule</summary>{children}</details>:<>{children}</>;
+}
 function nextDay(day:string) {
   return new Date(Date.parse(day+"T00:00:00Z")+86_400_000).toISOString().slice(0,10);
 }
 type BoardItem={kind:"match";at:Placement;match:DrawMatch|undefined}|{kind:"booking";at:Booking};
 
-export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty}:{active:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
+export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty,simpleVenue=false}:{active:boolean;simpleVenue?:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
   const [remembered,setRemembered]=useState<RehearsalPreferences>();
   const [workspace,setWorkspace]=useState<ScheduleWorkspace>();
   const [book,setBook]=useState<ScheduleBook>();
@@ -158,15 +161,21 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
 
   return <fieldset className="es-schedule">
     <header className="es-schedule-head">
-      <div><p className="es-kicker">Private draft</p><h1>Courts</h1><p>Try days, courts and division windows before you publish. Only your organising workspace can see these plans.</p></div>
-      {plan&&<div className="es-schedule-actions"><span className="es-pill" role="status">{saving?"Saving plan…":saveError?"Plan not saved":dirty?"Saving shortly…":workspace?.revision?"Plan saved privately":"Default court hours"}</span>
+      <div><h1>{simpleVenue?"Venue & courts":"Courts"}</h1><p>{simpleVenue?
+        "Save the venue’s court names and opening hours here. Match-day assignments use these courts.":
+        "Try days, courts and division windows before you publish. Only your organising workspace can see these plans."}</p></div>
+      {plan&&<div className="es-schedule-actions"><span className="es-pill" role="status">{saving?"Saving plan…":saveError?"Plan not saved":dirty?"Saving shortly…":workspace?.revision?(simpleVenue?"Venue courts saved":"Plan saved privately"):"Default court hours"}</span>
         {saveError&&<button type="button" className="es-primary" onClick={()=>void save()}>Retry save</button>}</div>}
     </header>
     {!eventId?<><EventTiming key={JSON.stringify([draft.date,draft.divisions,draft.timezone])} draft={draft} plan={defaultPlan(draft.date)} published={false}/>
       <div className="es-schedule-panel"><p>This estimate starts with two courts, 09:00–17:00. Create the private draft to change venue hours or keep the plan.</p>
         <button type="button" className="es-secondary" onClick={saveEvent}>Create private draft</button></div></>:
     !plan||!draw||!book?loadError?<div className="es-schedule-panel"><p role="alert">{loadError}</p><button type="button" className="es-secondary" onClick={()=>{setLoadError("");setLoadAttempt(n=>n+1);}}>Try again</button></div>:<p role="status">Loading private schedule…</p>:<>
-      <details className="es-schedule-scenario"><summary>Schedule plans · {plan.name}</summary>
+      {simpleVenue&&<p>{plan.id===book.plans[0].id?"This venue plan supplies the courts used on match day.":"This is a practice plan. Only the first plan supplies match-day courts."}</p>}
+      {simpleVenue&&view==="courts"&&<CourtSetup compact key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
+      {simpleVenue&&plan.id===book.plans[0].id&&!workspace?.revision&&
+        <button className="es-primary" type="button" disabled={saving||!plan.windows.length} onClick={()=>void save()}>Save venue courts</button>}
+      <details className="es-schedule-scenario"><summary>{simpleVenue?"Practice plans":"Schedule plans"} · {plan.name}</summary>
         <label>Scenario<select value={plan.id} onChange={e=>{setPlanId(e.target.value);if(eventId)keepRehearsalPreferences(eventId,{plan:e.target.value,minutes:undefined,rest:undefined,divisionTiming:undefined});setMove(null);setRenaming(false);setRemoving(false);setError("");setMessage("");setPreviewError("");}}>{book.plans.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <div className="es-schedule-actions">
           <button type="button" className="es-secondary" onClick={duplicate} disabled={book.plans.length>=MAX_SCENARIOS}>Duplicate</button>
@@ -180,7 +189,8 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         </form>}
       </details>
       {comparing&&book.plans.length>1&&<ScenarioCompare plans={book.plans} divisions={draft.divisions}/>}
-      <section className="es-schedule-panel" aria-label="Whole-event schedule">
+      <SchedulePractice collapsed={simpleVenue}>
+        <section className="es-schedule-panel" aria-label="Whole-event schedule">
         <div><h2>Plan your schedule</h2>
           <p>Check whether all divisions fit on your courts. Uses expected entries. Nothing goes live.</p></div>
         <form className="es-court-preview-form" key={plan.id+JSON.stringify(plan.timing)} onChange={e=>{
@@ -217,6 +227,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
           {previewError.includes("supported expected field")||previewError.includes("too many fixtures")?<button type="button" className="es-secondary" disabled={dirty} onClick={()=>onRehearse(plan.id)}>Adjust preview inputs</button>:null}
         </div>}
       </section>
+      </SchedulePractice>
       {saveError&&<p className="es-error" role="alert">{saveError}</p>}
       {error&&<p className="es-error" role="alert" tabIndex={-1} ref={boardFeedback}>{error}</p>}
       {message&&<div className="es-schedule-move-result"><p className="es-message" role="status" tabIndex={-1} ref={error?undefined:boardFeedback}>{message}</p>
@@ -227,7 +238,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
       </details>
       {view==="estimate"&&<EventTiming key={JSON.stringify([plan,draft.date,draft.divisions,draft.timezone])} draft={draft} plan={plan} eventId={eventId} published={published}
         onApply={next=>{update(()=>next);setMessage("Suggested days and timing added. Existing match pins and reservations are unchanged.");}}/>}
-      {view==="courts"&&<CourtSetup key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
+      {!simpleVenue&&view==="courts"&&<CourtSetup key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
       {view==="divisions"&&<DivisionSetup key={plan.id} plan={plan} divisions={draft.divisions} update={update}/>}
       {view==="board"&&(draw.matches.length>0||plan.placements.length>0)&&<details className="es-schedule-panel">
         <summary>Round-robin draft placements</summary>
@@ -298,7 +309,7 @@ function timeFields(start:number,end:number,required=false) {
 }
 type Update=(change:(plan:Plan)=>Plan)=>void;
 
-function CourtSetup({plan,day,setDay,eventDate,timezone,update,matches}:{plan:Plan;day:string;setDay:(date:string)=>void;eventDate:string;timezone:string;update:Update;matches:DrawMatch[]}) {
+function CourtSetup({plan,day,setDay,eventDate,timezone,update,matches,compact=false}:{compact?:boolean;plan:Plan;day:string;setDay:(date:string)=>void;eventDate:string;timezone:string;update:Update;matches:DrawMatch[]}) {
   const [error,setError]=useState("");
   function addDay(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -343,7 +354,7 @@ function CourtSetup({plan,day,setDay,eventDate,timezone,update,matches}:{plan:Pl
     {error&&<p className="es-blank" role="status">{error}</p>}
     {day&&<><div className="es-schedule-hours">{plan.courts.map(c=>{
       const hours=plan.windows.find(w=>w.date===day&&w.court===c.id);
-      return <form key={[day,c.id,c.name,hours?.start,hours?.end].join(":")} onSubmit={e=>{
+      const form=<form key={[day,c.id,c.name,hours?.start,hours?.end].join(":")} onSubmit={e=>{
         e.preventDefault();const data=new FormData(e.currentTarget);
         const name=String(data.get("court")??"").trim(),{start,end}=readTimes(data,0,1440);
         if(!name||plan.courts.some(x=>x.id!==c.id&&x.name.toLowerCase()===name.toLowerCase())){setError("Choose a unique court name.");return;}
@@ -352,13 +363,16 @@ function CourtSetup({plan,day,setDay,eventDate,timezone,update,matches}:{plan:Pl
           windows:hours?p.windows.map(w=>w.date===day&&w.court===c.id?{...w,start,end}:w):p.windows}));
       }}><label>Court name<input name="court" required defaultValue={c.name} maxLength={40}/></label>
         {hours?timeFields(hours.start,hours.end,true):<span className="es-pill">Closed</span>}
-        <button type="submit" className="es-secondary">Apply</button>
+        <button type="submit" className="es-secondary">{compact?"Save court details":"Apply"}</button>
         <button type="button" className="es-back" onClick={()=>{setError("");update(p=>({...p,windows:hours?p.windows.filter(w=>w.date!==day||w.court!==c.id):[...p.windows,{date:day,court:c.id,start:540,end:1020}]}));}}>{hours?"Close court":"Reopen court"}</button>
         <button type="button" className="es-back" onClick={()=>{
           if(plan.placements.some(p=>p.court===c.id)||plan.bookings.some(b=>b.court===c.id)){setError("Move or remove the slots and reservations on this court first.");return;}
           setError("");update(p=>({...p,courts:p.courts.filter(x=>x.id!==c.id),windows:p.windows.filter(w=>w.court!==c.id)}));
         }}>Remove court</button>
       </form>;
+      return compact?<details key={c.id} className="es-venue-court">
+        <summary><strong>{c.name}</strong><span>{hours?timeText(hours.start)+"–"+timeText(hours.end):"Closed"}</span></summary>{form}
+      </details>:form;
     })}</div><button type="button" className="es-back" onClick={removeDay}>Remove {displayDate(day)}</button>
     <details className="es-schedule-unplaced"><summary>Reserve court time</summary>
       <p>Block time for a final, clinic, warm-up or venue break. Reservations stay fixed when you generate.</p>

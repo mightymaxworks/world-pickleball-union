@@ -43,6 +43,15 @@ try{
  await role("Organiser","Test Organiser");
  await page.goto(base+"/event-studio");
  await page.getByRole("button",{name:/Solo Test Cup/}).click();
+ const studioApi=base+"/api/event-studio";
+ const {events}=await (await page.request.get(studioApi)).json();
+ const fixture=events.find(event=>event.draft.title==="Solo Test Cup");
+ const venueApi=studioApi+"/schedule";
+ const {book,revision}=await (await page.request.get(venueApi+"?event="+fixture.id)).json();
+ // Leave room for the rehearsed delay and the knockout on the same day.
+ for(const plan of book.plans)for(const window of plan.windows)window.end=22*60;
+ const planned=await page.request.post(venueApi,{headers:{Origin:base},data:{event:fixture.id,revision,book}});
+ assert.equal(planned.status(),200,await planned.text());
  const rehearsalWrites=[];
  const watchRehearsal=r=>{if(!["GET","HEAD","OPTIONS"].includes(r.method())&&new URL(r.url()).pathname.startsWith("/api/"))rehearsalWrites.push(r.url());};
  page.on("request",watchRehearsal);
@@ -132,7 +141,9 @@ try{
  await view("Overview","home");
  await page.getByRole("button",{name:"Open courts",exact:true}).click();
  await page.getByText("Assign courts",{exact:true}).first().click();
- await button("Generate court schedule").click();
+ await button("Preview court assignments").click();
+ await page.getByRole("region",{name:"Schedule preview",exact:true}).waitFor();
+ await button("Save court assignments").click();
  const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
  const courts=timeline.getByRole("combobox",{name:"Court",exact:true});
  if(width<=640){
@@ -252,7 +263,10 @@ try{
  await page.getByRole("checkbox",{name:/checked the qualifiers/}).check();
  await button("Confirm and lock draw").click();
  await page.getByText("Official draw",{exact:true}).waitFor();
- await button("Schedule knockout").click();
+ await button("Preview court assignments").click();
+ await page.getByRole("region",{name:"Schedule preview"}).waitFor();
+ await button("Save court assignments").click();
+ await page.getByText("Court times saved. The match list is up to date.",{exact:true}).waitFor();
  await view("Overview","home");
  await scoreNext(5);
  await button("Review results").click();
@@ -286,5 +300,5 @@ try{
    assert.ok(!headers.referer,"Private entry requests must not include a referrer");
  }
  console.log("Solo roles, private previews, confirmed live court changes, tournament UI, corrections and Passport discovery passed at",width);
-}catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(0,2000)).catch(()=>null));process.exitCode=1;}
+}catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(-5500)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}
