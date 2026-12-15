@@ -75,7 +75,7 @@ export async function verifyManagedHandicap({request,signIn,query,host,event,div
   await act("publish",{confirmed:true});
   const result=(await request("/events/"+event.slug+"/results/"+division.id)).data;
   assert.match(result,/Organiser-verified results/);
-  assert.match(result,/Plays to 15, win by two/);
+  assert.match(result.replaceAll("<!-- -->",""),/Plays to 15, win by two/);
   assert.match(await get({...args,view:"export",file:"csv"}),/Side A starting score,Side B starting score,Game target/);
   const {closeout}=await get({view:"event-closeout"});
   assert.equal(closeout.status,"ready");
