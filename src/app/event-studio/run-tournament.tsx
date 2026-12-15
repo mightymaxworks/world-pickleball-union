@@ -39,7 +39,7 @@ import PoolCardHeading from "./pool-card-heading";
 import PoolStandingsSummary from "./pool-standings-summary";
 import WorkspacePanel from "./workspace-panel";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
-import { formatClock, lastSlotEnd, knockoutMatches, checkLiveKnockout, liveKnockoutQualifiers, livePoolTables, poolName, type LiveDrawMode } from "@/lib/tournaments/live-pools";
+import { formatClock, lastSlotEnd, knockoutMatches, checkLiveKnockout, liveKnockoutQualifiers, livePoolCounts, livePoolTables, poolName, suggestedLivePoolCount, type LiveDrawMode } from "@/lib/tournaments/live-pools";
 
 const standaloneName=(format:StandaloneFormat)=>format==="double-elimination"?"Double elimination":"Single elimination";
 type Run=NonNullable<Awaited<ReturnType<typeof runWorkspace>>>;
@@ -56,6 +56,7 @@ function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
   const entrants=run.entrantKind==="singles"?"players":"pairs";
   const [ids,setIds]=useState(run.state.checkedIn.filter(id=>run.candidates.some(p=>p.id===id)));
   const [advance,setAdvance]=useState<1|2>(2);
+  const [poolCount,setPoolCount]=useState<number>();
   const [seeds,setSeeds]=useState<string[]>([]);
   const seedOrder=seeds.length===ids.length&&seeds.every(id=>ids.includes(id))?seeds:ids;
   function moveSeed(index:number,delta:number){
@@ -64,6 +65,9 @@ function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
   }
   const dirty=JSON.stringify(ids)!==JSON.stringify(run.state.checkedIn);
   const ready=!dirty&&ids.length>=run.minPairs&&ids.length<=run.maxPairs&&run.registrationClosed&&!run.activeOffers;
+  const counts=run.poolFormat?livePoolCounts(ids.length):[];
+  const suggested=suggestedLivePoolCount(ids.length);
+  const chosen=poolCount!==undefined&&counts.includes(poolCount)?poolCount:suggested;
   return <section className="es-run-card">
     <div className="es-run-section-head"><div><p className="es-kicker">01 · Check-in</p><h2>Check in your {entrants}</h2></div>
       <span className="es-pill">{ids.length} of {run.candidates.length} selected</span></div>
@@ -80,11 +84,18 @@ function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
           <button type="button" className="es-secondary" disabled={busy||index===seedOrder.length-1} onClick={()=>moveSeed(index,1)} aria-label={"Move seed "+(index+1)+" down"}>Move down</button></div>
       </li>)}</ol>
     </details>}
-    {run.poolFormat&&<label>Who advances?<select value={advance} onChange={e=>setAdvance(e.target.value==="1"?1:2)}><option value={2}>Top two per pool</option><option value={1}>Pool winners only</option></select></label>}
+    {run.poolFormat&&<fieldset className="es-fields" disabled={busy}>
+      <legend>Pool draw</legend>
+      {counts.length>0&&<><label>Number of pools<select value={chosen} onChange={e=>setPoolCount(Number(e.target.value))}>
+        {counts.map(count=><option key={count} value={count}>{count}{count===suggested?" (suggested)":""}</option>)}
+      </select></label>
+      <p>{Array.from({length:chosen},(_,i)=>Math.floor(ids.length/chosen)+(i<ids.length%chosen?1:0)).join(", ")} {entrants} across {chosen} pools.</p></>}
+      <label>Who advances?<select value={advance} onChange={e=>setAdvance(e.target.value==="1"?1:2)}><option value={2}>Top two per pool</option><option value={1}>Pool winners only</option></select></label>
+    </fieldset>}
     <div className="es-reg-actions">
       <button className="es-secondary" type="button" disabled={busy||!dirty} onClick={()=>send({action:"check-in",ids})}>Save check-in</button>
       <button className="es-primary" type="button" disabled={busy||!ready} onClick={()=>{
-        if(window.confirm("Lock these "+ids.length+" "+entrants+" and create the "+(run.poolFormat?"pools":"draw")+"? The roster can’t be edited afterwards."))send({action:"lock",...(run.poolFormat?{advance}:run.format?{seedOrder,confirmed:true}:{})});
+        if(window.confirm("Lock these "+ids.length+" "+entrants+" and create "+(run.poolFormat?chosen+" pools":"the draw")+"? The roster can’t be edited afterwards."))send({action:"lock",...(run.poolFormat?{advance,poolCount:chosen}:run.format?{seedOrder,confirmed:true}:{})});
       }}>{run.poolFormat?"Lock roster and create pools":"Lock roster and generate draw"}</button>
     </div>
     <p className="es-comp-help">{dirty?"Save your check-in changes first.":ids.length<run.minPairs?"At least "+run.minPairs+" checked-in "+entrants+" are needed.":

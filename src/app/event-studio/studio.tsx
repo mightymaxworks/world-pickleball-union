@@ -35,6 +35,7 @@ import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePos
 import Competition, { CompetitionStatus, DivisionDrawFormat, divisionFormatPatch, EventDetails } from "./competition";
 
 type TeamFormat=import("@/lib/team-events/tournament").TeamFormat;
+type TeamPoolCount=import("@/lib/team-events/tournament").TeamPoolCount;
 const PrivateTeamSetup=dynamic(()=>import("./private-team-setup"));
 const PrivateTeamCourts=dynamic(()=>import("./private-team-courts"));
 const TeamRehearsal=dynamic(()=>import("./team-rehearsal-hub"),{loading:()=> <p className="es-message" role="status">Opening team rehearsal…</p>});
@@ -68,6 +69,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [rehearsal,setRehearsal]=useState(false);
   const [teamNames,setTeamNames]=useState<string[]>();
   const [teamFormat,setTeamFormat]=useState<TeamFormat>();
+  const [teamPoolCount,setTeamPoolCount]=useState<TeamPoolCount>();
   const [teamRules,setTeamRules]=useState<TeamRules>();
   const [teamRehearsal,setTeamRehearsal]=useState<"never"|"open"|"closed">("never");
   const [courtImpact,setCourtImpact]=useState<CourtImpact>();
@@ -173,7 +175,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function resetWorkspace(){
     setEntryWorkspace(undefined);setEntryTarget(undefined);setGuideDivision("");
-    setTeamRules(undefined);setTeamNames(undefined);setTeamFormat(undefined);setTeamRehearsal("never");setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
+    setTeamRules(undefined);setTeamNames(undefined);setTeamFormat(undefined);setTeamPoolCount(undefined);setTeamRehearsal("never");setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
     setAllLiveCourts(false);setAllPracticeCourts(false);setSchedulePreview(undefined);setEditingDrawFormat(undefined);
     setCourtImpact(undefined);setShowCourtImpact(false);setCourtFocus(false);setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);setNewton(false);setSettings(false);setLiveDrawStages({});setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
   }
@@ -670,9 +672,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         view={integrated&&mode==="rehearse"?"rehearse":mode==="live"&&workspaceView==="home"?"liveOverview":workspaceView==="entries"?"players":workspaceView==="draw"?"draw":workspaceView==="results"?"results":"overview"}
         onSetup={()=>{chooseMode("prepare");chooseView("home");}} onChanged={()=>setTeamRefresh(n=>n+1)}
         onPlayers={()=>chooseView("entries")} onDraw={()=>chooseView("draw")} onResults={()=>chooseView("results")}
-        onRehearse={(rules,format,names)=>{
+        onRehearse={(rules,format,names,count)=>{
           if(scheduleDirty){chooseMode("rehearse");return;}
-          setTeamRules(rules);setTeamFormat(format);setTeamNames(names);setTeamRehearsal("open");chooseMode("rehearse");chooseView("home");
+          setTeamRules(rules);setTeamFormat(format);setTeamNames(names);setTeamPoolCount(count);setTeamRehearsal("open");chooseMode("rehearse");chooseView("home");
         }}/>}
     {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="home"&&<div className="es-connected-columns es-launch-overview">
       <section className="es-connected-surface"><h1 ref={overviewHeading} tabIndex={-1}>Overview</h1>
@@ -725,7 +727,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         {teamRehearsal==="closed"?"Resume team event rehearsal":"Try team event rehearsal"}
       </button>
     </div>}
-    {teamRehearsal!=="never"&&<div hidden={!teamPractice}><TeamRehearsal key={current.id+JSON.stringify([teamRules,teamFormat,teamNames])} rules={teamRules} format={teamFormat} names={teamNames} view={workspaceView} onView={chooseView}
+    {teamRehearsal!=="never"&&<div hidden={!teamPractice}><TeamRehearsal key={current.id+JSON.stringify([teamRules,teamFormat,teamNames,teamPoolCount])} rules={teamRules} format={teamFormat} names={teamNames} poolCount={teamPoolCount} view={workspaceView} onView={chooseView}
       onExit={()=>{setTeamRehearsal("closed");chooseView("home");}}/></div>}
     {practiceStarted&&<div id={rehearsalNeedsSetup?"es-rehearsal-setup":undefined} tabIndex={rehearsalNeedsSetup?-1:undefined} hidden={!practiceVisible||rehearsalCopyOpen||teamPractice}><RehearsalWorkspace scoreRequestRef={rehearsalScore} key={current.id+":"+(schedulePreview?.version??0)} initialPlan={schedulePreview?.plan} initialPreview={schedulePreview?.initial} draft={draft} event={!dirty?current:undefined}
       onSaveEvent={()=>void save("save")} savingEvent={busy||savingDraft} eventError={draftSaveError||error}

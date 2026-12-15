@@ -18,7 +18,7 @@ import { timeMinutes, timeText, parseScheduleBook } from "../scheduling/planner.
 import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
 import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { isStandaloneFormat, parseMatchFormats } from "../events/competition.ts";
-import { knockoutMatches, checkLiveKnockout, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
+import { knockoutMatches, checkLiveKnockout, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
 import { parseLeagueScoring } from "./league.ts";
 import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
 import { MAX_COURT_BATCH, resolveCourt, sameScheduledCourt, courtMinutes, courtMatchLocked, checkCourtBatch, checkCourtEdit, checkGeneratedCourtSchedule, readCourtBatch, readCourtEdit, type CourtRehearsalSnapshot } from "./court-board.ts";
@@ -817,6 +817,9 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(pairs.length!==state.checkedIn.length)return fail(409,"A checked-in "+unit+" is no longer confirmed. Review check-in before locking.");
     if(pairs.length<run.minPairs||pairs.length>run.maxPairs)return fail(422,"Check in between "+run.minPairs+" and "+run.maxPairs+" confirmed "+unit+"s.");
     if(run.poolFormat&&command.advance!==undefined&&command.advance!==1&&command.advance!==2)return fail(422,"Choose one or two qualifiers per pool.");
+    const poolCount=command.poolCount;
+    if(run.poolFormat&&poolCount!==undefined&&(typeof poolCount!=="number"||!livePoolCounts(pairs.length).includes(poolCount)))
+      return fail(422,"Choose a pool count that leaves between 2 and 16 entries in each pool.");
     if(state.startingScore&&pairs.some(p=>!p.pairKind))return fail(422,"Record both players’ gender for every pair before locking starting scores.");
     state.pairs=pairs;
     if(standalone){
@@ -826,7 +829,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       state.standaloneKnockout=draw;
       state.matches=knockoutMatches(state);
     }else if(run.poolFormat){
-      state.pools=startLivePools(pairs.length,crypto.randomUUID(),command.advance===1?1:2);
+      state.pools=startLivePools(pairs.length,crypto.randomUUID(),command.advance===1?1:2,typeof poolCount==="number"?poolCount:undefined);
       state.matches=poolMatches(state.pools.groups);
     }else state.matches=circleDraw(pairs.length);
     lockIds=pairs.map(p=>p.id);

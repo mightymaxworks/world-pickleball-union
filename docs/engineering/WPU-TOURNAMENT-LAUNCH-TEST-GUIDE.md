@@ -68,6 +68,16 @@ Use a new managed, unlisted tournament with free singles and doubles, a player e
 4. Try a manual move that would put the shared player on two courts at once. The desk should reject it. Move the match to a free slot with enough rest, review, and apply. If another court cannot take the whole group, use **Rehearse across divisions** to review smaller moves. Upcoming team matches on the affected court need to be addressed in the team desk first.
 5. If a court is unavailable for future bookings, record that separately in the venue plan. This action moves existing singles and doubles bookings. Share the test event link and report any differences across roles.
 
+## Choose four pools for 13 teams
+
+Use a fresh, free, unlisted managed test event with one team division. Keep existing draws in Manshi Cup and Harbour out of this test.
+
+1. In [Event Studio](https://worldpickleball.world/event-studio), select the team division and open **Prepare → Overview → Team event setup → Change team rules**. Select **Pools + knockout**. Add 13 fictional teams under **Teams and seed order** and choose **4** under **Number of pools**.
+2. Save private team rules and reopen the event. Confirm the setup still shows four pools with one group of four and three groups of three. With fewer than eight teams, four pools should be unavailable.
+3. Choose **Rehearse these rules → Open tournament draw**. Check Pools A–D contain every team exactly once. Simulate the pool stage and create the quarterfinals. Check eight qualifiers, one winner and one runner-up per quarterfinal, and four quarterfinal ties.
+4. For live acceptance, use a fresh managed event with eligible rosters and checked-in teams. Lock the draw after reviewing the group count. Confirm the draw rules can no longer be edited, then verify all pool ties and check that the four quarterfinals match the standings.
+5. For a standard singles or doubles **Pools + knockout** division, use **Draw → Check-in → Number of pools** before **Lock roster and create pools**. Check the size preview and choose how many entrants advance from each pool. With 13 entries, the suggested three pools can be overridden with four.
+
 ## Starting scores in Open Doubles
 
 Create a managed **Open Doubles → Round robin** test. Under division settings, enable starting-score handicaps. For the women’s pair versus men’s pair matchup, give the women’s pair three points and set the target to 15. Enter three pairs covering women’s, men’s and mixed pair categories. Check in, lock, schedule, rehearse and confirm Go Live. On the assigned referee’s **My matches** page, start the handicapped game and confirm the women’s pair starts at 3, the first server starts on the right, and a game ends at 15 with a two-point lead. The head start repeats in each game of a series. Verify and publish results, then compare the result page and export before sign-off. This test does not award ranking points.

@@ -2,7 +2,7 @@ import {isManagedPilotEvent} from "@/lib/events/tournament-test-event";
 import OfficialMatchControls,{OfficialScoreReview} from "./official-match-controls";
 import {useState} from "react";
 import {slotName} from "@/lib/team-events/fixture";
-import {stageLabels,teamFormats} from "@/lib/team-events/tournament";
+import {nextTeamRound,stageLabels,teamFormats} from "@/lib/team-events/tournament";
 import {outcomeText,outcomeWinner} from "@/lib/tournaments/round-robin";
 import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
@@ -129,10 +129,10 @@ export default function PrivateTeamDesk({event,run,busy,send,resultsOnly=false,o
         })()}
       </>}
     </>:<>
-      {currentDone&&!run.champion&&run.format!=="round-robin"&&run.phase!=="final"&&(confirm==="advance"?<div className="es-fields">
+      {currentDone&&!run.champion&&run.format!=="round-robin"&&run.phase!=="final"&&run.phase!=="registration"&&(confirm==="advance"?<div className="es-fields">
         <p>All ties in this stage are verified. Review the results before creating the next round.</p>
         <div className="es-reg-actions"><button type="button" className="es-secondary" onClick={()=>setConfirm(undefined)}>Cancel</button>
-          <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("advance",{},"Next round created.").then(ok=>{if(ok)setConfirm(undefined);})}>Create {run.phase==="semi"?"final":run.phase==="round-of-16"?"quarterfinals":"semifinals"}</button></div>
+          <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("advance",{},"Next round created.").then(ok=>{if(ok)setConfirm(undefined);})}>Create {nextTeamRound(run.phase,run.poolCount)}</button></div>
       </div>:<button className="es-primary" type="button" onClick={()=>setConfirm("advance")}>Review next round</button>)}
       <ul className="es-team-list">{current.map(f=><li key={f.id}><h4>{f.teams.join(" vs ")}</h4>
         <p>{f.verified?"Verified":f.lineupsLocked?"Lineups locked":"Waiting for lineups"}</p>

@@ -30,7 +30,7 @@ export function buildTeamResult(run:PrivateRun,meta:Pick<TeamResultEdition,"revi
   }
   const format=t.format??run.format??"pools-knockout";
   return {...meta,eventDate:run.eventDate,format,champion:winner.name,ties,
-    standings:competitionPools(format).map(pool=>({pool,rows:standings(t,pool).map(({team,played,wins,points})=>({team:team.name,played,wins,points}))}))};
+    standings:competitionPools(format,t.groups).map(pool=>({pool,rows:standings(t,pool).map(({team,played,wins,points})=>({team:team.name,played,wins,points}))}))};
 }
 
 function csvCell(value:string|number){

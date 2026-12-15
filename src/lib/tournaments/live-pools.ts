@@ -23,8 +23,11 @@ export function poolMatches(groups:number[][]):Match[] {
   return groups.flatMap((g,pool)=>circleDraw(g.length,2).map(m=>({...m,id:"pool-"+pool+"-"+m.id,pool,a:g[m.a],b:g[m.b]})))
     .sort((a,b)=>a.round-b.round||a.pool-b.pool);
 }
-export function startLivePools(size:number,seed:string,advance:1|2):LivePools {
-  const ordered=seedPools(Array.from({length:size},(_,i)=>i),Math.max(2,defaultPoolCount(size)),"pots",seed);
+export const suggestedLivePoolCount=(size:number)=>Math.max(2,defaultPoolCount(size));
+export const livePoolCounts=(size:number)=>Array.from({length:Math.max(0,Math.floor(size/2)-1)},(_,i)=>i+2)
+  .filter(count=>Math.ceil(size/count)<=16);
+export function startLivePools(size:number,seed:string,advance:1|2,count=suggestedLivePoolCount(size)):LivePools {
+  const ordered=seedPools(Array.from({length:size},(_,i)=>i),count,"pots",seed);
   return {groups:ordered,advance,seed};
 }
 export function moveLivePool(state:RunState,from:number,to:number,pair:number,swap?:number):RunState|null {
