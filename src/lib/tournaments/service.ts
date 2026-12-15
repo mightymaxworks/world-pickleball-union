@@ -502,8 +502,11 @@ export async function applyEventCourtPlan(account:string,event:string,command:Re
 
 export async function changeEventCourtDelay(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean){
   const {anchor,minutes,preview,confirmed,receipt,destination}=command;
-  if(typeof anchor!=="string"||anchor.length>117||typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<1||minutes>180)
-    return fail(400,"Choose an upcoming match and a delay of 1 to 180 minutes.");
+  const relocate=command.relocate===true;
+  if(relocate&&!isManagedPilotEvent(event))
+    return fail(404,"Court recovery is available in managed test tournaments.");
+  if(typeof anchor!=="string"||anchor.length>117||typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<(relocate?0:1)||minutes>180)
+    return fail(400,relocate?"Choose an upcoming match and a start up to 180 minutes later.":"Choose an upcoming match and a delay of 1 to 180 minutes.");
   if(destination!==undefined&&(typeof destination!=="string"||!destination||destination.length>40))
     return fail(400,"Choose a court on this event’s schedule.");
   if(preview!==true&&(confirmed!==true||typeof receipt!=="string"||!/^([a-f0-9]{64})$/.test(receipt)))
@@ -532,6 +535,9 @@ export async function changeEventCourtDelay(account:string,event:string,command:
   const start=timeMinutes(first.time);
   const current=venueMinute(new Date().toISOString(),originDivision.timezone);
   const sameCourt=(name:string)=>sameScheduledCourt(plan,originCourt,{court:name});
+  if(relocate&&!plan)return fail(422,"Save venue hours in Prepare → Courts before moving bookings off a court.");
+  if(relocate&&team.bookings.some(b=>b.date===day&&b.status==="scheduled"&&sameScheduledCourt(plan,originCourt,b)&&b.start>=start))
+    return fail(preview===true?422:409,"This court also has upcoming team matches. Move their bookings from the team division before reviewing these matches.");
   const affected=all.flatMap(r=>r.state.matches.filter(m=>(m.date??r.day)===day&&m.time&&m.court&&sameScheduledCourt(plan,originCourt,m)&&timeMinutes(m.time)>=start).map(m=>({r,m})));
   if(affected.length>MAX_COURT_BATCH)return fail(422,"This delay affects too many matches. Choose a later starting match.");
   if(affected.some(({r,m})=>!inScope.has(r.division)||courtMatchLocked(r.state,m)))
@@ -575,6 +581,21 @@ export async function changeEventCourtDelay(account:string,event:string,command:
       ...(!onOriginalCourt?{beforeCourt:m.court!,afterCourt:targetCourt}:{})}))
       .sort((a,b)=>a.before.localeCompare(b.before)||a.id.localeCompare(b.id));
     const afterBookings=revised.flatMap(r=>divisionBookings(r.division,r.day,r.state,live.players,plan));
+    if(relocate&&current?.date===day){
+      const affectedKeys=new Set(changes.map(change=>change.id));
+      const moved=afterBookings.filter(b=>affectedKeys.has(b.division+":"+b.id));
+      for(const playing of [...live.bookings,...team.bookings]){
+        if(playing.date!==day||playing.status!=="playing")continue;
+        const run=all.find(r=>r.division===playing.division);
+        const match=run?.state.matches.find(m=>m.id===playing.id);
+        const finish=match?.estimatedFinishAt??(match?.startedAt&&playing.minutes
+          ?new Date(Date.parse(match.startedAt)+playing.minutes*60000).toISOString():undefined);
+        const end=finish&&venueMinute(new Date(Math.ceil(Date.parse(finish)/60000)*60000).toISOString(),originDivision.timezone);
+        if(moved.some(b=>participantOverlap(b.players,playing.players)&&
+          (!end||end.date!==day||end.minute<=current.minute||b.start<end.minute+Math.max(b.rest,playing.rest))))
+          return {issue:"A player is still in play or needs more rest. Update the finish estimate or wait for their match to finish."} as const;
+      }
+    }
     const processes=[];
     for(const [division,moves] of byDivision){
       const r=all.find(x=>x.division===division)!;
@@ -588,16 +609,34 @@ export async function changeEventCourtDelay(account:string,event:string,command:
       if(issue)return {issue} as const;
       processes.push({division,revision:r.revision,state:final.state});
     }
-    const fingerprint=createHash("sha256").update(JSON.stringify([account,event,anchor,offset,targetCourt,eventRevision,planRevision,live.guard,useTeam,team.revision,changes])).digest("hex");
+    const fingerprint=courtDigest([account,event,anchor,offset,targetCourt,eventRevision,planRevision,live.guard,useTeam,team.revision,changes,...(relocate?["relocate"]:[])]);
     return {review:{receipt:fingerprint,changes,option:{minutes:offset,court:targetCourt,firstTime:changes[0].after,
       kind:onOriginalCourt?"same-court" as const:"other-court" as const}},processes:processes.map(p=>({...p,
-      detail:{kind:"event-court-delay",day,court,toCourt:targetCourt,minutes:offset,receipt:fingerprint,changes:changes.filter(c=>c.division===p.division),
+      detail:{kind:relocate?"event-court-relocate":"event-court-delay",day,court,toCourt:targetCourt,minutes:offset,receipt:fingerprint,changes:changes.filter(c=>c.division===p.division),
         notices:affected.filter(({r})=>r.division===p.division).map(({r,m})=>({match:m.id,entries:[m.a,m.b].flatMap(i=>r.state.pairs[i]?.id?[r.state.pairs[i].id]:[]),
           before:{date:day,court,time:m.time},after:{date:day,court:targetCourt,time:byDivision.get(p.division)?.get(m.id)}}))}}))};
   }
+  if(relocate&&preview===true&&destination===undefined){
+    const checkedCourts=otherCourts.slice(0,6);
+    if(!checkedCourts.length)return fail(422,"There are no other courts open on this event day.");
+    let issue="";
+    // Keep the first match as close to its original time as possible.
+    for(const extra of [0,5,10,15,30,45,60,90,120,180]){
+      if(minutes+extra>180)break;
+      for(const target of checkedCourts){
+        const candidate=evaluate(minutes+extra,target);
+        if("review" in candidate&&candidate.review)return {ok:true as const,preview:candidate.review};
+        if("issue" in candidate)issue||=candidate.issue??"";
+      }
+    }
+    return fail(422,"No checked court could take every affected match. "+issue+" Move bookings individually in Rehearse across divisions.");
+  }
+  if(relocate&&sameCourt(requestedCourt))
+    return fail(preview===true?422:409,"Choose a different court for these matches.");
   const result=evaluate(minutes,requestedCourt);
   if("issue" in result){
     if(preview!==true)return fail(409,"This delay is no longer available. Preview the current schedule again.");
+    if(relocate)return fail(422,result.issue!);
     const alternatives=[];
     // Bound the search for courtside responsiveness. Never offer a start earlier than requested.
     for(const extra of [1,2,3,4,5,10,15,20,30,45,60]){

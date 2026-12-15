@@ -157,7 +157,7 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   const singles={...newDivision("singles",randomUUID(),[]),format:"round-robin",capacity:8};
   const doubles={...newDivision("mixed",randomUUID(),[]),format:"pools",capacity:8};
   const {data:{event:multi}}=await create({...draft,title:"Multi-format organiser pilot",divisions:[singles,doubles]});
-  await verifyManagedFormats({request,signIn,query,host,event:multi,singles,doubles});
+  await verifyManagedFormats({request,signIn,query,host,event:multi,singles,doubles,base});
   const bracket={...newDivision("singles",randomUUID(),[]),format:"single-elimination",capacity:8};
   const {data:{event:knockout}}=await create({...draft,title:"Managed Knockout Trial",divisions:[bracket]});
   await verifyManagedBracket({request,signIn,query,host,event:knockout,division:bracket});

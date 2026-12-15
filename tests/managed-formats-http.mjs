@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function verifyManagedFormats({request,signIn,query,host,event,singles,doubles}){
+export async function verifyManagedFormats({request,signIn,query,host,event,singles,doubles,base}){
   const cookie=host.cookie,studio="/api/event-studio";
   await request(studio,{cookie,body:{action:"publish",id:event.id,revision:event.revision}});
   const registration=(division)=>({event:event.id,division:division.id});
@@ -48,12 +48,98 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
   }
   await s.act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
   await d.act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]},422);
-  await d.act("schedule",{start:"09:00",minutes:20,courts:["Court 2"]},422);
+  const conflict=await d.act("schedule",{start:"09:00",minutes:20,courts:["Court 2"]},422);
+  assert.match(conflict.error,/player|rest/i);
   await d.act("schedule",{start:"12:00",minutes:20,courts:["Court 1"]});
+  const day=event.draft.date;
+  const courts=["Court 1","Court 2"].map((name,i)=>({id:"court-"+(i+1),name}));
+  const plan={id:"live",name:"Fictional court recovery",days:[day],courts,
+    windows:courts.map(c=>({date:day,court:c.id,start:480,end:1200})),bookings:[],rules:[],placements:[]};
+  const saveVenue=revision=>request(studio+"/schedule",{cookie,body:{event:event.id,eventRevision:event.revision,revision,book:{plans:[plan]}}});
+  await saveVenue(0);
   const {readiness}=await get({view:"launch"});
   await request(runApi,{cookie,body:{event:event.id,action:"save-rehearsal",basis:readiness.basis,steps:["draw","courts","score"]}});
   const saved=(await get({view:"launch"})).readiness;
   await request(runApi,{cookie,body:{event:event.id,action:"confirm-launch",basis:saved.basis,launchBasis:saved.launchBasis,confirmed:true}});
+  const referee=await signIn("venue-recovery-referee","Court Recovery Official",115);
+  const [official]=await query(`SELECT public_player_code AS code FROM wpu_player_profiles p JOIN wpu_accounts a ON a.person_id=p.person_id
+    JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized='venue-recovery-referee@solo.wpu.test'`);
+  const refereeMatch=s.run.state.matches.find(m=>m.time==="09:20").id;
+  await s.act("official-assign",{match:refereeMatch,playerCode:official.code});
+  const assignment=async()=>(await request(studio+"/official",{cookie:referee.cookie})).data.fixtures.find(f=>f.id===refereeMatch);
+  assert.equal((await assignment()).court,"Court 1");
+  const RealDate=globalThis.Date;
+  const VenueDate=class extends RealDate{
+    constructor(...args){super(...(args.length?args:[day+"T09:00:00+08:00"]));}
+    static now(){return RealDate.parse(day+"T09:00:00+08:00");}
+  };
+  globalThis.Date=VenueDate;
+  try{
+    await s.act("start-match",{match:s.run.state.matches[0].id});
+    await request(runApi,{cookie,body:{event:event.id,action:"event-court-estimate",
+      id:singles.id+":"+s.run.state.matches[0].id,revision:s.run.revision,minutes:40}});
+  }finally{globalThis.Date=RealDate;}
+  const board=async()=>(await get({view:"schedule"})).matches;
+  const before=await board();
+  const started=before.find(m=>m.state==="In play");
+  assert.ok(started);
+  const anchor=before.find(m=>m.division===singles.id&&m.movable);
+  const body={event:event.id,action:"event-court-delay",anchor:anchor.id,minutes:0,relocate:true};
+  const recover=(extra,status=200)=>request(runApi,{cookie,status,body:{...body,...extra}});
+  await recover({anchor:started.id,preview:true},422);
+  globalThis.Date=VenueDate;
+  try{
+    const {data:{preview:later}}=await recover({preview:true});
+    assert.ok(later.option.firstTime>="09:40","A late match must finish before its players can be moved to another court.");
+  }finally{globalThis.Date=RealDate;}
+  const {data:{preview}}=await recover({preview:true});
+  assert.equal(preview.option.court,"Court 2");
+  assert.equal(preview.option.minutes,0);
+  assert.deepEqual(new Set(preview.changes.map(m=>m.division)),new Set([singles.id,doubles.id]));
+  assert.ok(preview.changes.every(m=>m.before===m.after&&m.beforeCourt==="Court 1"&&m.afterCourt==="Court 2"));
+  assert.deepEqual(await board(),before);
+  if(process.env.WPU_QA_ORGANISER_SIGNIN_BROWSER==="1"){
+    const {chromium}=await import("playwright");
+    const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+    try{
+      const page=await browser.newPage({viewport:{width:390,height:900}});
+      const split=cookie.indexOf("=");
+      await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
+      await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"}));
+      await page.getByLabel("View",{exact:true}).selectOption("courts");
+      await page.getByRole("button",{name:"All divisions",exact:true}).click();
+      const court=page.getByRole("article",{name:"Court 1",exact:true});
+      await court.getByRole("button",{name:"Running late?",exact:true}).click();
+      await page.getByRole("button",{name:"Court unavailable? Move matches",exact:true}).press("Enter");
+      await page.getByRole("button",{name:"Find another court",exact:true}).press("Enter");
+      const review=page.getByRole("region",{name:"Matches that will move"});
+      await review.getByText(/First match at 09:20/).waitFor();
+      assert.equal(await review.evaluate(node=>node===document.activeElement),true);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      await page.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
+    }finally{await browser.close();}
+    assert.deepEqual(await board(),before);
+  }
+  const confirm={confirmed:true,destination:"Court 2",receipt:preview.receipt};
+  await recover({...confirm,destination:"Court 1"},409);
+  await saveVenue(1);
+  await recover(confirm,409);
+  assert.deepEqual(await board(),before);
+  const {data:{preview:fresh}}=await recover({preview:true});
+  await recover({...confirm,receipt:fresh.receipt});
+  await recover({...confirm,receipt:fresh.receipt},409);
+  const revised=await board();
+  assert.equal((await assignment()).court,"Court 2");
+  assert.deepEqual(revised.find(m=>m.id===started.id),{...started,revision:started.revision+1});
+  assert.ok(fresh.changes.every(change=>revised.some(m=>m.id===change.id&&m.court==="Court 2"&&m.time===change.after)));
+  const publicCourts=(await request("/events/"+event.slug+"?view=courts")).data;
+  assert.match(publicCourts,/Court 2/);
+  assert.match(publicCourts,/09:20/);
+  const publicEntry=(await request("/passport/entries",{cookie:players[0].cookie})).data;
+  assert.match(publicEntry,/Court 2/);
+  console.log("Managed venue recovery moved upcoming matches across both divisions, preserved the match in play, and rejected stale confirmations.");
+  // Refresh the match revisions after the event-wide recovery.
+  const recoveredSingles=await desk(singles,"singles"), recoveredDoubles=await desk(doubles,"doubles");
   const score=async x=>{
     for(;;){
       const match=x.run.state.matches.find(m=>!m.outcome&&m.a>=0&&m.b>=0);
@@ -61,15 +147,15 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
       await x.act("score",{match:match.id,outcome:{kind:"score",a:11,b:4}});
     }
   };
-  await score(s);
-  await s.act("publish",{confirmed:true});
+  await score(recoveredSingles);
+  await recoveredSingles.act("publish",{confirmed:true});
   assert.equal((await guide(singles)).anotherDivisionBlocked,true);
-  await score(d);
+  await score(recoveredDoubles);
   assert.equal((await guide(doubles)).awaitingKnockout,true);
-  await d.act("lock-knockout",{confirmed:true});
-  await d.act("schedule",{stage:"knockout",start:"15:00",minutes:20,courts:["Court 1"]});
-  await score(d);
-  await d.act("publish",{confirmed:true});
+  await recoveredDoubles.act("lock-knockout",{confirmed:true});
+  await recoveredDoubles.act("schedule",{stage:"knockout",start:"15:00",minutes:20,courts:["Court 1"]});
+  await score(recoveredDoubles);
+  await recoveredDoubles.act("publish",{confirmed:true});
   const {closeout}=await get({view:"event-closeout"});
   assert.equal(closeout.status,"ready");
   await request(runApi,{cookie,body:{event:event.id,action:"sign-event-closeout",basis:closeout.basis,confirmed:true}});

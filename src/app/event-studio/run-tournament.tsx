@@ -768,7 +768,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,integrated,canSeed
     const timer=window.setInterval(()=>{if(!document.hidden)void refresh();},12000);
     return ()=>{abort.abort();window.clearInterval(timer);};
   },[event,reload]);
-  async function sendDelay(minutes:number,review?:DelayReview){
+  async function sendDelay(minutes:number,relocate:boolean,review?:DelayReview){
     if(delay?.team){
       const response=await fetch("/api/event-studio/private-team",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({event,action:"shift-court",revision:delay.revision,fixture:delay.team.fixture,match:delay.team.match,
@@ -781,7 +781,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,integrated,canSeed
       return {response,data:{...data,...(response.ok?{applied:review?.changes.length}:{} )}};
     }
     const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({event,action:"event-court-delay",anchor:delay?.id,minutes,...(review?{confirmed:true,receipt:review.receipt,destination:review.option?.court}:{preview:true})})});
+      body:JSON.stringify({event,action:"event-court-delay",anchor:delay?.id,minutes,...(relocate?{relocate:true}:{}),...(review?{confirmed:true,receipt:review.receipt,destination:review.option?.court}:{preview:true})})});
     const data=await response.json();
     return {response,data};
   }
@@ -864,13 +864,14 @@ function EventCourtBoard({event,reload,onChanged,openDivision,integrated,canSeed
         return response.ok?{ok:true,preview:data.preview,receipt:data.receipt}:{ok:false,error:data.error??"Couldn’t save the booking.",stale:response.status===409};
       }}/>}
     {delay?.court&&delay.time&&<CourtDelayPanel key={delay.id} court={delay.court} time={delay.time} initialMinutes={suggestedDelay}
+      canRelocate={!!board?.basis&&!delay.team&&isManagedPilotEvent(event)}
       scope={delay.team?"Preview this team tie’s upcoming matches on this court. Other bookings stay put.":integrated?"Preview changes to upcoming singles and doubles matches on this court. Team bookings and other courts stay put.":"Preview a delay to this match and later matches on this court, across divisions. Other courts won’t move."}
-      preview={async minutes=>{
-        const {response,data}=await sendDelay(minutes);
+      preview={async (minutes,relocate)=>{
+        const {response,data}=await sendDelay(minutes,relocate);
         return response.ok&&data.preview?{value:data.preview}:{error:data.error??"Couldn’t preview this event delay.",alternatives:data.alternatives};
       }}
-      confirm={async (minutes,review)=>{
-        const {response,data}=await sendDelay(minutes,review);
+      confirm={async (minutes,review,relocate)=>{
+        const {response,data}=await sendDelay(minutes,relocate,review);
         if(!response.ok){
           if(response.status===409)onChanged();
           return {error:data.error??"Couldn’t apply this event delay.",stale:response.status===409};
