@@ -98,6 +98,17 @@ test("13 teams persist four pools, feed eight qualifiers into quarterfinals and 
   assert.deepEqual(published.standings.map(group=>group.pool),["A","B","C","D"]);
 });
 
+test("13 teams can publish four independent round-robin tables without a knockout or overall champion",()=>{
+  const names=namesFor(13),run=createPrivateRun("2027-02-01",rules,"round-robin",names,4);
+  const t=newSeededTournament(practiceSeedOrder(names,rules),rules,"round-robin",run.poolCount);
+  assert.equal(t.fixtures.length,15);
+  const played=simulateStage(t);
+  assert.equal(advanceTournament(played),played);
+  const published=buildTeamResult({...run,tournament:played},{revision:1,replaces:null,name:"Team pools",division:"test",timezone:"UTC"});
+  assert.equal(published.champion,undefined);
+  assert.deepEqual(published.standings.map(group=>group.rows.length).sort(),[3,3,3,4]);
+});
+
 test("manual seeding protects real rosters and invites and freezes the teams after lock",()=>{
   const org={organiser:true,person:"org"};
   let state=createPrivateRun("2027-02-01",rules,"single-elimination",namesFor(5));

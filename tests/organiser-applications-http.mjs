@@ -154,6 +154,9 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   assert.match((await request(app,{cookie:other.cookie})).data,/Application declined/);
   assert.deepEqual((await request(studio,{cookie:other.cookie})).data.organisations,[]);
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:true,category:"womens-singles"});
+  const pooledFields={...fields,title:"Pools Only Singles Trial"};
+  const {data:{event:pooled}}=await create({...draft,...pooledFields});
+  await verifyOrganiserDay({request,signIn,query,host,event:pooled,fields:pooledFields,managed:true,poolCount:2});
   const singles={...newDivision("singles",randomUUID(),[]),format:"round-robin",capacity:8};
   const doubles={...newDivision("mixed",randomUUID(),[]),format:"pools",capacity:8};
   const {data:{event:multi}}=await create({...draft,title:"Multi-format organiser pilot",divisions:[singles,doubles]});

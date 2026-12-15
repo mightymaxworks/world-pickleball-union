@@ -77,6 +77,7 @@ Use a fresh, free, unlisted managed test event with one team division. Keep exis
 3. Choose **Rehearse these rules → Open tournament draw**. Check Pools A–D contain every team exactly once. Simulate the pool stage and create the quarterfinals. Check eight qualifiers, one winner and one runner-up per quarterfinal, and four quarterfinal ties.
 4. For live acceptance, use a fresh managed event with eligible rosters and checked-in teams. Lock the draw after reviewing the group count. Confirm the draw rules can no longer be edited, then verify all pool ties and check that the four quarterfinals match the standings.
 5. For a standard singles or doubles **Pools + knockout** division, use **Draw → Check-in → Number of pools** before **Lock roster and create pools**. Check the size preview and choose how many entrants advance from each pool. With 13 entries, the suggested three pools can be overridden with four.
+6. For pools-only play, choose **Round robin**, then choose the group count in the same check-in or team setup control. One pool is the default. Complete every pool, publish the pool standings and sign off. Check that the flow offers no knockout round and that public results show separate standings.
 
 ## Starting scores in Open Doubles
 

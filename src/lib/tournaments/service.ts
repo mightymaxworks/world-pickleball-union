@@ -818,7 +818,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(pairs.length<run.minPairs||pairs.length>run.maxPairs)return fail(422,"Check in between "+run.minPairs+" and "+run.maxPairs+" confirmed "+unit+"s.");
     if(run.poolFormat&&command.advance!==undefined&&command.advance!==1&&command.advance!==2)return fail(422,"Choose one or two qualifiers per pool.");
     const poolCount=command.poolCount;
-    if(run.poolFormat&&poolCount!==undefined&&(typeof poolCount!=="number"||!livePoolCounts(pairs.length).includes(poolCount)))
+    if(!standalone&&poolCount!==undefined&&!(poolCount===1&&!run.poolFormat)&&(typeof poolCount!=="number"||!livePoolCounts(pairs.length).includes(poolCount)))
       return fail(422,"Choose a pool count that leaves between 2 and 16 entries in each pool.");
     if(state.startingScore&&pairs.some(p=>!p.pairKind))return fail(422,"Record both players’ gender for every pair before locking starting scores.");
     state.pairs=pairs;
@@ -828,8 +828,8 @@ export async function changeRun(account:string,event:string,division:string,comm
       if(!draw)return fail(422,"Provide each checked-in entrant exactly once, in seed order.");
       state.standaloneKnockout=draw;
       state.matches=knockoutMatches(state);
-    }else if(run.poolFormat){
-      state.pools=startLivePools(pairs.length,crypto.randomUUID(),command.advance===1?1:2,typeof poolCount==="number"?poolCount:undefined);
+    }else if(run.poolFormat||typeof poolCount==="number"&&poolCount>1){
+      state.pools=startLivePools(pairs.length,crypto.randomUUID(),command.advance===1?1:2,typeof poolCount==="number"?poolCount:undefined,!run.poolFormat);
       state.matches=poolMatches(state.pools.groups);
     }else state.matches=circleDraw(pairs.length);
     lockIds=pairs.map(p=>p.id);
@@ -843,7 +843,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(state.matches.some(m=>m.court)&&command.confirmed!==true)return fail(422,"Confirm that changing groups clears their court schedule.");
     state=amended;action="lock";detail={kind:"pool-move",from,to,pair,swap};
   }else if(action==="lock-knockout"){
-    if(!state.pools||state.pools.knockout)return fail(409,"This knockout draw is not available to lock.");
+    if(!state.pools||state.pools.poolOnly||state.pools.knockout)return fail(409,"This knockout draw is not available to lock.");
     if(command.confirmed!==true)return fail(422,"Confirm the qualifier review before locking the knockout.");
     const mode=command.mode??"random";
     if(mode!=="seeded"&&mode!=="random")return fail(422,"Choose Seeded + Random or Full Random.");
@@ -994,7 +994,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       state.matches=[...state.matches.filter(m=>m.stage!=="knockout"),...next];
     }
   }else if(action==="publish"){
-    if(!state.matches.length||state.pools&&!state.pools.knockout||state.matches.some(m=>!m.court||!m.outcome))return fail(422,"Record an outcome for every scheduled match before publishing.");
+    if(!state.matches.length||state.pools&&!state.pools.poolOnly&&!state.pools.knockout||state.matches.some(m=>!m.court||!m.outcome))return fail(422,"Record an outcome for every scheduled match before publishing.");
     if(run.revision===run.publishedRevision)return {ok:true as const,run};
     if(command.confirmed!==true)return fail(422,"Confirm that the organiser has verified the results.");
     const pools:PublicPool[]|undefined=state.pools?livePoolTables(state).map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...r})=>({pair:entry.pair,...r}))})):undefined;

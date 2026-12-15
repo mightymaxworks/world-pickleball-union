@@ -2,7 +2,7 @@
 
 import {useEffect,useState} from "react";
 import {categories, clubRules, manshiRules, MAX_TEAM_LINES, MAX_TEAM_PLAYERS, parseTeamRules, rulesIssue, slotName, type MatchSlot, type Rules} from "@/lib/team-events/fixture";
-import {defaultTeamFormat,defaultTeamNames,MAX_TEAM_FIELD,teamFieldIssue,teamFormatDetail,teamFormats,type TeamFormat,type TeamPoolCount} from "@/lib/team-events/tournament";
+import {defaultTeamFormat,defaultTeamNames,defaultTeamPoolCount,MAX_TEAM_FIELD,teamFieldIssue,teamFormatDetail,teamFormats,type TeamFormat,type TeamPoolCount} from "@/lib/team-events/tournament";
 import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
 import { PassportSearch, type PassportChoice } from "./passport-search";
@@ -39,14 +39,14 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
       if(r.status===404){setState(null);return;}
       const result=await r.json();
       if(!r.ok)throw Error(result.error||"Couldn’t load team setup.");
-      if(!controller.signal.aborted){setState(result);setRules(result.run.rules);setFormat(result.run.format);setPoolCount(result.run.poolCount??2);setTeamNames(result.run.teams.map((team:State["run"]["teams"][number])=>team.name));setPreset(presetFor(result.run.rules));}
+      if(!controller.signal.aborted){setState(result);setRules(result.run.rules);setFormat(result.run.format);setPoolCount(result.run.poolCount??defaultTeamPoolCount(result.run.format));setTeamNames(result.run.teams.map((team:State["run"]["teams"][number])=>team.name));setPreset(presetFor(result.run.rules));}
     }).catch(e=>{if(!controller.signal.aborted)setError(e.message||"Couldn’t load team setup.");});
     return ()=>controller.abort();
   },[event,reload]);
   const locked=!!state&&state.run.phase!=="registration";
   const fieldIssue=teamFieldIssue(teamNames,format);
-  const issue=editing?fieldIssue??(format==="pools-knockout"&&poolCount===4&&teamNames.length<8?"Four pools need at least eight teams.":rulesIssue(rules)):undefined;
-  const setup={rules,format,teamNames,...(format==="pools-knockout"?{poolCount}:{})};
+  const issue=editing?fieldIssue??(format!=="single-elimination"&&teamNames.length<poolCount*2?"Add at least "+poolCount*2+" teams for the chosen pool count.":rulesIssue(rules)):undefined;
+  const setup={rules,format,teamNames,...(format!=="single-elimination"?{poolCount}:{})};
   const minimumTeams=format==="pools-knockout"?4:2;
   const changeSeed=(index:number,direction:-1|1)=>setTeamNames(previous=>{
     const names=[...previous], next=index+direction;
@@ -71,7 +71,7 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
         body:JSON.stringify({event,revision:state?.revision??0,action,...body})});
       const result=await r.json();
       if(!r.ok){setError(result.error||"Couldn’t save the team setup.");return false;}
-      setState(result);setRules(result.run.rules);setFormat(result.run.format);setPoolCount(result.run.poolCount??2);setTeamNames(result.run.teams.map((team:State["run"]["teams"][number])=>team.name));setPreset(presetFor(result.run.rules));
+      setState(result);setRules(result.run.rules);setFormat(result.run.format);setPoolCount(result.run.poolCount??defaultTeamPoolCount(result.run.format));setTeamNames(result.run.teams.map((team:State["run"]["teams"][number])=>team.name));setPreset(presetFor(result.run.rules));
       if(result.invite){
         const url=new URL("/event-studio/team",window.location.origin);
         url.searchParams.set("event",event);
@@ -144,11 +144,12 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
       </>}
       {editing&&<fieldset className="es-fields" disabled={busy}>
         <legend>Team rules</legend>
-        <label>Competition format<select value={format} onChange={e=>setFormat(e.target.value as TeamFormat)}>
+        <label>Competition format<select value={format} onChange={e=>{const next=e.target.value as TeamFormat;setFormat(next);setPoolCount(defaultTeamPoolCount(next));}}>
           {Object.entries(teamFormats).map(([id,label])=><option value={id} key={id}>{label}</option>)}
         </select></label>
-        {format==="pools-knockout"&&<label>Number of pools<select value={poolCount} onChange={e=>setPoolCount(e.target.value==="4"?4:2)}>
-          <option value={2}>2</option><option value={4} disabled={teamNames.length<8}>4{teamNames.length<8?" (at least 8 teams)":""}</option>
+        {format!=="single-elimination"&&<label>Number of pools<select value={poolCount} onChange={e=>setPoolCount(e.target.value==="4"?4:e.target.value==="2"?2:1)}>
+          {format==="round-robin"&&<option value={1}>1</option>}
+          <option value={2} disabled={teamNames.length<4}>2{teamNames.length<4?" (at least 4 teams)":""}</option><option value={4} disabled={teamNames.length<8}>4{teamNames.length<8?" (at least 8 teams)":""}</option>
         </select></label>}
         <p>{teamFormatDetail(format,teamNames.length,poolCount)}</p>
         <details>
@@ -198,7 +199,7 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
         {issue&&<p role="status">{issue}</p>}
         {!!checked&&<p>Saving different rules will send checked-in teams back for a quick recheck.</p>}
         <div className="es-reg-actions">
-          <button className="es-secondary" type="button" onClick={()=>{const current=state?.run.rules??manshiRules();setRules(current);setFormat(state?.run.format??defaultTeamFormat);setPoolCount(state?.run.poolCount??2);setTeamNames(state?.run.teams.map(team=>team.name)??[...defaultTeamNames]);setPreset(presetFor(current));setEditing(false);}}>Cancel</button>
+          <button className="es-secondary" type="button" onClick={()=>{const current=state?.run.rules??manshiRules();setRules(current);setFormat(state?.run.format??defaultTeamFormat);setPoolCount(state?.run.poolCount??defaultTeamPoolCount(state?.run.format??defaultTeamFormat));setTeamNames(state?.run.teams.map(team=>team.name)??[...defaultTeamNames]);setPreset(presetFor(current));setEditing(false);}}>Cancel</button>
           <button className="es-primary" type="button" disabled={!ready||!!issue} onClick={()=>void send(state?"configure":"create",setup,"Private team rules saved.")}>Save private team rules</button>
         </div>
       </fieldset>}

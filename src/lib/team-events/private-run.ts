@@ -2,7 +2,7 @@ import type { TeamCorrection, TeamResultEdition } from "./publication.ts";
 import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
 import { assignCourts, lineupIssues, lockLineups, manshiRules, newFixture, parseTeamRules, recordDecider, saveScore, seats, shiftFixtureCourts, startMatch, submitLineup, substitute, suggestLineup,
   verifyFixture, type FixtureState, type Lineup, type Player, type Rules, type Team } from "./fixture.ts";
-import { advanceTournament, competitionPools, currentStage, defaultTeamFormat, defaultTeamNames, isTeamFormat, knockoutBracket, newSeededTournament, standings, teamFieldIssue, tournamentWinner, type TeamPoolCount,
+import { advanceTournament, competitionPools, currentStage, defaultTeamFormat, defaultTeamNames, defaultTeamPoolCount, isTeamFormat, knockoutBracket, newSeededTournament, standings, teamFieldIssue, tournamentWinner, type TeamPoolCount,
   type TeamFormat, type Tournament, type TournamentFixture } from "./tournament.ts";
 
 const labels=["Manshi","Summit","River","Hive","Metro","Horizon"] as const;
@@ -27,12 +27,13 @@ const text=(v:unknown,limit=240)=>typeof v==="string"&&v.trim()&&v.trim().length
 export function createPrivateRun(eventDate:string,rules=manshiRules(),format:TeamFormat=defaultTeamFormat,names?:string[],poolCount?:unknown):PrivateRun{
   const field=names??labels;
   const count=readTeamPoolCount(poolCount,format,field.length);
-  return {version:1,eventDate,rules,format,seedOrder:names,...(count===4?{poolCount:count}:{}),streams:{},
+  return {version:1,eventDate,rules,format,seedOrder:names,...(count!==defaultTeamPoolCount(format)?{poolCount:count}:{}),streams:{},
     registration:field.map(name=>({name,members:[],checkedIn:false}))};
 }
 function readTeamPoolCount(value:unknown,format:TeamFormat,teams:number):TeamPoolCount{
-  if(value===undefined)return 2;
-  check(format==="pools-knockout"&&(value===2||value===4),422,"Choose two or four pools for pools + knockout.");
+  if(value===undefined)return defaultTeamPoolCount(format);
+  check(format!=="single-elimination"&&(value===2||value===4||value===1&&format==="round-robin"),422,"Choose a pool count for this competition format.");
+  check(value!==2||teams>=4,422,"Two pools need at least four teams.");
   check(value!==4||teams>=8,422,"Four pools need at least eight teams.");
   return value;
 }
@@ -188,7 +189,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     const format=isTeamFormat(cmd.format)?cmd.format:s.format??defaultTeamFormat;
     check(next,422,"Review the match lines, roster size, appearance limit, rest and courts.");
     const names=readTeamField(cmd.teamNames??seedOrder(s),format);
-    const count=readTeamPoolCount(cmd.poolCount===undefined&&format==="pools-knockout"?s.poolCount:cmd.poolCount,format,names.length);
+    const count=readTeamPoolCount(cmd.poolCount===undefined&&format===s.format?s.poolCount:cmd.poolCount,format,names.length);
     check(!s.registration.some(t=>t.members.length&&!names.includes(t.name)),409,"A team with registered players can’t be renamed or removed. Keep that team and change its seed instead.");
     s.registration=names.map(name=>s.registration.find(t=>t.name===name)??{name,members:[],checkedIn:false});
     s.seedOrder=names;
@@ -196,7 +197,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     check(Object.keys(s.streams).every(key=>Number(key)<=next.courtCount),422,"Remove the stream from any courts you no longer want to use.");
     if(format!==(s.format??defaultTeamFormat)||JSON.stringify(next)!==JSON.stringify(parseTeamRules(rules)))for(const team of s.registration)team.checkedIn=false;
     s.rules=next;s.format=format;
-    if(count===4)s.poolCount=count;else delete s.poolCount;
+    if(count!==defaultTeamPoolCount(format))s.poolCount=count;else delete s.poolCount;
     return s;
   }
   if(!s.tournament){
@@ -446,7 +447,7 @@ export function privateView(s:PrivateRun,actor:Actor){
   const t=s.tournament;
   const format=t?.format??s.format??defaultTeamFormat;
   return {
-    eventDate:s.eventDate,format,poolCount:s.poolCount??2,rules:s.rules??t?.rules??manshiRules(),phase:t?currentStage(t):"registration" as const,champion:t?tournamentWinner(t)?.name:undefined,
+    eventDate:s.eventDate,format,poolCount:s.poolCount??defaultTeamPoolCount(format),rules:s.rules??t?.rules??manshiRules(),phase:t?currentStage(t):"registration" as const,champion:t?tournamentWinner(t)?.name:undefined,
     viewer:own?{team:own.name,captain:own.captain===actor.person}:undefined,
     teams:seedOrder(s).map((entry,index)=>{
       const {name,members,captain,checkedIn}=s.registration.find(t=>t.name===entry)!;
@@ -465,7 +466,7 @@ export function privateView(s:PrivateRun,actor:Actor){
           name:o.assigned?.name,report:o.report,held:!!o.rally?.device,flag:o.flag,
         }]))}:{})};
     }),
-    standings:t?Object.fromEntries(competitionPools(format,t.groups).map(p=>[p,standings(t,p).map(({team,...row})=>({team:team.name,...row}))])):undefined,
+    standings:t?Object.fromEntries(competitionPools(format,t).map(p=>[p,standings(t,p).map(({team,...row})=>({team:team.name,...row}))])):undefined,
     bracket:t?knockoutBracket(t).map(({fixture,...node})=>({...node,fixture:fixture?.id})):undefined,
     ...(actor.organiser?{streams:s.streams,pending:s.pending,lastCorrection:s.lastCorrection}:{})
   };
