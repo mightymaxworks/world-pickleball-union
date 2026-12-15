@@ -68,3 +68,13 @@ export async function approveReserve(base,event,organiser,teams){
     assert.equal(await row.getByRole("button",{name:"Start match"}).isEnabled(),true);
   });
 }
+export async function assignTeamOfficial(base,event,organiser,teams,code){
+  return view(base,event,organiser,"/event-studio",async page=>{
+    const desk=await organiserDraw(page,teams);
+    const line=desk.locator("ol.es-team-list > li").first();
+    await line.getByText("Assign a match official",{exact:true}).click();
+    await line.getByLabel("Official’s WPU Passport ID").fill(code);
+    await line.getByRole("button",{name:"Assign official",exact:true}).click();
+    await line.getByText("Match official · Team Line Referee",{exact:true}).waitFor();
+  });
+}
