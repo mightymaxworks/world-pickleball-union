@@ -156,7 +156,7 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:true,category:"womens-singles"});
   const pooledFields={...fields,title:"Pools Only Singles Trial"};
   const {data:{event:pooled}}=await create({...draft,...pooledFields});
-  await verifyOrganiserDay({request,signIn,query,host,event:pooled,fields:pooledFields,managed:true,poolCount:2});
+  await verifyOrganiserDay({request,signIn,query,host,event:pooled,fields:pooledFields,managed:true,poolCount:2,base});
   const singles={...newDivision("singles",randomUUID(),[]),format:"round-robin",capacity:8};
   const doubles={...newDivision("mixed",randomUUID(),[]),format:"pools",capacity:8};
   const {data:{event:multi}}=await create({...draft,title:"Multi-format organiser pilot",divisions:[singles,doubles]});

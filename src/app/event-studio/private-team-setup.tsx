@@ -107,7 +107,7 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
     </>:view==="rehearse"?<>
       <p>Practise the team competition with sample scores. This won’t change saved matches or public results.</p>
       <button type="button" className="es-primary" onClick={()=>onRehearse(rules,format,teamNames,poolCount,scoring)}>Start team rehearsal</button>
-    </>:view==="draw"||view==="results"?locked&&state?<PrivateTeamDesk event={event} run={state.run} busy={busy} send={send}
+    </>:view==="draw"||view==="results"?locked&&state?<PrivateTeamDesk event={event} revision={state.revision} run={state.run} busy={busy} send={send}
       resultsOnly={view==="results"} onDraw={onDraw}/>:<>
       <p>{state?"Check in all teams and lock the draw to see the ties here.":"Save a private team setup first."}</p>
       {state?<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>:
@@ -130,7 +130,10 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
         </div>}
         <TeamRoster event={event} team={t} busy={busy} send={send}/>
       </li>)}</ul>
-      {!locked&&checked===state.run.teams.length&&<button className="es-primary" type="button" disabled={busy} onClick={()=>void send("lock-registration",{},"Team draw locked.").then(ok=>{if(ok){setInviteLink("");onDraw();}})}>Lock team draw</button>}
+      {!locked&&checked===state.run.teams.length&&<>
+        <p>Generating the draw finalises check-in. Groups stay editable until the first score is saved.</p>
+        <button className="es-primary" type="button" disabled={busy} onClick={()=>void send("lock-registration",{},"Team draw generated.").then(ok=>{if(ok){setInviteLink("");onDraw();}})}>Generate team draw</button>
+      </>}
       </>}
     </>:<><p>Save a team setup in Overview first.</p>{onSetup&&<button className="es-primary" type="button" onClick={onSetup}>Open team setup</button>}</>:<>
       {!editing&&<>

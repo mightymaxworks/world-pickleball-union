@@ -126,8 +126,7 @@ try{
  assert.equal(await checkboxes.count(),10);
  for(const c of await checkboxes.all())await c.check();
  await button("Save check-in").click();
- page.once("dialog",d=>d.accept());
- await button("Lock roster and create pools").click();
+ await button("Generate pools").click();
  await button("Open draw").click();
  await page.getByRole("heading",{name:"All pools",exact:true}).waitFor();
  await page.getByRole("navigation",{name:"Draw stage"}).getByRole("button",{name:"Pools",exact:true}).getAttribute("aria-pressed").then(active=>assert.equal(active,"true"));

@@ -2,7 +2,7 @@ import {isManagedPilotEvent} from "@/lib/events/tournament-test-event";
 import OfficialMatchControls,{OfficialScoreReview} from "./official-match-controls";
 import {useState} from "react";
 import {slotName} from "@/lib/team-events/fixture";
-import {nextTeamRound,stageLabels,teamFormats} from "@/lib/team-events/tournament";
+import {nextTeamRound,stageLabels,teamFormats,teamGroupCounts} from "@/lib/team-events/tournament";
 import {outcomeText,outcomeWinner} from "@/lib/tournaments/round-robin";
 import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
@@ -10,16 +10,19 @@ import {CountbackSummary} from "./pool-scoring-settings";
 import {poolPointsRule} from "@/lib/tournaments/league";
 import DrawLadder from "./draw-ladder";
 import ScoreEditor from "./score-editor";
+import EditGroups from "./edit-groups";
 
 type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView};
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
-export default function PrivateTeamDesk({event,run,busy,send,resultsOnly=false,onDraw}:{event:string;resultsOnly?:boolean;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+export default function PrivateTeamDesk({event,revision,run,busy,send,resultsOnly=false,onDraw}:{event:string;revision:number;resultsOnly?:boolean;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
   const [confirmResults,setConfirmResults]=useState(false);
   const [selection,setSelection]=useState<string>();
   const [reviewNote,setReviewNote]=useState("");
   const [scoring,setScoring]=useState<string>();
   const [confirm,setConfirm]=useState<"advance"|"lock-lineups">();
+  const [editingGroups,setEditingGroups]=useState(false);
+  const counts=teamGroupCounts(run.format,run.teams.length);
   const rows=run.fixtures??[];
   const current=rows.filter(f=>f.stage===run.phase);
   const currentDone=current.length>0&&current.every(f=>f.verified);
@@ -38,6 +41,19 @@ export default function PrivateTeamDesk({event,run,busy,send,resultsOnly=false,o
   return <section className="es-fields" aria-label="Private team tournament desk">
     <h3>{resultsOnly?"Verified team results":open?open.teams.join(" vs "):"Run team ties"}</h3>
     <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · {run.publication?.revision?"Published results available":"Private results"}</p>
+    {!resultsOnly&&!open&&counts.length>0&&(counts.length>1||run.poolCount>1)&&(run.groupsLocked?
+      <p role="status">Groups locked · scores have been saved.</p>:
+      <button type="button" className="es-secondary" onClick={()=>setEditingGroups(true)}>Edit groups</button>)}
+    {editingGroups&&<EditGroups entries={run.teams.map(team=>({id:team.name,name:team.name}))}
+      groups={Object.values(run.standings??{}).map(group=>group.map(row=>row.team))}
+      counts={counts} maxSize={16} revision={revision} locked={run.groupsLocked} busy={busy}
+      fixtures={rows.map(fixture=>({a:fixture.teams[0],b:fixture.teams[1],active:fixture.started.length>0,
+        courts:Object.keys(fixture.courts).length,hasSetup:!!(fixture.deadline||fixture.lineupsLocked||
+          Object.keys(fixture.lineups??{}).length||Object.keys(fixture.officials??{}).length)}))}
+      onApply={async(groups,basis)=>{
+        if(await send("edit-groups",{groups,basis},"Groups updated. Unchanged ties kept their setup."))setEditingGroups(false);
+        else return "The groups could not be saved. Check the message in Team event setup.";
+      }} onClose={()=>setEditingGroups(false)}/>}
     {run.publication&&!open&&<section className="es-connected-surface es-fields" aria-label="Team result publication">
       <h4>Team results</h4>
       <p>{run.publication.current?"The verified results are public.":run.publication.revision?"The public page still shows the last verified edition.":"Team results aren’t public yet."}</p>

@@ -1,9 +1,10 @@
 import type { TeamCorrection, TeamResultEdition } from "./publication.ts";
 import { parseLeagueScoring, type LeagueScoring } from "../tournaments/league.ts";
+import { readGroupEdit } from "../tournaments/group-edits.ts";
 import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
 import { assignCourts, lineupIssues, lockLineups, manshiRules, newFixture, parseTeamRules, recordDecider, saveScore, seats, shiftFixtureCourts, startMatch, submitLineup, substitute, suggestLineup,
   verifyFixture, type FixtureState, type Lineup, type Player, type Rules, type Team } from "./fixture.ts";
-import { advanceTournament, competitionPools, currentStage, defaultTeamFormat, defaultTeamNames, defaultTeamPoolCount, isTeamFormat, knockoutBracket, newSeededTournament, standings, teamFieldIssue, tournamentWinner, type TeamPoolCount,
+import { advanceTournament, competitionPools, currentStage, defaultTeamFormat, defaultTeamNames, defaultTeamPoolCount, isTeamFormat, knockoutBracket, MAX_TEAM_FIELD, newSeededTournament, reviseTeamGroups, standings, teamFieldIssue, teamGroupCounts, teamGroupScoresLocked, tournamentWinner, type TeamPoolCount,
   type TeamFormat, type Tournament, type TournamentFixture } from "./tournament.ts";
 
 const labels=["Manshi","Summit","River","Hive","Metro","Horizon"] as const;
@@ -256,6 +257,22 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     throw new RunError(409,"Lock registration before running fixtures.");
   }
   const t=s.tournament;
+  if(action==="edit-groups"){
+    check(!teamGroupScoresLocked(t),409,"Groups locked when the first score was saved.");
+    const format=t.format??s.format??defaultTeamFormat,seeds=seededTeams(s);
+    const counts=teamGroupCounts(format,seeds.length);
+    const groups=readGroupEdit(cmd.groups,seeds.map(team=>team.name),counts,MAX_TEAM_FIELD);
+    check(groups,422,"Use each team once, with at least two teams per pool.");
+    check(typeof cmd.revision==="number"&&cmd.basis===cmd.revision,409,"The draw changed. Reopen Edit groups to review the latest ties.");
+    const count=counts.find(value=>value===groups.length)!;
+    const byName=new Map(seeds.map(team=>[team.name,team]));
+    const revised=reviseTeamGroups(t,groups.map(group=>group.map(name=>byName.get(name)!)),seeds,rules,count,cmd.revision+1);
+    check(revised,409,"Keep the teams in any tie already in play together in one group.");
+    s.tournament=revised.tournament;s.poolCount=count;
+    if(s.lineupDeadlines)s.lineupDeadlines=Object.fromEntries(Object.entries(s.lineupDeadlines).filter(([id])=>revised.kept.has(id)));
+    if(s.substitutions)s.substitutions=Object.fromEntries(Object.entries(s.substitutions).filter(([id])=>revised.kept.has(id)));
+    return s;
+  }
   if(action==="resolve-correction"){
     const pending=s.pending;
     check(pending,409,"There is no correction to review.");
@@ -457,7 +474,7 @@ export function privateView(s:PrivateRun,actor:Actor){
   const t=s.tournament;
   const format=t?.format??s.format??defaultTeamFormat;
   return {
-    eventDate:s.eventDate,format,poolCount:s.poolCount??defaultTeamPoolCount(format),scoring:s.scoring,rules:s.rules??t?.rules??manshiRules(),phase:t?currentStage(t):"registration" as const,champion:t?tournamentWinner(t)?.name:undefined,
+    eventDate:s.eventDate,format,poolCount:s.poolCount??defaultTeamPoolCount(format),groupsLocked:t?teamGroupScoresLocked(t):false,scoring:s.scoring,rules:s.rules??t?.rules??manshiRules(),phase:t?currentStage(t):"registration" as const,champion:t?tournamentWinner(t)?.name:undefined,
     viewer:own?{team:own.name,captain:own.captain===actor.person}:undefined,
     teams:seedOrder(s).map((entry,index)=>{
       const {name,members,captain,checkedIn}=s.registration.find(t=>t.name===entry)!;

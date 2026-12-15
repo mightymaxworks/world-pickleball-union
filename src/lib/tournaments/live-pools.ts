@@ -2,6 +2,8 @@ import { doubleEliminationMatches, type DoubleEliminationGame } from "./double-e
 import { buildBracket, defaultPoolCount, lotOrder, openingByes, poolLabel, qualification, qualifierKey, seededRanks, seedPools, type Seat } from "../rehearsal/pool-draw.ts";
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueRow } from "./league.ts";
 import { circleDraw, lockedKnockout, outcomeWinner, outcomePoints, type Match, type RunState } from "./round-robin.ts";
+import { hasRecordedRallyPoint } from "./rally-score.ts";
+import { groupPairKey } from "./group-edits.ts";
 
 export const MIN_POOL_PAIRS=4, MAX_POOL_PAIRS=64;
 export type LiveDrawMode="seeded"|"random";
@@ -30,6 +32,21 @@ export const livePoolCounts=(size:number)=>Array.from({length:Math.max(0,Math.fl
 export function startLivePools(size:number,seed:string,advance:1|2,count=suggestedLivePoolCount(size),poolOnly=false):LivePools {
   const ordered=seedPools(Array.from({length:size},(_,i)=>i),count,"pots",seed);
   return {groups:ordered,advance,seed,...(poolOnly?{poolOnly:true}:{})};
+}
+export function groupScoresLocked(state:RunState){
+  return !!state.pools?.knockout||!!state.standaloneKnockout||state.matches.some(match=>match.outcome||match.officialReport||match.returnedOfficialReceipt||
+    hasRecordedRallyPoint({doubles:state.entrantKind!=="singles",bestOf:state.matchFormats?.pool??1,rules:match.gameRules},match.rally));
+}
+export function reviseLiveGroups(state:RunState,groups:number[][],seed:string,revision:number,poolOnly:boolean){
+  const key=(m:Match)=>groupPairKey(String(m.a),String(m.b));
+  const previous=new Map(state.matches.map(match=>[key(match),match]));
+  const matches=poolMatches(groups).map((match,i)=>{
+    const prior=previous.get(key(match));
+    return prior?{...prior,pool:match.pool,round:match.round}:{...match,id:"regroup-"+revision+"-"+i};
+  });
+  const kept=new Set(matches.map(match=>match.id));
+  if(state.matches.some(match=>(match.startedAt||match.finishedAt)&&!kept.has(match.id)))return null;
+  return {...state,matches,pools:{...state.pools,groups,advance:state.pools?.advance??2,seed,...(poolOnly?{poolOnly:true as const}:{})}};
 }
 export function moveLivePool(state:RunState,from:number,to:number,pair:number,swap?:number):RunState|null {
   const p=state.pools;

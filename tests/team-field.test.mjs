@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {clubRules,suggestLineup} from "../src/lib/team-events/fixture.ts";
-import {advanceTournament,currentStage,knockoutBracket,newSeededTournament,practiceSeedOrder,simulateStage,standings,teamFixtureCount,tournamentWinner} from "../src/lib/team-events/tournament.ts";
+import {advanceTournament,currentStage,knockoutBracket,newSeededTournament,practiceSeedOrder,simulateStage,standings,teamFixtureCount,teamGroupScoresLocked,tournamentWinner} from "../src/lib/team-events/tournament.ts";
 import {createPrivateRun,deserializePrivateRun,privateView,readTeamField,runCommand,serializePrivateRun} from "../src/lib/team-events/private-run.ts";
 import {buildTeamResult} from "../src/lib/team-events/publication.ts";
-import {livePoolCounts,startLivePools} from "../src/lib/tournaments/live-pools.ts";
+import {groupScoresLocked,livePoolCounts,poolMatches,reviseLiveGroups,startLivePools} from "../src/lib/tournaments/live-pools.ts";
 
 const rules=clubRules();
 const namesFor=n=>Array.from({length:n},(_,i)=>"Team "+(i+1));
@@ -19,6 +19,39 @@ const finish=t=>{
   }
   assert.fail("Competition never finished.");
 };
+
+test("editing groups keeps the IDs and courts for surviving matches and protects matches already in play",()=>{
+  const pools=startLivePools(8,"group-edit",2,2),matches=poolMatches(pools.groups);
+  const active=matches[0];
+  active.startedAt="2027-02-01T10:00:00Z";active.court="Court 1";
+  const state={matches,pools,pairs:namesFor(8).map(label=>({label})),checkedIn:[]};
+  const remaining=[0,1,2,3,4,5,6,7].filter(n=>n!==active.a&&n!==active.b);
+  const groups=[[active.a,active.b],remaining.slice(0,2),remaining.slice(2,4),remaining.slice(4)];
+  const revised=reviseLiveGroups(state,groups,"group-edit",2,false);
+  assert.equal(groupScoresLocked(state),false);
+  assert.equal(revised.matches.find(match=>match.id===active.id).court,"Court 1");
+  assert.equal(new Set(revised.matches.map(match=>match.id)).size,revised.matches.length);
+  assert.equal(reviseLiveGroups(state,[[active.a,...remaining.slice(0,3)],[active.b,...remaining.slice(3)]],"group-edit",2,false),null);
+  active.rally={revision:4,events:[{value:{type:"game",serve:"a",a:0,b:0}},{value:{type:"rally",winner:"a"}},{value:{type:"undo"}}]};
+  assert.equal(groupScoresLocked(state),true,"Undo does not reopen groups after the first saved point.");
+});
+
+test("the team editor can rebalance a generated draw and stops at the first recorded score",()=>{
+  const org={organiser:true,person:"org"},names=namesFor(8);
+  const t=make(8,"pools-knockout");
+  const field=t.seedOrder;
+  const run={...createPrivateRun("2027-02-01",rules,"pools-knockout",names),tournament:t};
+  for(const row of run.registration)row.members=field.find(team=>team.name===row.name).players.map(player=>({...player,person:String(player.id)}));
+  const groups=names.map((name,i)=>i%2===0?[name,names[i+1]]:null).filter(Boolean);
+  const cmd={action:"edit-groups",revision:3,basis:3,groups};
+  const updated=runCommand(run,org,cmd);
+  assert.equal(updated.poolCount,4);
+  assert.equal(updated.tournament.fixtures.length,4);
+  assert.equal(teamGroupScoresLocked(updated.tournament),false);
+  const first=updated.tournament.fixtures[0].state;
+  first.scores[first.rules.slots[0].id]={kind:"score",a:11,b:8};
+  assert.throws(()=>runCommand(updated,org,cmd),/first score/);
+});
 
 test("all fields of 2 to 16 teams finish elimination with high seed byes, complete feeder paths, and no phantom matches",()=>{
   for(let n=2;n<=16;n++){

@@ -1,6 +1,9 @@
 import { outcomePoints } from "../tournaments/round-robin.ts";
 import { leagueStandings, poolPoints, type LeagueScoring } from "../tournaments/league.ts";
 import { lotOrder } from "../rehearsal/pool-draw.ts";
+import { groupPairKey } from "../tournaments/group-edits.ts";
+import { hasRecordedRallyPoint } from "../tournaments/rally-score.ts";
+import { teamRallyConfig } from "./team-officiating.ts";
 import { assignCourts, fixtureResult, lockLineups, manshiRules, newFixture, practicePlayers, simulateFixture, submitLineup,
   suggestLineup, teams, verifyFixture, type FixtureSide, type FixtureState, type Rules, type Team } from "./fixture.ts";
 
@@ -57,6 +60,15 @@ const seeded=(groups:Tournament["groups"])=>[groups.A[0],groups.B[0],groups.B[1]
 export const competitionPools=(format:TeamFormat,t?:Pick<Tournament,"groups"|"groupedRoundRobin">):readonly Pool[]=>
   format==="round-robin"&&!t?.groupedRoundRobin?["A"]:format==="single-elimination"?[]:t?.groups.C&&t.groups.D?fourPoolNames:poolNames;
 export const nextTeamRound=(stage:Stage,poolCount:TeamPoolCount=2)=>stage==="semi"?"final":stage==="round-of-16"||stage==="pool"&&poolCount===4?"quarterfinals":"semifinals";
+export function teamGroupCounts(format:TeamFormat,teams:number):TeamPoolCount[]{
+  return ([1,2,4] as const).filter(n=>format!=="single-elimination"&&(format==="round-robin"||n!==1)&&teams>=n*2);
+}
+export function teamGroupScoresLocked(t:Tournament){
+  return t.fixtures.some(f=>f.stage!=="pool"||Object.keys(f.state.scores).length>0||f.state.decider||f.state.rules.slots.some(slot=>{
+    const line=f.state.officiating?.[slot.id];
+    return !!(line?.report||line?.returned)||hasRecordedRallyPoint(teamRallyConfig(slot),line?.rally);
+  }));
+}
 export function newTournament(groups=pools,rules=manshiRules(),format:TeamFormat=defaultTeamFormat):Tournament {
   const seed=seeded(groups);
   if(format==="single-elimination")return {rules,format,groups,fixtures:[
@@ -161,6 +173,21 @@ export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules
   t.fixtures=format==="round-robin"?roundRobin(seedOrder,"A","R","",rules):
     poolNames.flatMap(pool=>roundRobin(groups[pool],pool,pool,"Pool "+pool+" · ",rules));
   return t;
+}
+export function reviseTeamGroups(t:Tournament,groups:FixtureSide[][],seeds:FixtureSide[],rules:Rules,count:TeamPoolCount,revision:number){
+  const format=t.format??defaultTeamFormat;
+  const next=newSeededTournament(seeds,rules,format,count,t.scoring);
+  const names=fourPoolNames.slice(0,count);
+  next.groups={A:groups[0],B:groups[1]??[],...(count===4?{C:groups[2],D:groups[3]}:{})};
+  const key=(fixture:TournamentFixture)=>groupPairKey(fixture.state.sides.a.name,fixture.state.sides.b.name);
+  const previous=new Map(t.fixtures.map(fixture=>[key(fixture),fixture]));
+  next.fixtures=names.flatMap((name,i)=>roundRobin(groups[i],name,name,"Pool "+name+" · ",rules)).map((fixture,i)=>{
+    const prior=previous.get(key(fixture));
+    return prior?{...prior,pool:fixture.pool,label:fixture.label}:{...fixture,id:"regroup-"+revision+"-"+i};
+  });
+  const kept=new Set(next.fixtures.map(fixture=>fixture.id));
+  if(t.fixtures.some(fixture=>fixture.state.started.length>0&&!kept.has(fixture.id)))return null;
+  return {tournament:next,kept};
 }
 export function practiceSeedOrder(names:readonly string[],rules:Rules):FixtureSide[]{
   return names.map((name,index)=>{

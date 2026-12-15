@@ -18,7 +18,8 @@ import { timeMinutes, timeText, parseScheduleBook } from "../scheduling/planner.
 import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
 import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { isStandaloneFormat, parseMatchFormats } from "../events/competition.ts";
-import { knockoutMatches, checkLiveKnockout, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
+import { knockoutMatches, checkLiveKnockout, groupScoresLocked, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, reviseLiveGroups, startLivePools } from "./live-pools.ts";
+import { readGroupEdit } from "./group-edits.ts";
 import { parseLeagueScoring } from "./league.ts";
 import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
 import { MAX_COURT_BATCH, resolveCourt, sameScheduledCourt, courtMinutes, courtMatchLocked, checkCourtBatch, checkCourtEdit, checkGeneratedCourtSchedule, readCourtBatch, readCourtEdit, type CourtRehearsalSnapshot } from "./court-board.ts";
@@ -837,6 +838,16 @@ export async function changeRun(account:string,event:string,division:string,comm
     }
     lockIds=pairs.map(p=>p.id);
     detail={pairs:lockIds,matches:state.matches.length,...(state.standaloneKnockout?{draw:state.standaloneKnockout}:{}),...(state.pools?{poolSeed:state.pools.seed,pools:state.pools.groups,advance:state.pools.advance}:{})};
+  }else if(action==="edit-groups"){
+    if(groupScoresLocked(state))return fail(409,"Groups locked when the first score was saved.");
+    if(command.basis!==run.revision)return fail(409,"The draw changed. Reopen Edit groups to review the latest matches.");
+    if(!state.matches.length)return fail(422,"Generate the draw before editing groups.");
+    const counts=run.poolFormat?livePoolCounts(state.pairs.length):[1,...livePoolCounts(state.pairs.length)];
+    const groups=readGroupEdit(command.groups,state.pairs.map((_,i)=>String(i)),counts,16);
+    if(!groups)return fail(422,"Use each entry once and keep between 2 and 16 entries in every group.");
+    const next=reviseLiveGroups(state,groups.map(group=>group.map(Number)),state.pools?.seed??crypto.randomUUID(),nextRevision,!run.poolFormat);
+    if(!next)return fail(409,"Keep the players in any match already in play together in one group.");
+    state=next;action="lock";detail={kind:"edit-groups",groups:next.pools.groups,poolSeed:next.pools.seed};
   }else if(action==="move-pool"){
     const {from,to,pair,swap}=command;
     if(typeof from!=="number"||typeof to!=="number"||typeof pair!=="number"||swap!==undefined&&typeof swap!=="number"||

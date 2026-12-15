@@ -52,4 +52,11 @@ export function replayRallies(config:RallyConfig,events:readonly RallyEvent[]):R
   }
   return {games,score,current:!!game,complete,canUndo:effective.at(-1)?.type==="rally",...(game?{server:{side:serve,player:server,number,position:(config.doubles?server===right(serve):score[index(serve)]%2===0)?"right":"left"}}:{})};
 }
-export type RallyLog={device?:string; revision:number; events:{id:string;value:RallyEvent}[]};
+export type RallyLog={device?:string; revision:number; pointRecorded?:boolean; events:{id:string;value:RallyEvent}[]};
+
+export function hasRecordedRallyPoint(config:RallyConfig,log?:RallyLog){
+  if(!log)return false;
+  if(log.pointRecorded!==undefined)return log.pointRecorded;
+  const events=log.events.map(e=>e.value);
+  return events.some((event,i)=>event.type==="rally"&&replayRallies(config,events.slice(0,i))?.server?.side===event.winner);
+}

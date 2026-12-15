@@ -29,7 +29,7 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
     const teams=page.getByRole("region",{name:"Teams and check-in",exact:true});
     await teams.getByText(/0 of 7 teams checked in/).waitFor();
     await teams.getByRole("heading",{name:"Harbour",exact:true}).waitFor();
-    assert.equal(await teams.getByRole("button",{name:"Lock team draw",exact:true}).count(),0);
+    assert.equal(await teams.getByRole("button",{name:"Generate team draw",exact:true}).count(),0);
     if(width===390)await page.getByLabel("View",{exact:true}).selectOption({label:"Overview"});
     else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Overview/}).click();
     await setup.getByRole("button",{name:"Rehearse these rules",exact:true}).click();
