@@ -89,11 +89,11 @@ Use a new unlisted event. In singles or doubles, open competition settings and f
 
 ## Edit groups after generating the draw
 
-1. Use a fresh test event and generate the draw without scoring. Open **Draw → Pools → Edit groups**. In a team division, use **Draw → Edit groups**.
+1. Use a fresh test event and generate the draw without scoring. To change the competition, use **Live → Draw → Pools → Edit groups**. In a team division, use **Live → Draw → Edit groups**.
 2. Change the count and compare **Current groups** with **Preview**. Open **Points and countback** to choose four points for a win, one for a loss, and **Head-to-head first**. Check that the example shows nine points for two wins and one loss. Open **Move entries** if you want to adjust individual entries.
 3. Check the booking impact and apply once. Refresh the draw and reopen the editor to verify both the pool count and points rule were saved. Matches with the same opponents keep their court and existing setup. If a match is already in play, try separating its opponents into different pools. The editor should block that move.
 4. Save the first point from the referee desk or a completed match score from Event Studio. Reopen Draw. The group edit control is replaced by **Groups locked · scores have been saved**. Undoing a point on the scoreboard does not reopen the draw.
-5. In a pools + knockout rehearsal, open **Draw → Edit groups** to change the count and review the new private draw. Use 13 entries and choose four pools to see the 4–3–3–3 split.
+5. In **Rehearse**, start a pools + knockout rehearsal with 13 entries. In **Draw**, open **Edit groups**, choose four pools, and check the 4–3–3–3 preview. Set the points in the same panel and apply once. Check that the fourth pool appears and that reopening the editor shows the new rules. **Prepare** uses this same editor when the private draw planner is open. Private edits are scoped to the current preview, and the competition rules are saved from Live.
 
 ## Starting scores in Open Doubles
 

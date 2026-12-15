@@ -10,9 +10,9 @@ import WorkspacePanel from "./workspace-panel";
 type Entry={id:string;name:string};
 type Fixture={a:string;b:string;active:boolean;courts:number;hasSetup?:boolean};
 
-export default function EditGroups({entries,groups,counts,revision,locked,busy,maxSize,fixtures,scoring,team=false,rankByWins=false,legacyRule,onApply,onClose}:{
+export default function EditGroups({entries,groups,counts,revision,locked,busy,maxSize,fixtures,scoring,team=false,rankByWins=false,legacyRule,planning=false,onApply,onClose}:{
   entries:Entry[];groups:string[][];counts:readonly number[];revision:number;locked:boolean;busy:boolean;maxSize:number;fixtures:Fixture[];
-  scoring?:LeagueScoring;team?:boolean;rankByWins?:boolean;legacyRule?:string;
+  scoring?:LeagueScoring;team?:boolean;rankByWins?:boolean;legacyRule?:string;planning?:boolean;
   onApply:(groups:string[][],basis:number,scoring?:LeagueScoring)=>Promise<string|undefined>;onClose:()=>void;
 }){
   const [snapshot]=useState(()=>({groups,fixtures,revision,scoring}));
@@ -44,7 +44,7 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
     setError("");
   }
   return <WorkspacePanel title="Edit groups" busy={busy} onClose={onClose} className="es-group-editor">
-    <p>Set up the pools before the first score is saved.</p>
+    <p>{planning?"Try pool changes in this private draw. Apply your competition rules in Live before the first score.":"Set up the pools before the first score is saved."}</p>
     <div className="es-comp-edit-row">
       <label>Number of pools<select value={draft.length} disabled={busy||locked||stale} onChange={e=>balance(Number(e.target.value))}>
         {counts.map(count=><option key={count} value={count}>{count}</option>)}

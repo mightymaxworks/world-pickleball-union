@@ -7,6 +7,24 @@ import { absolute, makeRoom, moveSlots, scanConflicts, suggestTimes, timingIssue
 import { changeRequiredDay, changeTeamLineup, createRehearsal, exchangeSeeds, forceUpset, keepGroup, moveEntrant, nextRound, projection, replay, replaceSettings, resultsFor, runAll, withdraw } from "../src/lib/rehearsal/session.ts";
 import { modelAction, readNewtonAction, readNewtonContext } from "../src/lib/rehearsal/assistant.ts";
 import { readCommand } from "../src/lib/rehearsal/commands.ts";
+import { editRehearsalGroups, rehearsalPoolCounts } from "../src/lib/rehearsal/session.ts";
+import { balancedGroups } from "../src/lib/tournaments/group-edits.ts";
+
+test("private draw applies four balanced pools and scoring rules together",()=>{
+  const input={id:"test",name:"Private doubles",kind:"doubles",format:"pools",capacity:13,entry:{mode:"open"}};
+  const initial=createRehearsal(customSample([input],"2027-05-07",8,false));
+  const division=initial.draw.divisions[0];
+  assert.ok(rehearsalPoolCounts(division).includes(4));
+  const groups=balancedGroups(division.entries.map(entry=>entry.id),4);
+  const scoring={mode:"league",win:4,loss:1,countback:"head-to-head"};
+  const edited=editRehearsalGroups(initial,division.id,groups,scoring);
+  assert.ok(!edited.error,edited.error);
+  assert.deepEqual(edited.state.draw.groups.map(group=>group.entries.length).sort((a,b)=>b-a),[4,3,3,3]);
+  assert.ok(edited.state.draw.groups.every(group=>group.scoring?.win===4&&group.scoring?.countback==="head-to-head"));
+  assert.equal(initial.draw.divisions[0].leagueScoring,undefined);
+  const played=nextRound(edited.state,division.id).state;
+  assert.match(editRehearsalGroups(played,division.id,groups,scoring).error,/locked/i);
+});
 
 test("non-power-of-two double elimination eliminates everyone except the champion with two losses",()=>{
   for(const n of [2,3,5,7,8,12,16,30,48,96,125]){

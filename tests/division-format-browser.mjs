@@ -20,7 +20,7 @@ try {
     const seed=await context.request.post(base+"/api/event-studio",{headers:{Origin:base},data:{action:"create",organisation:organisations[0].id,
       draft:{title,date:"2030-05-25",venue:"Test venue",timezone:"UTC",description:"",activities:[],divisions:[
         {id:doubles,name:"Open doubles",kind:"doubles",format:"pools",capacity:16,entry:{mode:"open"}},
-        {id:singles,name:"Men’s Singles",kind:"mens-singles",format:"double-elimination",capacity:16,entry:{mode:"open"}},
+        {id:singles,name:"Men’s Singles",kind:"mens-singles",format:"double-elimination",capacity:13,entry:{mode:"open"}},
       ]}}});
     assert.equal(seed.status(),201,await seed.text());
     const {event}=await seed.json();
@@ -65,6 +65,23 @@ try {
     const pools=page.getByRole("region",{name:"Pool stage standings",exact:true});
     await pools.getByRole("heading",{name:"Group A",exact:true}).waitFor();
     assert.equal(await division.inputValue(),singles);
+    await pools.getByRole("button",{name:"Edit groups",exact:true}).click();
+    const editor=page.getByRole("dialog",{name:"Edit groups",exact:true});
+    await editor.getByLabel("Number of pools").selectOption("4");
+    const preview=await editor.getByRole("status").filter({hasText:"Preview"}).innerText();
+    assert.deepEqual(preview.split("Preview")[1].match(/\d+/g).sort(),["3","3","3","4"]);
+    await editor.locator("summary").filter({hasText:"Points and countback"}).click();
+    await editor.getByLabel("Points for a win").selectOption("4");
+    await editor.getByLabel("Points for a loss").selectOption("1");
+    await editor.getByLabel("When pool points are tied").selectOption("head-to-head");
+    await editor.getByText("9 pool points",{exact:true}).waitFor();
+    await editor.getByRole("button",{name:"Apply changes",exact:true}).click();
+    await pools.getByRole("heading",{name:"Group D",exact:true}).waitFor();
+    await pools.getByRole("button",{name:"Edit groups",exact:true}).click();
+    assert.equal(await editor.getByLabel("Number of pools").inputValue(),"4");
+    await editor.locator("summary").filter({hasText:"Points and countback"}).click();
+    assert.equal(await editor.getByLabel("Points for a win").inputValue(),"4");
+    await editor.getByRole("button",{name:"Close",exact:true}).click();
     await gotoView("courts","Courts");
     const scope=page.getByRole("combobox",{name:"Court scope",exact:true});
     await scope.selectOption("all");
