@@ -1,3 +1,5 @@
+import {parseGameSettings,type GameSettings,type GameRules} from "../events/starting-score.ts";
+import type {MatchFormat} from "../tournaments/round-robin.ts";
 import { allocate, type Schedule, type Slot } from "../rehearsal/schedule.ts";
 import type { Draw, Entry, Game } from "../rehearsal/draw.ts";
 import type { Settings } from "../rehearsal/fixture.ts";
@@ -16,7 +18,8 @@ export type Category = keyof typeof categories;
 export type Team = "a" | "b";
 export const teams = ["a", "b"] as const;
 export const teamName = { a: "Manshi", b: "Hive" };
-export type MatchSlot = { id: string; category: Category; minAge: number; bestOf: 1 | 3 };
+export type MatchSlot = { id: string; category: Category; minAge: number; bestOf: MatchFormat; scoring?:GameSettings };
+export const teamLineGameRules=(slot:MatchSlot):GameRules|undefined=>slot.scoring?{...slot.scoring,start:[0,0]}:undefined;
 export type Rules = { slots: MatchSlot[]; minRoster: number; maxRoster: number; maxAppearances: number; rest: number; courtCount: number };
 export type Player = { id: number; name: string; age: number; photo?: string; gender: "men" | "women" };
 export type FixtureSide = { name: string; players: readonly Player[] };
@@ -68,7 +71,7 @@ export function newFixture(rules = manshiRules(), sides: Record<Team, FixtureSid
 const inRange = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
 export function rulesIssue(r: Rules): string | undefined {
   if (r.slots.length < 3 || r.slots.length > MAX_TEAM_LINES) return "Use between 3 and 30 match slots.";
-  if (new Set(r.slots.map(s => s.id)).size !== r.slots.length || r.slots.some(s => !Object.hasOwn(categories, s.category) || !inRange(s.minAge, 0, 99) || ![1, 3].includes(s.bestOf))) return "Check the match slots and age limits.";
+  if (new Set(r.slots.map(s => s.id)).size !== r.slots.length || r.slots.some(s => !Object.hasOwn(categories, s.category) || !inRange(s.minAge, 0, 99) || ![1, 3, 5].includes(s.bestOf)||s.scoring!==undefined&&!parseGameSettings(s.scoring))) return "Check the match slots and age limits.";
   if (!inRange(r.minRoster, 1, MAX_TEAM_PLAYERS) || !inRange(r.maxRoster, r.minRoster, MAX_TEAM_PLAYERS)) return "Use a roster of 1 to "+MAX_TEAM_PLAYERS+" players." ;
   if (!inRange(r.maxAppearances, 0, 30) || !inRange(r.rest, 0, 60) || !inRange(r.courtCount, 1, 12)) return "Check the appearance limit, court count and rest interval.";
   if (r.maxAppearances && r.slots.reduce((sum, s) => sum + seats(s), 0) > r.maxRoster * r.maxAppearances) return "There aren’t enough roster places for this appearance limit.";
@@ -83,9 +86,11 @@ export function parseTeamRules(input:unknown):Rules|undefined {
   const slots:MatchSlot[]=[];
   for(const input of r.slots){
     if(!input||typeof input!=="object"||Array.isArray(input))return;
-    const {category,minAge,bestOf}=input as Record<string,unknown>;
-    if(typeof category!=="string"||!Object.hasOwn(categories,category)||!integer(minAge)||(bestOf!==1&&bestOf!==3))return;
-    slots.push({id:"m"+(slots.length+1),category:category as Category,minAge,bestOf});
+    const {category,minAge,bestOf,scoring}=input as Record<string,unknown>;
+    if(typeof category!=="string"||!Object.hasOwn(categories,category)||!integer(minAge)||(bestOf!==1&&bestOf!==3&&bestOf!==5))return;
+    const rule=parseGameSettings(scoring);
+    if(scoring!==undefined&&!rule)return;
+    slots.push({id:"m"+(slots.length+1),category:category as Category,minAge,bestOf,...(rule?{scoring:rule}:{})});
   }
   const rules={slots,minRoster:r.minRoster,maxRoster:r.maxRoster,maxAppearances:r.maxAppearances,rest:r.rest,courtCount:r.courtCount};
   if(!rulesIssue(rules))return rules;
@@ -223,12 +228,12 @@ export function assignCourts(state: FixtureState, preserve = true) {
       entries.set(id,{id,name:state.sides[t].name,players:state.submitted[t]?.[s.id]??[],seed:t==="a"?1:2});
       return {type:"entry" as const,id};
     };
-    games.push({id:s.id,number:i+1,division:"team",stage:"Fixture",round:1,a:side("a"),b:side("b"),team:false,bestOf:s.bestOf});
+    games.push({id:s.id,number:i+1,division:"team",stage:"Fixture",round:1,a:side("a"),b:side("b"),team:false,bestOf:s.bestOf,gameRules:teamLineGameRules(s)});
   });
   const draw: Draw = {divisions:[{id:"team",name:"Team fixture",format:"round-robin",unit:"doubles",entries:[],groups:[]}],
     games, groups:[],byId:new Map(games.map(game=>[game.id,game])),groupById:new Map(),entries};
   const settings: Settings = {courtCount:state.rules.courtCount, opening:9*60, closing:20*60, minutes:20, rest:state.rules.rest,
-    blocks:[],extraMinutes:Object.fromEntries(state.rules.slots.filter(s=>s.bestOf===3).map(s=>[s.id+".0",20]))};
+    blocks:[],extraMinutes:Object.fromEntries(state.rules.slots.filter(s=>s.bestOf>1).map(s=>[s.id+".0",s.bestOf===5?40:20]))};
   const prior: Schedule = {slots:new Map(Object.values(state.courts).filter(s => preserve && state.started.includes(s.game)).map(s=>[s.id,{...s,pinned:true}])),unplaced:[]};
   const schedule = allocate({name:"Team fixture",divisions:draw.divisions,days:["2027-01-01"],courts:[],participants:24,notes:[],settings},draw,new Map(),settings,prior);
   return {courts:Object.fromEntries([...schedule.slots.values()].map(slot=>[slot.game,slot])), unplaced:schedule.unplaced};
@@ -286,7 +291,7 @@ export function startMatch(state: FixtureState, id: string): FixtureState | unde
 export function saveScore(state: FixtureState, id:string, outcome:Outcome, reason=""): FixtureState | undefined {
   const slot=state.rules.slots.find(s=>s.id===id), before=state.scores[id];
   if (!slot || !state.started.includes(id) || before && !reason.trim()) return;
-  const score=parseOutcome(outcome,slot.bestOf);
+  const score=parseOutcome(outcome,slot.bestOf,teamLineGameRules(slot));
   if (!score) return;
   const next={...state,scores:{...state.scores,[id]:score},verified:false};
   // A correction which changes the winner of a line invalidates a decider.
@@ -335,8 +340,9 @@ export function simulateFixture(state: FixtureState, preferred: Team = "a"): Fix
     if(next.scores[slot.id]||!next.courts[slot.id]) continue;
     if(!next.started.includes(slot.id)) next=startMatch(next,slot.id)??next;
     const winner=state.rules.slots.indexOf(slot)%2===0?preferred:preferred==="a"?"b":"a";
-    const game:[number,number]=winner==="a"?[11,7]:[7,11];
-    const outcome:Outcome=slot.bestOf===1?{kind:"score",a:game[0],b:game[1]}:{kind:"series",games:[game,game]};
+    const target=slot.scoring?.target??11,loser=Math.max(0,target-Math.max(1,slot.scoring?.margin??2));
+    const game:[number,number]=winner==="a"?[target,loser]:[loser,target];
+    const outcome:Outcome=slot.bestOf===1?{kind:"score",a:game[0],b:game[1]}:{kind:"series",games:Array.from({length:Math.ceil(slot.bestOf/2)},()=>game)};
     next=saveScore(next,slot.id,outcome)??next;
   }
   const r=fixtureResult(next);

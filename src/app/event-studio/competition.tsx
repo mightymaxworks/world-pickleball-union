@@ -1,3 +1,5 @@
+import {gameRuleLabel} from "@/lib/events/starting-score";
+import {seriesLabel} from "@/lib/tournaments/round-robin";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { useState } from "react";
 import {
@@ -11,6 +13,7 @@ import { canSanctionDivision, tierLabel, type SanctionWorkspace } from "@/lib/ev
 import { DEFAULT_POOL_SCORING } from "@/lib/tournaments/league";
 import Sanctions from "./sanctions";
 import PoolScoringSettings from "./pool-scoring-settings";
+import MatchFormatSettings from "./match-format-settings";
 import { StartingScoreSettings } from "./starting-score";
 
 type Update = <K extends keyof EventDraft>(key:K,value:EventDraft[K])=>void;
@@ -83,13 +86,44 @@ export function EventDetails({draft,change,compact=false}:{draft:EventDraft;chan
 }
 
 export function divisionFormatPatch(division:Division,format:DrawFormat):Partial<Division> {
-  return {format,leagueScoring:format==="pools"||format==="round-robin"?division.leagueScoring:undefined};
+  return {format,poolAdvance:format==="pools"?division.poolAdvance:undefined,knockoutSeeding:format==="pools"?division.knockoutSeeding:undefined,leagueScoring:format==="pools"||format==="round-robin"?division.leagueScoring:undefined};
 }
 
 export function DivisionDrawFormat({division,onChange,standalone=false}:{division:Division;standalone?:boolean;onChange:(format:DrawFormat)=>void}) {
   return <label>Format<select aria-label="Format" value={division.format} onChange={e=>onChange(e.target.value as DrawFormat)}>
     {Object.entries(drawFormats).map(([value,name])=><option key={value} value={value}>{name}{division.kind==="team"||isStandaloneFormat(value)&&!standalone?" — rehearsal only":""}</option>)}
   </select></label>;
+}
+
+export function DivisionRules({division:d,change}:{division:Division;change:(patch:Partial<Division>)=>void}){
+  const stages=d.format==="pools"?["pool","knockout"] as const:d.format==="round-robin"?["pool"] as const:["knockout"] as const;
+  return <section className="es-fields es-division-rules" aria-label="Division rules">
+    <h3>Division rules</h3>
+    {d.format==="pools"&&<div className="es-comp-edit-row">
+      <label>Who advances?<select value={d.poolAdvance??2} onChange={e=>change({poolAdvance:e.target.value==="1"?1:2})}>
+        <option value={2}>Top two from each pool</option><option value={1}>Pool winners only</option>
+      </select></label>
+      <label>Knockout draw<select value={d.knockoutSeeding??"random"} onChange={e=>change({knockoutSeeding:e.target.value==="seeded"?"seeded":"random"})}>
+        <option value="random">Full random</option><option value="seeded">Seeded + random</option>
+      </select></label>
+    </div>}
+    <details className="es-group-editor-section"><summary>Match scoring <small>{stages.map(stage=>
+      (stage==="pool"?"Pools":"Knockout")+" · "+seriesLabel(d.matchFormats?.[stage]??1)+" · "+gameRuleLabel(d.matchFormats?.rules?.[stage]??{target:d.startingScore?.gameTo??11})
+    ).join(" / ")}</small></summary>
+      <MatchFormatSettings key={d.id+":"+d.format+":"+JSON.stringify(d.matchFormats)} current={d.matchFormats}
+        handicapTarget={d.startingScore?.gameTo} stages={stages} onSave={matchFormats=>change({matchFormats})}/>
+    </details>
+    {(d.format==="round-robin"||d.format==="pools")&&<details className="es-group-editor-section"><summary>Pool standings and ties</summary>
+      {d.format==="round-robin"&&<label>Rank by<select value={d.leagueScoring?"league":"wins"}
+        onChange={e=>change({leagueScoring:e.target.value==="league"?{...DEFAULT_POOL_SCORING}:undefined})}>
+        <option value="wins">Most match wins</option><option value="league">Pool points</option>
+      </select></label>}
+      {d.format==="round-robin"&&!d.leagueScoring&&<p>Tied match wins are ordered by point difference.</p>}
+      {(d.format==="pools"||d.leagueScoring)&&<PoolScoringSettings scoring={d.leagueScoring??DEFAULT_POOL_SCORING}
+        onChange={leagueScoring=>change({leagueScoring})} legacyRule="Point difference, then the recorded draw for a pool tie."/>}
+    </details>}
+    <p>Publish the saved rules before locking the live roster.</p>
+  </section>;
 }
 
 export default function Competition({
@@ -169,25 +203,7 @@ export default function Competition({
               {d.kind==="team"&&openTeamFormat?<div><p>Team competition format is managed in the team desk.</p><button type="button" className="es-secondary" onClick={()=>openTeamFormat(d.id)}>Manage team format</button></div>:<DivisionDrawFormat division={d} standalone={!!event&&isManagedPilotEvent(event.id)} onChange={format=>update(d,divisionFormatPatch(d,format))}/>}
               <label>Capacity ({meta.units})<input type="number" inputMode="numeric" min={2} max={MAX_DIVISION_CAPACITY} step={1} value={d.capacity??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{capacity:Number.isSafeInteger(n)&&n>=0?n:null});}}/></label>
             </div>
-            {d.kind!=="team"&&<fieldset className="es-fields es-league-settings">
-              <legend>Match format</legend>
-              <div className="es-comp-edit-row">{(d.format==="pools"?["pool","knockout"] as const:d.format==="round-robin"?["pool"] as const:["knockout"] as const).map(stage=>
-                <label key={stage}>{stage==="pool"?"Pool matches":"Knockout matches"}<select value={d.matchFormats?.[stage]??1} onChange={e=>update(d,{matchFormats:{pool:d.matchFormats?.pool??1,knockout:d.matchFormats?.knockout??1,[stage]:e.target.value==="3"?3:1}})}>
-                  <option value={1}>One game to 11</option><option value={3}>Best of three to 11</option>
-                </select></label>)}</div>
-              <p className="es-comp-help">Publish these settings before locking the live roster.</p>
-            </fieldset>}
-            {d.kind!=="team"&&(d.format==="round-robin"||d.format==="pools")&&<div className="es-fields">
-              {d.format==="round-robin"&&<label>Rank by<select value={d.leagueScoring?"league":"wins"}
-                onChange={e=>update(d,{leagueScoring:e.target.value==="league"?{...DEFAULT_POOL_SCORING}:undefined})}>
-                <option value="wins">Most match wins</option><option value="league">Pool points</option>
-              </select></label>}
-              {d.format==="round-robin"&&!d.leagueScoring&&<p className="es-comp-help">With one group, tied match wins are ordered by point difference. Choose Pool points to set a different countback.</p>}
-              {(d.format==="pools"||d.leagueScoring)&&<PoolScoringSettings scoring={d.leagueScoring??DEFAULT_POOL_SCORING}
-                onChange={leagueScoring=>update(d,{leagueScoring})}
-                legacyRule={d.format==="pools"?"Total point difference across all games, then the recorded draw.":"Point difference across played games. In multiple groups, a recorded draw resolves any remaining tie."}/>}
-              <p className="es-comp-help">Publish these settings before opening registration. Pool points are separate from WPU ranking points.</p>
-            </div>}
+            {d.kind!=="team"&&<DivisionRules division={d} change={patch=>update(d,patch)}/>}
             {d.kind!=="team"&&<label>Minimum age <small>Optional · measured on the event date</small>
               <input type="number" inputMode="numeric" min={1} max={120} step={1} value={d.minimumAge??""} onChange={e=>{
                 const n=e.target.valueAsNumber;if(e.target.value===""||validMinimumAge(n))update(d,{minimumAge:e.target.value===""?undefined:n});
@@ -205,7 +221,7 @@ export default function Competition({
               </div>
               <p className="es-comp-help">{isDoublesKind(d.kind)?"Both partners must meet the minimum on their own. ":""}This shows the entry rule only. Eligibility checks begin with registration.</p>
             </>}
-            {d.kind==="doubles" && <StartingScoreSettings plan={d.startingScore} change={startingScore=>update(d,{startingScore})}/>}
+            {d.kind==="doubles" && <StartingScoreSettings plan={d.startingScore} change={startingScore=>update(d,{startingScore,...(startingScore&&d.matchFormats?{matchFormats:{...d.matchFormats,rules:undefined}}:{})})}/>}
             <div className="es-comp-edit-actions">
               <button className="es-secondary" disabled={atLimit} onClick={()=>duplicate(d)}>Duplicate division</button>
               <button className="es-back" onClick={()=>{change("divisions",draft.divisions.filter(other=>other.id!==d.id));editDivision(null);setAnnouncement(title+" removed.");}}>Remove division</button>

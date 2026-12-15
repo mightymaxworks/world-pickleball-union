@@ -6,9 +6,9 @@ import type { Mode, PracticeProgress, View } from "@/lib/events/workspace";
 import WorkspacePanel from "./workspace-panel";
 
 const endpoint="/api/event-studio/run";
-export default function LaunchReadiness({event,mode,view,busy,refresh,practice,openView,openPracticeMatch,startRehearsal,reviewLive,guided}:{
+export default function LaunchReadiness({event,mode,view,busy,refresh,practice,openView,openPracticeMatch,startRehearsal,reviewLive,guided,onLaunched}:{
   event:string;mode:Mode;view:View;busy:boolean;refresh:string;practice?:PracticeProgress;
-  openView:(view:View)=>void;openPracticeMatch:()=>boolean;startRehearsal:(target:View)=>void;reviewLive:()=>void;guided:boolean;
+  openView:(view:View)=>void;openPracticeMatch:()=>boolean;startRehearsal:(target:View)=>void;reviewLive:()=>void;guided:boolean;onLaunched?:()=>void;
 }){
   const [status,setStatus]=useState<Readiness|null>();
   const [problem,setProblem]=useState("");
@@ -42,7 +42,7 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
       const body=await r.json();
       if(!r.ok){if(r.status===409)setRetry(n=>n+1);throw Error(body.error||"Couldn’t save. Try again.");}
       setStatus(body.readiness);
-      if(action==="confirm-launch"){setReview(false);setConfirmed(false);}
+      if(action==="confirm-launch"){setReview(false);setConfirmed(false);onLaunched?.();}
     }catch(e){setProblem(e instanceof Error?e.message:"Couldn’t save. Try again.");}
     finally{setWorking(false);}
   }
@@ -55,6 +55,7 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
     if(next!=="score"){openView(target);return;}
     if(!openPracticeMatch())setProblem("No practice match is ready to score. Check the draw or choose another division.");
   }
+  if(status.confirmed&&onLaunched&&view!=="home")return null;
   if(status.confirmed)return <p role="status" className="es-launch-ready"><strong>Live play authorised.</strong> No rehearsal scores were carried over.</p>;
   if(rehearsal&&!practice)return <p className="es-rehearsal-check-preview">
     <strong>{3-incomplete.length} of 3 rehearsal checks complete.</strong>{" "}
@@ -74,7 +75,12 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
       </div>:<button type="button" className="es-primary" disabled={controlsDisabled} onClick={openNext}>{label}</button>)}</li>)}</ol>
       {!next&&<button type="button" className="es-primary" disabled={controlsDisabled} onClick={reviewLive}>Open Live readiness</button>}</>:
       next?<button type="button" className="es-primary" onClick={()=>startRehearsal(target)}>Continue rehearsal</button>:
-        status.blockers.length?<ul>{status.blockers.map(blocker=><li key={blocker}>{blocker}</li>)}</ul>:
+        status.blockers.length?<ul>{status.blockers.map(blocker=>{
+          const target:View=/publish/i.test(blocker)?"home":/check in/i.test(blocker)?"entries":/court|schedul|rest/i.test(blocker)?"courts":/draw|bracket/i.test(blocker)?"draw":"entries";
+          return <li key={blocker}>{blocker} <button type="button" className="es-secondary" onClick={()=>openView(target)}>
+            {target==="courts"?"Open Courts":target==="draw"?"Open Draw":target==="home"?"Open Overview":"Open Players"}
+          </button></li>;
+        })}</ul>:
         <button type="button" className="es-primary" disabled={controlsDisabled} onClick={()=>{setReview(true);setConfirmed(false);}}>Review Go Live</button>}
     {problem&&<p className="es-error" role="alert">{problem}</p>}
     {review&&<WorkspacePanel title="Go Live review" onClose={()=>{if(!working){setReview(false);setConfirmed(false);}}} busy={working}>

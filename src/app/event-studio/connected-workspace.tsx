@@ -7,9 +7,9 @@ import { workspaceModes, workspaceNavigation, displayedWorkspaceView, type Mode,
 
 export const GuidedStudioContext=createContext(false);
 
-export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,publication,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,guided=false,guide,onGuide,saveStatus,children}:{
+export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,publication,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,guided=false,guidedJourney=false,guide,onGuide,saveStatus,children}:{
   title:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;rehearsalNeedsSetup?:boolean;progress:string;visibility:string;publication?:{label:string;href?:string};busy:boolean;
-  onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;guided?:boolean;guide?:GuideStep;onGuide?:(target:GuideDestination)=>void;saveStatus?:string;children:ReactNode;
+  onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;guided?:boolean;guidedJourney?:boolean;guide?:GuideStep;onGuide?:(target:GuideDestination)=>void;saveStatus?:string;children:ReactNode;
 }){
   const options=useRef<HTMLDetailsElement>(null);
   const shownView=displayedWorkspaceView(view);
@@ -24,12 +24,13 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
 
       </div>
       <div className="es-connected-modes" role="group" aria-label="Event mode">
-        {workspaceModes.map(m=><button type="button" key={m.id} aria-pressed={mode===m.id} disabled={busy} onClick={()=>onMode(m.id)}>{m.label}</button>)}
+        {workspaceModes.filter(m=>!guidedJourney||m.id!=="rehearse"||mode==="rehearse").map(m=><button type="button" key={m.id} aria-pressed={mode===m.id} disabled={busy} onClick={()=>onMode(m.id)}>{m.label}</button>)}
       </div>
       <details ref={options} className="es-connected-options">
         <summary>Event options</summary>
         <div>
           <button type="button" disabled={busy} onClick={()=>select(onSettings)}>Event settings</button>
+          {guidedJourney&&mode!=="rehearse"&&<button type="button" disabled={busy} onClick={()=>select(()=>onMode("rehearse"))}>Open private practice</button>}
           {showNewton&&<button type="button" disabled={busy} onClick={()=>select(onNewton)}>Ask Newton</button>}
           {canEditPage&&<>
             <button type="button" disabled={busy} onClick={()=>select(onPreview)}>Preview event page</button>
@@ -65,7 +66,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
           <button className="es-back" type="button" onClick={onReview} disabled={busy}>Review event publication</button>}
         <small>Registration and Go Live are separate.</small>
       </div>}
-      <div className={guided?"es-studio-status-row":undefined}>
+      <div className={guided?"es-studio-status-row":undefined} hidden={guidedJourney&&!saveStatus&&view!=="home"}>
         <div className="es-connected-context es-board-status" role="status" aria-atomic="true">{view!=="groups"?progress:null}</div>
         {saveStatus&&<p className="es-guide-save" role="status" data-attention={saveStatus==="Draft not saved"||saveStatus==="Draft needs attention"}>{saveStatus}</p>}
       </div>
@@ -74,7 +75,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
           <h2 id="es-guide-heading" tabIndex={-1}>{guide.title}</h2><p>{guide.detail}</p></div>
         {guide.action&&guide.to&&<button className={guide.to.setup?"es-primary":"es-secondary"} type="button" disabled={busy} onClick={()=>onGuide?.(guide.to!)}>{guide.action}</button>}
       </aside>}
-      {guided&&!rehearsalNeedsSetup&&view==="home"&&milestones.some(m=>m.detail&&(mode!=="rehearse"||m.view!=="results"))&&<section className="es-studio-milestones" aria-label="Event at a glance">
+      {guided&&!guidedJourney&&!rehearsalNeedsSetup&&view==="home"&&milestones.some(m=>m.detail&&(mode!=="rehearse"||m.view!=="results"))&&<section className="es-studio-milestones" aria-label="Event at a glance">
         {boardViews.filter(m=>m.view!=="home"&&m.detail&&(mode!=="rehearse"||m.view!=="results")).map(m=><button key={m.view} type="button" disabled={busy} onClick={()=>onView(m.view)}>
           <span>{m.label}</span><strong>{m.detail}</strong>
         </button>)}

@@ -1,3 +1,4 @@
+import {teamLineGameRules} from "./fixture.ts";
 import type { TeamCorrection, TeamResultEdition } from "./publication.ts";
 import { parseLeagueScoring, type LeagueScoring } from "../tournaments/league.ts";
 import { readGroupEdit, sameGroups } from "../tournaments/group-edits.ts";
@@ -316,7 +317,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
   const slot=f.state.rules.slots.find(m=>m.id===cmd.match);
   if(action==="correct-score"&&f.stage==="pool"&&currentStage(t)!=="pool"){
     check(slot&&f.state.verified,409,"Only a verified pool score can enter this review.");
-    const reason=text(cmd.reason), score=parseOutcome(cmd.outcome,slot.bestOf);
+    const reason=text(cmd.reason), score=parseOutcome(cmd.outcome,slot.bestOf,teamLineGameRules(slot));
     check(reason&&score,422,"Provide a valid score and correction reason.");
     const revised=poolCorrection(t,f,slot.id,score,reason);
     const firstRound=t.plan?.[0]?.stage??"semi";
@@ -439,7 +440,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       const report=official?.report;
       check(!official?.rally?.device,409,"Release the scorer device before entering a desk score.");
       check(report?cmd.officialReceipt===report.id:cmd.officialReceipt===undefined,409,"Review or return the current referee report first.");
-      const outcome=parseOutcome(report?.outcome??cmd.outcome,slot.bestOf);
+      const outcome=parseOutcome(report?.outcome??cmd.outcome,slot.bestOf,teamLineGameRules(slot));
       check(outcome,422,"Enter a valid match score.");
       next=saveScore(f.state,slot.id,outcome,reason);
       if(next&&reason&&f.state.scores[slot.id])(s.teamCorrections??=[]).push({fixture:f.id,match:slot.id,previous:f.state.scores[slot.id],outcome,reason});

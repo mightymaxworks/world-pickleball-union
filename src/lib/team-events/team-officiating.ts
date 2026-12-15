@@ -1,3 +1,4 @@
+import {teamLineGameRules} from "./fixture.ts";
 import { changeRallyLog, rallyRequestId } from "../tournaments/rally-command.ts";
 import { readRallyEvent, type RallyLog } from "../tournaments/rally-score.ts";
 import { officialFlags, parseOutcome, type OfficialAssignment, type OfficialFlag, type OfficialReport } from "../tournaments/round-robin.ts";
@@ -7,7 +8,7 @@ export type TeamLineOfficiating={
   assigned?:OfficialAssignment; rally?:RallyLog; report?:OfficialReport; accepted?:string; returned?:string;
   note?:string; flag?:OfficialFlag;
 };
-export const teamRallyConfig=(slot:MatchSlot)=>({doubles:seats(slot)===2,bestOf:slot.bestOf});
+export const teamRallyConfig=(slot:MatchSlot)=>({doubles:seats(slot)===2,bestOf:slot.bestOf,rules:teamLineGameRules(slot)});
 const fail=(status:number,error:string)=>({ok:false as const,status,error});
 const success=(line:TeamLineOfficiating,finished=false,changed=true)=>({ok:true as const,line,finished,changed});
 
@@ -45,7 +46,7 @@ export function changeTeamLine(state:FixtureState,slot:MatchSlot,command:Record<
   if((action==="rally-submit"||action==="official-report")&&rallyRequestId(receipt)){
     if(line.accepted===receipt)return success(line,false,false);
     if(line.report?.id===receipt){
-      if(action==="official-report"&&JSON.stringify(parseOutcome(command.outcome,slot.bestOf))!==JSON.stringify(line.report.outcome))
+      if(action==="official-report"&&JSON.stringify(parseOutcome(command.outcome,slot.bestOf,teamLineGameRules(slot)))!==JSON.stringify(line.report.outcome))
         return fail(409,"This submission was already used for a different score.");
       return success(line,false,false);
     }
@@ -70,7 +71,7 @@ export function changeTeamLine(state:FixtureState,slot:MatchSlot,command:Record<
   if(line.rally?.device)return fail(409,"Point scoring is active. Submit the score or ask the desk to release this device.");
   if(action==="official-finish")return success(line,true,!finished);
   if(action==="official-report"){
-    const outcome=parseOutcome(command.outcome,slot.bestOf);
+    const outcome=parseOutcome(command.outcome,slot.bestOf,teamLineGameRules(slot));
     if(!rallyRequestId(receipt)||!outcome||outcome.kind==="walkover")return fail(422,"Enter the completed game scores.");
     line.report={id:receipt,outcome,at,name:line.assigned.name};
     return success(line,true);

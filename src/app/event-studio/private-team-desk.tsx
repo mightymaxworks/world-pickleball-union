@@ -1,7 +1,7 @@
 import {isManagedPilotEvent} from "@/lib/events/tournament-test-event";
 import OfficialMatchControls,{OfficialScoreReview} from "./official-match-controls";
 import {useState} from "react";
-import {slotName} from "@/lib/team-events/fixture";
+import {slotName,teamLineGameRules} from "@/lib/team-events/fixture";
 import {nextTeamRound,stageLabels,teamFormats,teamGroupCounts} from "@/lib/team-events/tournament";
 import {outcomeText,outcomeWinner} from "@/lib/tournaments/round-robin";
 import type {TeamPublicationView} from "@/lib/team-events/publication";
@@ -15,11 +15,11 @@ import EditGroups from "./edit-groups";
 type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView};
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
-export default function PrivateTeamDesk({event,revision,run,busy,send,resultsOnly=false,onDraw}:{event:string;revision:number;resultsOnly?:boolean;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,send,resultsOnly=false,onDraw}:{event:string;initialMatch?:{fixture:string;line:string};revision:number;resultsOnly?:boolean;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
   const [confirmResults,setConfirmResults]=useState(false);
-  const [selection,setSelection]=useState<string>();
+  const [selection,setSelection]=useState(initialMatch?.fixture);
   const [reviewNote,setReviewNote]=useState("");
-  const [scoring,setScoring]=useState<string>();
+  const [scoring,setScoring]=useState(initialMatch?.line);
   const [confirm,setConfirm]=useState<"advance"|"lock-lineups">();
   const counts=teamGroupCounts(run.format,run.teams.length);
   const rows=run.fixtures??[];
@@ -129,7 +129,7 @@ export default function PrivateTeamDesk({event,revision,run,busy,send,resultsOnl
               {open.started.includes(slot.id)&&!official?.held&&!official?.report&&scoring!==slot.id&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>setScoring(slot.id)}>{score?"Correct score":"Enter score"}</button>}
             </div>}
             {mayReviewPool&&!pending&&score&&scoring!==slot.id&&<button type="button" className="es-secondary" onClick={()=>setScoring(slot.id)}>Propose score correction</button>}
-            {!pending&&!official?.report&&!official?.held&&(editable||mayReviewPool)&&picked?.id===slot.id&&<ScoreEditor key={slot.id} names={names} previous={score} format={slot.bestOf} busy={busy}
+            {!pending&&!official?.report&&!official?.held&&(editable||mayReviewPool)&&picked?.id===slot.id&&<ScoreEditor key={slot.id} names={names} previous={score} format={slot.bestOf} gameRules={teamLineGameRules(slot)} busy={busy}
               onCancel={()=>setScoring(undefined)} onSave={(outcome,reason)=>void send(score?"correct-score":"score",{...body(open),match:slot.id,outcome,reason},mayReviewPool?"Correction ready to review.":"Score saved.").then(ok=>{if(ok)setScoring(undefined);})}/>}
           </li>;
         })}</ol>

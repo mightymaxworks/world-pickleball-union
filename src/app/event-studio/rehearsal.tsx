@@ -1,6 +1,6 @@
 "use client";
 
-import { gamesWon } from "@/lib/tournaments/round-robin";
+import { gamesWon, seriesLabel } from "@/lib/tournaments/round-robin";
 import { poolDefaults } from "@/lib/rehearsal/pool-plan";
 import { buildBracket, openingByes, seededRanks } from "@/lib/rehearsal/pool-draw";
 import MatchWinner from "./match-winner";
@@ -440,7 +440,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const formats=current.matchFormats??{pool:1,knockout:1};
   const formatsLocked=divisionHasStarted(lab,current.id)||!!current.poolPlan?.certified;
   const stages=current.format==="pools"?["pool","knockout"] as const:current.format==="round-robin"?["pool"] as const:["knockout"] as const;
-  const formatSummary=stages.map(stage=>(stage==="pool"?"Pools":"Knockout")+" · "+(formats[stage]===3?"Best of three":"One game to 11")).join(" / ");
+  const formatSummary=stages.map(stage=>(stage==="pool"?"Pools":"Knockout")+" · "+seriesLabel(formats[stage])).join(" / ");
   const formatPanel=connected&&showMatchFormats&&current.unit!=="teams"&&<WorkspacePanel title="Rehearsal match formats" onClose={()=>setShowMatchFormats(false)}>
     {formatsLocked?<p>Formats are locked for this rehearsal. If you’ve only just started the match, close the scoring panels and use <strong>Undo last change</strong> before changing the format.</p>:
     <RehearsalMatchFormats key={current.id} current={formats} stages={stages} onSave={next=>{
@@ -454,9 +454,9 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
       <button className="es-secondary" type="button" onClick={()=>setShowMatchFormats(true)}>{formatsLocked?"Why is the format locked?":"Change rehearsal format"}</button>
     </div>
     {scoreError&&<p className="es-error" role="alert">{scoreError}</p>}
-    <ScoreEditor key={scoreMatch} names={[activeScore.a.name,activeScore.b.name]} format={activeScore.game.bestOf} previous={activeScore.previous?(activeScore.previous.walkover?
+    <ScoreEditor key={scoreMatch} names={[activeScore.a.name,activeScore.b.name]} format={activeScore.game.bestOf} gameRules={activeScore.game.gameRules} previous={activeScore.previous?(activeScore.previous.walkover?
       {kind:"walkover",winner:activeScore.previous.winner.id===activeScore.a.id?"a":"b"}:
-      activeScore.game.bestOf===3?{kind:"series",games:activeScore.previous.scores}:
+      (activeScore.game.bestOf??1)>1?{kind:"series",games:activeScore.previous.scores}:
       {kind:"score",a:activeScore.previous.scores[0][0],b:activeScore.previous.scores[0][1]}):undefined} busy={false} onCancel={()=>setScoreMatch(undefined)}
       onSave={(outcome,reason)=>{
         const next=scoreRehearsalMatch(lab,scoreMatch,outcome,reason);
@@ -537,7 +537,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         <section className="es-connected-surface"><h2>Recent results</h2>
           {completed.length?<ul className="es-play-fixtures">{completed.slice(-8).reverse().map(g=>{
             const result=played.get(g.id)!;
-            return <li key={g.id}><small>Match {g.number} · {g.stage}</small><MatchWinner name={result.winner.name} detail={result.walkover?"Walkover":(g.bestOf===3&&!g.team?Math.max(...gamesWon(result.scores))+"–"+Math.min(...gamesWon(result.scores))+" in games · ":"")+result.scores.map(score=>score.join("–")).join(" · ")}/>{scoreAction(g)}</li>;
+            return <li key={g.id}><small>Match {g.number} · {g.stage}</small><MatchWinner name={result.winner.name} detail={result.walkover?"Walkover":((g.bestOf??1)>1&&!g.team?Math.max(...gamesWon(result.scores))+"–"+Math.min(...gamesWon(result.scores))+" in games · ":"")+result.scores.map(score=>score.join("–")).join(" · ")}/>{scoreAction(g)}</li>;
           })}</ul>:<p>No scores yet. Play the first round to see results here.</p>}
         </section>
       </div>
@@ -1129,7 +1129,7 @@ function RehearsalLadder({lab,division,played,scoreAction,revealMatch}:{lab:Rehe
     const seat=game.round===1?seats.findIndex(k=>k===qualifierKey(game.a)):-1;
     return {id:game.id,position:seat>=0?Math.floor(seat/2):undefined,label:"Match "+game.number,round,sides:[makeSide(game.a,0),makeSide(game.b,1)],
       timing,status:result?result.walkover?"Walkover":"Complete":game.pendingDraw?"Provisional":!active?"Not needed":game.onlyIfBWon?"If needed":"Not played",
-      action:game.pendingDraw?undefined:scoreAction(game),meta:result&&!result.walkover?(game.team?result.scores.map(s=>s.join("–")).join(" · "):game.bestOf===3?Math.max(...gamesWon(result.scores))+"–"+Math.min(...gamesWon(result.scores))+" in games":undefined):undefined};
+      action:game.pendingDraw?undefined:scoreAction(game),meta:result&&!result.walkover?(game.team?result.scores.map(s=>s.join("–")).join(" · "):(game.bestOf??1)>1?Math.max(...gamesWon(result.scores))+"–"+Math.min(...gamesWon(result.scores))+" in games":undefined):undefined};
   });
   const round=matches.find(m=>m.position!==undefined)?.round??(seats.length===4?"Semifinals":"Round of "+seats.length);
   const opening:LadderMatch[]=byes.map(({index,qualifier})=>{

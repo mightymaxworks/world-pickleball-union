@@ -24,11 +24,11 @@ export function changeRallyLog(previous:RallyLog|undefined,config:RallyConfig,co
       if(!rallyRequestId(receipt)||boardRevision!==log.revision)return fail(409,"The score changed. Refresh and review before retrying.");
       if(action==="rally-edit"){
         const value=readRallyEvent(command.rally);
-        if(!value||log.events.length>=600||log.events.some(x=>x.id===receipt))return fail(422,"This rally could not be recorded.");
+        if(!value||log.events.length>=(config.rules?.mode==="rally"?1200:600)||log.events.some(x=>x.id===receipt))return fail(422,"This rally could not be recorded.");
         const events=[...log.events,{id:receipt,value}];
         if(!replayRallies(config,events.map(x=>x.value)))return fail(422,"Check the game state before recording this rally.");
         log.pointRecorded=hasRecordedRallyPoint(config,previous)||value.type==="rally"&&
-          replayRallies(config,log.events.map(x=>x.value))?.server?.side===value.winner;
+          (config.rules?.mode==="rally"||replayRallies(config,log.events.map(x=>x.value))?.server?.side===value.winner);
         log.events=events;
       }else if(action==="rally-submit"){
         const board=replayRallies(config,log.events.map(x=>x.value));

@@ -1,5 +1,7 @@
 "use client";
 
+import {gameRuleLabel} from "@/lib/events/starting-score";
+import {seriesLabel} from "@/lib/tournaments/round-robin";
 import {useEffect,useRef,useState} from "react";
 import type { OfficialFixture } from "@/lib/tournaments/official-reporting";
 import type { RallyEvent,Side } from "@/lib/tournaments/rally-score";
@@ -53,7 +55,7 @@ export default function RallyDesk({match,changed}:{match:OfficialFixture;changed
     return (match.doubles?name.split(" / ")[slot]:name)??name;
   };
   return <section className="es-run-card es-fields" aria-label="Point by point">
-    <h3>Point by point</h3><p>Side-out scoring · {match.gameRules?.target??11} points · Win by two</p>
+    <h3>Point by point</h3><p>{seriesLabel(match.format)} · {gameRuleLabel(match.gameRules)}</p>
     {match.gameRules&&<p>Each game starts {match.gameRules.start.join("–")}.</p>}
     {message&&<p role="status">{message}</p>}
     {pending&&<div><p>One action is saved on this device and awaiting confirmation.</p>
@@ -63,12 +65,12 @@ export default function RallyDesk({match,changed}:{match:OfficialFixture;changed
       </details>
     </div>}
     {canEdit&&!connected&&!pending&&<button className="es-primary" disabled={busy||!device} onClick={()=>void send("rally-claim")}>{match.rally?.held?"Resume on this device":"Use this device to score"}</button>}
-    {board&&<><p><strong aria-label="Confirmed score">{board.score.join(" – ")}</strong> · Confirmed score</p>
+    {board&&<><p className="es-confirmed-score"><strong aria-label="Confirmed score">{board.score.join(" – ")}</strong> · Confirmed score</p>
       {board.games.length>0&&<p>Games · {board.games.map(g=>g.join("–")).join(", ")}</p>}
-      {board.server&&<p><strong>Serving</strong> · {player(board.server.side,board.server.player)} · {board.server.position}{match.doubles?" · Server "+board.server.number:""}</p>}
+      {board.server&&<p><strong>Serving</strong> · {player(board.server.side,board.server.player)} · {board.server.position}{match.doubles&&match.gameRules?.mode!=="rally"?" · Server "+board.server.number:""}</p>}
       {canEdit&&connected&&!pending&&(board.complete?
         <button className="es-primary" disabled={busy} onClick={()=>edit()}>Send score for verification</button>:board.current?
-        <div className="es-reg-actions">{(["a","b"] as const).map((side,i)=><button className="es-primary" key={side} disabled={busy} onClick={()=>edit({type:"rally",winner:side})}>{match.names[i]} won rally</button>)}</div>:
+        <div className="es-rally-actions">{(["a","b"] as const).map((side,i)=><button className="es-primary" key={side} disabled={busy} onClick={()=>edit({type:"rally",winner:side})}>{match.names[i]} won rally</button>)}</div>:
         <div className="es-fields">
           <label>First serving side<select value={serve} onChange={e=>setServe(e.target.value as Side)}><option value="a">{match.names[0]}</option><option value="b">{match.names[1]}</option></select></label>
           {match.doubles&&<><label>Side A · Player on the right<select value={a} onChange={e=>setA(Number(e.target.value) as 0|1)}><option value={0}>{player("a",0)}</option><option value={1}>{player("a",1)}</option></select></label>

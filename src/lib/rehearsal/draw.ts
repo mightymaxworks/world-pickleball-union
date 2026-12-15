@@ -1,4 +1,5 @@
-import { outcomeGames, outcomeWinner, gamesWon, type MatchFormats, type Outcome } from "../tournaments/round-robin.ts";
+import type { GameRules } from "../events/starting-score.ts";
+import { outcomeGames, outcomeWinner, gamesWon, type MatchFormat, type MatchFormats, type Outcome } from "../tournaments/round-robin.ts";
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueScoring, type LeagueRow } from "../tournaments/league.ts";
 import { drawFormats, type DrawFormat } from "../events/competition.ts";
 import { lotOrder, poolLabel, seedOrder } from "./pool-draw.ts";
@@ -8,7 +9,7 @@ export type Format=DrawFormat;
 export type Entry={id:string;name:string;players:number[];seed:number;points?:number};
 export type Division={id:string;name:string;format:Format;unit:"singles"|"doubles"|"teams";entries:Entry[];groups:Entry[][];requiredDay?:number;teamLines?:3|5;poolSize?:number;poolPlan?:PoolPlan;leagueScoring?:LeagueScoring;matchFormats?:MatchFormats};
 export type Source={type:"entry";id:string}|{type:"winner"|"loser";id:string}|{type:"qualifier";id:string;position:number};
-export type Game={id:string;number:number;division:string;stage:string;round:number;a:Source;b:Source;group?:string;onlyIfBWon?:string;team:boolean;teamLines?:3|5;pendingDraw?:boolean;poolFeeds?:string[];lateWithdrawal?:string;bestOf?:1|3};
+export type Game={id:string;number:number;division:string;stage:string;round:number;a:Source;b:Source;group?:string;onlyIfBWon?:string;team:boolean;teamLines?:3|5;pendingDraw?:boolean;poolFeeds?:string[];lateWithdrawal?:string;bestOf?:MatchFormat;gameRules?:GameRules};
 export type Group={id:string;name:string;division:string;entries:Entry[];qualify:number;games:Game[];tieLot?:string;ineligible?:string;scoring?:LeagueScoring;totalPointTieBreak?:boolean};
 export type Draw={divisions:Division[];games:Game[];groups:Group[];byId:Map<string,Game>;groupById:Map<string,Group>;entries:Map<string,Entry>};
 export type Result={a:Entry;b:Entry;winner:Entry;loser:Entry;scores:[number,number][];walkover?:boolean};
@@ -53,7 +54,8 @@ export function makeDraw(divisions:Division[]):Draw {
     let number=0;
     function game(stage:string,round:number,a:Source,b:Source,group?:string,onlyIfBWon?:string,fixtureKey?:string):Game {
       number++;
-      const m:Game={bestOf:d.matchFormats?.[group||d.format==="round-robin"?"pool":"knockout"],id:fixtureKey??d.id+"-match-"+number,number,division:d.id,stage,round,a,b,group,onlyIfBWon,team:d.unit==="teams",teamLines:d.teamLines};
+      const format=group||d.format==="round-robin"?"pool":"knockout",rules=d.matchFormats?.rules?.[format];
+      const m:Game={bestOf:d.matchFormats?.[format],gameRules:rules?{...rules,start:[0,0]}:undefined,id:fixtureKey??d.id+"-match-"+number,number,division:d.id,stage,round,a,b,group,onlyIfBWon,team:d.unit==="teams",teamLines:d.teamLines};
       games.push(m);return m;
     }
     function play(stage:string,round:number,a?:Seat,b?:Seat,ifB?:string):{win:Seat;lose:Seat;match?:Game} {
@@ -198,13 +200,16 @@ export function hash(text:string) {
 function score(game:Game,a:Entry,b:Entry,seed:number,upset?:string,withdrawn?:string):Result {
   withdrawn=game.lateWithdrawal??withdrawn;
   if(a.id===withdrawn||b.id===withdrawn)return {a,b,winner:a.id===withdrawn?b:a,loser:a.id===withdrawn?a:b,scores:[],walkover:true};
-  const scores:[number,number][]=Array.from({length:game.team?gameLines(game):game.bestOf??1},(_,i)=>{
+  const count=game.team?gameLines(game):game.bestOf??1,needed=Math.ceil(count/2);
+  const scores:[number,number][]=[];
+  for(let i=0;i<count;i++){
     const r=hash([seed,game.id,a.id,b.id,i].join(":")),favouredA=a.seed<=b.seed;
     const aWins=upset===game.id?!favouredA:r%100<68?favouredA:!favouredA;
-    const points=3+(r>>>8)%7;
-    return aWins?[11,points]:[points,11];
-  });
-  if(!game.team&&game.bestOf===3&&gamesWon(scores.slice(0,2)).includes(2))scores.pop();
+    const target=game.gameRules?.target??11;
+    const points=Math.max(0,Math.min(3+(r>>>8)%7,target-(target===game.gameRules?.cap?1:game.gameRules?.margin??2)));
+    scores.push(aWins?[target,points]:[points,target]);
+    if(!game.team&&gamesWon(scores).includes(needed))break;
+  }
   const aWon=scores.filter(([x,y])=>x>y).length>scores.length/2;
   return {a,b,winner:aWon?a:b,loser:aWon?b:a,scores};
 }

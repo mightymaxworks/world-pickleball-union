@@ -46,7 +46,9 @@ export default function OfficialDesk({account}:{account:string}){
     const timer=window.setInterval(()=>{if(!document.hidden&&!lock.current)void load(true);},12000);
     return ()=>window.clearInterval(timer);
   },[load,storageKey]);
+  const ready=fixtures?.filter(m=>m.status==="playing"||m.status==="upcoming")??[];
   const match=fixtures?.find(m=>key(m)===selected);
+  const next=ready.find(m=>m.status==="playing")??ready[0];
   function clearPending(){
     try{localStorage.removeItem(storageKey);}catch{}
     setPending(undefined);
@@ -86,7 +88,7 @@ export default function OfficialDesk({account}:{account:string}){
   return <>
     {notice&&<p className="es-message" role="status">{notice}</p>}
     {error&&<p className="es-error" role="alert">{error}</p>}
-    <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy} onClick={()=>void load()}>Refresh matches</button>
+    <div className="es-reg-actions">{error&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void load()}>Reload matches</button>}
       {selected&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>{setSelected("");setEditing(false);}}>All assigned matches</button>}</div>
     {pending&&<section className="es-run-card" aria-label="Saved score to sync">
       <h2>Saved score to sync</h2><p>{outcomeText(pending.outcome)} · Waiting for confirmation from WPU.</p><p>When you reconnect, retry this saved score. There’s no need to enter it again.</p>
@@ -98,6 +100,10 @@ export default function OfficialDesk({account}:{account:string}){
         <button type="button" className="es-secondary" disabled={busy} onClick={clearPending}>Discard saved copy</button></details>
     </section>}
     {!match?<section aria-label="Assigned matches">
+      {next&&<div className="es-run-card es-next-official"><h2>{next.status==="playing"?"Match in progress":"Your next match"}</h2>
+        <p><strong>{next.names.join(" vs ")}</strong></p><p>{next.time} · {next.court} · {next.divisionName}</p>
+        <button type="button" className="es-primary" onClick={()=>{setSelected(key(next));setEditing(false);}}>Open {next.court} match</button>
+      </div>}
       {!fixtures?<p role="status">Loading your assignments…</p>:!fixtures.length?<p>No matches assigned. Give your WPU Passport ID to the tournament desk.</p>:
         <ul className="es-run-matches">{fixtures.map(m=><li key={key(m)}><div><strong>{m.names.join(" vs ")}</strong>
           <p>{m.title} · {m.divisionName}</p><p>{displayDate(m.day)} · {m.time} · {m.court} · {statuses[m.status]}</p></div>

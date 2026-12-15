@@ -230,8 +230,8 @@ export async function runWorkspace(account:string,event:string,division:string,e
   const scoped=runScope(entrantKind,standalone);
   const [row]=await queryD1(`SELECT r.division_name,r.closes_at,r.event_date,r.time_zone,${activeOffers} AS offers,
     EXISTS(SELECT 1 FROM wpu_event_registration peer WHERE peer.event_id=r.event_id AND peer.closes_at=0) AS has_organiser_roster,
-    json_array_length(e.published_json,\'$.programme.divisions\') AS event_division_count,e.slug,x.revision,x.state_json,x.public_revision,x.public_json, r.division_json,(SELECT json_extract(d.value,'$.matchFormats') FROM json_each(e.published_json,'$.programme.divisions') d
-      WHERE json_extract(d.value,'$.id')=r.division_id LIMIT 1) AS match_formats, (${poolFormat}) AS pools_format
+    json_array_length(e.published_json,\'$.programme.divisions\') AS event_division_count,e.slug,x.revision,x.state_json,x.public_revision,x.public_json, r.division_json,(SELECT d.value FROM json_each(e.published_json,'$.programme.divisions') d
+      WHERE json_extract(d.value,'$.id')=r.division_id LIMIT 1) AS published_division, (${poolFormat}) AS pools_format
     ${fromRegistration} LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE ${scoped} AND r.division_id=?`,[event,account,division]);
   if(!row)return null;
@@ -241,10 +241,16 @@ export async function runWorkspace(account:string,event:string,division:string,e
   const poolFormatEnabled=row.pools_format===1;
   const rules=JSON.parse(String(row.division_json));
   if(!state.pairs.length){
+    const publishedRules=row.published_division?JSON.parse(String(row.published_division)):rules;
+    if(poolFormatEnabled){
+      state.poolAdvance=publishedRules.poolAdvance===1?1:2;
+      state.knockoutSeeding=publishedRules.knockoutSeeding==="seeded"?"seeded":"random";
+    }
     if(isManagedPilotEvent(event)&&usesStartingScoreRules(rules.startingScore)&&liveStartingScores(rules.startingScore))
       state.startingScore=rules.startingScore;
     state.scoring=parseLeagueScoring(rules.leagueScoring)??undefined;
-    state.matchFormats??=parseMatchFormats(row.match_formats?JSON.parse(String(row.match_formats)):rules.matchFormats)??{pool:1,knockout:1};
+    if(!state.matchFormatsOverride)state.matchFormats=parseMatchFormats(publishedRules.matchFormats)??state.matchFormats;
+    state.matchFormats??={pool:1,knockout:1};
   }
   const maxPairs=standalone?MAX_KNOCKOUT_ENTRANTS:poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,
     minPairs=standalone?MIN_KNOCKOUT_ENTRANTS:poolFormatEnabled?MIN_POOL_PAIRS:MIN_PAIRS;
@@ -800,9 +806,9 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else if(action==="set-match-formats"){
     if(state.matches.some(m=>m.startedAt||m.outcome)||state.pools?.knockout)return fail(409,"Match formats are locked once play starts.");
     const formats=parseMatchFormats(command.formats);
-    if(!formats||!standalone&&!run.poolFormat&&formats.knockout!==1)return fail(422,"Choose one game or best of three for each available stage.");
+    if(!formats||!standalone&&!run.poolFormat&&(formats.knockout!==1||formats.rules?.knockout!==undefined))return fail(422,"Choose valid game rules for each available stage.");
     const previous=state.matchFormats??{pool:1,knockout:1};
-    state.matchFormats=formats;
+    state.matchFormats=formats;state.matchFormatsOverride=true;
     action="schedule";detail={kind:"match-format",previous,formats};
   }else if(action==="check-in"){
     if(state.pairs.length)return fail(409,"The roster is already locked.");
@@ -830,7 +836,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       state.standaloneKnockout=draw;
       state.matches=knockoutMatches(state);
     }else if(run.poolFormat||typeof poolCount==="number"&&poolCount>1){
-      state.pools=startLivePools(pairs.length,crypto.randomUUID(),command.advance===1?1:2,typeof poolCount==="number"?poolCount:undefined,!run.poolFormat);
+      state.pools=startLivePools(pairs.length,crypto.randomUUID(),command.advance===1||command.advance===2?command.advance:state.poolAdvance??2,typeof poolCount==="number"?poolCount:undefined,!run.poolFormat);
       state.matches=poolMatches(state.pools.groups);
     }else{
       state.matches=circleDraw(pairs.length);
@@ -1030,14 +1036,19 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else return fail(400,"Unknown tournament action.");
 
   const plan=state.startingScore;
-  if(plan?.gameTo){
-    const target=plan.gameTo;
+  if(plan?.gameTo||state.matchFormats?.rules||command.action==="set-match-formats"){
     state.matches=state.matches.map(match=>{
-      if(match.gameRules)return match;
+      if(match.gameRules&&command.action!=="set-match-formats")return match;
+      const stage=match.stage==="knockout"?"knockout":"pool";
+      const settings=state.matchFormats?.rules?.[stage];
       const a=state.pairs[match.a]?.pairKind,b=state.pairs[match.b]?.pairKind;
-      const start=a&&b?startingScoreFor(plan,a,b):null;
-      return start?{...match,gameRules:{target,start}}:match;
+      const start=plan?(a&&b?startingScoreFor(plan,a,b):null):[0,0] as [number,number];
+      const target=settings?.target??plan?.gameTo;
+      if(!target||!start)return match.gameRules?{...match,gameRules:undefined}:match;
+      return {...match,gameRules:settings?{...settings,start}:{target,start}};
     });
+    if(state.matches.some(match=>match.gameRules?.start.some(score=>score>=match.gameRules!.target)))
+      return fail(422,"The points target must be greater than the starting score.");
   }
   if(["schedule","match-court","rehearsal-courts","start-match","proposed-court-move","score"].includes(String(command.action))){
     const issue=await checkEventRecovery(state);
