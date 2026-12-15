@@ -261,7 +261,10 @@ try{
  await page.getByRole("checkbox",{name:/checked the qualifiers/}).check();
  await button("Confirm and lock draw").click();
  await page.getByText("Official draw",{exact:true}).waitFor();
- await button("Schedule knockout").click();
+ await button("Preview court assignments").click();
+ await page.getByRole("region",{name:"Schedule preview"}).waitFor();
+ await button("Save court assignments").click();
+ await page.getByText("Court times saved. The match list is up to date.",{exact:true}).waitFor();
  await view("Overview","home");
  await scoreNext(5);
  await button("Review results").click();
