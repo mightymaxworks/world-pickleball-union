@@ -1,5 +1,5 @@
 import type { DoubleEliminationGame } from "./double-elimination.ts";
-import type { GameRules, StartingScorePlan } from "../events/starting-score.ts";
+import { gameWon, type GameRules, type GameSettings, type StartingScorePlan } from "../events/starting-score.ts";
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueScoring, type LeagueRow } from "./league.ts";
 import { lotOrder } from "../rehearsal/pool-draw.ts";
 import type { RallyLog } from "./rally-score.ts";
@@ -8,8 +8,9 @@ import type { LiveKnockout, LivePools } from "./live-pools.ts";
 export const MIN_PAIRS=3, MAX_PAIRS=16;
 export const standingsRule="Match wins, then point difference from played games. Equal records share a place. Walkovers count as wins or losses but add no points.";
 export type Pair=Entrant; // Compatibility name used by the existing Event Studio.
-export type MatchFormat=1|3;
-export type MatchFormats={pool:MatchFormat;knockout:MatchFormat};
+export type MatchFormat=1|3|5;
+export const seriesLabel=(games:MatchFormat)=>games===1?"One game":games===3?"Best of three":"Best of five";
+export type MatchFormats={pool:MatchFormat;knockout:MatchFormat;rules?:Partial<Record<"pool"|"knockout",GameSettings>>};
 export type GameScore=[number,number];
 export type Outcome={kind:"series";games:GameScore[]}|{kind:"score";a:number;b:number}|{kind:"walkover";winner:"a"|"b"};
 export type OfficialAssignment={account:string;assignedBy:string;name:string};
@@ -19,7 +20,7 @@ export type OfficialFlag=typeof officialFlags[number];
 export const officialFlagLabel={"running-late":"Running late","player-missing":"Player missing","call-desk":"Help requested"} as const;
 export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;official?:OfficialAssignment;rally?:RallyLog;officialReport?:OfficialReport;acceptedOfficialReceipt?:string;returnedOfficialReceipt?:string;officialNote?:string;officialFlag?:{kind:OfficialFlag;at:string};estimatedFinishAt?:string;walkoverNotBefore?:{date:string;time:string};outcome?:Outcome;pool?:number;stage?:"knockout";bracketPhase?:DoubleEliminationGame["phase"];bracketNumber?:number;gameRules?:GameRules};
 export const matchInPlay=(match:Match)=>!!match.startedAt&&!match.finishedAt&&!match.outcome;
-export type RunState={startingScore?:StartingScorePlan;checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;scoringSeed?:string;matchFormats?:MatchFormats;pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
+export type RunState={startingScore?:StartingScorePlan;checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;scoringSeed?:string;matchFormats?:MatchFormats;matchFormatsOverride?:boolean;poolAdvance?:1|2;knockoutSeeding?:"seeded"|"random";pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
 export const emptyRun=():RunState=>({checkedIn:[],pairs:[],matches:[]});
 
 export function circleDraw(count:number,minimum=MIN_PAIRS):Match[] {
@@ -55,8 +56,8 @@ export function assignCourts(matches:Match[],start:unknown,minutes:unknown,court
 export function validGame(a:unknown,b:unknown,rules?:GameRules):boolean {
   if(typeof a!=="number"||typeof b!=="number"||![a,b].every(n=>Number.isInteger(n)&&n>=0&&n<=99))return false;
   if(rules&&(a<rules.start[0]||b<rules.start[1]))return false;
-  const target=rules?.target??11,hi=Math.max(a,b),lo=Math.min(a,b);
-  return hi===target&&lo<=target-2||hi>target&&hi-lo===2;
+  const hi=Math.max(a,b),lo=Math.min(a,b);
+  return (!rules?.cap||hi<=rules.cap)&&gameWon(hi,lo,rules)&&!gameWon(hi-1,lo,rules);
 }
 export const outcomeGames=(o:Outcome)=>o.kind==="series"?o.games:o.kind==="score"?[[o.a,o.b] as GameScore]:[];
 export function gamesWon(games:readonly GameScore[]):GameScore {
@@ -80,13 +81,14 @@ export function parseOutcome(value:unknown,format:MatchFormat=1,rules?:GameRules
   const v=value as Record<string,unknown>;
   if(v.kind==="walkover"&&(v.winner==="a"||v.winner==="b"))return {kind:"walkover",winner:v.winner};
   if(format===1)return v.kind==="score"&&validGame(v.a,v.b,rules)?{kind:"score",a:Number(v.a),b:Number(v.b)}:null;
-  if(v.kind!=="series"||!Array.isArray(v.games)||v.games.length<2||v.games.length>3)return null;
+  const required=Math.ceil(format/2);
+  if(v.kind!=="series"||!Array.isArray(v.games)||v.games.length<required||v.games.length>format)return null;
   const games:GameScore[]=[];
   for(const game of v.games){
-    if(!Array.isArray(game)||game.length!==2||!validGame(game[0],game[1],rules)||gamesWon(games).includes(2))return null;
+    if(!Array.isArray(game)||game.length!==2||!validGame(game[0],game[1],rules)||gamesWon(games).includes(required))return null;
     games.push([game[0],game[1]]);
   }
-  return gamesWon(games).includes(2)?{kind:"series",games}:null;
+  return gamesWon(games).includes(required)?{kind:"series",games}:null;
 }
 
 export type Standing={pair:number;place:number;wins:number;losses:number;difference:number;pointsFor?:number;pointsAgainst?:number;played?:number;leaguePoints?:number;reason?:LeagueRow<{id:string}>["reason"]};

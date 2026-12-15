@@ -51,7 +51,7 @@ async function assignments(account:string,target?:{event:string;division:string;
       divisionName:String(row.division_name)+" · "+slotName(slot),id:"team-line-"+fixture.id+"_"+slot.id,day:booking.date,
       timezone:String(row.timezone),court:booking.court,time:timeText(booking.start),names,
       status:outcome?"verified":line.report?"reported":finishedAt?"court-free":state.started.includes(slot.id)?"playing":"upcoming",
-      pointScoring:true,gameRules:undefined,format:config.bestOf,doubles:config.doubles,outcome,finishedAt,startedAt:undefined,
+      pointScoring:true,gameRules:config.rules,format:config.bestOf,doubles:config.doubles,outcome,finishedAt,startedAt:undefined,
       rally:board&&log?{board,revision:log.revision,held:!!log.device,canUndo:board.canUndo}:undefined,
       note:line.note,flag:line.flag,report:line.report?.outcome};
     return [{match,fixture:fixture.id,slot:slot.id,line,assigned:line.assigned,person:String(row.person_id)}];

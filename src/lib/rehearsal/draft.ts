@@ -50,7 +50,8 @@ export function draftFixture(source:DraftSource,timing:{minutes:number;rest:numb
   }).map(d=>{
     if(d.format!=="pools"||!d.groups.length)return d;
     const entries=roster?d.entries:d.entries.map(e=>({...e,points:d.entries.length-e.seed+1}));
-    const settings=poolDefaults(d.id), seeded=seedDivision({...d,entries},d.groups.length,settings);
+    const saved=draft.divisions.find(division=>division.id===d.id);
+    const settings={...poolDefaults(d.id),advance:saved?.poolAdvance??2,mode:saved?.knockoutSeeding??"seeded"}, seeded=seedDivision({...d,entries},d.groups.length,settings);
     return {...seeded,poolPlan:previewPlan(seeded,settings)};
   });
   if(roster&&divisions.every(d=>d.entries.length<2))throw new Error("No division has enough confirmed entries to rehearse. Use expected entries for now.");

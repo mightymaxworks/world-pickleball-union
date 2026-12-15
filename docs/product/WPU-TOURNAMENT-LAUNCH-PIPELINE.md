@@ -105,3 +105,8 @@ Use the [launch test guide](../engineering/WPU-TOURNAMENT-LAUNCH-TEST-GUIDE.md) 
 **Next launch decision is the first invited live rehearsal, step 7.** Gates A–C and the invited first-host and scoring paths have automated evidence in the test guide, but the four-person workflow still needs independent human sign-off. Run a real mixed-division pilot with free singles and doubles, then run independent team acceptance before advertising team publishing. Keep any later format or commerce work scoped separately so it cannot turn on public hosting or official records.
 
 References: [Harbour whole-event evidence](../engineering/WPU-TOURNAMENT-DAY-ACCEPTANCE.md), [Gate B runbook](../engineering/WPU-TOURNAMENT-GATE-B.md), [backend roadmap](../WPU-TOURNAMENT-BACKEND-ROADMAP.md), [team delivery](../WPU-TEAM-TOURNAMENT-DELIVERY.md), [public rollout](PUBLIC-TOURNAMENT-ROLLOUT.md), [official score reporting](../engineering/OFFICIAL-SCORE-REPORTING.md) and [ranking policy](RANKING-POLICY.md).
+
+
+### Guided setup and scoring acceptance
+
+The guided organiser flow begins in Prepare and hands off to Courts after Go Live. Practice can be opened from court planning. Match scoring presets and per-stage rules are configured with the format and qualification rules. Standard and team match-line scorecards use the selected game target, margin and cap in both completed-game reports and rally capture. For this rally format, the rally winner scores and serves next. The acceptance run must cover private rehearsal, organiser launch, assigned official submission, verification and publication on a new unlisted event. Independent first-time organiser and referee acceptance is a separate gate.

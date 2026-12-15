@@ -1,5 +1,8 @@
 "use client";
 
+import MatchFormatSettings from "./match-format-settings";
+import {gameRuleLabel} from "@/lib/events/starting-score";
+import {seriesLabel} from "@/lib/tournaments/round-robin";
 import {useEffect,useState} from "react";
 import {categories, clubRules, manshiRules, MAX_TEAM_LINES, MAX_TEAM_PLAYERS, parseTeamRules, rulesIssue, slotName, type MatchSlot, type Rules} from "@/lib/team-events/fixture";
 import {defaultTeamFormat,defaultTeamNames,defaultTeamPoolCount,MAX_TEAM_FIELD,teamFieldIssue,teamFormatDetail,teamFormats,type TeamFormat,type TeamPoolCount} from "@/lib/team-events/tournament";
@@ -19,8 +22,8 @@ const presetFor=(rules:Rules):Preset=>{
   return (Object.keys(presets) as (keyof typeof presets)[]).find(p=>JSON.stringify(parseTeamRules(presets[p]()))===value)??"custom";
 };
 
-export default function PrivateTeamSetup({event,published,allowPublishedSetup=false,managedTest=false,ready,onRehearse,onPlayers,onDraw,view,onSetup,onChanged,onResults}:{
-  event:string;published:boolean;allowPublishedSetup?:boolean;managedTest?:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[],poolCount:TeamPoolCount,scoring?:LeagueScoring)=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onResults?:()=>void;onSetup?:()=>void;onChanged?:()=>void;
+export default function PrivateTeamSetup({event,initialMatch,published,allowPublishedSetup=false,managedTest=false,ready,onRehearse,onPlayers,onDraw,view,onSetup,onChanged,onResults}:{
+  event:string;initialMatch?:{fixture:string;line:string};published:boolean;allowPublishedSetup?:boolean;managedTest?:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[],poolCount:TeamPoolCount,scoring?:LeagueScoring)=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onResults?:()=>void;onSetup?:()=>void;onChanged?:()=>void;
 }){
   const [state,setState]=useState<State|null>();
   const [rules,setRules]=useState(()=>managedTest?clubRules():manshiRules());
@@ -107,7 +110,7 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
     </>:view==="rehearse"?<>
       <p>Practise the team competition with sample scores. This won’t change saved matches or public results.</p>
       <button type="button" className="es-primary" onClick={()=>onRehearse(rules,format,teamNames,poolCount,scoring)}>Start team rehearsal</button>
-    </>:view==="draw"||view==="results"?locked&&state?<PrivateTeamDesk event={event} revision={state.revision} run={state.run} busy={busy} send={send}
+    </>:view==="draw"||view==="results"?locked&&state?<PrivateTeamDesk key={initialMatch?.fixture+":"+initialMatch?.line} initialMatch={initialMatch} event={event} revision={state.revision} run={state.run} busy={busy} send={send}
       resultsOnly={view==="results"} onDraw={onDraw}/>:<>
       <p>{state?"Check in all teams and lock the draw to see the ties here.":"Save a private team setup first."}</p>
       {state?<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>:
@@ -197,8 +200,12 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
                 <label>Match type<select value={line.category} onChange={e=>changeLine(index,{category:e.target.value as MatchSlot["category"]})}>
                   {Object.entries(categories).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label>
                 <label>Minimum age (0 = all ages)<input type="number" min={0} max={99} value={line.minAge} onChange={e=>changeLine(index,{minAge:Number(e.target.value)})}/></label>
-                <label>Scoring<select value={line.bestOf} onChange={e=>changeLine(index,{bestOf:e.target.value==="3"?3:1})}><option value={1}>One game</option><option value={3}>Best of three</option></select></label>
+
               </div>
+              <details className="es-group-editor-section"><summary>{seriesLabel(line.bestOf)} · {gameRuleLabel(line.scoring)}</summary>
+                <MatchFormatSettings current={{pool:line.bestOf,knockout:1,rules:line.scoring?{pool:line.scoring}:undefined}}
+                  stages={["pool"]} label="Set scoring for this line" onSave={format=>changeLine(index,{bestOf:format.pool,scoring:format.rules?.pool})}/>
+              </details>
               {rules.slots.length>3&&<button className="es-back" type="button" onClick={()=>updateRules({slots:rules.slots.filter((_,i)=>i!==index)})}>Remove line {index+1}</button>}
             </fieldset>)}
             {rules.slots.length<MAX_TEAM_LINES&&<button className="es-secondary" type="button" onClick={()=>updateRules({slots:[...rules.slots,{...rules.slots.at(-1)!,id:"new"+rules.slots.length}]})}>Add match line</button>}

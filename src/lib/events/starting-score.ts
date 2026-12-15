@@ -73,7 +73,23 @@ export function startingScoreFor(plan:StartingScorePlan|undefined,left:PairKind,
 }
 
 /** Frozen per-match values used by both the desk and the referee. */
-export type GameRules={target:number;start:[number,number]};
+export type GameSettings={mode:"side-out"|"rally";target:number;margin:number;cap?:number};
+export type GameRules={target:number;start:[number,number];mode?:GameSettings["mode"];margin?:number;cap?:number};
+export const defaultGameSettings:GameSettings={mode:"side-out",target:11,margin:2};
+export function gameRuleLabel(rule?:Partial<GameSettings>){
+  return (rule?.mode==="rally"?"Rally":"Side-out")+" to "+(rule?.target??11)+" · win by "+(rule?.margin??2)+(rule?.cap?" · cap "+rule.cap:"");
+}
+export function parseGameSettings(input:unknown):GameSettings|undefined{
+  if(!input||typeof input!=="object"||Array.isArray(input))return;
+  const {mode,target,margin,cap}=input as Record<string,unknown>;
+  if((mode!=="rally"&&mode!=="side-out")||!isGameTarget(target)||target>97||
+    !isPositiveInteger(margin)||margin>3||(cap!==undefined&&(!isPositiveInteger(cap)||cap<target||cap>99)))return;
+  return {mode,target,margin,...(cap===undefined?{}:{cap})};
+}
+export function gameWon(high:number,low:number,rules?:GameRules){
+  const target=rules?.target??11,margin=rules?.margin??2,cap=rules?.cap;
+  return high>low&&(cap!==undefined&&high>=cap||high>=target&&high-low>=margin);
+}
 export function pairKind(first:unknown,second:unknown):PairKind|undefined{
   if((first!=="male"&&first!=="female")||(second!=="male"&&second!=="female"))return;
   return first!==second?"mixed":first==="male"?"men":"women";

@@ -760,3 +760,12 @@
 .es-pilot-guide .es-primary{justify-self:start;min-height:2.75rem}
 .es-pilot-guide .es-pilot-steps [aria-current="step"]{font-weight:750}
 .es-pilot-steps details{border-top:1px solid #d4ddcc}
+.es-rules-grid,.es-quick-formats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.8rem; }
+.es-division-rules,.es-rules-stage { border:1px solid #cdded7; background:#f8faf6; border-radius:.7rem; padding:.8rem; min-width:0; }
+.es-rules-stage legend { font-weight:750; }
+.es-division-rules h3 { margin:0; }
+.es-quick-formats button,.es-next-official button { min-height:44px; }
+.es-quick-formats button[aria-pressed=true] { border:2px solid #283f23; background:#e0efc0; }
+.es-rally-actions { display:grid; gap:.75rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
+.es-rally-actions button { min-height:54px; }
+.es-confirmed-score strong { font-size:clamp(1.75rem,5vw,2.75rem); font-variant-numeric:tabular-nums; }

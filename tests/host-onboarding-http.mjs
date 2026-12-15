@@ -104,7 +104,8 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
 }
 
 export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1,base,inlineTrial=false}){
-  const division={...newDivision(category,randomUUID(),[]),format:"round-robin",capacity:inlineTrial?13:8};
+  const division={...newDivision(category,randomUUID(),[]),format:inlineTrial?"pools":"round-robin",capacity:inlineTrial?13:8,
+    ...(inlineTrial?{poolAdvance:1,matchFormats:{pool:1,knockout:5,rules:{pool:{mode:"rally",target:15,margin:2},knockout:{mode:"rally",target:21,margin:2}}}}:{})};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
   if(!managed)globalThis[Symbol.for("__cloudflare-context__")].env.WPU_HOST_ACCEPTANCE_EVENT_ID=event.id;
   await request("/api/event-studio",{cookie:host.cookie,body:{action:"publish",id:event.id,revision:updated.revision}});
@@ -193,9 +194,11 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       console.log("Live Draw: all 13 entries visible across four pools, move and swap saved in one request and verified after reload.");
     }finally{await browser.close();}
-    return;
+    run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+    assert.equal(run.state.pools.advance,1);
+    assert.equal(run.state.matches[0].gameRules.target,15);
   }
-  if(managed)assert.equal((await guidance()).missingCourts,poolCount===2?2:3);
+  if(managed&&!inlineTrial)assert.equal((await guidance()).missingCourts,poolCount===2?2:3);
   if(poolCount===2){
     assert.deepEqual(run.state.pools.groups.map(pool=>pool.length),[2,2]);
     if(base&&process.env.WPU_QA_ORGANISER_SIGNIN_BROWSER==="1"){
@@ -276,6 +279,13 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     await send("start-match");
     await send("rally-claim");
     await send("rally-edit",{rally:{type:"game",serve:"a",a:0,b:0}});
+    if(inlineTrial){
+      assert.equal(assigned.gameRules.mode,"rally");
+      await send("rally-edit",{rally:{type:"rally",winner:"b"}});
+      assert.deepEqual(assigned.rally.board.score,[0,1]);
+      await send("rally-edit",{rally:{type:"undo"}});
+      assert.deepEqual(assigned.rally.board.score,[0,0]);
+    }
     await send("rally-edit",{rally:{type:"rally",winner:"a"}});
     if(poolCount===2){
       const current=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
@@ -286,12 +296,22 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     const live=(await request("/events/"+event.slug+"?view=courts")).data;
     assert.match(live,/Live score[^<]*1–0/);
     assert.doesNotMatch(live,/First Event Referee|Test Entrant 1/);
-    for(let n=0;n<10;n++)await send("rally-edit",{rally:{type:"rally",winner:"a"}});
+    for(let n=0;n<(inlineTrial?14:10);n++)await send("rally-edit",{rally:{type:"rally",winner:"a"}});
     await send("rally-submit");
     run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
     await act("score",{match:fixture.id,officialReceipt:run.state.matches.find(m=>m.id===fixture.id).officialReport.id});
     assert.match((await request("/events/"+event.slug+"?view=courts")).data,/09:00/);
-    for(const m of run.state.matches.filter(m=>!m.outcome))await act("score",{match:m.id,outcome:{kind:"score",a:11,b:4}});
+    for(const m of run.state.matches.filter(m=>!m.outcome))await act("score",{match:m.id,outcome:{kind:"score",a:inlineTrial?15:11,b:4}});
+    if(inlineTrial){
+      await act("lock-knockout",{confirmed:true,mode:"random"});
+      assert.equal(run.state.matches.filter(match=>match.stage==="knockout").length,3);
+      assert.equal(run.state.matchFormats.knockout,5);
+      assert.ok(run.state.matches.filter(match=>match.stage==="knockout").every(match=>match.gameRules.target===21));
+      await act("schedule",{stage:"knockout",start:"17:00",minutes:25,courts:["Court 1"]});
+      for(const m of run.state.matches.filter(m=>m.stage==="knockout"&&!m.outcome))
+        await act("score",{match:m.id,outcome:{kind:"series",games:[[21,12],[18,21],[21,15],[21,17]]}});
+      console.log("13-entry tournament: rally to 15 via referee with undo, pool winners advance, best of five rally to 21 enforced in knockout.");
+    }
     await act("publish",{confirmed:true});
     if(managed)assert.equal((await guidance()).published,true);
     const publicResult="/events/"+event.slug+"/results/"+division.id;

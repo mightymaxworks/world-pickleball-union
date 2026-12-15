@@ -79,6 +79,19 @@ Use a fresh, free, unlisted managed test event with one team division. Keep exis
 5. For a standard singles or doubles **Pools + knockout** division, use **Draw → Check-in → Number of pools** before **Generate pools**. Check the size preview and choose how many entrants advance from each pool. With 13 entries, the suggested three pools can be overridden with four.
 6. For pools-only play, choose **Round robin**, then choose the group count in the same check-in or team setup control. One pool is the default. Complete every pool, publish the pool standings and sign off. Check that the flow offers no knockout round and that public results show separate standings.
 
+## Guided setup and match day
+
+Use a fresh unlisted managed test event and consenting test players. Keep existing tournaments out of this run.
+
+1. From [your events](https://worldpickleball.world/event-studio?workspace=mine), create a tournament. In **Event settings → Divisions**, or in **Prepare → Draw → Edit format**, choose **Round robin + knockout**. Check **Division rules** for who advances, knockout seeding, scoring and countback. Use four pools and choose pool winners only for a four-entrant bracket. Choose **1 game, rally to 15** in pools and **best of five, rally to 21** in knockout.
+2. Review and publish the unlisted page. Confirm the public page still shows registration closed. Set up and open entries separately, take entries, close registration, check in players and generate the draw. Verify saved rules in Draw and schedule the opening fixtures.
+3. In **Prepare → Courts**, use **Practise this schedule** or the guide’s rehearsal action. Try a delay and check the before-and-after times. Confirm the draw, courts and sample scoring checks. Review readiness and choose **Go Live**. The organiser should land on Courts.
+4. Open the match on Courts and assign a verified referee. On a phone, open [My matches](https://worldpickleball.world/event-studio/official), start the assigned match, and select **Use this device to score**. Give the receiving side the first rally, check that it scores and serves, then undo. Finish the game under the saved rule and submit.
+5. In the organiser view, check **Scores to verify**. Verify the score, complete pool play, review qualifiers and lock the knockout. Check the knockout scorer uses the separate rules. Publish verified results, check the public edition and sign off.
+6. On a separate team fixture, configure a line's scoring under **Change team rules**, save the private team rules, and assign an official to that line. Verify the same rule on the official and organiser scorecards. Team ties and any decider remain separate from line scoring.
+
+**8/88 acceptance.** Give the organiser and referee the goal without the steps above. Repeat at phone width and with enlarged text. Each role should find the next action and tell whether it worked. Record the first task that needs coaching.
+
 ## Configure points and countback
 
 Use a new unlisted event. In singles or doubles, open competition settings and find **Points and ties**. In round robin, choose **Pool points** under **Rank by** to show those controls. For teams, open **Team event setup → Change team rules**.

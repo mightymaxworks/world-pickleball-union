@@ -1,3 +1,4 @@
+import { parseGameSettings } from "./starting-score.ts";
 import type { MatchFormats } from "../tournaments/round-robin.ts";
 import { parseLeagueScoring, type LeagueScoring } from "../tournaments/league.ts";
 import { parseStartingScores, startingScoreIssues, type StartingScorePlan } from "./starting-score.ts";
@@ -57,6 +58,8 @@ export type Division = {
   startingScore?:StartingScorePlan;
   leagueScoring?:LeagueScoring;
   matchFormats?:MatchFormats;
+  poolAdvance?:1|2;
+  knockoutSeeding?:"seeded"|"random";
 };
 
 export const MAX_DIVISIONS=64;
@@ -152,8 +155,10 @@ export function parseDivisions(input:unknown,validId:(value:unknown)=>value is s
   if (!Array.isArray(input) || input.length>MAX_DIVISIONS) return null;
   const ids=new Set<string>(), divisions:Division[]=[];
   for (const value of input) {
-    if (!object(value) || !hasOnly(value,["id","kind","name","format","capacity","entry","startingScore","minimumAge","leagueScoring","matchFormats"])) return null;
-    const {id,kind,name,format,capacity}=value;
+    if (!object(value) || !hasOnly(value,["id","kind","name","format","capacity","entry","startingScore","minimumAge","leagueScoring","matchFormats","poolAdvance","knockoutSeeding"])) return null;
+    const {id,kind,name,format,capacity,poolAdvance,knockoutSeeding}=value;
+    if(poolAdvance!==undefined&&(format!=="pools"||kind==="team"||poolAdvance!==1&&poolAdvance!==2))return null;
+    if(knockoutSeeding!==undefined&&(format!=="pools"||kind==="team"||knockoutSeeding!=="seeded"&&knockoutSeeding!=="random"))return null;
     if (!validId(id) || ids.has(id) || !own(kind,divisionKinds) || !own(format,drawFormats)) return null;
     if (typeof name!=="string" || name.length>MAX_DIVISION_NAME || (capacity!==null && !draftNumber(capacity))) return null;
     const entry=parseEntry(value.entry,kind);
@@ -167,7 +172,7 @@ export function parseDivisions(input:unknown,validId:(value:unknown)=>value is s
     const minimumAge=value.minimumAge;
     if (minimumAge!==undefined && (!validMinimumAge(minimumAge)||kind==="team")) return null;
     ids.add(id);
-    divisions.push({id,kind,name:name.trim(),format,capacity,entry,...(startingScore?{startingScore}:{}),...(leagueScoring?{leagueScoring}:{}),...(matchFormats?{matchFormats}:{}),...(minimumAge===undefined?{}:{minimumAge})});
+    divisions.push({id,kind,name:name.trim(),format,capacity,entry,...(poolAdvance?{poolAdvance}:{}),...(knockoutSeeding?{knockoutSeeding}:{}),...(startingScore?{startingScore}:{}),...(leagueScoring?{leagueScoring}:{}),...(matchFormats?{matchFormats}:{}),...(minimumAge===undefined?{}:{minimumAge})});
   }
   return divisions;
 }
@@ -203,8 +208,9 @@ export function describeEntry(division:Division,formatDate:(date:string)=>string
 }
 
 export function publicDivisions(divisions:readonly Division[]) {
-  return divisions.map(({id,kind,name,format,capacity,entry,startingScore,minimumAge,leagueScoring,matchFormats}):Division=>({
+  return divisions.map(({id,kind,name,format,capacity,entry,startingScore,minimumAge,leagueScoring,matchFormats,poolAdvance,knockoutSeeding}):Division=>({
     id,kind,name,format,capacity,
+    ...(poolAdvance?{poolAdvance}:{}),...(knockoutSeeding?{knockoutSeeding}:{}),
     ...(startingScore?{startingScore}:{}),
     ...(leagueScoring?{leagueScoring}:{}),...(matchFormats?{matchFormats}:{}),
     ...(minimumAge===undefined?{}:{minimumAge}),
@@ -213,6 +219,12 @@ export function publicDivisions(divisions:readonly Division[]) {
 }
 
 export function parseMatchFormats(value:unknown):MatchFormats|undefined{
-  if(!object(value)||!hasOnly(value,["pool","knockout"]))return undefined;
-  return (value.pool===1||value.pool===3)&&(value.knockout===1||value.knockout===3)?{pool:value.pool,knockout:value.knockout}:undefined;
+  if(!object(value)||!hasOnly(value,["pool","knockout","rules"]))return undefined;
+  const {pool,knockout,rules}=value;
+  if((pool!==1&&pool!==3&&pool!==5)||(knockout!==1&&knockout!==3&&knockout!==5))return undefined;
+  if(rules===undefined)return {pool,knockout};
+  if(!object(rules)||!hasOnly(rules,["pool","knockout"]))return undefined;
+  const poolRules=parseGameSettings(rules.pool),knockoutRules=parseGameSettings(rules.knockout);
+  if(rules.pool!==undefined&&!poolRules||rules.knockout!==undefined&&!knockoutRules)return undefined;
+  return {pool,knockout,rules:{...(poolRules?{pool:poolRules}:{}),...(knockoutRules?{knockout:knockoutRules}:{})}};
 }

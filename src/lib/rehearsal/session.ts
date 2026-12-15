@@ -205,7 +205,7 @@ export function setRehearsalMatchFormats(r:Rehearsal,id:string,formats:MatchForm
   const division=r.draw.divisions.find(d=>d.id===id);
   if(!division||division.unit==="teams")return {error:"Match formats aren’t available for this division."};
   if(divisionHasStarted(r,id)||division.poolPlan?.certified)return {error:"Match formats are locked once play starts or the draw is locked."};
-  if(![1,3].includes(formats.pool)||![1,3].includes(formats.knockout))return {error:"Choose one game or best of three."};
+  if(![1,3,5].includes(formats.pool)||![1,3,5].includes(formats.knockout))return {error:"Choose one game, best of three or best of five."};
   // The scoring format does not change opponents, fixture IDs or the court schedule.
   return {state:{...r,draw:makeDraw(r.draw.divisions.map(d=>d.id===id?{...d,matchFormats:formats}:d))}};
 }
@@ -237,7 +237,7 @@ export function startRehearsalMatch(r:Rehearsal,id:string):PlanChange {
 export function scoreRehearsalMatch(r:Rehearsal,id:string,outcome:Outcome,reason=""):PlanChange {
   const lookup=rehearsalMatchStatus(r,id);
   if("error" in lookup)return {error:lookup.error!};
-  const valid=parseOutcome(outcome,lookup.game.bestOf);
+  const valid=parseOutcome(outcome,lookup.game.bestOf,lookup.game.gameRules);
   if(!valid)return {error:"Enter a completed score or choose the walkover winner."};
   if(lookup.previous&&!reason.trim())return {error:"Add a correction reason."};
   const d=r.draw.divisions.find(d=>d.id===lookup.game.division);

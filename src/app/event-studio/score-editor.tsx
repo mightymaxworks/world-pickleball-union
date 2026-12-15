@@ -1,6 +1,6 @@
-import type { GameRules } from "@/lib/events/starting-score";
+import { gameRuleLabel, type GameRules } from "@/lib/events/starting-score";
 import { useEffect, useRef, useState } from "react";
-import { gamesWon, outcomeGames, outcomeText, outcomeWinner, parseOutcome, validGame, type MatchFormat, type Outcome, type GameScore } from "@/lib/tournaments/round-robin";
+import { gamesWon, outcomeGames, outcomeText, outcomeWinner, parseOutcome, seriesLabel, validGame, type MatchFormat, type Outcome, type GameScore } from "@/lib/tournaments/round-robin";
 import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
 
@@ -11,21 +11,21 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
   const [reason,setReason]=useState("");
   const [error,setError]=useState("");
   const games=rows.map(([a,b]):GameScore=>[a===""?NaN:Number(a),b===""?NaN:Number(b)]);
-  const target=gameRules?.target??11;
   const filled=games.every(([a,b])=>validGame(a,b,gameRules));
-  const canAdd=format===3&&filled&&rows.length<3&&!gamesWon(games).includes(2);
+  const required=Math.ceil(format/2);
+  const canAdd=format>1&&filled&&rows.length<format&&!gamesWon(games).includes(required);
   const outcome=parseOutcome(kind==="walkover"?{kind,winner}:format===1?{kind:"score",a:games[0][0],b:games[0][1]}:{kind:"series",games},format,gameRules);
   const first=useRef<HTMLInputElement>(null);
   useEffect(()=>{first.current?.focus({preventScroll:true});},[]);
   return <form className="es-fields es-run-score" onSubmit={e=>{
     e.preventDefault();
-    if(!outcome){setError("Enter valid game scores to "+target+", win by two, until the match has a winner.");return;}
+    if(!outcome){setError("Enter scores that follow the match rules until one side wins enough games.");return;}
     if(previous&&!reason.trim()){setError("Add a reason for the correction.");return;}
     onSave(outcome,reason.trim());
   }}>
     <fieldset className="es-fields es-setup-fields" disabled={busy}>
-      <legend>{format===3?"Best of three · First to two games":"One game to "+target}</legend>
-      {gameRules&&<p>Each game starts {gameRules.start.join("–")} and plays to {target}, win by two.</p>}
+      <legend>{seriesLabel(format)+" · "+gameRuleLabel(gameRules)}</legend>
+      {gameRules&&<p>Each game starts {gameRules.start.join("–")}.</p>}
       {!reportOnly&&<label>Outcome<select value={kind} onChange={e=>{setKind(e.target.value==="walkover"?"walkover":"games");setError("");}}><option value="games">Played match</option><option value="walkover">Walkover</option></select></label>}
       {kind==="games"?<>
         {rows.map((row,i)=><div key={i} className="es-score-game">
@@ -35,8 +35,8 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
               type="number" inputMode="numeric" min={gameRules?.start[j]??0} max={99} required value={value} onChange={e=>{setError("");setRows(rows.map((r,n)=>n===i?(j===0?[e.target.value,r[1]]:[r[0],e.target.value]):r));}}/></label>)}
           </div>
         </div>)}
-        <div className="es-reg-actions">{format===3&&rows.length<3&&(!filled||!gamesWon(games).includes(2))&&<button className="es-secondary" type="button" disabled={!canAdd} onClick={()=>setRows([...rows,["",""]])}>Add game {rows.length+1}</button>}
-          {format===3&&!filled&&<small>Complete the current game to add another.</small>}{rows.length>1&&<button className="es-secondary" type="button" onClick={()=>setRows(rows.slice(0,-1))}>Remove last game</button>}</div>
+        <div className="es-reg-actions">{format>1&&rows.length<format&&(!filled||!gamesWon(games).includes(required))&&<button className="es-secondary" type="button" disabled={!canAdd} onClick={()=>setRows([...rows,["",""]])}>Add game {rows.length+1}</button>}
+          {format>1&&!filled&&<small>Complete the current game to add another.</small>}{rows.length>1&&<button className="es-secondary" type="button" onClick={()=>setRows(rows.slice(0,-1))}>Remove last game</button>}</div>
       </>:<label>Winner<select required value={winner} onChange={e=>setWinner(e.target.value as "a"|"b"|"")}><option value="">Choose the winner</option><option value="a">{names[0]}</option><option value="b">{names[1]}</option></select></label>}
       {previous&&<label>Correction reason<input required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
     </fieldset>
