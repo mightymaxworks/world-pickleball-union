@@ -29,8 +29,8 @@ function localTime(seconds:number|null) {
 function displayDeadline(seconds:number,zone:string) {
   return new Intl.DateTimeFormat("en-SG",{dateStyle:"medium",timeStyle:"short",timeZone:zone}).format(new Date(seconds*1000));
 }
-export function unavailableReason(division:Division) {
-  if(canRegisterDivision(division))return undefined;
+export function unavailableReason(division:Division,managed=false) {
+  if(canRegisterDivision(division,managed))return undefined;
   if(division.kind==="team")return "Online team registration isn’t available.";
   if(division.entry.mode==="ranking")return "Online registration for ranking-gated divisions isn’t available.";
   return "Online registration for starting-score handicaps isn’t available.";
@@ -181,7 +181,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   const setups=new Map(workspace?.setups.map(s=>[s.divisionId,s]));
   const eligible=new Map(workspace?.divisions.map(d=>[d.id,d]));
   const all=event?.draft.divisions??[];
-  const rows=[...all.map(d=>({id:d.id,name:live.get(d.id)?.name??d.name,unavailable:unavailableReason(d)})),
+  const rows=[...all.map(d=>({id:d.id,name:live.get(d.id)?.name??d.name,unavailable:unavailableReason(d,!!event&&isManagedPilotEvent(event.id))})),
     ...[...live.values()].filter(r=>!all.some(d=>d.id===r.divisionId)).map(r=>({id:r.divisionId,name:r.name,unavailable:undefined}))].filter(d=>!scopeDivision||d.id===scopeDivision);
   const canConfigure=!!workspace?.setupReady&&!dirty&&fresh;
   const configurable=workspace?.divisions.filter(d=>(!scopeDivision||d.id===scopeDivision)&&!live.has(d.id))??[];

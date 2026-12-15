@@ -31,7 +31,7 @@ export function changeRallyLog(previous:RallyLog|undefined,config:RallyConfig,co
       }else if(action==="rally-submit"){
         const board=replayRallies(config,log.events.map(x=>x.value));
         if(!board?.complete)return fail(422,"Finish the match before sending it for verification.");
-        const outcome=parseOutcome(config.bestOf===1?{kind:"score",a:board.games[0][0],b:board.games[0][1]}:{kind:"series",games:board.games},config.bestOf);
+        const outcome=parseOutcome(config.bestOf===1?{kind:"score",a:board.games[0][0],b:board.games[0][1]}:{kind:"series",games:board.games},config.bestOf,config.rules);
         if(!outcome||outcome.kind==="walkover")return fail(422,"The confirmed games don’t produce a valid final score.");
         delete log.device;
         log.revision++;

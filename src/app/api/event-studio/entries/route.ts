@@ -60,10 +60,10 @@ export async function GET(request:Request) {
     const programme=publicEvent?.programme;
     const externalImport=await externalRosterReady(event.id)&&await organiserRosterEditingReady();
     const privateRosters=externalImport&&await privateRosterReady()?(await readExternalRoster(account,event.id)).filter(x=>!registered.some(r=>r.divisionId===x.divisionId)).map(x=>({id:x.divisionId,count:x.entries.length})):[];
-    return controlJson({registered,setupReady,setups,externalImport,privateRosters,passportClaims:externalImport&&await passportClaimsReady(),externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(canImportExternalDivision).map(d=>d.id):[],
+    return controlJson({registered,setupReady,setups,externalImport,privateRosters,passportClaims:externalImport&&await passportClaimsReady(),externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(d=>canImportExternalDivision(d,isManagedPilotEvent(event.id))).map(d=>d.id):[],
       live,singlesLive,share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
       payments:cfg?.host===event.organisation.id&&cfg?.origin===new URL(request.url).origin,
-      divisions:event.draft.divisions.filter(canRegisterDivision).map(d=>({id:d.id,name:d.name,kind:d.kind})),
+      divisions:event.draft.divisions.filter(d=>canRegisterDivision(d,isManagedPilotEvent(event.id))).map(d=>({id:d.id,name:d.name,kind:d.kind})),
       ...(division?{roster:await organiserEntryList(account,event.id,division,Number(offset))}:{})});
   }catch{return unavailable();}
 }
@@ -80,7 +80,7 @@ export async function POST(request:Request) {
       const input=batch?body.setups:[{divisionId:body.division,revision:body.setupRevision,settings:body.settings}];
       if(!Array.isArray(input)||!input.length||input.length>MAX_DIVISIONS)return controlError(422,"Select the divisions to configure.");
       const changes:RegistrationSetupChange[]=[], seen=new Set<string>();
-      const eligible=new Set(event.draft.divisions.filter(canRegisterDivision).map(d=>d.id));
+      const eligible=new Set(event.draft.divisions.filter(d=>canRegisterDivision(d,isManagedPilotEvent(event.id))).map(d=>d.id));
       for(const item of input){
         if(!item||typeof item!=="object")return controlError(422,"Check the registration settings.");
         const {divisionId,revision}=item;

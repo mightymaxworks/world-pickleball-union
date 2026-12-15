@@ -1,8 +1,9 @@
+import type { PairKind } from "../events/starting-score.ts";
 import {isTournamentTestEvent} from "../events/tournament-test-event.ts";
 // Draws address entrants by their locked roster position. An entrant's ID is
 // the verified event entry, not an account ID or a display name.
 export type EntrantKind="singles"|"doubles";
-export type Entrant={id:string;label:string;externalPlayers?:string[]};
+export type Entrant={id:string;label:string;externalPlayers?:string[];pairKind?:PairKind};
 export function registeredEntrant(kind:EntrantKind,row:{id?:unknown;lead?:unknown;partner?:unknown}):Entrant|undefined{
   if(typeof row.id!=="string"||typeof row.lead!=="string"||!row.lead)return;
   if(kind==="singles")return row.partner==null?{id:row.id,label:row.lead}:undefined;

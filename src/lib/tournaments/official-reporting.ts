@@ -45,9 +45,9 @@ const gameFormat=({state,match}:Assignment)=>((match.stage==="knockout"?state.ma
 function serialise(row:Assignment){
   const {match,state,event,division,revision,title,day,timezone,divisionName}=row;
   const status:"verified"|"reported"|"court-free"|"playing"|"upcoming"=match.outcome?"verified":match.officialReport?"reported":match.finishedAt?"court-free":match.startedAt?"playing":"upcoming";
-  const board=match.rally&&rallyPilotEnabled(event)?replayRallies({doubles:state.entrantKind!=="singles",bestOf:gameFormat(row)},match.rally.events.map(x=>x.value)):null;
+  const board=match.rally&&rallyPilotEnabled(event)?replayRallies({doubles:state.entrantKind!=="singles",bestOf:gameFormat(row),rules:match.gameRules},match.rally.events.map(x=>x.value)):null;
   return {event,division,revision,title,day,timezone,divisionName,id:match.id,
-    pointScoring:rallyPilotEnabled(event),doubles:state.entrantKind!=="singles",
+    gameRules:match.gameRules,pointScoring:rallyPilotEnabled(event),doubles:state.entrantKind!=="singles",
     rally:board&&match.rally?{board,revision:match.rally.revision,held:!!match.rally.device,canUndo:board.canUndo}:undefined,
     names:[state.pairs[match.a].label,state.pairs[match.b].label] as [string,string],court:match.court!,time:match.time!,
     startedAt:match.startedAt,finishedAt:match.finishedAt,status,format:gameFormat(row),outcome:match.outcome,report:match.officialReport?.outcome,
@@ -71,7 +71,7 @@ export async function changeOfficialFixture(account:string,body:Record<string,un
   const assignedBy=row.match.official!.assignedBy;
   const kind=row.state.entrantKind??"doubles";
   if(kind==="singles"&&!singlesRunEnabled(event)&&!await approvedHostEvent(event)&&!await externalSinglesInUse(event))return fail(404,"This division is no longer available.");
-  const outcome=action==="official-report"?parseOutcome(body.outcome,gameFormat(row)):undefined;
+  const outcome=action==="official-report"?parseOutcome(body.outcome,gameFormat(row),row.match.gameRules):undefined;
   if(action==="official-report"){
     if(typeof receipt!=="string"||!requestKey.test(receipt)||!outcome||outcome.kind==="walkover")
       return fail(422,"Enter the completed game scores. Ask the desk to record a walkover.");

@@ -71,3 +71,14 @@ export function startingScoreFor(plan:StartingScorePlan|undefined,left:PairKind,
   if ((ahead!==left&&ahead!==right) || !isPositiveInteger(points) || !isGameTarget(plan.gameTo) || points>=plan.gameTo) return null;
   return ahead===left?[points,0]:[0,points];
 }
+
+/** Frozen per-match values used by both the desk and the referee. */
+export type GameRules={target:number;start:[number,number]};
+export function pairKind(first:unknown,second:unknown):PairKind|undefined{
+  if((first!=="male"&&first!=="female")||(second!=="male"&&second!=="female"))return;
+  return first!==second?"mixed":first==="male"?"men":"women";
+}
+export const usesStartingScoreRules=(plan?:StartingScorePlan)=>!!plan&&(usesStartingHandicap(plan)||plan.gameTo!==11);
+export function liveStartingScores(plan:StartingScorePlan|undefined){
+  return !!plan&&typeof plan.gameTo==="number"&&plan.gameTo<=97&&startingScoreIssues(plan).length===0;
+}

@@ -1,11 +1,12 @@
 import { isCalendarDate, isSinglesKind, type Division } from "../events/competition.ts";
-import { usesStartingHandicap } from "../events/starting-score.ts";
+import { liveStartingScores, usesStartingScoreRules } from "../events/starting-score.ts";
 import { isEventId, isEventSlug } from "../events/model.ts";
 
 export const pilotKinds=["singles","mens-singles","womens-singles","doubles","mens-doubles","womens-doubles","mixed"] as const;
 export type PilotKind=(typeof pilotKinds)[number];
 export const isPilotKind=(value:unknown):value is PilotKind=>pilotKinds.some(k=>k===value);
-export const canRegisterDivision=(d:Division)=>isPilotKind(d.kind)&&d.entry.mode==="open"&&!usesStartingHandicap(d.startingScore);
+export const canRegisterDivision=(d:Division,managed=false)=>isPilotKind(d.kind)&&d.entry.mode==="open"&&
+  (!usesStartingScoreRules(d.startingScore)||managed&&d.kind==="doubles"&&liveStartingScores(d.startingScore));
 export const isInvite=(value:unknown):value is string=>typeof value==="string"&&/^[a-f0-9]{48}$/.test(value);
 export type Currency="SGD"|"USD";
 export const isCurrency=(value:unknown):value is Currency=>value==="SGD"||value==="USD";

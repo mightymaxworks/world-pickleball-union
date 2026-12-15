@@ -1,3 +1,4 @@
+import { liveStartingScores, pairKind, startingScoreFor, usesStartingScoreRules } from "../events/starting-score.ts";
 import { approvedHostEvent } from "../events/host-onboarding.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { changeRallyLog } from "./rally-command.ts";
@@ -239,13 +240,15 @@ export async function runWorkspace(account:string,event:string,division:string,e
   const poolFormatEnabled=row.pools_format===1;
   const rules=JSON.parse(String(row.division_json));
   if(!state.pairs.length){
+    if(isManagedPilotEvent(event)&&usesStartingScoreRules(rules.startingScore)&&liveStartingScores(rules.startingScore))
+      state.startingScore=rules.startingScore;
     state.scoring=parseLeagueScoring(rules.leagueScoring)??undefined;
     state.matchFormats??=parseMatchFormats(row.match_formats?JSON.parse(String(row.match_formats)):rules.matchFormats)??{pool:1,knockout:1};
   }
   const maxPairs=standalone?MAX_KNOCKOUT_ENTRANTS:poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,
     minPairs=standalone?MIN_KNOCKOUT_ENTRANTS:poolFormatEnabled?MIN_POOL_PAIRS:MIN_PAIRS;
   const [confirmed,audit,priorLengths,awardAudit,external,rankingEvent]=await Promise.all([
-    state.pairs.length||isExternal?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner
+    state.pairs.length||isExternal?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner,l.gender AS lead_gender,p.gender AS partner_gender
       ${fromRegistration} JOIN wpu_event_entries t ON t.event_id=r.event_id AND t.division_id=r.division_id
       JOIN wpu_persons l ON l.id=t.lead_id LEFT JOIN wpu_persons p ON p.id=t.partner_id
       WHERE ${scoped} AND r.division_id=? AND t.status='confirmed' AND ${entryShape(entrantKind)}
@@ -285,7 +288,11 @@ export async function runWorkspace(account:string,event:string,division:string,e
   return {venueDays:workspace?.revision?workspace.book.plans[0].days:[String(row.event_date)],entrantKind,...(standalone&&isStandaloneFormat(rules.format)?{format:rules.format}:{}),publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
-    ...(roundPoints?{roundPoints}:{}),externalRoster:isExternal,hasOrganiserRoster:row.has_organiser_roster===1,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key)})):confirmed.flatMap(p=>{const entry=registeredEntrant(entrantKind,p);return entry?[entry]:[];}),
+    ...(roundPoints?{roundPoints}:{}),externalRoster:isExternal,hasOrganiserRoster:row.has_organiser_roster===1,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key),
+      ...(state.startingScore?{pairKind:pairKind(e.players[0]?.details?.gender,e.players[1]?.details?.gender)}:{})})):confirmed.flatMap(p=>{
+        const entry=registeredEntrant(entrantKind,p);
+        return entry?[{...entry,...(state.startingScore?{pairKind:pairKind(p.lead_gender,p.partner_gender)}:{})}]:[];
+      }),
     provisionalPublications:awardAudit.map(r=>{
       const item=JSON.parse(String(r.detail_json)) as {replaces:number|null;provisional:AwardEdition};
       return {revision:Number(r.revision),at:String(r.recorded_at),replaces:item.replaces,edition:item.provisional};
@@ -699,7 +706,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       return fail(409,"Point scoring is not available for this match.");
     const release=action==="rally-release";
     if(!release&&!officialActor)return fail(422,"Open point scoring on the official’s device.");
-    const config={doubles:entrantKind==="doubles",bestOf:(match.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool)??1};
+    const config={doubles:entrantKind==="doubles",bestOf:(match.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool)??1,rules:match.gameRules};
     const result=changeRallyLog(match.rally,config,command,release);
     if(!result.ok)return result;
     if(!result.changed)return {ok:true as const,run};
@@ -725,7 +732,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       if(!match.startedAt)return fail(409,"Start the match before marking the court free or reporting scores.");
       if(action==="official-finish"&&match.finishedAt)return {ok:true as const,run};
       if(action==="official-report"){
-        const outcome=parseOutcome(command.outcome,match.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool);
+        const outcome=parseOutcome(command.outcome,match.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool,match.gameRules);
         if(!outcome||outcome.kind==="walkover"||typeof command.receipt!=="string"||!/^[a-f0-9-]{36}$/.test(command.receipt))
           return fail(422,"Enter the scores of the completed games. Ask the desk to record a walkover.");
         if(match.officialReport)return fail(409,"A report is already waiting for the desk.");
@@ -771,6 +778,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(pairs.length!==state.checkedIn.length)return fail(409,"A checked-in "+unit+" is no longer confirmed. Review check-in before locking.");
     if(pairs.length<run.minPairs||pairs.length>run.maxPairs)return fail(422,"Check in between "+run.minPairs+" and "+run.maxPairs+" confirmed "+unit+"s.");
     if(run.poolFormat&&command.advance!==undefined&&command.advance!==1&&command.advance!==2)return fail(422,"Choose one or two qualifiers per pool.");
+    if(state.startingScore&&pairs.some(p=>!p.pairKind))return fail(422,"Record both players’ gender for every pair before locking starting scores.");
     state.pairs=pairs;
     if(standalone){
       if(command.confirmed!==true)return fail(422,"Confirm the seeded draw before locking.");
@@ -911,7 +919,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(match?.rally?.device&&!reported&&!match.outcome)return fail(409,"Point scoring is active. Release the scorer device before entering a desk result.");
     if(reported&&command.officialReceipt!==reported.id)return fail(409,"Review or return the official’s report before entering a different score.");
     if(command.officialReceipt!==undefined&&reported?.id!==command.officialReceipt)return fail(409,"This score report changed before verification.");
-    const outcome=parseOutcome(reported?.outcome??command.outcome,match?.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool);
+    const outcome=parseOutcome(reported?.outcome??command.outcome,match?.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool,match?.gameRules);
     if(!match?.court||!outcome||match.a<0||match.b<0)return fail(422,"Choose a scheduled match with both entries assigned, and enter a valid completed score or walkover.");
     if(JSON.stringify(match.outcome)===JSON.stringify(outcome))return {ok:true as const,run};
     if(state.pools?.knockout&&match.stage!=="knockout")return fail(409,"Pool results are locked because the knockout draw is official.");
@@ -955,6 +963,16 @@ export async function changeRun(account:string,event:string,division:string,comm
     detail={matches:state.matches.length,replaces:run.publishedRevision,...(input?{provisional:calculateProvisionalAwards(result,input)}:{})};
   }else return fail(400,"Unknown tournament action.");
 
+  const plan=state.startingScore;
+  if(plan?.gameTo){
+    const target=plan.gameTo;
+    state.matches=state.matches.map(match=>{
+      if(match.gameRules)return match;
+      const a=state.pairs[match.a]?.pairKind,b=state.pairs[match.b]?.pairKind;
+      const start=a&&b?startingScoreFor(plan,a,b):null;
+      return start?{...match,gameRules:{target,start}}:match;
+    });
+  }
   if(["schedule","match-court","rehearsal-courts","start-match","proposed-court-move","score"].includes(String(command.action))){
     const issue=await checkEventRecovery(state);
     if(issue)return fail(422,issue);
