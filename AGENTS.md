@@ -8,7 +8,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## WPU tournament work
+## Waypoint event management work
+
+- Use **Waypoint Event Management System powered by OurOwn** for the shared product. Use **WPU** for its instance, host-specific integrations and evidence. Keep shared behaviour in Waypoint and put host-specific differences in documented configuration and adapters.
 
 - Use this repository's `main` as the canonical baseline. Start with the [blueprint](docs/product/WPU-TOURNAMENT-MANAGEMENT-BLUEPRINT.md), [development pipeline](docs/product/WPU-TOURNAMENT-LAUNCH-PIPELINE.md) and [test guide](docs/engineering/WPU-TOURNAMENT-LAUNCH-TEST-GUIDE.md).
 - Use a branch and pull request. Keep scope, decisions, the exact tested revision and acceptance evidence in GitHub. Update the relevant specification and test steps when the product behaviour changes.

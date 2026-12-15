@@ -1,10 +1,12 @@
-# WPU tournament launch pipeline
+# Waypoint Event Management System launch pipeline
+
+**Powered by OurOwn**
 
 **Delivery order for self-serve tournament hosting and shared platform releases.** The existing backend, team and public rollout documents remain the detailed specifications and test history.
 
 ## Competitive development pipeline
 
-This is the forward delivery plan. The original free-pilot gates below retain their names and test evidence. The [full product and technical blueprint](WPU-TOURNAMENT-MANAGEMENT-BLUEPRINT.md) defines the product scope. Start with staffed club tournaments and complex team days, especially in the Asian markets WPU is building for.
+This is the shared Waypoint delivery plan. WPU is the first instance and supplies the original free-pilot gates and evidence below. The [full product and technical blueprint](WPU-TOURNAMENT-MANAGEMENT-BLUEPRINT.md) defines the product scope. Start with staffed club tournaments and complex team days, especially in the Asian markets served by the WPU pilot.
 
 Each phase closes with a linked test plan, test data and roles, expected outcomes, evidence from the exact revision, a written decision and remaining limits. Record automated, staging, independent venue and production evidence separately. Publish a release recap with exact steps to reproduce the acceptance run. Numbers marked as targets are proposed acceptance thresholds.
 

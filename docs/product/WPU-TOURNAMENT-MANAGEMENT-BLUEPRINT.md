@@ -1,13 +1,17 @@
-# WPU Tournament Management System
+# Waypoint Event Management System
+**Powered by OurOwn**
+
 ## Product, operations and technical blueprint
 
-**Blueprint v3 · 15 December 2026 · Verified production baseline c17fd07**
+**Blueprint v4 · 15 December 2026 · Verified WPU production baseline c17fd07**
 
 The free approved-organiser pilot connects the core event workflow. This blueprint defines the requirements for paid registration, full officiating operations, live video and verified competitive advantage. It also defines how independently operated platforms will contribute to and deploy the same tournament product. Future phases below are delivery commitments to test, with status and release decisions tracked in GitHub.
 
 ### 1. Product direction
 
-WPU is building a tournament operating system that takes an independent organiser from a verified account and an empty workspace to a signed-off tournament. Event Studio is the organiser's operating desk. WPU Passport provides continuity for players. Captain Desk and My matches give captains and officials their own tasks. The public event page and venue display let spectators follow confirmed play without an account.
+**Waypoint Event Management System powered by OurOwn** is the shared product. **World Pickleball Union (WPU)** is the first operating instance and the reference deployment for the tournament workflows in this blueprint. Future instances run Waypoint under their own approved branding and configuration. Product documentation and shared releases use Waypoint. Instance documentation and fixtures identify the host.
+
+Waypoint takes an independent organiser from a verified account and an empty workspace to a signed-off tournament. Event Studio is the organiser's operating desk. On the WPU instance, WPU Passport provides continuity for players. Captain Desk and My matches give captains and officials their own tasks. The public event page and venue display let spectators follow confirmed play without an account.
 
 The competitive opportunity is to make the whole tournament easy to run, especially when things change. A court overrun, a player in two divisions, a late substitution or a corrected result should have an obvious resolution and a traceable record. The other opportunity is team competition. A club should be able to run a routine three-line tie as easily as a larger configured competition. These are product goals to validate with independent organisers.
 
@@ -27,6 +31,8 @@ The competitive opportunity is to make the whole tournament easy to run, especia
 Organiser access, public page publication, registration, Go Live, result verification, result publication, event closeout and official ranking eligibility are separate decisions. Each control should say what it changes.
 
 ### 3. The complete tournament journey
+
+This walkthrough uses the WPU instance. Each host's identity, approval and sporting policy can be configured or integrated under the shared product policy.
 
 1. **Apply and get approved.** A verified WPU account can apply to host. The link also handles the account creation path. A WPU administrator reviews the application in Workspaces. The approved organiser lands in their own empty Event Studio, with guidance for singles, doubles and teams.
 2. **Prepare.** Create a private draft, set venue and timezone, add courts and operating windows, choose divisions and formats, then set eligibility, capacity, entry windows, seeding and match rules. The guide reads saved state and leads to the next action.
@@ -132,9 +138,9 @@ Acceptance requires an unaided referee using a phone, a head referee covering a 
 
 Acceptance begins with one featured court and a signed-out fan on a phone. Move the featured fixture after a court closure. Confirm the stream stays with its physical camera unless a producer changes it, the public fixture shows the new coverage, and no old score or player name persists on the next match. Simulate stream failure and score-feed interruption separately. No private lineups, stream keys or pending match reports appear on public surfaces.
 
-### 12. How WPU earns the competitive claim
+### 12. How Waypoint earns the competitive claim
 
-| Market benchmark | What WPU must prove |
+| Market benchmark | What Waypoint must prove |
 | --- | --- |
 | Baseline · integrated operations, streaming and referee service | A reliable event day with clear role handoffs, strong venue support and a stream that follows the right fixture and scoring state. |
 | PickleballTournaments.com and Pickleball Den · mature event desks | Comparable registration, check-in and court calling, plus demonstrably reliable recovery across shared divisions, officials and public displays. |
@@ -145,7 +151,7 @@ The first competitive focus is staffed club tournaments and complex team events.
 
 ### 13. One shared tournament product
 
-Use [mightymaxworks/world-pickleball-union](https://github.com/mightymaxworks/world-pickleball-union) as the common home for the tournament app, product blueprint, launch pipeline, test guide and release decisions. Merged `main` is the canonical development baseline. Each platform instance runs an identifiable approved release from that repository. WPU follows the same contribution and release policy as every participating platform.
+Use [mightymaxworks/world-pickleball-union](https://github.com/mightymaxworks/world-pickleball-union) as the common home for the Waypoint Event Management System, product blueprint, launch pipeline, test guide and release decisions. Merged `main` is the canonical development baseline. Each platform instance runs an identifiable approved Waypoint release from that repository. WPU follows the same contribution and release policy as every participating platform. Keep host-specific names, account providers and sporting policy in the instance configuration and integrations.
 
 #### Shared application and platform boundaries
 

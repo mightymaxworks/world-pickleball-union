@@ -1,6 +1,6 @@
 # World Pickleball Union
 
-This repository is the shared source of truth for WPU software, tournament specifications and release evidence. Start with the links below whether you work directly in GitHub or use Claude Code, OpenAI Codex or another coding assistant.
+This repository houses WPU software and is the shared source of truth for **Waypoint Event Management System powered by OurOwn**. WPU is its first operating instance. Start with the links below whether you work directly in GitHub or use Claude Code, OpenAI Codex or another coding assistant.
 
 | Start here | Purpose |
 | --- | --- |
