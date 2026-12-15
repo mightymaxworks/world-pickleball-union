@@ -620,3 +620,12 @@
 
 .wpu-next-match { border-inline-start: .3rem solid #537400; margin-block: 1rem; padding: 1rem; overflow-wrap: anywhere; }
 .wpu-next-match > p { margin-block: .45rem; }
+
+.es-pool-rule-preview { padding: 0.85rem 1rem; border: 1px solid #cdd8e6; border-radius: 0.75rem; background: #f4f7fc; color: #142d51; }
+.es-pool-rule-preview > p { margin: 0.45rem 0; }
+.es-pool-rule-preview ol { margin: 0.25rem 0 0.5rem; padding-inline-start: 1.3rem; list-style: decimal; }
+.es-group-editor .es-work-panel-body { display: grid; gap: 0.85rem; }
+.es-group-editor-section { border: 1px solid #cdd8e6; border-radius: 0.75rem; padding: 0.75rem; }
+.es-group-editor-section > summary { cursor: pointer; min-height: 2.75rem; align-content: center; font-weight: 700; }
+.es-group-editor-section > summary small { display: block; margin-block: 0.25rem; font-weight: 500; }
+.es-group-editor-rules { border: 0; margin: 0; padding: 0; min-width: 0; }

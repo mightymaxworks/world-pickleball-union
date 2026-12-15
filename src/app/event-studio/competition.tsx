@@ -10,6 +10,7 @@ import { displayDate, type EventDraft, type EventRecord } from "@/lib/events/mod
 import { canSanctionDivision, tierLabel, type SanctionWorkspace } from "@/lib/events/sanction";
 import { DEFAULT_POOL_SCORING } from "@/lib/tournaments/league";
 import Sanctions from "./sanctions";
+import PoolScoringSettings from "./pool-scoring-settings";
 import { StartingScoreSettings } from "./starting-score";
 
 type Update = <K extends keyof EventDraft>(key:K,value:EventDraft[K])=>void;
@@ -174,27 +175,19 @@ export default function Competition({
                 <label key={stage}>{stage==="pool"?"Pool matches":"Knockout matches"}<select value={d.matchFormats?.[stage]??1} onChange={e=>update(d,{matchFormats:{pool:d.matchFormats?.pool??1,knockout:d.matchFormats?.knockout??1,[stage]:e.target.value==="3"?3:1}})}>
                   <option value={1}>One game to 11</option><option value={3}>Best of three to 11</option>
                 </select></label>)}</div>
-              <p className="es-comp-help">Publish these settings before locking the live roster. In new live pools, ties on pool points are decided by total point difference across all games.</p>
+              <p className="es-comp-help">Publish these settings before locking the live roster.</p>
             </fieldset>}
-            {(d.format==="round-robin"||d.format==="pools")&&<fieldset className="es-fields es-league-settings">
-              <legend>Pool scoring</legend>
-              {d.format==="pools"?<p className="es-comp-help">Pool points determine the group order.</p>:<label>How are entries ranked?<select value={d.leagueScoring?"league":"wins"} onChange={e=>update(d,{leagueScoring:e.target.value==="league"?{mode:"league",win:3,loss:0}:undefined})}>
-                <option value="wins">Most match wins</option><option value="league">League points</option>
+            {d.kind!=="team"&&(d.format==="round-robin"||d.format==="pools")&&<div className="es-fields">
+              {d.format==="round-robin"&&<label>Rank by<select value={d.leagueScoring?"league":"wins"}
+                onChange={e=>update(d,{leagueScoring:e.target.value==="league"?{...DEFAULT_POOL_SCORING}:undefined})}>
+                <option value="wins">Most match wins</option><option value="league">Pool points</option>
               </select></label>}
-              {(d.format==="pools"||d.leagueScoring)&&(()=>{
-                const scoring=d.leagueScoring??DEFAULT_POOL_SCORING;
-                return <div className="es-comp-edit-row">
-                  <label>Points for a win<select value={scoring.win} onChange={e=>{const win=Number(e.target.value);update(d,{leagueScoring:{...scoring,win,loss:Math.min(win-1,scoring.loss)}});}}>
-                    {Array.from({length:Math.max(10,scoring.win)},(_,i)=><option key={i+1}>{i+1}</option>)}
-                  </select></label>
-                  <label>Points for a loss<select value={scoring.loss} onChange={e=>update(d,{leagueScoring:{...scoring,loss:Number(e.target.value)}})}>
-                    {Array.from({length:scoring.win},(_,i)=><option key={i}>{i}</option>)}
-                  </select></label>
-                </div>;
-              })()}
-              <p className="es-comp-help">These rules don’t change WPU ranking points. A match must have a winner in this format. The published setup is locked when registration opens.</p>
-              {d.format==="pools"&&<p className="es-comp-help">Each pool plays a round robin. Use Rehearsal to compare group sizes and see how the knockout follows the tables.</p>}
-            </fieldset>}
+              {d.format==="round-robin"&&!d.leagueScoring&&<p className="es-comp-help">With one group, tied match wins are ordered by point difference. Choose Pool points to set a different countback.</p>}
+              {(d.format==="pools"||d.leagueScoring)&&<PoolScoringSettings scoring={d.leagueScoring??DEFAULT_POOL_SCORING}
+                onChange={leagueScoring=>update(d,{leagueScoring})}
+                legacyRule={d.format==="pools"?"Total point difference across all games, then the recorded draw.":"Point difference across played games. In multiple groups, a recorded draw resolves any remaining tie."}/>}
+              <p className="es-comp-help">Publish these settings before opening registration. Pool points are separate from WPU ranking points.</p>
+            </div>}
             {d.kind!=="team"&&<label>Minimum age <small>Optional · measured on the event date</small>
               <input type="number" inputMode="numeric" min={1} max={120} step={1} value={d.minimumAge??""} onChange={e=>{
                 const n=e.target.valueAsNumber;if(e.target.value===""||validMinimumAge(n))update(d,{minimumAge:e.target.value===""?undefined:n});

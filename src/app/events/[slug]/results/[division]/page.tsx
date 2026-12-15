@@ -1,3 +1,5 @@
+import {CountbackSummary} from "@/app/event-studio/pool-scoring-settings";
+import {poolPointsRule} from "@/lib/tournaments/league";
 import { publicTeamResult } from "@/lib/team-events/public-results-service";
 import { stageLabels,teamFormats } from "@/lib/team-events/tournament";
 import { outcomeText, outcomeWinner } from "@/lib/tournaments/round-robin";
@@ -32,6 +34,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
         <p>{team.title} · {displayDate(team.result.eventDate)} · {teamFormats[team.result.format]}</p></header>
       {team.result.champion&&<section className="es-run-card"><h2>Team champion</h2><p><strong>{team.result.champion}</strong></p></section>}
       {team.result.standings.length>0&&<details className="es-run-card"><summary>View standings</summary>
+        {team.result.scoring&&<><p>{poolPointsRule(team.result.scoring)}.</p><CountbackSummary scoring={team.result.scoring} team/></>}
         {team.result.standings.map(pool=><div key={pool.pool}><h3>{team.result.format==="round-robin"&&team.result.standings.length===1?"Round robin":"Pool "+pool.pool}</h3>
           <table className="es-team-standings"><thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Points</th></tr></thead>
             <tbody>{pool.rows.map(row=><tr key={row.team}><th scope="row">{row.team}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.points}</td></tr>)}</tbody>

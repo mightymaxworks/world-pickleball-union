@@ -2,10 +2,11 @@ import { fixtureResult,slotName } from "./fixture.ts";
 import type { PrivateRun } from "./private-run.ts";
 import { competitionPools,stageReady,standings,tournamentWinner,type Stage,type TeamFormat } from "./tournament.ts";
 import { outcomeText,outcomeWinner,type Outcome } from "../tournaments/round-robin.ts";
+import type { LeagueScoring } from "../tournaments/league.ts";
 
 export type TeamResultEdition={
   revision:number;replaces:number|null;division:string;name:string;
-  eventDate:string;timezone:string;format:TeamFormat;champion?:string;
+  eventDate:string;timezone:string;format:TeamFormat;champion?:string;scoring?:LeagueScoring;
   standings:{pool:string;rows:{team:string;played:number;wins:number;points:number}[]}[];
   ties:{id:string;stage:Stage;label:string;teams:[string,string];winner:"a"|"b";wins:{a:number;b:number};
     matches:{id:string;label:string;outcome:Outcome;court:number;day:number;start:number}[];decider?:Outcome}[];
@@ -29,7 +30,7 @@ export function buildTeamResult(run:PrivateRun,meta:Pick<TeamResultEdition,"revi
       }),...(state.decider?{decider:state.decider}:{})});
   }
   const format=t.format??run.format??"pools-knockout";
-  return {...meta,eventDate:run.eventDate,format,...(winner?{champion:winner.name}:{}),ties,
+  return {...meta,eventDate:run.eventDate,format,...(winner?{champion:winner.name}:{}),...(t.scoring?{scoring:t.scoring}:{}),ties,
     standings:competitionPools(format,t).map(pool=>({pool,rows:standings(t,pool).map(({team,played,wins,points})=>({team:team.name,played,wins,points}))}))};
 }
 

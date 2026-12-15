@@ -75,9 +75,25 @@ Use a fresh, free, unlisted managed test event with one team division. Keep exis
 1. In [Event Studio](https://worldpickleball.world/event-studio), select the team division and open **Prepare → Overview → Team event setup → Change team rules**. Select **Pools + knockout**. Add 13 fictional teams under **Teams and seed order** and choose **4** under **Number of pools**.
 2. Save private team rules and reopen the event. Confirm the setup still shows four pools with one group of four and three groups of three. With fewer than eight teams, four pools should be unavailable.
 3. Choose **Rehearse these rules → Open tournament draw**. Check Pools A–D contain every team exactly once. Simulate the pool stage and create the quarterfinals. Check eight qualifiers, one winner and one runner-up per quarterfinal, and four quarterfinal ties.
-4. For live acceptance, use a fresh managed event with eligible rosters and checked-in teams. Lock the draw after reviewing the group count. Confirm the draw rules can no longer be edited, then verify all pool ties and check that the four quarterfinals match the standings.
-5. For a standard singles or doubles **Pools + knockout** division, use **Draw → Check-in → Number of pools** before **Lock roster and create pools**. Check the size preview and choose how many entrants advance from each pool. With 13 entries, the suggested three pools can be overridden with four.
+4. For live acceptance, use a fresh managed event with eligible rosters and checked-in teams. Lock the draw after reviewing the group count. Confirm the scoring rules are saved, then verify all pool ties and check that the four quarterfinals match the standings.
+5. For a standard singles or doubles **Pools + knockout** division, use **Draw → Check-in → Number of pools** before **Generate pools**. Check the size preview and choose how many entrants advance from each pool. With 13 entries, the suggested three pools can be overridden with four.
 6. For pools-only play, choose **Round robin**, then choose the group count in the same check-in or team setup control. One pool is the default. Complete every pool, publish the pool standings and sign off. Check that the flow offers no knockout round and that public results show separate standings.
+
+## Configure points and countback
+
+Use a new unlisted event. In singles or doubles, open competition settings and find **Points and ties**. In round robin, choose **Pool points** under **Rank by** to show those controls. For teams, open **Team event setup → Change team rules**.
+
+1. Choose four points for a win and one for a loss. Check that the worked example shows nine points for two wins and one loss.
+2. Switch between **Head-to-head first** and **Overall point difference first**. Check the tie example changes the winner and the ordered rules explain how any remaining tie is resolved.
+3. Save and reopen the settings. For a standard division, publish the setup before opening registration. For teams, lock the draw after reviewing the saved rules. Compare the standings and qualifiers with the chosen countback after every pool match is verified. Check the published results show the same rule. Use a fresh event for any comparison requiring a different policy.
+
+## Edit groups after generating the draw
+
+1. Use a fresh test event and generate the draw without scoring. Open **Draw → Pools → Edit groups**. In a team division, use **Draw → Edit groups**.
+2. Change the count and compare **Current groups** with **Preview**. Open **Points and countback** to choose four points for a win, one for a loss, and **Head-to-head first**. Check that the example shows nine points for two wins and one loss. Open **Move entries** if you want to adjust individual entries.
+3. Check the booking impact and apply once. Refresh the draw and reopen the editor to verify both the pool count and points rule were saved. Matches with the same opponents keep their court and existing setup. If a match is already in play, try separating its opponents into different pools. The editor should block that move.
+4. Save the first point from the referee desk or a completed match score from Event Studio. Reopen Draw. The group edit control is replaced by **Groups locked · scores have been saved**. Undoing a point on the scoreboard does not reopen the draw.
+5. In a pools + knockout rehearsal, open **Draw → Edit groups** to change the count and review the new private draw. Use 13 entries and choose four pools to see the 4–3–3–3 split.
 
 ## Starting scores in Open Doubles
 

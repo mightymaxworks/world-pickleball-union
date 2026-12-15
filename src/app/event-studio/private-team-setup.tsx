@@ -7,6 +7,8 @@ import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
 import { PassportSearch, type PassportChoice } from "./passport-search";
 import PrivateTeamDesk from "./private-team-desk";
+import PoolScoringSettings, {CountbackSummary} from "./pool-scoring-settings";
+import {DEFAULT_POOL_SCORING,poolPointsRule,type LeagueScoring} from "@/lib/tournaments/league";
 
 type State={revision:number;run:ReturnType<typeof privateView>&{publication?:TeamPublicationView}};
 type Preset="manshi"|"club"|"custom";
@@ -18,13 +20,14 @@ const presetFor=(rules:Rules):Preset=>{
 };
 
 export default function PrivateTeamSetup({event,published,allowPublishedSetup=false,managedTest=false,ready,onRehearse,onPlayers,onDraw,view,onSetup,onChanged,onResults}:{
-  event:string;published:boolean;allowPublishedSetup?:boolean;managedTest?:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[],poolCount:TeamPoolCount)=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onResults?:()=>void;onSetup?:()=>void;onChanged?:()=>void;
+  event:string;published:boolean;allowPublishedSetup?:boolean;managedTest?:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[],poolCount:TeamPoolCount,scoring?:LeagueScoring)=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onResults?:()=>void;onSetup?:()=>void;onChanged?:()=>void;
 }){
   const [state,setState]=useState<State|null>();
   const [rules,setRules]=useState(()=>managedTest?clubRules():manshiRules());
   const [teamNames,setTeamNames]=useState<string[]>(()=>managedTest?["Team A","Team B","Team C","Team D"]:[...defaultTeamNames]);
   const [format,setFormat]=useState<TeamFormat>(defaultTeamFormat);
   const [poolCount,setPoolCount]=useState<TeamPoolCount>(2);
+  const [scoring,setScoring]=useState<LeagueScoring>();
   const [inviteLink,setInviteLink]=useState("");
   const [preset,setPreset]=useState<Preset>(managedTest?"club":"manshi");
   const [editing,setEditing]=useState(false);
@@ -39,14 +42,14 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
       if(r.status===404){setState(null);return;}
       const result=await r.json();
       if(!r.ok)throw Error(result.error||"Couldn’t load team setup.");
-      if(!controller.signal.aborted){setState(result);setRules(result.run.rules);setFormat(result.run.format);setPoolCount(result.run.poolCount??defaultTeamPoolCount(result.run.format));setTeamNames(result.run.teams.map((team:State["run"]["teams"][number])=>team.name));setPreset(presetFor(result.run.rules));}
+      if(!controller.signal.aborted){setState(result);setRules(result.run.rules);setFormat(result.run.format);setScoring(result.run.scoring);setPoolCount(result.run.poolCount??defaultTeamPoolCount(result.run.format));setTeamNames(result.run.teams.map((team:State["run"]["teams"][number])=>team.name));setPreset(presetFor(result.run.rules));}
     }).catch(e=>{if(!controller.signal.aborted)setError(e.message||"Couldn’t load team setup.");});
     return ()=>controller.abort();
   },[event,reload]);
   const locked=!!state&&state.run.phase!=="registration";
   const fieldIssue=teamFieldIssue(teamNames,format);
   const issue=editing?fieldIssue??(format!=="single-elimination"&&teamNames.length<poolCount*2?"Add at least "+poolCount*2+" teams for the chosen pool count.":rulesIssue(rules)):undefined;
-  const setup={rules,format,teamNames,...(format!=="single-elimination"?{poolCount}:{})};
+  const setup={rules,format,teamNames,...(format!=="single-elimination"?{poolCount,...(scoring?{poolScoring:scoring}:{})}:{})};
   const minimumTeams=format==="pools-knockout"?4:2;
   const changeSeed=(index:number,direction:-1|1)=>setTeamNames(previous=>{
     const names=[...previous], next=index+direction;
@@ -71,7 +74,7 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
         body:JSON.stringify({event,revision:state?.revision??0,action,...body})});
       const result=await r.json();
       if(!r.ok){setError(result.error||"Couldn’t save the team setup.");return false;}
-      setState(result);setRules(result.run.rules);setFormat(result.run.format);setPoolCount(result.run.poolCount??defaultTeamPoolCount(result.run.format));setTeamNames(result.run.teams.map((team:State["run"]["teams"][number])=>team.name));setPreset(presetFor(result.run.rules));
+      setState(result);setRules(result.run.rules);setFormat(result.run.format);setScoring(result.run.scoring);setPoolCount(result.run.poolCount??defaultTeamPoolCount(result.run.format));setTeamNames(result.run.teams.map((team:State["run"]["teams"][number])=>team.name));setPreset(presetFor(result.run.rules));
       if(result.invite){
         const url=new URL("/event-studio/team",window.location.origin);
         url.searchParams.set("event",event);
@@ -103,8 +106,8 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
         {!state?"Open team setup":state.run.champion?"Open team results":locked?"Open team draw":"Open team check-in"}</button>
     </>:view==="rehearse"?<>
       <p>Practise the team competition with sample scores. This won’t change saved matches or public results.</p>
-      <button type="button" className="es-primary" onClick={()=>onRehearse(rules,format,teamNames,poolCount)}>Start team rehearsal</button>
-    </>:view==="draw"||view==="results"?locked&&state?<PrivateTeamDesk event={event} run={state.run} busy={busy} send={send}
+      <button type="button" className="es-primary" onClick={()=>onRehearse(rules,format,teamNames,poolCount,scoring)}>Start team rehearsal</button>
+    </>:view==="draw"||view==="results"?locked&&state?<PrivateTeamDesk event={event} revision={state.revision} run={state.run} busy={busy} send={send}
       resultsOnly={view==="results"} onDraw={onDraw}/>:<>
       <p>{state?"Check in all teams and lock the draw to see the ties here.":"Save a private team setup first."}</p>
       {state?<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>:
@@ -127,11 +130,16 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
         </div>}
         <TeamRoster event={event} team={t} busy={busy} send={send}/>
       </li>)}</ul>
-      {!locked&&checked===state.run.teams.length&&<button className="es-primary" type="button" disabled={busy} onClick={()=>void send("lock-registration",{},"Team draw locked.").then(ok=>{if(ok){setInviteLink("");onDraw();}})}>Lock team draw</button>}
+      {!locked&&checked===state.run.teams.length&&<>
+        <p>Generating the draw finalises check-in. Groups stay editable until the first score is saved.</p>
+        <button className="es-primary" type="button" disabled={busy} onClick={()=>void send("lock-registration",{},"Team draw generated.").then(ok=>{if(ok){setInviteLink("");onDraw();}})}>Generate team draw</button>
+      </>}
       </>}
     </>:<><p>Save a team setup in Overview first.</p>{onSetup&&<button className="es-primary" type="button" onClick={onSetup}>Open team setup</button>}</>:<>
       {!editing&&<>
         <p><strong>{teamFormats[format]}</strong> · {teamFormatDetail(format,teamNames.length,poolCount)}</p>
+        {format!=="single-elimination"&&<p>{poolPointsRule(scoring??DEFAULT_POOL_SCORING)}.</p>}
+        {scoring?.countback&&<CountbackSummary scoring={scoring} team/>}
         <p>{rules.slots.length} match lines per team tie. {rules.minRoster}–{rules.maxRoster} players per team. {locked?"The team draw is locked.":state?"Your rules are saved privately.":managedTest?"Start with the club preset or choose your own match lines.":"Start with the Manshi five-line preset, or choose another format."}</p>
         <ol>{rules.slots.map(line=><li key={line.id}>{slotName(line)}</li>)}</ol>
         {!state&&published&&!allowPublishedSetup&&<p>Use an unpublished test event to save a private team run. You can still rehearse these rules here.</p>}
@@ -139,7 +147,7 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
           {!locked&&(!published||allowPublishedSetup)&&!state&&<button className="es-primary" type="button" disabled={!ready||busy||state===undefined} onClick={()=>void send("create",setup,"Private team setup saved.")}>Save private team setup</button>}
           {state&&<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>}
           {!locked&&(!published||allowPublishedSetup||state)&&<button className="es-secondary" type="button" disabled={busy||state===undefined} onClick={()=>{setEditing(true);setError("");}}>Change team rules</button>}
-          <button className="es-secondary" type="button" onClick={()=>onRehearse(rules,format,teamNames,poolCount)}>Rehearse these rules</button>
+          <button className="es-secondary" type="button" onClick={()=>onRehearse(rules,format,teamNames,poolCount,scoring)}>Rehearse these rules</button>
         </div>
       </>}
       {editing&&<fieldset className="es-fields" disabled={busy}>
@@ -196,10 +204,12 @@ export default function PrivateTeamSetup({event,published,allowPublishedSetup=fa
             {rules.slots.length<MAX_TEAM_LINES&&<button className="es-secondary" type="button" onClick={()=>updateRules({slots:[...rules.slots,{...rules.slots.at(-1)!,id:"new"+rules.slots.length}]})}>Add match line</button>}
           </div>
         </details>
+        {format!=="single-elimination"&&<PoolScoringSettings scoring={scoring??DEFAULT_POOL_SCORING} onChange={setScoring} team
+          legacyRule="Match-line wins minus losses, then point difference across the match lines, then seed order."/>}
         {issue&&<p role="status">{issue}</p>}
         {!!checked&&<p>Saving different rules will send checked-in teams back for a quick recheck.</p>}
         <div className="es-reg-actions">
-          <button className="es-secondary" type="button" onClick={()=>{const current=state?.run.rules??manshiRules();setRules(current);setFormat(state?.run.format??defaultTeamFormat);setPoolCount(state?.run.poolCount??defaultTeamPoolCount(state?.run.format??defaultTeamFormat));setTeamNames(state?.run.teams.map(team=>team.name)??[...defaultTeamNames]);setPreset(presetFor(current));setEditing(false);}}>Cancel</button>
+          <button className="es-secondary" type="button" onClick={()=>{const current=state?.run.rules??manshiRules();setRules(current);setScoring(state?.run.scoring);setFormat(state?.run.format??defaultTeamFormat);setPoolCount(state?.run.poolCount??defaultTeamPoolCount(state?.run.format??defaultTeamFormat));setTeamNames(state?.run.teams.map(team=>team.name)??[...defaultTeamNames]);setPreset(presetFor(current));setEditing(false);}}>Cancel</button>
           <button className="es-primary" type="button" disabled={!ready||!!issue} onClick={()=>void send(state?"configure":"create",setup,"Private team rules saved.")}>Save private team rules</button>
         </div>
       </fieldset>}

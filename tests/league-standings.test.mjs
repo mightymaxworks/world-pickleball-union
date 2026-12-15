@@ -27,6 +27,19 @@ test("league points remain separate from court points and apply head-to-head at 
  assert.deepEqual(provisional.slice(1,3).map(x=>x.place),[2,2]);
 });
 
+test("explicit countback overrides the format default and changes who places first",()=>{
+ const matches=[m("a","b",11,9),m("a","c",1,11),m("a","d",11,8),m("b","c",11,0),m("b","d",11,0),m("c","d",4,11)];
+ const rank=(countback,totalPointTieBreak)=>leagueStandings(ids.slice(0,4),matches,{
+   scoring:{mode:"league",win:4,loss:1,countback},complete:true,lot:["d","c","b","a"],totalPointTieBreak,
+ });
+ assert.deepEqual(rank("head-to-head",true).slice(0,2).map(x=>[x.entry.id,x.leaguePoints]),[["a",9],["b",9]]);
+ assert.deepEqual(rank("overall-points",false).slice(0,2).map(x=>[x.entry.id,x.leaguePoints]),[["b",9],["a",9]]);
+ const rule={mode:"league",win:4,loss:1,countback:"head-to-head"};
+ const division={...newDivision("singles","countback",[]),leagueScoring:rule};
+ assert.deepEqual(parseDivisions(publicDivisions([division]),()=>true)[0].leagueScoring,rule);
+ assert.equal(parseLeagueScoring({...rule,countback:"unsupported"}),null);
+});
+
 test("pool points rank uneven records before score difference, using published win and loss values",()=>{
  const entries=ids.slice(0,4);
  const results=[m("a","b",11,0),m("a","c",0,11),m("a","d",0,11)];

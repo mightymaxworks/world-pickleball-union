@@ -1,4 +1,5 @@
 import PlayerLabel from "./player-label";
+import {CountbackSummary} from "./pool-scoring-settings";
 import { standingsRule, type Standing } from "@/lib/tournaments/round-robin";
 import { DEFAULT_POOL_SCORING, leagueRule, poolPoints, poolPointsRule, tieReason, type LeagueScoring } from "@/lib/tournaments/league";
 
@@ -14,7 +15,7 @@ export default function RunStandings({rows,pairs,scoring,title="Standings",advan
         {pointsRule&&<td className="es-pool-points">{poolPoints(r,pointsRule)}</td>}<td>{r.wins}–{r.losses}</td><td className="es-league-extra">{r.pointsFor===undefined?"—":r.pointsFor+" / "+r.pointsAgainst}</td>
         <td>{r.difference>0?"+":""}{r.difference}</td></tr>)}</tbody>
     </table></div>
-    <details><summary>How standings are decided</summary>{advances&&totalPointTieBreak?<p>Pool points, then total point difference across all games, then a recorded draw.</p>:advances?<p>Resolve tied pool points with head-to-head for a two-way tie. For larger ties use wins and capped point difference in games between tied pairs, then a recorded draw.</p>:
+    <details><summary>How standings are decided</summary>{pointsRule?.countback?<CountbackSummary scoring={pointsRule}/>:pool&&totalPointTieBreak?<p>Pool points, then total point difference across all games, then a recorded draw.</p>:pool?<p>Resolve tied pool points with head-to-head for a two-way tie. For larger ties use wins and capped point difference in games between tied entries, then a recorded draw.</p>:
       <p>{scoring?"League points, then point difference from played games. Equal records share a place. Walkovers add no score points.":standingsRule}</p>}</details>
   </section>;
 }

@@ -1,6 +1,7 @@
 import type { DoubleEliminationGame } from "./double-elimination.ts";
 import type { GameRules, StartingScorePlan } from "../events/starting-score.ts";
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueScoring, type LeagueRow } from "./league.ts";
+import { lotOrder } from "../rehearsal/pool-draw.ts";
 import type { RallyLog } from "./rally-score.ts";
 import type { Entrant, EntrantKind } from "./entrant.ts";
 import type { LiveKnockout, LivePools } from "./live-pools.ts";
@@ -18,7 +19,7 @@ export type OfficialFlag=typeof officialFlags[number];
 export const officialFlagLabel={"running-late":"Running late","player-missing":"Player missing","call-desk":"Help requested"} as const;
 export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;official?:OfficialAssignment;rally?:RallyLog;officialReport?:OfficialReport;acceptedOfficialReceipt?:string;returnedOfficialReceipt?:string;officialNote?:string;officialFlag?:{kind:OfficialFlag;at:string};estimatedFinishAt?:string;walkoverNotBefore?:{date:string;time:string};outcome?:Outcome;pool?:number;stage?:"knockout";bracketPhase?:DoubleEliminationGame["phase"];bracketNumber?:number;gameRules?:GameRules};
 export const matchInPlay=(match:Match)=>!!match.startedAt&&!match.finishedAt&&!match.outcome;
-export type RunState={startingScore?:StartingScorePlan;checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;matchFormats?:MatchFormats;pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
+export type RunState={startingScore?:StartingScorePlan;checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;scoringSeed?:string;matchFormats?:MatchFormats;pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
 export const emptyRun=():RunState=>({checkedIn:[],pairs:[],matches:[]});
 
 export function circleDraw(count:number,minimum=MIN_PAIRS):Match[] {
@@ -89,12 +90,14 @@ export function parseOutcome(value:unknown,format:MatchFormat=1,rules?:GameRules
 }
 
 export type Standing={pair:number;place:number;wins:number;losses:number;difference:number;pointsFor?:number;pointsAgainst?:number;played?:number;leaguePoints?:number;reason?:LeagueRow<{id:string}>["reason"]};
-export function standings(pairCount:number,matches:Match[],scoring?:LeagueScoring):Standing[] {
-  return leagueStandings(Array.from({length:pairCount},(_,i)=>({id:String(i),pair:i})),matches.flatMap(({a,b,outcome:o})=>{
+export function standings(pairCount:number,matches:Match[],scoring?:LeagueScoring,seed?:string):Standing[] {
+  const entries=Array.from({length:pairCount},(_,i)=>({id:String(i),pair:i}));
+  return leagueStandings(entries,matches.flatMap(({a,b,outcome:o})=>{
     if(!o)return [];
     const [pointsA,pointsB]=outcomePoints(o);
     return [{a:String(a),b:String(b),winner:String(outcomeWinner(o)==="a"?a:b),pointsA,pointsB}];
-  }),{scoring,complete:matches.every(m=>m.outcome),resolveProvisional:true,fallback:"difference"})
+  }),{scoring,complete:matches.every(m=>m.outcome),resolveProvisional:true,fallback:"difference",
+    lot:scoring?.countback&&seed?lotOrder(entries.map(e=>e.id),seed):undefined})
     .map(({entry,...row})=>({pair:entry.pair,...row}));
 }
 
@@ -105,7 +108,7 @@ export function publicRun(state:RunState,pools?:PublicPool[]) {
   const final=draw?state.matches.filter(m=>m.stage==="knockout").at(-1):undefined;
   const winner=final?.outcome&&final[outcomeWinner(final.outcome)];
   const scoring=state.scoring??(pools?DEFAULT_POOL_SCORING:undefined);
-  return {pairs:state.pairs.map(p=>p.label),...(state.entrantKind==="singles"?{entrantKind:state.entrantKind}:{}),matches:state.matches.map(m=>({id:m.id,round:m.round,a:m.a,b:m.b,court:m.court,date:m.date,time:m.time,startedAt:m.startedAt,outcome:m.outcome,pool:m.pool,stage:m.stage,...(m.gameRules?{gameRules:m.gameRules}:{}),...(m.bracketPhase?{bracketPhase:m.bracketPhase,bracketNumber:m.bracketNumber}:{})})),standings:pools||state.standaloneKnockout?[]:standings(state.pairs.length,state.matches,state.scoring),
+  return {pairs:state.pairs.map(p=>p.label),...(state.entrantKind==="singles"?{entrantKind:state.entrantKind}:{}),matches:state.matches.map(m=>({id:m.id,round:m.round,a:m.a,b:m.b,court:m.court,date:m.date,time:m.time,startedAt:m.startedAt,outcome:m.outcome,pool:m.pool,stage:m.stage,...(m.gameRules?{gameRules:m.gameRules}:{}),...(m.bracketPhase?{bracketPhase:m.bracketPhase,bracketNumber:m.bracketNumber}:{})})),standings:pools||state.standaloneKnockout?[]:standings(state.pairs.length,state.matches,state.scoring,state.scoringSeed),
     ...(scoring?{scoring}:{}),...(state.matchFormats?{totalPointTieBreak:true}:{}),...(draw?.doubleElimination?{format:"double-elimination" as const}:{}),...(draw?{bracket:{seats:draw.seats,entries:draw.entries,...(draw.seedRanks?{seedRanks:draw.seedRanks}:{})}}:{}),...(pools?{pools}:{}),
     ...(winner!==undefined&&final?{final:{winner,runnerUp:winner===final.a?final.b:final.a}}:{})};
 }

@@ -103,7 +103,7 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:false});
 }
 
-export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1}){
+export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1,base}){
   const division={...newDivision(category,randomUUID(),[]),format:"round-robin",capacity:8};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
   if(!managed)globalThis[Symbol.for("__cloudflare-context__")].env.WPU_HOST_ACCEPTANCE_EVENT_ID=event.id;
@@ -150,7 +150,45 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   await act("check-in",{ids:run.candidates.map(c=>c.id)});
   await act("lock",{poolCount});
   if(managed)assert.equal((await guidance()).missingCourts,poolCount===2?2:3);
-  if(poolCount===2)assert.deepEqual(run.state.pools.groups.map(pool=>pool.length),[2,2]);
+  if(poolCount===2){
+    assert.deepEqual(run.state.pools.groups.map(pool=>pool.length),[2,2]);
+    if(base&&process.env.WPU_QA_ORGANISER_SIGNIN_BROWSER==="1"){
+      const {chromium}=await import("playwright");
+      const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+      try{
+        const page=await browser.newPage({viewport:{width:390,height:850}});
+        const split=host.cookie.indexOf("=");
+        await page.context().addCookies([{url:"https://localhost",name:host.cookie.slice(0,split),value:host.cookie.slice(split+1),secure:true,httpOnly:true}]);
+        await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"}));
+        await page.getByLabel("View",{exact:true}).selectOption("draw");
+        await page.getByRole("button",{name:"Edit groups",exact:true}).press("Enter");
+        const panel=page.getByRole("dialog",{name:"Edit groups",exact:true});
+        await panel.getByLabel("Number of pools").selectOption("1");
+        await panel.getByRole("status").filter({hasText:/Preview\s*4/}).waitFor();
+        assert.equal(await panel.getByLabel(/^Pool for /).first().isVisible(),false);
+        await panel.locator("summary").filter({hasText:"Points and countback"}).click();
+        await panel.getByLabel("Points for a win").selectOption("4");
+        await panel.getByLabel("Points for a loss").selectOption("1");
+        await panel.getByLabel("When pool points are tied").selectOption("head-to-head");
+        await panel.getByText("9 pool points",{exact:true}).waitFor();
+        await panel.getByText("A places first on head-to-head.",{exact:true}).waitFor();
+        assert.equal(await panel.getByRole("button",{name:"Apply changes",exact:true}).isEnabled(),true);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+        const unmodified=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+        assert.equal(unmodified.state.pools.groups.length,2);
+        await panel.getByRole("button",{name:"Apply changes",exact:true}).click();
+        await panel.waitFor({state:"detached"});
+        run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+      }finally{await browser.close();}
+    }else{
+      await act("edit-groups",{basis:run.revision,groups:[["0","1","2","3"]],poolScoring:{mode:"league",win:4,loss:1,countback:"head-to-head"}});
+    }
+    assert.equal(run.state.matches.length,6);
+    assert.deepEqual(run.state.scoring,{mode:"league",win:4,loss:1,countback:"head-to-head"});
+    await act("edit-groups",{basis:run.revision,groups:[["0","2"],["1","3"]]});
+    assert.deepEqual(run.state.pools.groups,[[0,2],[1,3]]);
+    assert.equal(run.state.matches.length,2);
+  }
   await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
   if(managed){
     assert.equal((await guidance()).rehearsal,"pending");
@@ -187,6 +225,12 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     await send("rally-claim");
     await send("rally-edit",{rally:{type:"game",serve:"a",a:0,b:0}});
     await send("rally-edit",{rally:{type:"rally",winner:"a"}});
+    if(poolCount===2){
+      const current=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+      const {data}=await request(runApi,{cookie:host.cookie,status:409,body:{...runArgs,revision:current.revision,basis:current.revision,
+        action:"edit-groups",groups:[["0","1","2","3"]]}});
+      assert.match(data.error,/first score/);
+    }
     const live=(await request("/events/"+event.slug+"?view=courts")).data;
     assert.match(live,/Live score[^<]*1–0/);
     assert.doesNotMatch(live,/First Event Referee|Test Entrant 1/);

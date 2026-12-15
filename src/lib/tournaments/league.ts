@@ -1,14 +1,22 @@
 // Score points, league points and WPU ranking points are independent.
-export type LeagueScoring={mode:"league";win:number;loss:number};
+export const countbackNames={"overall-points":"Overall point difference first","head-to-head":"Head-to-head first"} as const;
+export type Countback=keyof typeof countbackNames;
+export const isCountback=(value:unknown):value is Countback=>typeof value==="string"&&Object.hasOwn(countbackNames,value);
+export const countbackSteps:Record<Countback,readonly string[]> = {
+  "overall-points":["Compare points scored minus points conceded across every pool game.","Use the recorded tie-break draw if still tied."],
+  "head-to-head":["Compare wins in matches between the tied entries only.","If still tied, compare point difference in those matches, capped at 10 per match.","Use the recorded tie-break draw if still tied."],
+};
+export type LeagueScoring={mode:"league";win:number;loss:number;countback?:Countback};
 export const DEFAULT_POOL_SCORING:Readonly<LeagueScoring>=Object.freeze({mode:"league",win:3,loss:0});
 export const poolPoints=(row:{wins:number;losses:number},scoring:LeagueScoring)=>row.wins*scoring.win+row.losses*scoring.loss;
 export const poolPointsRule=(scoring:LeagueScoring)=>"Pool points · Win "+scoring.win+" · Loss "+scoring.loss;
 export function parseLeagueScoring(value:unknown):LeagueScoring|null {
   if(!value||typeof value!=="object"||Array.isArray(value))return null;
-  const {mode,win,loss}=value as Record<string,unknown>;
-  if(Object.keys(value).length!==3||mode!=="league"||typeof win!=="number"||typeof loss!=="number"||
+  const {mode,win,loss,countback}=value as Record<string,unknown>;
+  if(Object.keys(value).some(key=>!["mode","win","loss","countback"].includes(key))||mode!=="league"||typeof win!=="number"||typeof loss!=="number"||
+    (countback!==undefined&&!isCountback(countback))||
     !Number.isInteger(win)||!Number.isInteger(loss)||loss<0||win<=loss||win>99)return null;
-  return {mode,win,loss};
+  return {mode,win,loss,...(countback?{countback}:{})};
 }
 export type LeagueMatch={a:string;b:string;winner:string;pointsA:number;pointsB:number};
 export type LeagueRow<T>={entry:T;played:number;wins:number;losses:number;pointsFor:number;pointsAgainst:number;difference:number;leaguePoints:number;place:number;
@@ -30,10 +38,11 @@ export function leagueStandings<T extends {id:string}>(entries:readonly T[],matc
   }
   const ranked=[...rows.values()].sort((a,b)=>b.leaguePoints-a.leaguePoints);
   const lotOrder=new Map((opt.lot??[]).map((id,i)=>[id,i]));
+  const overall=opt.scoring?.countback?opt.scoring.countback==="overall-points":opt.totalPointTieBreak;
   for(let i=0;i<ranked.length;){
     let j=i+1;while(j<ranked.length&&ranked[i].leaguePoints===ranked[j].leaguePoints)j++;
     const tied=ranked.slice(i,j);
-    if(opt.totalPointTieBreak){
+    if(overall){
       tied.sort((a,b)=>b.difference-a.difference||(opt.complete?(lotOrder.get(a.entry.id)??a.order)-(lotOrder.get(b.entry.id)??b.order):a.order-b.order));
       tied.forEach((r,k)=>{
         r.place=k>0&&r.difference===tied[k-1].difference&&!(opt.complete&&opt.lot)?tied[k-1].place:i+k+1;
