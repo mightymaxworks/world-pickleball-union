@@ -3,7 +3,7 @@ import { isEventId, isEventSlug } from "@/lib/events/model";
 import { checkoutConfig, startCheckout } from "@/lib/entries/checkout";
 import { canJoinKind, isInvite, meetsMinimumAge, validBirthDate } from "@/lib/entries/model";
 import {
-  acceptEntry, claimOffer, entriesReady, entryFor, entryPlayer, invitation, registrationFor, passportDrawLocked, saveBirthDate, startEntry, withdrawEntry,
+  acceptEntry, claimOffer, entriesReady, entryFor, entryPlayer, invitation, registrationFor, meetsTestCutoff, passportDrawLocked, saveBirthDate, startEntry, withdrawEntry,
 } from "@/lib/entries/service";
 
 export const dynamic="force-dynamic";
@@ -27,7 +27,9 @@ export async function GET(request:Request) {
     const player=user.player;
     const eligibilityError=!player.hasBirthDate?null:
       !meetsMinimumAge(player.birthDate,context.eventDate,context.minimumAge)?"Your Passport doesn’t meet this division’s minimum age on the event date.":
-      !canJoinKind(context.kind,player)?"Your Passport doesn’t meet this division’s category.":null;
+      !canJoinKind(context.kind,player)?"Your Passport doesn’t meet this division’s category.":
+      context.handicap&&!player.gender?"Add gender to your Passport to enter this division.":
+      !await meetsTestCutoff(context,player.id)?"Your Passport does not meet this division’s test ranking cutoff.":null;
     return controlJson({hasBirthDate:user.player.hasBirthDate,accepting:context.accepting,
       eligibilityError,entry:await entryFor(context,player.id),invitedBy:invite?await invitation(context,invite):null});
   }catch{return unavailable();}
@@ -50,6 +52,7 @@ export async function POST(request:Request) {
       if(!context.accepting)return controlError(409,"Entries are closed.");
       if(body.action==="accept"&&!isInvite(body.invite))return controlError(400,"Invalid partner invite.");
       const state=body.action==="enter"?await startEntry(context,player):await acceptEntry(context,player,body.invite as string);
+      if(state==="ranking")return controlError(422,"Each entrant must meet this division’s test ranking cutoff.");
       if(state==="ineligible")return controlError(422,"This Passport or pair does not meet the division’s category or age requirements.");
       if(state!=="ok")return controlError(409,"This invite or entry is no longer available. Check your status.");
     }else if((body.action==="claim"||body.action==="withdraw"||body.action==="pay")&&isEventId(body.id)){

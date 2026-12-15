@@ -48,7 +48,7 @@ Record pass or fail, device, page, what you expected, what happened and where yo
 
 ## Multi-format live trial
 
-Start a new fictional event in [My Event Studio](https://worldpickleball.world/event-studio?workspace=mine). Create **Open singles → Round robin**. Under **Event options → Event settings**, add **Open mixed doubles → Round Robin + Knockout**. Publish once, then set up and open free entries for both divisions. Have a player join both, and confirm four mixed pairs through partner invitations. After the deadlines, check in and lock both rosters. Try booking the same court at the same time, then try a separate court with an overlapping player. Neither booking should save. Stagger the divisions, rehearse, go live, run mixed pool play and the knockout, publish and export both results, then sign off once for the whole event. Switch **Guide division** in Overview when moving between divisions. Ranking-gated entry is rehearsal-only.
+Start a new fictional event in [My Event Studio](https://worldpickleball.world/event-studio?workspace=mine). Create **Open singles → Round robin**. Under **Event options → Event settings**, add **Open mixed doubles → Round Robin + Knockout**. Publish once, then set up and open free entries for both divisions. Have a player join both, and confirm four mixed pairs through partner invitations. After the deadlines, check in and lock both rosters. Try booking the same court at the same time, then try a separate court with an overlapping player. Neither booking should save. Stagger the divisions, rehearse, go live, run mixed pool play and the knockout, publish and export both results, then sign off once for the whole event. Switch **Guide division** in Overview when moving between divisions. Ranking-gated entry can be tested using a fictional cutoff snapshot in a managed event.
 
 ### Knockout brackets and team division
 
@@ -61,6 +61,10 @@ Start a new fictional event in [My Event Studio](https://worldpickleball.world/e
 ## Starting scores in Open Doubles
 
 Create a managed **Open Doubles → Round robin** test. Under division settings, enable starting-score handicaps. For the women’s pair versus men’s pair matchup, give the women’s pair three points and set the target to 15. Enter three pairs covering women’s, men’s and mixed pair categories. Check in, lock, schedule, rehearse and confirm Go Live. On the assigned referee’s **My matches** page, start the handicapped game and confirm the women’s pair starts at 3, the first server starts on the right, and a game ends at 15 with a two-point lead. The head start repeats in each game of a series. Verify and publish results, then compare the result page and export before sign-off. This test does not award ranking points.
+
+## Ranking cutoff with fictional test points
+
+Create a fresh test event with **Men’s Doubles → Round robin**. In division settings choose **Ranking cutoff**, the Men’s Doubles track, a minimum of 100 points and a cutoff date. Publish, then open **Players → Registration settings**. Add a test snapshot using WPU Passport IDs for consenting testers. Enter one ID and point value per line, with a comma between them. Give the six qualifying players at least 100 points and one additional tester 99. Leave another tester out of the snapshot. Open entries and confirm both of those testers are blocked, including when accepting a qualified player’s invitation. Confirm three eligible pairs, lock the draw, finish play, publish and sign off. The snapshot is locked once entries open. No official ranking records are issued or changed.
 
 ## Human checks in a dedicated pilot
 

@@ -1,3 +1,4 @@
+import type { TestRankingCutoff } from "./test-ranking-cutoff.ts";
 import { isManagedPilotEvent, pilotEventSQL } from "../events/tournament-test-event.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { externalRosterReady, privateRosterReady, readExternalRoster } from "./external-roster.ts";
@@ -29,6 +30,16 @@ function registrationKind(row:Record<string,unknown>):PilotKind {
 const startingScoresSql=`(${pilotEventSQL("r.event_id")} AND json_type(r.division_json,'$.startingScore')='object'
   AND (json_extract(r.division_json,'$.startingScore.gameTo')<>11 OR EXISTS(
     SELECT 1 FROM json_each(r.division_json,'$.startingScore.matchups') m WHERE json_extract(m.value,'$.ahead')<>'none')))`;
+const ranked="json_extract(r.division_json,'$.entry.mode')='ranking'";
+const meetsTestCutoffSql=(person:"p"|"l",required:boolean)=>!required?`(${ranked} IS NOT TRUE)`:`(${ranked} AND ${pilotEventSQL("r.event_id")} AND EXISTS (
+  SELECT 1 FROM wpu_event_registration_setup setup
+  JOIN json_each(setup.setup_json,'$.testCutoff.entries') points
+  JOIN wpu_player_profiles profile ON profile.person_id=${person}.id AND profile.public_player_code=json_extract(points.value,'$.code')
+  WHERE setup.event_id=r.event_id AND setup.division_id=r.division_id
+    AND json_extract(setup.setup_json,'$.testCutoff.track')=json_extract(r.division_json,'$.entry.track')
+    AND json_extract(setup.setup_json,'$.testCutoff.date')=json_extract(r.division_json,'$.entry.cutoffDate')
+    AND json_extract(points.value,'$.points')>=json_extract(r.division_json,'$.entry.minimum')
+))`;
 const divisionCategory="json_extract(r.division_json,'$.kind')";
 
 export async function entriesReady() {
@@ -86,7 +97,7 @@ export async function saveBirthDate(account:string,value:string) {
       AND EXISTS(SELECT 1 FROM wpu_auth_emails m WHERE m.account_id=a.id AND m.verified_at IS NOT NULL))`,[value,account]);
   return (await entryPlayer(account))?.hasBirthDate===true;
 }
-export async function openRegistration(account:string,eventId:string,divisionId:string,input:RegistrationInput,paidHost:string|null,setupRevision?:number) {
+export async function openRegistration(account:string,eventId:string,divisionId:string,input:RegistrationInput,paidHost:string|null,setupRevision?:number,testCutoff?:TestRankingCutoff) {
   const [event]=await queryD1(`SELECT e.published_json,e.published_revision,e.organisation_id FROM wpu_studio_events e
     WHERE e.id=? AND e.published_json IS NOT NULL AND ${organiserPredicate("e.organisation_id")}`,[eventId,account]);
   if (!event) return "missing";
@@ -96,6 +107,8 @@ export async function openRegistration(account:string,eventId:string,divisionId:
   const draft=parseDraft(snapshot.programme);
   const division=draft?.divisions.find(d=>d.id===divisionId);
   if (!draft||!division||!canRegisterDivision(division,isManagedPilotEvent(eventId))||!division.capacity) return "unsupported";
+  if(division.entry.mode==="ranking"&&(!isManagedPilotEvent(eventId)||setupRevision===undefined||
+    !testCutoff||testCutoff.track!==division.entry.track||testCutoff.date!==division.entry.cutoffDate))return "cutoff";
   const closeDate=new Intl.DateTimeFormat("sv-SE",{timeZone:draft.timezone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(input.closesAt*1000));
   if (closeDate>draft.date||input.closesAt<=now()) return "closing";
   const rows=await queryD1(`INSERT INTO wpu_event_registration(event_id,division_id,division_name,kind,capacity,closes_at,fee_minor,currency,terms,contact,division_json,event_date,venue,time_zone)
@@ -260,13 +273,19 @@ export async function rehearsalRoster(account:string,eventId:string) {
     players:[player(r.lead_id,r.lead),...(r.partner_id?[player(r.partner_id,r.partner)]:[])]})),pending:Number(waiting?.pending??0)};
 }
 export async function registrationFor(slug:string,divisionId:string) {
-  const [row]=await queryD1(`SELECT r.*,${divisionCategory} AS category,${ageMinimum} AS minimum_age,(${startingScoresSql}) AS handicap,e.slug,e.organisation_id,json_extract(e.published_json,'$.programme.timezone') AS event_zone FROM wpu_event_registration r JOIN wpu_studio_events e ON e.id=r.event_id
+  const [row]=await queryD1(`SELECT r.*,${divisionCategory} AS category,${ageMinimum} AS minimum_age,(${startingScoresSql}) AS handicap,(${ranked}) AS ranked,e.slug,e.organisation_id,json_extract(e.published_json,'$.programme.timezone') AS event_zone FROM wpu_event_registration r JOIN wpu_studio_events e ON e.id=r.event_id
     JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified'
     WHERE e.slug=? AND r.division_id=? AND r.closes_at>0 AND e.published_json IS NOT NULL`,[slug,divisionId]);
   return row?{...registration(row),eventId:String(row.event_id),hostId:String(row.organisation_id),slug:String(row.slug),timeZone:String(row.event_zone??"UTC"),
-    eventDate:String(row.event_date),handicap:row.handicap===1,minimumAge:validMinimumAge(row.minimum_age)?row.minimum_age:undefined}:null;
+    eventDate:String(row.event_date),handicap:row.handicap===1,ranked:row.ranked===1,minimumAge:validMinimumAge(row.minimum_age)?row.minimum_age:undefined}:null;
 }
 type RegisterContext=NonNullable<Awaited<ReturnType<typeof registrationFor>>>;
+export async function meetsTestCutoff(context:RegisterContext,person:string){
+  if(!context.ranked)return true;
+  const [row]=await queryD1(`SELECT 1 AS eligible FROM wpu_event_registration r JOIN wpu_persons p ON p.id=?
+    WHERE r.event_id=? AND r.division_id=? AND ${meetsTestCutoffSql("p",true)}`,[person,context.eventId,context.divisionId]);
+  return row?.eligible===1;
+}
 
 async function reconcile(eventId:string,divisionId:string) {
   const time=now();
@@ -315,6 +334,7 @@ export async function invitation(context:RegisterContext,code:string) {
 }
 export async function startEntry(context:RegisterContext,player:EntryPlayer) {
   if(context.handicap&&!player.gender||!canJoinKind(context.kind,player)||!meetsMinimumAge(player.birthDate,context.eventDate,context.minimumAge))return "ineligible";
+  if(!await meetsTestCutoff(context,player.id))return "ranking";
   await reconcile(context.eventId,context.divisionId);
   const time=now(),id=randomUUID(),invite=isSinglesKind(context.kind)?null:randomBytes(24).toString("hex");
   const rows=await queryD1(`WITH choice AS (
@@ -323,7 +343,7 @@ export async function startEntry(context:RegisterContext,player:EntryPlayer) {
       JOIN wpu_organisations o ON o.id=e.organisation_id AND o.status='verified'
       JOIN wpu_persons p ON p.id=? AND p.birth_date IS NOT NULL
       WHERE r.event_id=? AND r.division_id=? AND r.paused=0 AND r.closes_at>? AND e.published_json IS NOT NULL
-        AND ${meetsAgeSql("p")} AND (${startingScoresSql} IS NOT TRUE OR p.gender IN ('male','female'))
+        AND ${meetsAgeSql("p")} AND ${meetsTestCutoffSql("p",context.ranked)} AND (${startingScoresSql} IS NOT TRUE OR p.gender IN ('male','female'))
         AND (CASE ${divisionCategory} WHEN 'mens-singles' THEN p.gender='male' WHEN 'womens-singles' THEN p.gender='female'
           WHEN 'mens-doubles' THEN p.gender='male' WHEN 'womens-doubles' THEN p.gender='female'
           WHEN 'mixed' THEN p.gender IN ('male','female') ELSE 1 END)
@@ -344,6 +364,7 @@ export async function acceptEntry(context:RegisterContext,player:EntryPlayer,cod
   const [lead]=await queryD1(`SELECT l.gender,t.lead_id FROM wpu_event_entries t JOIN wpu_persons l ON l.id=t.lead_id
     WHERE t.event_id=? AND t.division_id=? AND t.invite=? AND t.status='invited' AND t.hold_until>?`,[context.eventId,context.divisionId,code,time]);
   if (!lead||lead.lead_id===player.id) return "unavailable";
+  if(!await meetsTestCutoff(context,player.id)||!await meetsTestCutoff(context,String(lead.lead_id)))return "ranking";
   if(context.handicap&&(!player.gender||!lead.gender)||!canJoinKind(context.kind,player,(lead.gender??null) as EntryPlayer["gender"])||!meetsMinimumAge(player.birthDate,context.eventDate,context.minimumAge))return "ineligible";
   const rows=await queryD1(`WITH choice AS (
     SELECT t.id,r.fee_minor,(t.reserved=1 OR (${seatRoom("r")} AND ${noWaiting("r")})) AS room
@@ -353,6 +374,7 @@ export async function acceptEntry(context:RegisterContext,player:EntryPlayer,cod
         AND a.${active} AND (a.lead_id=? OR a.partner_id=?))
       AND EXISTS(SELECT 1 FROM wpu_persons l JOIN wpu_persons p ON p.id=? WHERE l.id=t.lead_id
         AND l.birth_date IS NOT NULL AND p.birth_date IS NOT NULL AND ${meetsAgeSql("p")} AND ${meetsAgeSql("l")}
+        AND ${meetsTestCutoffSql("p",context.ranked)} AND ${meetsTestCutoffSql("l",context.ranked)}
         AND (${startingScoresSql} IS NOT TRUE OR l.gender IN ('male','female') AND p.gender IN ('male','female'))
         AND (r.kind='doubles' OR r.kind='mens-doubles' AND l.gender='male' AND p.gender='male'
           OR r.kind='womens-doubles' AND l.gender='female' AND p.gender='female' OR r.kind='mixed' AND l.gender<>p.gender))

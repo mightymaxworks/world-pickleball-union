@@ -1,3 +1,4 @@
+import { parseTestRankingRows, readTestRankingCutoff } from "@/lib/entries/test-ranking-cutoff";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { GuidedStudioContext } from "./connected-workspace";
 import PassportClaims from "./passport-claims";
@@ -9,9 +10,9 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { canRegisterDivision, feeUnit, formatFee, registrationStatus, toMinorUnits, type Currency, type EntryStatus, type PilotKind, type Registration, type RegistrationSetup, type RegistrationSetupChange, type SavedRegistrationSetup } from "@/lib/entries/model";
 import { registrationStage } from "@/lib/entries/workspace";
 import type { EventRecord } from "@/lib/events/model";
-import { type Division } from "@/lib/events/competition";
+import { rankingTracks, type Division, type EntryRule } from "@/lib/events/competition";
 
-type Choice={id:string;name:string;kind:PilotKind};
+type Choice={id:string;name:string;kind:PilotKind;entry?:EntryRule};
 type Roster={more:boolean;items:{id:string;status:EntryStatus;lead:string;partner:string|null;version?:string;withdrawBlock?:string|null;partnerBlock?:string|null}[]};
 export type EntryWorkspace={externalImport?:boolean;passportClaims?:boolean;externalDivisions?:string[];externalLocked?:string[];privateRosters?:{id:string;count:number}[];payments:boolean;setupReady:boolean;setups:SavedRegistrationSetup[];registered:Registration[];divisions:Choice[];roster?:Roster;
   live?:{id:string;name:string;started:boolean;published:boolean}[]|null;singlesLive?:boolean;
@@ -53,6 +54,8 @@ function SetupEditor({choices,setups,payments,freeOnly,busy,onSave,onCancel}:{
   const [terms,setTerms]=useState(starting.terms);
   const [contact,setContact]=useState(starting.contact);
   const [error,setError]=useState("");
+  const [cutoffRows,setCutoffRows]=useState(starting.testCutoff?.entries.map(({code,points})=>code+","+points).join("\n")??"");
+  const ranking=!batch&&choices[0].entry?.mode==="ranking"?choices[0].entry:undefined;
   const hasPlayers=choices.some(d=>feeUnit(d.kind)==="per player");
   const hasPairs=choices.some(d=>feeUnit(d.kind)==="per pair");
   const existing=new Map(setups.map(s=>[s.divisionId,s.revision]));
@@ -69,9 +72,13 @@ function SetupEditor({choices,setups,payments,freeOnly,busy,onSave,onCancel}:{
     )){
       setError("Enter a valid deadline and a fee of at least 0.50, or leave the field blank for now.");return;
     }
+    const testCutoff=ranking&&cutoffRows.trim()?readTestRankingCutoff({
+      track:ranking.track,date:ranking.cutoffDate,entries:parseTestRankingRows(cutoffRows),
+    }):null;
+    if(ranking&&cutoffRows.trim()&&!testCutoff){setError("Enter one complete WPU Passport ID and a whole number of test points per line. Remove duplicate IDs.");return;}
     if(batch&&replace&&!window.confirm("Replace the saved settings for "+replace+" "+(replace===1?"selected division":"selected divisions")+"? Blank fields will replace existing values."))return;
     onSave(choices.map(d=>({divisionId:d.id,revision:existing.get(d.id)??0,settings:{
-      closesAt,amount:feeUnit(d.kind)==="per player"?playerAmount:pairAmount,currency,terms,contact,
+      closesAt,amount:feeUnit(d.kind)==="per player"?playerAmount:pairAmount,currency,terms,contact,...(testCutoff?{testCutoff}:{}),
     }})));
   }
 
@@ -96,6 +103,12 @@ function SetupEditor({choices,setups,payments,freeOnly,busy,onSave,onCancel}:{
           <option value="SGD">SGD</option><option value="USD">USD</option>
         </select></label>
       </div>{!payments&&<p className="es-comp-help">You can save a fee now. Paid entries can only open once card checkout is connected.</p>}</>}
+      {ranking&&<div className="es-fields">
+        <p><strong>Test ranking cutoff</strong> · {ranking.track&&rankingTracks[ranking.track]} · {ranking.minimum} points · {ranking.cutoffDate}</p>
+        <label>Test snapshot <small>One WPU Passport ID and test points per line, separated by a comma. Both partners must meet the cutoff.</small>
+          <textarea value={cutoffRows} rows={5} maxLength={32000} onChange={e=>setCutoffRows(e.target.value)}/>
+        </label>
+      </div>}
       <label>Cancellation terms <small>{paid?"Required before opening paid entries":"Optional"}</small>
         <textarea rows={3} maxLength={1200} value={terms} onChange={e=>setTerms(e.target.value)}/></label>
     </fieldset>
@@ -185,8 +198,8 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     ...[...live.values()].filter(r=>!all.some(d=>d.id===r.divisionId)).map(r=>({id:r.divisionId,name:r.name,unavailable:undefined}))].filter(d=>!scopeDivision||d.id===scopeDivision);
   const canConfigure=!!workspace?.setupReady&&!dirty&&fresh;
   const configurable=workspace?.divisions.filter(d=>(!scopeDivision||d.id===scopeDivision)&&!live.has(d.id))??[];
-  const unconfigured=configurable.filter(d=>!setups.has(d.id));
-  const chosen=selection.filter(id=>configurable.some(d=>d.id===id));
+  const unconfigured=configurable.filter(d=>!setups.has(d.id)&&d.entry?.mode!=="ranking");
+  const chosen=selection.filter(id=>configurable.some(d=>d.id===id&&d.entry?.mode!=="ranking"));
   const editing=panel.kind==="edit"?panel.ids.flatMap(id=>{
     const d=eligible.get(id);return d&&!live.has(id)?[d]:[];
   }):[];
@@ -292,7 +305,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
             const external=workspace.externalImport&&workspace.externalDivisions?.includes(d.id)&&
               (!registration||registration.external)&&!!choice;
             return <li className="es-reg-division" key={d.id}>
-              {selecting&&<div className="es-reg-select">{canEdit&&<input type="checkbox" aria-label={"Select "+d.name}
+              {selecting&&<div className="es-reg-select">{canEdit&&choice.entry?.mode!=="ranking"&&<input type="checkbox" aria-label={"Select "+d.name}
                 checked={chosen.includes(d.id)} onChange={e=>setSelection(e.target.checked?[...chosen,d.id]:chosen.filter(id=>id!==d.id))}/>}</div>}
               <div className="es-reg-row-name"><h3>{d.name||"Unnamed division"}</h3>
                 {privateList?<p>{privateList.count} entries saved privately</p>:registration?<p>{count?.confirmed??0} of {registration.capacity} confirmed{count?.waitlisted?" · "+count.waitlisted+" waitlisted":""}</p>:

@@ -20,7 +20,7 @@ export function divisionLiveAvailability(division:Input,settings:{singlesLive?:b
   const knockout=isStandaloneFormat(format)&&settings.standalone===true;
   if(format!=="pools"&&format!=="round-robin"&&!knockout)
     return {status:"rehearsal-only",reason:drawFormats[format]+" can be rehearsed, but can’t run in the Live desk yet.",fix:"draw"};
-  if(entry.mode==="ranking")return {status:"rehearsal-only",reason:"Ranking-gated entry isn’t available in the Live desk yet. Choose Open entry to run this division.",fix:"draw"};
+  if(entry.mode==="ranking"&&!settings.standalone)return {status:"rehearsal-only",reason:"Ranking-gated entry isn’t available in the Live desk yet. Choose Open entry to run this division.",fix:"draw"};
   if(usesStartingScoreRules(startingScore)){
     if(!settings.standalone||kind!=="doubles")return {status:"rehearsal-only",reason:"Starting-score rules can run in approved Open Doubles test events.",fix:"draw"};
     if(!liveStartingScores(startingScore))return {status:"setup-required",reason:"Complete all starting scores and choose a game target of 2 to 97.",fix:"draw"};

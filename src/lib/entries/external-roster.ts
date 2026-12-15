@@ -46,7 +46,7 @@ export async function organiserRosterEditingReady(){
 }
 const kindOf=(d:Division)=>isSinglesKind(d.kind)?"singles":"doubles";
 export function canImportExternalDivision(d:Division,managed=false){
-  if(!canRegisterDivision(d,managed)||!d.capacity)return false;
+  if(d.entry.mode!=="open"||!canRegisterDivision(d,managed)||!d.capacity)return false;
   return d.format==="pools"?d.capacity>=MIN_POOL_PAIRS&&d.capacity<=MAX_POOL_PAIRS:
     d.format==="round-robin"&&d.capacity>=MIN_PAIRS&&d.capacity<=MAX_PAIRS;
 }
