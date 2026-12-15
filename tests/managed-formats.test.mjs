@@ -14,6 +14,6 @@ test("unlisted managed events publish multiple open-entry formats, but never adv
   assert.match(managedPilotPublishIssues([team,{...team,id:"second-team"}])[0],/one team division/);
   assert.deepEqual(managedPilotPublishIssues([{...rr,format:"double-elimination"}]),[]);
   assert.match(managedPilotPublishIssues([{...team,format:"double-elimination"}])[0],/rehearsal-only/);
-  assert.match(managedPilotPublishIssues([{...rr,entry:{mode:"ranking",track:"mens-singles",minimum:1,cutoffDate:"2026-04-01"}}])[0],/Ranking-gated entry/);
+  assert.deepEqual(managedPilotPublishIssues([{...rr,entry:{mode:"ranking",track:"mens-singles",minimum:1,cutoffDate:"2026-04-01"}}]),[]);
   assert.match(managedPilotPublishIssues([{...rr,capacity:17}])[0],/3 to 16/);
 });

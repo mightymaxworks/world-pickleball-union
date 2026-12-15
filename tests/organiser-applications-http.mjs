@@ -1,3 +1,4 @@
+import { verifyManagedRanked } from "./managed-ranked-http.mjs";
 import { verifyManagedHandicap } from "./managed-handicap-http.mjs";
 import { evenStartingScores } from "../src/lib/events/starting-score.ts";
 import assert from "node:assert/strict";
@@ -168,6 +169,10 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   const handicap={...newDivision("doubles",randomUUID(),[]),capacity:8,format:"round-robin",startingScore};
   const {data:{event:handicapEvent}}=await create({...draft,title:"Managed Handicap Trial",divisions:[handicap]});
   await verifyManagedHandicap({request,signIn,query,host,event:handicapEvent,division:handicap});
+  const ranked={...newDivision("mens-doubles",randomUUID(),[]),capacity:8,format:"round-robin",
+    entry:{mode:"ranking",track:"mens-doubles",minimum:100,cutoffDate:"2026-01-01"}};
+  const {data:{event:rankedEvent}}=await create({...draft,title:"Managed Ranking Cutoff Trial",divisions:[ranked]});
+  await verifyManagedRanked({request,signIn,query,host,event:rankedEvent,division:ranked});
   const team={...newDivision("team",randomUUID(),[]),format:"pools",name:"Managed Team Trial"};
   const {data:{event:teamEvent}}=await create({...draft,timezone:"UTC",title:"Managed Team Testing",divisions:[team]});
   const teamApi="/api/event-studio/private-team";

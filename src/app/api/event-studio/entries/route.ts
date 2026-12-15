@@ -63,7 +63,7 @@ export async function GET(request:Request) {
     return controlJson({registered,setupReady,setups,externalImport,privateRosters,passportClaims:externalImport&&await passportClaimsReady(),externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(d=>canImportExternalDivision(d,isManagedPilotEvent(event.id))).map(d=>d.id):[],
       live,singlesLive,share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
       payments:cfg?.host===event.organisation.id&&cfg?.origin===new URL(request.url).origin,
-      divisions:event.draft.divisions.filter(d=>canRegisterDivision(d,isManagedPilotEvent(event.id))).map(d=>({id:d.id,name:d.name,kind:d.kind})),
+      divisions:event.draft.divisions.filter(d=>canRegisterDivision(d,isManagedPilotEvent(event.id))).map(d=>({id:d.id,name:d.name,kind:d.kind,entry:d.entry})),
       ...(division?{roster:await organiserEntryList(account,event.id,division,Number(offset))}:{})});
   }catch{return unavailable();}
 }
@@ -80,13 +80,17 @@ export async function POST(request:Request) {
       const input=batch?body.setups:[{divisionId:body.division,revision:body.setupRevision,settings:body.settings}];
       if(!Array.isArray(input)||!input.length||input.length>MAX_DIVISIONS)return controlError(422,"Select the divisions to configure.");
       const changes:RegistrationSetupChange[]=[], seen=new Set<string>();
-      const eligible=new Set(event.draft.divisions.filter(d=>canRegisterDivision(d,isManagedPilotEvent(event.id))).map(d=>d.id));
+      const eligible=new Map(event.draft.divisions.filter(d=>canRegisterDivision(d,isManagedPilotEvent(event.id))).map(d=>[d.id,d]));
       for(const item of input){
         if(!item||typeof item!=="object")return controlError(422,"Check the registration settings.");
         const {divisionId,revision}=item;
         const settings=parseRegistrationSetup(item.settings);
         if(!isEventId(divisionId)||seen.has(divisionId)||!settings||typeof revision!=="number"||!Number.isSafeInteger(revision)||revision<0)
           return controlError(422,"Check the selected divisions, fees, closing time and contact fields.");
+        const division=eligible.get(divisionId);
+        if(settings.testCutoff&&(!isManagedPilotEvent(event.id)||division?.entry.mode!=="ranking"||
+          settings.testCutoff.track!==division.entry.track||settings.testCutoff.date!==division.entry.cutoffDate))
+          return controlError(422,"Use the selected division’s ranking track and cutoff date with a test snapshot.");
         if(isManagedPilotEvent(event.id)&&settings.amount!==0)return controlError(422,"The organiser pilot supports free entries only.");
         if(!eligible.has(divisionId)||body.eventRevision!==event.revision)
           return controlError(409,"Save the latest division rules before updating registration settings.");
@@ -122,9 +126,9 @@ export async function POST(request:Request) {
       if(!input)return controlError(422,"Add a future closing time and a valid contact email. Paid entry also needs a fee of at least 0.50 and cancellation terms.");
       if(isManagedPilotEvent(event.id)&&input.amount!==0)return controlError(422,"The organiser pilot supports free entries only.");
       const cfg=checkoutConfig();
-      const state=await openRegistration(account,event.id,body.division,input,cfg?.origin===new URL(request.url).origin?cfg.host:null,setup.revision);
+      const state=await openRegistration(account,event.id,body.division,input,cfg?.origin===new URL(request.url).origin?cfg.host:null,setup.revision,setup.settings.testCutoff);
       if(state!=="ok")return controlError(422,state==="payments"?"Paid checkout is not enabled for this organisation.":
-        state==="closing"?"Entries must close on or before the event date.":state==="conflict"?"The settings or event changed, or registration is already open. Refresh before trying again.":
+        state==="cutoff"?"Save a test ranking snapshot for this division’s track and cutoff date before opening entries.":state==="closing"?"Entries must close on or before the event date.":state==="conflict"?"The settings or event changed, or registration is already open. Refresh before trying again.":
         "This division is outside the singles and standard doubles pilot.");
     }else if(body.action==="pause"||body.action==="resume"){
       if(!await setRegistrationPaused(account,event.id,body.division,body.action==="pause"))

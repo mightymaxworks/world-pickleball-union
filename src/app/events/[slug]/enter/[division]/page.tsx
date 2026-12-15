@@ -30,6 +30,7 @@ export default async function EntryPage({params,searchParams}:{
     </nav>
     <p className="es-kicker">Tournament entry</p><h1>{plan.name}</h1>
     <p><strong>{formatFee(plan.fee)}</strong> · {feeUnit(plan.kind)} · {plan.accepting?"Entries close "+closing+" · "+plan.timeZone:"Registration closed"}</p>
+    {plan.ranked&&<p>Test ranking eligibility uses the saved cutoff snapshot. {isSinglesKind(plan.kind)?"Your Passport must meet":"Both partners must independently meet"} the published minimum.</p>}
     {plan.minimumAge&&<p>{isSinglesKind(plan.kind)?"Players":"Both partners"} must be {plan.minimumAge} or older on {displayDate(plan.eventDate)}.</p>}
 
     {!account?<><p>Sign in or create your WPU Passport to {q.invite?"accept a doubles invitation":"enter or check an entry"}.</p>
