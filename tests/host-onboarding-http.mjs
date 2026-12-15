@@ -164,17 +164,27 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
         await page.getByRole("button",{name:"Edit groups",exact:true}).press("Enter");
         const panel=page.getByRole("dialog",{name:"Edit groups",exact:true});
         await panel.getByLabel("Number of pools").selectOption("1");
-        await panel.getByRole("heading",{name:"Pool A · 4",exact:true}).waitFor();
+        await panel.getByRole("status").filter({hasText:/Preview\s*4/}).waitFor();
+        assert.equal(await panel.getByLabel(/^Pool for /).first().isVisible(),false);
+        await panel.locator("summary").filter({hasText:"Points and countback"}).click();
+        await panel.getByLabel("Points for a win").selectOption("4");
+        await panel.getByLabel("Points for a loss").selectOption("1");
+        await panel.getByLabel("When pool points are tied").selectOption("head-to-head");
+        await panel.getByText("9 pool points",{exact:true}).waitFor();
+        await panel.getByText("A places first on head-to-head.",{exact:true}).waitFor();
         assert.equal(await panel.getByRole("button",{name:"Apply changes",exact:true}).isEnabled(),true);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
         const unmodified=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
         assert.equal(unmodified.state.pools.groups.length,2);
-        await panel.getByRole("button",{name:"Close",exact:true}).click();
+        await panel.getByRole("button",{name:"Apply changes",exact:true}).click();
+        await panel.waitFor({state:"detached"});
+        run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
       }finally{await browser.close();}
+    }else{
+      await act("edit-groups",{basis:run.revision,groups:[["0","1","2","3"]],poolScoring:{mode:"league",win:4,loss:1,countback:"head-to-head"}});
     }
-    const basis=run.revision;
-    await act("edit-groups",{basis,groups:[["0","1","2","3"]]});
     assert.equal(run.state.matches.length,6);
+    assert.deepEqual(run.state.scoring,{mode:"league",win:4,loss:1,countback:"head-to-head"});
     await act("edit-groups",{basis:run.revision,groups:[["0","2"],["1","3"]]});
     assert.deepEqual(run.state.pools.groups,[[0,2],[1,3]]);
     assert.equal(run.state.matches.length,2);

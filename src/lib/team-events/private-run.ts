@@ -1,6 +1,6 @@
 import type { TeamCorrection, TeamResultEdition } from "./publication.ts";
 import { parseLeagueScoring, type LeagueScoring } from "../tournaments/league.ts";
-import { readGroupEdit } from "../tournaments/group-edits.ts";
+import { readGroupEdit, sameGroups } from "../tournaments/group-edits.ts";
 import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
 import { assignCourts, lineupIssues, lockLineups, manshiRules, newFixture, parseTeamRules, recordDecider, saveScore, seats, shiftFixtureCourts, startMatch, submitLineup, substitute, suggestLineup,
   verifyFixture, type FixtureState, type Lineup, type Player, type Rules, type Team } from "./fixture.ts";
@@ -264,6 +264,10 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     const groups=readGroupEdit(cmd.groups,seeds.map(team=>team.name),counts,MAX_TEAM_FIELD);
     check(groups,422,"Use each team once, with at least two teams per pool.");
     check(typeof cmd.revision==="number"&&cmd.basis===cmd.revision,409,"The draw changed. Reopen Edit groups to review the latest ties.");
+    const scoring=readPoolScoring(cmd.poolScoring,format);
+    if(scoring){s.scoring=scoring;t.scoring=scoring;}
+    const current=competitionPools(format,t).map(pool=>standings(t,pool).map(row=>row.team.name));
+    if(sameGroups(current,groups))return s;
     const count=counts.find(value=>value===groups.length)!;
     const byName=new Map(seeds.map(team=>[team.name,team]));
     const revised=reviseTeamGroups(t,groups.map(group=>group.map(name=>byName.get(name)!)),seeds,rules,count,cmd.revision+1);

@@ -34,10 +34,8 @@ import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
 import RunStandings from "./run-standings";
 import LeagueTable from "./league-table";
-import PoolPicker, { PoolJumps } from "./pool-picker";
 import EditGroups from "./edit-groups";
 import PoolCardHeading from "./pool-card-heading";
-import PoolStandingsSummary from "./pool-standings-summary";
 import WorkspacePanel from "./workspace-panel";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { formatClock, lastSlotEnd, knockoutMatches, checkLiveKnockout, liveKnockoutQualifiers, groupScoresLocked, livePoolCounts, livePoolTables, poolName, suggestedLivePoolCount, type LiveDrawMode } from "@/lib/tournaments/live-pools";
@@ -243,9 +241,15 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
       <button type="button" className="es-secondary" aria-pressed={view==="pools"} onClick={()=>setView("pools")}>Pools</button>
       <button type="button" className="es-secondary" aria-pressed={view==="knockout"} onClick={()=>setView("knockout")}>Knockout</button>
     </nav>}
-    {connected&&view==="pools"&&matches.some(m=>m.stage!=="knockout"&&!m.court&&!m.outcome)&&<WorkspaceNext
-      title="Give matches a court and time" detail="Once matches are scheduled, you can start and score them from Courts."
-      action={<button className="es-primary" type="button" onClick={()=>setView("courts")}>Assign court times</button>}/>}
+    {connected&&view==="pools"&&(poolMatches.some(m=>!m.court&&!m.outcome)?<WorkspaceNext
+      title="Give matches a court and time" detail="Once matches have a court and time, score them from Courts."
+      action={<button className="es-primary" type="button" onClick={()=>setView("courts")}>Assign court times</button>}/>:
+      awaitingDraw?<WorkspaceNext title="Pool play complete" detail="Check the qualifiers before locking the knockout."
+        action={<button className="es-primary" type="button" onClick={()=>{setView("knockout");setReview(true);}}>Review knockout draw</button>}/>:
+      canPublish?<WorkspaceNext title="Results ready" detail="Review the scores and publish the results."
+        action={<button className="es-primary" type="button" onClick={()=>setView("results")}>Review results</button>}/>:
+      readyMatch&&<WorkspaceNext title="Courts are assigned" detail="Open Courts to start the next match or enter its score."
+        action={<button className="es-primary" type="button" onClick={()=>setView("courts")}>Open courts</button>}/>)}
     {!connected&&<nav className="es-studio-sections" aria-label="Live division views">{tabs.map(([key,label])=><button type="button" className="es-section-tab" key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label}</button>)}</nav>}
     {view==="matches"&&<>
       {!connected&&currentMatch?<section className="es-run-card" aria-labelledby="es-score-heading"><h2 id="es-score-heading">{currentMatch.outcome?"Correct a score":"Enter score"}</h2>
@@ -349,30 +353,28 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
         <RunSchedule busy={busy} scheduled={scheduled} send={send} days={run.venueDays} eventDay={run.eventDate}/></details>}
       {(pools?.knockout||run.format)&&knockout.some(m=>!m.court)&&<button type="button" className="es-primary" onClick={()=>setView("knockout")}>Schedule the knockout</button>}
     </section>}
-    {view==="pools"&&(groupCounts.length>1||(pools?.groups.length??1)>1)&&<div className="es-reg-actions">
+    {view==="pools"&&groupCounts.length>0&&<div className="es-reg-actions">
       {groupsLocked?<p role="status">Groups locked · scores have been saved.</p>:
         <button type="button" className="es-secondary es-pool-edit" onClick={()=>setEditingPools(true)}>Edit groups</button>}
     </div>}
     {editingPools&&<EditGroups entries={pairs.map((name,i)=>({id:String(i),name}))}
       groups={(pools?.groups??[pairs.map((_,i)=>i)]).map(group=>group.map(String))}
       counts={groupCounts} maxSize={16} revision={run.revision} locked={groupsLocked} busy={busy}
+      scoring={run.state.scoring} rankByWins={!pools&&!run.poolFormat}
+      legacyRule={!pools&&!run.poolFormat?"Overall point difference. Equal records share a place.":run.state.matchFormats?
+        "Overall point difference, then a recorded draw.":"Head-to-head, then capped point difference between tied entries, then a recorded draw."}
       fixtures={matches.map(match=>({a:String(match.a),b:String(match.b),active:!!(match.startedAt||match.finishedAt),
         courts:match.court?1:0,hasSetup:!!match.official}))}
-      onApply={async(groups,basis)=>{
-        const result=await send({action:"edit-groups",groups,basis},()=>{setPoolFocus("");setPool(0);setEditingPools(false);});
+      onApply={async(groups,basis,poolScoring)=>{
+        const result=await send({action:"edit-groups",groups,basis,poolScoring},()=>{setPoolFocus("");setPool(0);setEditingPools(false);});
         return "error" in result?result.error:undefined;
       }} onClose={()=>setEditingPools(false)}/>}
     {view==="pools"&&connected&&pools&&<section className="es-pool-board">
-      <div className="es-run-section-head"><h2>All pools</h2>
-        <PoolPicker pools={tables.map(t=>t.name)} selected={poolFocus} onSelect={setPoolFocus}/>
-      </div>
-      {(!guided||groupsLocked)&&<p className="es-pool-summary-note">{poolPointsRule(run.state.scoring??DEFAULT_POOL_SCORING)}</p>}
+      <h2>All pools</h2>
+      <p className="es-pool-summary-note">{tables.length} pools · {poolPointsRule(run.state.scoring??DEFAULT_POOL_SCORING)}</p>
       <RoundRankingNote preview={roundPoints} awaitingDraw={awaitingDraw}/>
-      <PoolJumps pools={tables.map(t=>t.name)} prefix="es-live-pool"/>
       <div className="es-connected-pools">{tables.map((t,i)=><article className="es-connected-pool es-pool-card" key={t.name} id={"es-live-pool-"+i} tabIndex={-1}>
         <PoolCardHeading name={t.name} entries={t.rows.length} advances={t.advances} played={t.played} total={t.total} simplified={guided}/>
-        <PoolStandingsSummary name={t.name} rows={t.rows} simplified={guided} playersHeading={run.entrantKind==="singles"?"Players":"Pairs"} leaguePoints projection={roundPoints?poolProjection:undefined} provisional={!t.complete&&t.rows[t.advances-1]?new Set(t.rows.filter(r=>r.place<=t.advances&&t.rows.filter(x=>x.place<=r.place).length<=t.advances).map(r=>r.entry.id)):undefined} advances={t.complete?new Set(t.rows.slice(0,t.advances).map(r=>r.entry.id)):undefined}
-        />
         <button type="button" className="es-secondary es-pool-open" onClick={()=>{setPoolFocus(String(i));}}>View {t.name}</button>
       </article>)}</div>
       {focusedPool&&<WorkspacePanel title={focusedPool.name} onClose={()=>setPoolFocus("")}>
@@ -388,7 +390,6 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
         {onReviewCourtImpact&&<button className="es-secondary" type="button" onClick={onReviewCourtImpact}>Review court impact</button>}
       </WorkspacePanel>}
       {!!complete&&<details><summary>Scoring and tie-breaks</summary>{run.state.scoring?.countback?<CountbackSummary scoring={run.state.scoring}/>:<p>{run.state.matchFormats?"League points or match wins come first, then total point difference across all games. If still tied, use the recorded draw.":"League points or match wins come first. A two-way tie uses head-to-head. Larger ties use results between tied pairs."}</p>}</details>}
-      {poolKnockout&&allPoolDone&&<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>Review draw</button>}
     </section>}
     {view==="pools"&&connected&&run.format&&<WorkspaceNext title={standaloneName(run.format)} detail="This division starts in a knockout bracket, with no pool stage." action={<button type="button" className="es-primary" onClick={()=>setView("knockout")}>Open knockout bracket</button>}/>}
     {view==="pools"&&connected&&!pools&&!run.format&&<section className="es-pool-board">

@@ -46,15 +46,15 @@ export default function PrivateTeamDesk({event,revision,run,busy,send,resultsOnl
       <button type="button" className="es-secondary" onClick={()=>setEditingGroups(true)}>Edit groups</button>)}
     {editingGroups&&<EditGroups entries={run.teams.map(team=>({id:team.name,name:team.name}))}
       groups={Object.values(run.standings??{}).map(group=>group.map(row=>row.team))}
-      counts={counts} maxSize={16} revision={revision} locked={run.groupsLocked} busy={busy}
+      counts={counts} maxSize={16} revision={revision} locked={run.groupsLocked} busy={busy} scoring={run.scoring} team
       fixtures={rows.map(fixture=>({a:fixture.teams[0],b:fixture.teams[1],active:fixture.started.length>0,
         courts:Object.keys(fixture.courts).length,hasSetup:!!(fixture.deadline||fixture.lineupsLocked||
           Object.keys(fixture.lineups??{}).length||Object.keys(fixture.officials??{}).length)}))}
-      onApply={async(groups,basis)=>{
-        if(await send("edit-groups",{groups,basis},"Groups updated. Unchanged ties kept their setup."))setEditingGroups(false);
+      onApply={async(groups,basis,poolScoring)=>{
+        if(await send("edit-groups",{groups,basis,poolScoring},"Group settings saved. Unchanged ties kept their setup."))setEditingGroups(false);
         else return "The groups could not be saved. Check the message in Team event setup.";
       }} onClose={()=>setEditingGroups(false)}/>}
-    {run.publication&&!open&&<section className="es-connected-surface es-fields" aria-label="Team result publication">
+    {run.publication&&!open&&(resultsOnly||run.publication.ready||run.publication.revision!==null)&&<section className="es-connected-surface es-fields" aria-label="Team result publication">
       <h4>Team results</h4>
       <p>{run.publication.current?"The verified results are public.":run.publication.revision?"The public page still shows the last verified edition.":"Team results aren’t public yet."}</p>
       {run.publication.revision&&<div className="es-reg-actions">
@@ -160,11 +160,11 @@ export default function PrivateTeamDesk({event,revision,run,busy,send,resultsOnl
         <ul className="es-team-list">{previous.map(f=><li key={f.id}><button type="button" className="es-secondary" onClick={()=>setSelection(f.id)}>{f.teams.join(" vs ")}</button></li>)}</ul>
       </details>}
       {run.standings&&run.scoring&&<><p>{poolPointsRule(run.scoring)}.</p><CountbackSummary scoring={run.scoring} team/></>}
-      {run.standings&&Object.entries(run.standings).map(([pool,standings])=><section className="es-connected-surface" key={pool}>
-        <h4>{run.format==="round-robin"?"Standings":"Pool "+pool}</h4>
+      {run.standings&&Object.entries(run.standings).map(([pool,standings])=><details className="es-connected-surface es-group-editor-section" key={pool}>
+        <summary>{run.poolCount===1?"Standings":"Pool "+pool} <small>{standings.length} teams</small></summary>
         <table className="es-team-standings"><thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Points</th></tr></thead>
           <tbody>{standings.map(row=><tr key={row.team}><th scope="row">{row.team}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.points}</td></tr>)}</tbody></table>
-      </section>)}
+      </details>)}
       {!!run.bracket?.length&&<DrawLadder label="Team knockout bracket" stackOnMobile matches={run.bracket.map(({fixture,...node})=>({...node,action:fixture&&
         <button type="button" className="es-secondary" onClick={()=>setSelection(fixture)}>Open {node.label.toLowerCase()}</button>}))}/>}
     </>}

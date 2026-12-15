@@ -48,9 +48,13 @@ test("the team editor can rebalance a generated draw and stops at the first reco
   assert.equal(updated.poolCount,4);
   assert.equal(updated.tournament.fixtures.length,4);
   assert.equal(teamGroupScoresLocked(updated.tournament),false);
-  const first=updated.tournament.fixtures[0].state;
+  const poolScoring={mode:"league",win:4,loss:1,countback:"head-to-head"};
+  const scored=runCommand(updated,org,{...cmd,revision:4,basis:4,poolScoring});
+  assert.deepEqual(scored.tournament.scoring,poolScoring);
+  assert.deepEqual(scored.tournament.fixtures,updated.tournament.fixtures);
+  const first=scored.tournament.fixtures[0].state;
   first.scores[first.rules.slots[0].id]={kind:"score",a:11,b:8};
-  assert.throws(()=>runCommand(updated,org,cmd),/first score/);
+  assert.throws(()=>runCommand(scored,org,cmd),/first score/);
 });
 
 test("all fields of 2 to 16 teams finish elimination with high seed byes, complete feeder paths, and no phantom matches",()=>{

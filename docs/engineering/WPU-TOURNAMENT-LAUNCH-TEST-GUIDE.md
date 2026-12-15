@@ -90,8 +90,8 @@ Use a new unlisted event. In singles or doubles, open competition settings and f
 ## Edit groups after generating the draw
 
 1. Use a fresh test event and generate the draw without scoring. Open **Draw → Pools → Edit groups**. In a team division, use **Draw → Edit groups**.
-2. Change the count and compare **Current groups** with **Preview**. Use **Auto-balance** to redistribute entries or select a pool beside an entry to move it. The preview lists replaced matchups and affected court bookings. Check that another browser still shows the original draw before you apply.
-3. Apply once. Check that matches or ties with the same opponents keep their court and existing setup. If someone is already in play, try separating the opponents into different pools. The editor should block that move. Keep them together and try a change elsewhere.
+2. Change the count and compare **Current groups** with **Preview**. Open **Points and countback** to choose four points for a win, one for a loss, and **Head-to-head first**. Check that the example shows nine points for two wins and one loss. Open **Move entries** if you want to adjust individual entries.
+3. Check the booking impact and apply once. Refresh the draw and reopen the editor to verify both the pool count and points rule were saved. Matches with the same opponents keep their court and existing setup. If a match is already in play, try separating its opponents into different pools. The editor should block that move.
 4. Save the first point from the referee desk or a completed match score from Event Studio. Reopen Draw. The group edit control is replaced by **Groups locked · scores have been saved**. Undoing a point on the scoreboard does not reopen the draw.
 5. In a pools + knockout rehearsal, open **Draw → Edit groups** to change the count and review the new private draw. Use 13 entries and choose four pools to see the 4–3–3–3 split.
 

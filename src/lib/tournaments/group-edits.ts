@@ -16,3 +16,7 @@ export const groupPairKey=(a:string,b:string)=>JSON.stringify([a,b].sort());
 export function groupPairs(groups:readonly (readonly string[])[]){
   return new Set(groups.flatMap(group=>group.flatMap((a,i)=>group.slice(i+1).map(b=>groupPairKey(a,b)))));
 }
+
+export function sameGroups<T extends string|number>(a:readonly (readonly T[])[],b:readonly (readonly T[])[]){
+  return JSON.stringify(a.map(group=>[...group].sort()))===JSON.stringify(b.map(group=>[...group].sort()));
+}
