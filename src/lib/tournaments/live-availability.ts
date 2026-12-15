@@ -1,5 +1,5 @@
 import { MIN_KNOCKOUT_ENTRANTS, MAX_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
-import { usesStartingHandicap } from "../events/starting-score.ts";
+import { liveStartingScores, usesStartingScoreRules } from "../events/starting-score.ts";
 import { drawFormats, isSinglesKind, isStandaloneFormat, type Division } from "../events/competition.ts";
 import { MIN_POOL_PAIRS, MAX_POOL_PAIRS } from "./live-pools.ts";
 import { MIN_PAIRS, MAX_PAIRS } from "./round-robin.ts";
@@ -21,7 +21,10 @@ export function divisionLiveAvailability(division:Input,settings:{singlesLive?:b
   if(format!=="pools"&&format!=="round-robin"&&!knockout)
     return {status:"rehearsal-only",reason:drawFormats[format]+" can be rehearsed, but can’t run in the Live desk yet.",fix:"draw"};
   if(entry.mode==="ranking")return {status:"rehearsal-only",reason:"Ranking-gated entry isn’t available in the Live desk yet. Choose Open entry to run this division.",fix:"draw"};
-  if(usesStartingHandicap(startingScore))return {status:"rehearsal-only",reason:"Starting-score handicaps aren’t available in the Live desk yet.",fix:"draw"};
+  if(usesStartingScoreRules(startingScore)){
+    if(!settings.standalone||kind!=="doubles")return {status:"rehearsal-only",reason:"Starting-score rules can run in approved Open Doubles test events.",fix:"draw"};
+    if(!liveStartingScores(startingScore))return {status:"setup-required",reason:"Complete all starting scores and choose a game target of 2 to 97.",fix:"draw"};
+  }
   if(isSinglesKind(kind)&&settings.singlesLive===false)return {status:"rehearsal-only",reason:"Live singles isn’t enabled for this event.",fix:null};
   if(isSinglesKind(kind)&&settings.singlesLive===undefined)return {status:"setup-required",reason:"Checking whether Live singles is enabled for this event.",fix:null};
   const rule=knockout?{min:MIN_KNOCKOUT_ENTRANTS,max:MAX_KNOCKOUT_ENTRANTS,freeOnly:true}:liveDeskFormats[format as keyof typeof liveDeskFormats],unit=isSinglesKind(kind)?"players":"pairs";

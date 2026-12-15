@@ -53,7 +53,8 @@ export default function RallyDesk({match,changed}:{match:OfficialFixture;changed
     return (match.doubles?name.split(" / ")[slot]:name)??name;
   };
   return <section className="es-run-card es-fields" aria-label="Point by point">
-    <h3>Point by point</h3><p>Side-out scoring · 11 points · Win by two</p>
+    <h3>Point by point</h3><p>Side-out scoring · {match.gameRules?.target??11} points · Win by two</p>
+    {match.gameRules&&<p>Each game starts {match.gameRules.start.join("–")}.</p>}
     {message&&<p role="status">{message}</p>}
     {pending&&<div><p>One action is saved on this device and awaiting confirmation.</p>
       <button className="es-primary" disabled={busy||!device} onClick={()=>void send(pending.action,pending)}>Retry saved rally action</button>

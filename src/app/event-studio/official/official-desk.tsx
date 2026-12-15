@@ -116,7 +116,7 @@ export default function OfficialDesk({account}:{account:string}){
       </div>
       {match.pointScoring&&(match.status==="playing"||!!match.rally&&(match.status==="reported"||match.status==="verified"))&&!editing&&!pending&&<RallyDesk key={key(match)} match={match} changed={next=>{++version.current;setFixtures(old=>old?.map(f=>key(f)===key(next)?next:f));}}/>}
       {editing&&!pending&&(match.status==="playing"||match.status==="court-free")&&<ScoreEditor key={key(match)} names={match.names}
-        format={match.format} reportOnly busy={busy} onCancel={()=>setEditing(false)} onSave={outcome=>submit(match,outcome)}/>}
+        format={match.format} gameRules={match.gameRules} reportOnly busy={busy} onCancel={()=>setEditing(false)} onSave={outcome=>submit(match,outcome)}/>}
       {match.status!=="verified"&&<details><summary>Report a court issue</summary><div className="es-reg-actions">
         {(Object.entries(officialFlagLabel) as [OfficialFlag,string][]).filter(([flag])=>!match.finishedAt||flag==="call-desk").map(([flag,label])=>
           <button type="button" className="es-secondary" key={flag} disabled={busy} onClick={()=>void send("official-flag",match,{flag})}>{label}</button>)}</div>

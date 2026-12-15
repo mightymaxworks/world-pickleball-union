@@ -64,6 +64,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
       <section className="es-run-card"><h2>Match outcomes</h2><ul className="es-run-matches">{matches.map(m=><li key={m.id}>
         <p className="es-kicker">{m.bracketPhase?m.bracketPhase+" · Match "+m.bracketNumber:(m.stage==="knockout"?"Knockout · ":m.pool===undefined?"":(pools?.[m.pool]?.name??"Pool")+" · ")+"Round "+m.round}{m.court?" · "+(m.date?displayDate(m.date)+" · ":"")+m.court:""}</p>
         <strong><PlayerLabel name={pairs[m.a]}/> <span className="es-run-versus">vs</span> <PlayerLabel name={pairs[m.b]}/></strong>
+        {m.gameRules&&<p>Starts {m.gameRules.start.join("–")} · Plays to {m.gameRules.target}, win by two.</p>}
         {m.outcome&&<MatchWinner name={pairs[m[outcomeWinner(m.outcome)]]} detail={outcomeText(m.outcome)}/>}
       </li>)}</ul></section>
       <p className="es-comp-help">Official WPU ranking points are not calculated by this pilot.</p>

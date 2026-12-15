@@ -105,7 +105,7 @@ function LiveMatchFormat({run,busy,send}:{run:Run;busy:boolean;send:Send}){
     {locked?<p>Formats cannot change after the first match starts or a score is recorded.</p>:<form className="es-fields" onSubmit={e=>{e.preventDefault();send({action:"set-match-formats",formats});}}>
       {(run.poolFormat?["pool","knockout"] as const:run.format?["knockout"] as const:["pool"] as const).map(stage=><label key={stage}>{stage==="pool"?"Pool matches":"Knockout matches"}
         <select value={formats[stage]} onChange={e=>setFormats({...formats,[stage]:e.target.value==="3"?3:1})}>
-          <option value={1}>One game to 11</option><option value={3}>Best of three to 11</option>
+          <option value={1}>One game to {run.state.startingScore?.gameTo??11}</option><option value={3}>Best of three to {run.state.startingScore?.gameTo??11}</option>
         </select>
       </label>)}
       <p>Check court slot lengths if you switch to best of three. This does not move any matches.</p>
@@ -198,7 +198,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
   function openScore(id:string){if(!connected)setView("matches");setEditing(id);}
   function score(m:Match){
     if(m.officialReport)return <OfficialScoreReview key={m.officialReport.id} match={m} busy={busy} send={command=>void send(command,()=>{setEditing(null);setScorePool(m.pool);})}/>;
-    return <ScoreEditor key={connected?m.id:m.id+"-"+run.revision} names={[pairs[m.a],pairs[m.b]]} format={m.stage==="knockout"?run.state.matchFormats?.knockout:run.state.matchFormats?.pool} previous={m.outcome} busy={busy} onSave={(outcome,reason)=>{setVerified(false);send({action:"score",match:m.id,outcome,reason},()=>{
+    return <ScoreEditor key={connected?m.id:m.id+"-"+run.revision} names={[pairs[m.a],pairs[m.b]]} gameRules={m.gameRules} format={m.stage==="knockout"?run.state.matchFormats?.knockout:run.state.matchFormats?.pool} previous={m.outcome} busy={busy} onSave={(outcome,reason)=>{setVerified(false);send({action:"score",match:m.id,outcome,reason},()=>{
       setEditing(null);setScorePool(m.pool);
       const roundDone=m.pool!==undefined&&poolMatches.filter(x=>x.pool===m.pool&&x.round===m.round&&x.id!==m.id).every(x=>x.outcome);
       setMatchFeedback(roundDone?poolName(m.pool!)+" · Round "+m.round+" complete.":"Score saved · Standings and progress updated.");

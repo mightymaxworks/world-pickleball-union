@@ -26,12 +26,14 @@ function cell(value:string|number){
 
 export function verifiedMatchesCsv(closeout:DivisionCloseout){
   const {division,eventDate,timezone,verifiedRevision,verifiedResults}=closeout;
+  const includesStartingScores=verifiedResults.matches.some(match=>match.gameRules);
   const rows=verifiedResults.matches.map(match=>[
     division,verifiedRevision,match.id,match.bracketPhase??(match.stage==="knockout"?"Knockout":match.pool!==undefined?"Pool":"Round robin"),
     match.pool===undefined?"":match.pool+1,match.round,match.date??eventDate,match.time??"",timezone,match.court??"",
     match.startedAt??"",verifiedResults.pairs[match.a]??"",verifiedResults.pairs[match.b]??"",
     match.outcome?outcomeText(match.outcome):"",match.outcome?verifiedResults.pairs[match[outcomeWinner(match.outcome)]]??"":"",
+    ...(includesStartingScores?[match.gameRules?.start[0]??"",match.gameRules?.start[1]??"",match.gameRules?.target??""]:[]),
   ]);
-  const header="Division,Verified revision,Match,Stage,Pool number,Round,Schedule date,Schedule time,Time zone,Court,Recorded start (UTC),Side A,Side B,Outcome,Winner";
+  const header="Division,Verified revision,Match,Stage,Pool number,Round,Schedule date,Schedule time,Time zone,Court,Recorded start (UTC),Side A,Side B,Outcome,Winner"+(includesStartingScores?",Side A starting score,Side B starting score,Game target":"");
   return "\uFEFF"+[header,...rows.map(row=>row.map(cell).join(","))].join("\r\n")+"\r\n";
 }

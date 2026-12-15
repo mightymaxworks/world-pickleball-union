@@ -1,4 +1,5 @@
 import type { DoubleEliminationGame } from "./double-elimination.ts";
+import type { GameRules, StartingScorePlan } from "../events/starting-score.ts";
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueScoring, type LeagueRow } from "./league.ts";
 import type { RallyLog } from "./rally-score.ts";
 import type { Entrant, EntrantKind } from "./entrant.ts";
@@ -15,9 +16,9 @@ export type OfficialReport={id:string;outcome:Outcome;name:string;at:string};
 export const officialFlags=["running-late","player-missing","call-desk"] as const;
 export type OfficialFlag=typeof officialFlags[number];
 export const officialFlagLabel={"running-late":"Running late","player-missing":"Player missing","call-desk":"Help requested"} as const;
-export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;official?:OfficialAssignment;rally?:RallyLog;officialReport?:OfficialReport;acceptedOfficialReceipt?:string;returnedOfficialReceipt?:string;officialNote?:string;officialFlag?:{kind:OfficialFlag;at:string};estimatedFinishAt?:string;walkoverNotBefore?:{date:string;time:string};outcome?:Outcome;pool?:number;stage?:"knockout";bracketPhase?:DoubleEliminationGame["phase"];bracketNumber?:number};
+export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;official?:OfficialAssignment;rally?:RallyLog;officialReport?:OfficialReport;acceptedOfficialReceipt?:string;returnedOfficialReceipt?:string;officialNote?:string;officialFlag?:{kind:OfficialFlag;at:string};estimatedFinishAt?:string;walkoverNotBefore?:{date:string;time:string};outcome?:Outcome;pool?:number;stage?:"knockout";bracketPhase?:DoubleEliminationGame["phase"];bracketNumber?:number;gameRules?:GameRules};
 export const matchInPlay=(match:Match)=>!!match.startedAt&&!match.finishedAt&&!match.outcome;
-export type RunState={checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;matchFormats?:MatchFormats;pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
+export type RunState={startingScore?:StartingScorePlan;checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;matchFormats?:MatchFormats;pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
 export const emptyRun=():RunState=>({checkedIn:[],pairs:[],matches:[]});
 
 export function circleDraw(count:number,minimum=MIN_PAIRS):Match[] {
@@ -50,10 +51,11 @@ export function assignCourts(matches:Match[],start:unknown,minutes:unknown,court
   return scheduled;
 }
 
-export function validGame(a:unknown,b:unknown):boolean {
+export function validGame(a:unknown,b:unknown,rules?:GameRules):boolean {
   if(typeof a!=="number"||typeof b!=="number"||![a,b].every(n=>Number.isInteger(n)&&n>=0&&n<=99))return false;
-  const hi=Math.max(a,b),lo=Math.min(a,b);
-  return hi===11&&lo<=9||hi>11&&hi-lo===2;
+  if(rules&&(a<rules.start[0]||b<rules.start[1]))return false;
+  const target=rules?.target??11,hi=Math.max(a,b),lo=Math.min(a,b);
+  return hi===target&&lo<=target-2||hi>target&&hi-lo===2;
 }
 export const outcomeGames=(o:Outcome)=>o.kind==="series"?o.games:o.kind==="score"?[[o.a,o.b] as GameScore]:[];
 export function gamesWon(games:readonly GameScore[]):GameScore {
@@ -72,15 +74,15 @@ export function outcomeText(o:Outcome){
   const games=outcomeGames(o), won=gamesWon(games);
   return (o.kind==="series"?Math.max(...won)+"–"+Math.min(...won)+" in games · ":"")+games.map(g=>g.join("–")).join(", ");
 }
-export function parseOutcome(value:unknown,format:MatchFormat=1):Outcome|null {
+export function parseOutcome(value:unknown,format:MatchFormat=1,rules?:GameRules):Outcome|null {
   if(!value||typeof value!=="object"||Array.isArray(value))return null;
   const v=value as Record<string,unknown>;
   if(v.kind==="walkover"&&(v.winner==="a"||v.winner==="b"))return {kind:"walkover",winner:v.winner};
-  if(format===1)return v.kind==="score"&&validGame(v.a,v.b)?{kind:"score",a:Number(v.a),b:Number(v.b)}:null;
+  if(format===1)return v.kind==="score"&&validGame(v.a,v.b,rules)?{kind:"score",a:Number(v.a),b:Number(v.b)}:null;
   if(v.kind!=="series"||!Array.isArray(v.games)||v.games.length<2||v.games.length>3)return null;
   const games:GameScore[]=[];
   for(const game of v.games){
-    if(!Array.isArray(game)||game.length!==2||!validGame(game[0],game[1])||gamesWon(games).includes(2))return null;
+    if(!Array.isArray(game)||game.length!==2||!validGame(game[0],game[1],rules)||gamesWon(games).includes(2))return null;
     games.push([game[0],game[1]]);
   }
   return gamesWon(games).includes(2)?{kind:"series",games}:null;
@@ -103,7 +105,7 @@ export function publicRun(state:RunState,pools?:PublicPool[]) {
   const final=draw?state.matches.filter(m=>m.stage==="knockout").at(-1):undefined;
   const winner=final?.outcome&&final[outcomeWinner(final.outcome)];
   const scoring=state.scoring??(pools?DEFAULT_POOL_SCORING:undefined);
-  return {pairs:state.pairs.map(p=>p.label),...(state.entrantKind==="singles"?{entrantKind:state.entrantKind}:{}),matches:state.matches.map(m=>({id:m.id,round:m.round,a:m.a,b:m.b,court:m.court,date:m.date,time:m.time,startedAt:m.startedAt,outcome:m.outcome,pool:m.pool,stage:m.stage,...(m.bracketPhase?{bracketPhase:m.bracketPhase,bracketNumber:m.bracketNumber}:{})})),standings:pools||state.standaloneKnockout?[]:standings(state.pairs.length,state.matches,state.scoring),
+  return {pairs:state.pairs.map(p=>p.label),...(state.entrantKind==="singles"?{entrantKind:state.entrantKind}:{}),matches:state.matches.map(m=>({id:m.id,round:m.round,a:m.a,b:m.b,court:m.court,date:m.date,time:m.time,startedAt:m.startedAt,outcome:m.outcome,pool:m.pool,stage:m.stage,...(m.gameRules?{gameRules:m.gameRules}:{}),...(m.bracketPhase?{bracketPhase:m.bracketPhase,bracketNumber:m.bracketNumber}:{})})),standings:pools||state.standaloneKnockout?[]:standings(state.pairs.length,state.matches,state.scoring),
     ...(scoring?{scoring}:{}),...(state.matchFormats?{totalPointTieBreak:true}:{}),...(draw?.doubleElimination?{format:"double-elimination" as const}:{}),...(draw?{bracket:{seats:draw.seats,entries:draw.entries,...(draw.seedRanks?{seedRanks:draw.seedRanks}:{})}}:{}),...(pools?{pools}:{}),
     ...(winner!==undefined&&final?{final:{winner,runnerUp:winner===final.a?final.b:final.a}}:{})};
 }

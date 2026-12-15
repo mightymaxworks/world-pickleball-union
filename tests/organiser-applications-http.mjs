@@ -1,3 +1,5 @@
+import { verifyManagedHandicap } from "./managed-handicap-http.mjs";
+import { evenStartingScores } from "../src/lib/events/starting-score.ts";
 import assert from "node:assert/strict";
 import { newDivision } from "../src/lib/events/competition.ts";
 import { randomUUID } from "node:crypto";
@@ -161,6 +163,11 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   const doubleBracket={...bracket,id:randomUUID(),format:"double-elimination"};
   const {data:{event:doubleKnockout}}=await create({...draft,title:"Managed Double Elimination Trial",divisions:[doubleBracket]});
   await verifyManagedBracket({request,signIn,query,host,event:doubleKnockout,division:doubleBracket});
+  const startingScore={...evenStartingScores(),gameTo:15};
+  startingScore.matchups.womenMen={ahead:"women",points:3};
+  const handicap={...newDivision("doubles",randomUUID(),[]),capacity:8,format:"round-robin",startingScore};
+  const {data:{event:handicapEvent}}=await create({...draft,title:"Managed Handicap Trial",divisions:[handicap]});
+  await verifyManagedHandicap({request,signIn,query,host,event:handicapEvent,division:handicap});
   const team={...newDivision("team",randomUUID(),[]),format:"pools",name:"Managed Team Trial"};
   const {data:{event:teamEvent}}=await create({...draft,timezone:"UTC",title:"Managed Team Testing",divisions:[team]});
   const teamApi="/api/event-studio/private-team";

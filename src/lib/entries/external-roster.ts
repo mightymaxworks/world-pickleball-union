@@ -1,3 +1,5 @@
+import { isManagedPilotEvent } from "../events/tournament-test-event.ts";
+import { usesStartingScoreRules } from "../events/starting-score.ts";
 import { completePassport, searchRosterPassports, verifiedRosterPassport } from "./roster-passports.ts";
 import { createHash,randomUUID } from "node:crypto";
 import { organiserPredicate } from "../events/organiser-scope.ts";
@@ -43,8 +45,8 @@ export async function organiserRosterEditingReady(){
   return row?.ok===1;
 }
 const kindOf=(d:Division)=>isSinglesKind(d.kind)?"singles":"doubles";
-export function canImportExternalDivision(d:Division){
-  if(!canRegisterDivision(d)||!d.capacity)return false;
+export function canImportExternalDivision(d:Division,managed=false){
+  if(!canRegisterDivision(d,managed)||!d.capacity)return false;
   return d.format==="pools"?d.capacity>=MIN_POOL_PAIRS&&d.capacity<=MAX_POOL_PAIRS:
     d.format==="round-robin"&&d.capacity>=MIN_PAIRS&&d.capacity<=MAX_PAIRS;
 }
@@ -68,6 +70,7 @@ const present=(p:PrivatePlayer,q:PrivatePlayer)=>p.name===q.name&&
 function validatePlayers(players:PrivatePlayer[],division:Division,date:string){
   for(const p of players){
     const gender=p.details?.gender;
+    if(usesStartingScoreRules(division.startingScore)&&!gender)return p.name+" needs a recorded gender for the starting-score rules.";
     if((division.kind==="mens-singles"||division.kind==="mens-doubles")&&gender!=="male")return p.name+" needs Male gender for this division.";
     if((division.kind==="womens-singles"||division.kind==="womens-doubles")&&gender!=="female")return p.name+" needs Female gender for this division.";
     if(!meetsMinimumAge(p.details?.birthDate??undefined,date,division.minimumAge))
@@ -87,7 +90,7 @@ export async function checkPrivateRosters(account:string,event:string,divisions:
     if(active.has(row.divisionId))continue;
     const division=divisions.find(d=>d.id===row.divisionId);
     if(!division)continue; // The draft may omit this division. Its list stays private.
-    if(!canImportExternalDivision(division)||row.entries.length>division.capacity!||
+    if(!canImportExternalDivision(division,isManagedPilotEvent(event))||row.entries.length>division.capacity!||
       row.entries.some(e=>e.players.length!==(kindOf(division)==="singles"?1:2)||validatePlayers(e.players,division,date)))
       issues.push("Review the private player list for "+division.name+". Some entries no longer fit the division settings.");
   }
@@ -105,7 +108,7 @@ async function context(account:string,event:EventRecord,divisionId:string){
   if(!status)return bad(409,editableError);
   if(status.ordinary)return bad(409,"This division uses Passport registration. Use Manage entries to change its player list.");
   const division=typeof status.division_json==="string"?JSON.parse(status.division_json) as Division:event.draft.divisions.find(d=>d.id===divisionId);
-  if(!division||!canImportExternalDivision(division))return bad(422,"Use a supported singles or doubles division in Round Robin or Pools + Knockout.");
+  if(!division||!canImportExternalDivision(division,isManagedPilotEvent(event.id)))return bad(422,"Use a supported singles or doubles division in Round Robin or Pools + Knockout.");
   const rows=await readExternalRoster(account,event.id);
   const current=rows.find(r=>r.divisionId===divisionId);
   return {ok:true as const,division,rows,current,date:typeof status.event_date==="string"?status.event_date:event.draft.date,

@@ -1,7 +1,8 @@
+import type { GameRules } from "../events/starting-score.ts";
 // Initial official pilot uses traditional side-out scoring to 11, win by two.
 // Replay is pure. The server owns the confirmed log and looks up the result.
 export type Side="a"|"b";
-export type RallyConfig={doubles:boolean;bestOf:1|3};
+export type RallyConfig={doubles:boolean;bestOf:1|3;rules?:GameRules};
 export type GameSetup={type:"game";serve:Side;a:0|1;b:0|1};
 export type RallyEvent=GameSetup|{type:"rally";winner:Side}|{type:"undo"};
 type Point=[number,number];
@@ -26,17 +27,20 @@ export function replayRallies(config:RallyConfig,events:readonly RallyEvent[]):R
   }
   let game:GameSetup|undefined,serve:Side="a",server:0|1=0,number:1|2=1,score:Point=[0,0],complete=false;
   const games:Point[]=[], wins:Point=[0,0], ready=Math.ceil(config.bestOf/2);
-  const right=(side:Side)=>(game![side]^(score[index(side)]%2)) as 0|1;
+  const right=(side:Side)=>{
+    const i=index(side),earned=score[i]-(config.rules?.start[i]??0);
+    return (game![side]^(earned%2)) as 0|1;
+  };
   for(const e of effective){
     if(e.type==="game"){
       if(complete||game)return null;
-      game=e;score=[0,0];serve=e.serve;server=config.doubles?e[serve]:0;number=config.doubles?2:1;
+      game=e;score=config.rules?[...config.rules.start]:[0,0];serve=e.serve;server=config.doubles?right(serve):0;number=config.doubles?2:1;
     }else{
       if(!game||complete)return null;
       if(e.winner===serve){
         score[index(serve)]++;
         if(score[index(serve)]>99)return null;
-        if(score[index(serve)]>=11&&score[index(serve)]-score[index(other(serve))]>=2){
+        if(score[index(serve)]>=(config.rules?.target??11)&&score[index(serve)]-score[index(other(serve))]>=2){
           games.push(score);wins[index(serve)]++;game=undefined;complete=wins[index(serve)]>=ready;
         }
       }else if(config.doubles&&number===1){

@@ -100,7 +100,7 @@ export function knockoutMatches(state:RunState):Match[] {
         outcome:prior?.a===a&&prior?.b===b?prior.outcome:undefined,startedAt:prior?.a===a&&prior?.b===b?prior.startedAt:undefined,
         finishedAt:prior?.a===a&&prior?.b===b?prior.finishedAt:undefined,
         estimatedFinishAt:prior?.a===a&&prior?.b===b?prior.estimatedFinishAt:undefined,walkoverNotBefore:prior?.walkoverNotBefore,
-        ...(prior?.a===a&&prior?.b===b?{rally:prior.rally,official:prior.official,officialReport:prior.officialReport,acceptedOfficialReceipt:prior.acceptedOfficialReceipt,returnedOfficialReceipt:prior.returnedOfficialReceipt,officialFlag:prior.officialFlag,officialNote:prior.officialNote}:{})};
+        ...(prior?.a===a&&prior?.b===b?{gameRules:prior.gameRules,rally:prior.rally,official:prior.official,officialReport:prior.officialReport,acceptedOfficialReceipt:prior.acceptedOfficialReceipt,returnedOfficialReceipt:prior.returnedOfficialReceipt,officialFlag:prior.officialFlag,officialNote:prior.officialNote}:{})};
       matches.push(match);next.push(matchWinner(match)??-1);
     }
     field=next;round++;
