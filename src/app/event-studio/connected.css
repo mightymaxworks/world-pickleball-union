@@ -769,3 +769,34 @@
 .es-rally-actions { display:grid; gap:.75rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
 .es-rally-actions button { min-height:54px; }
 .es-confirmed-score strong { font-size:clamp(1.75rem,5vw,2.75rem); font-variant-numeric:tabular-nums; }
+
+.es-connected[data-journey=true] { --es-ink:#142943; --es-line:#d9e3dc; background:#f3f5ee; }
+.es-connected[data-journey=true] .es-connected-head { background:#112d49; }
+.es-connected[data-journey=true] .es-connected-nav { gap:.55rem; padding-block:.65rem; }
+.es-event-stages { display:flex; min-width:0; align-items:center; flex-wrap:wrap; gap:.35rem; }
+.es-event-stages button { min-height:44px; padding:.45rem .9rem; border:1px solid #acbdb0; border-radius:.5rem; color:#172f42; background:#fff; font-weight:700; }
+.es-event-stages button[aria-pressed=true] { background:#d7efac; border-color:#54733a; }
+.es-event-stages span { color:#31483c; font-weight:700; }
+.es-connected[data-journey=true] .es-event-progress button { min-height:44px; padding-block:.45rem; }
+.es-connected[data-journey=true] .es-connected-body { padding-block:clamp(1rem,3vw,2rem); }
+.es-ready-home { max-width:48rem; padding:clamp(1rem,3vw,1.75rem); background:#fff; border:1px solid #d9e3dc; border-radius:1rem; }
+.es-ready-home h1 { margin:.2rem 0 1rem; font-size:clamp(1.85rem,4.5vw,2.6rem); }
+.es-ready-home .es-pilot-guide { margin-block:.75rem 1.25rem; }
+.es-ready-tools { border-top:1px solid #d9e3dc; padding-block:.65rem; }
+.es-ready-tools summary { cursor:pointer; min-height:44px; align-content:center; font-weight:700; }
+.es-run-timing .es-choice-grid label { min-height:44px; overflow-wrap:anywhere; }
+.es-run-timing .es-court-change-review { min-width:0; }
+.es-connected[data-journey=true] :is(button,select,input,a):focus-visible { outline:3px solid #245abd; outline-offset:3px; }
+@media(max-width:640px) {
+  .es-connected[data-journey=true] .es-event-stages { width:100%; }
+  .es-connected[data-journey=true] .es-event-stages button { flex:1 1 8rem; }
+}
+.es-venue-court { padding:.6rem .85rem; background:#fff; border:1px solid #d4dfd6; border-radius:.6rem; }
+.es-venue-court summary { cursor:pointer; min-height:44px; align-content:center; }
+.es-venue-court summary span { margin-inline-start:.75rem; color:#425956; }
+.es-venue-court[open] summary { margin-bottom:.5rem; }
+.es-rule-summary { display:grid; gap:.45rem; margin:.75rem 0 0; }
+.es-rule-summary div { padding-top:.45rem; border-top:1px solid #d9e3dc; }
+.es-rule-summary dt { color:#374f47; font-size:.85rem; font-weight:700; }
+.es-rule-summary dd { margin:.15rem 0 0; }
+.es-official-secondary summary { cursor:pointer; min-height:44px; align-content:center; }

@@ -116,11 +116,18 @@ export default function OfficialDesk({account}:{account:string}){
       {match.outcome&&<p>{outcomeText(match.outcome)}</p>}{match.report&&<p>Reported · {outcomeText(match.report)}</p>}
       <div className="es-reg-actions">
         {match.status==="upcoming"&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("start-match",match)}>Start match</button>}
-        {match.status==="playing"&&!match.rally?.held&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("official-finish",match)}>Court free</button>}
-        {(match.status==="playing"||match.status==="court-free")&&!match.rally?.held&&!editing&&!pending&&
+        {match.status==="playing"&&!match.rally?.held&&!match.pointScoring&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("official-finish",match)}>Court free</button>}
+        {(match.status==="playing"||match.status==="court-free")&&!match.rally?.held&&!editing&&!pending&&(!match.pointScoring||match.status==="court-free")&&
           <button type="button" className="es-primary" disabled={busy} onClick={()=>setEditing(true)}>Report game scores</button>}
       </div>
       {match.pointScoring&&(match.status==="playing"||!!match.rally&&(match.status==="reported"||match.status==="verified"))&&!editing&&!pending&&<RallyDesk key={key(match)} match={match} changed={next=>{++version.current;setFixtures(old=>old?.map(f=>key(f)===key(next)?next:f));}}/>}
+      {match.pointScoring&&match.status==="playing"&&!match.rally?.held&&!editing&&!pending&&<details className="es-official-secondary">
+        <summary>Enter a finished score or free the court</summary>
+        <div className="es-reg-actions">
+          <button type="button" className="es-secondary" disabled={busy} onClick={()=>setEditing(true)}>Report game scores</button>
+          <button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("official-finish",match)}>Court free</button>
+        </div>
+      </details>}
       {editing&&!pending&&(match.status==="playing"||match.status==="court-free")&&<ScoreEditor key={key(match)} names={match.names}
         format={match.format} gameRules={match.gameRules} reportOnly busy={busy} onCancel={()=>setEditing(false)} onSave={outcome=>submit(match,outcome)}/>}
       {match.status!=="verified"&&<details><summary>Report a court issue</summary><div className="es-reg-actions">

@@ -12,6 +12,8 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     await page.getByRole("button",{name:"Open match",exact:true}).click();
     await page.getByRole("button",{name:"Start match",exact:true}).click();
     await page.getByText("Match started. The desk can see that the court is occupied.").waitFor();
+    const alternate=page.getByText("Enter a finished score or free the court",{exact:true});
+    if(await alternate.isVisible())await alternate.click();
     await page.getByRole("button",{name:"Court free",exact:true}).click();
     await page.getByText("Court free · Score needed",{exact:true}).waitFor();
     await page.getByRole("button",{name:"Report game scores",exact:true}).click();

@@ -37,9 +37,9 @@ export function circleDraw(count:number,minimum=MIN_PAIRS):Match[] {
   return matches;
 }
 
-export function assignCourts(matches:Match[],start:unknown,minutes:unknown,courts:unknown,rest=0):Match[]|null {
+export function assignCourts(matches:Match[],start:unknown,minutes:unknown,courts:unknown,rest=0,courtLimit=8):Match[]|null {
   if(!matches.length||matches.some(m=>m.outcome||m.startedAt)||typeof start!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||
-    typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<5||minutes>120||!Array.isArray(courts)||!courts.length||courts.length>8)return null;
+    typeof minutes!=="number"||!Number.isInteger(minutes)||minutes<5||minutes>120||!Array.isArray(courts)||!courts.length||courts.length>courtLimit)return null;
   const labels=courts.map(x=>typeof x==="string"?x.trim():"");
   if(labels.some(x=>!x||x.length>30)||new Set(labels.map(x=>x.toLowerCase())).size!==labels.length)return null;
   let clock=Number(start.slice(0,2))*60+Number(start.slice(3)), lastRound=matches[0].round, court=0;

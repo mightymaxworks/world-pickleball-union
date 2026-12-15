@@ -180,6 +180,6 @@ export async function POST(request:Request) {
     const standalone=standaloneFormat(body.format,ctx.event);
     if(standalone instanceof Response)return standalone;
     const result=await changeRun(ctx.account,ctx.event,body.division,body,entrantKind,standalone);
-    return result.ok?("preview" in result?controlJson({preview:result.preview}):controlJson({run:result.run})):controlError(result.status,result.error);
+    return result.ok?("preview" in result?controlJson({preview:result.preview,receipt:"receipt" in result?result.receipt:undefined}):controlJson({run:result.run})):controlError(result.status,result.error);
   }catch{return unavailable();}
 }

@@ -43,6 +43,13 @@ try{
  await role("Organiser","Test Organiser");
  await page.goto(base+"/event-studio");
  await page.getByRole("button",{name:/Solo Test Cup/}).click();
+ const studioApi=base+"/api/event-studio";
+ const {events}=await (await page.request.get(studioApi)).json();
+ const fixture=events.find(event=>event.draft.title==="Solo Test Cup");
+ const venueApi=studioApi+"/schedule";
+ const {book,revision}=await (await page.request.get(venueApi+"?event="+fixture.id)).json();
+ const planned=await page.request.post(venueApi,{headers:{Origin:base},data:{event:fixture.id,revision,book}});
+ assert.equal(planned.status(),200,await planned.text());
  const rehearsalWrites=[];
  const watchRehearsal=r=>{if(!["GET","HEAD","OPTIONS"].includes(r.method())&&new URL(r.url()).pathname.startsWith("/api/"))rehearsalWrites.push(r.url());};
  page.on("request",watchRehearsal);
@@ -132,7 +139,9 @@ try{
  await view("Overview","home");
  await page.getByRole("button",{name:"Open courts",exact:true}).click();
  await page.getByText("Assign courts",{exact:true}).first().click();
- await button("Generate court schedule").click();
+ await button("Preview court assignments").click();
+ await page.getByRole("region",{name:"Schedule preview",exact:true}).waitFor();
+ await button("Save court assignments").click();
  const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
  const courts=timeline.getByRole("combobox",{name:"Court",exact:true});
  if(width<=640){

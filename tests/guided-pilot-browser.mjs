@@ -33,10 +33,15 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     await page.getByLabel("Venue",{exact:true}).fill("Fictional Phone Courts");
     await page.getByLabel("First division").selectOption("womens-singles");
     await page.getByRole("button",{name:"Create private draft"}).click();
+    await page.getByRole("region",{name:"Tournament guide"}).getByRole("button",{name:"Set up venue courts"}).click();
+    await page.getByRole("heading",{name:"Venue & courts"}).waitFor();
+    await page.getByRole("button",{name:"Save venue courts",exact:true}).click();
+    await page.getByText("Venue courts saved",{exact:true}).waitFor();
+    await page.getByLabel("View",{exact:true}).selectOption("home");
     await page.getByRole("region",{name:"Tournament guide"}).getByRole("button",{name:"Review & publish"}).click();
     await page.getByRole("button",{name:"Publish event page",exact:true}).click();
     await page.getByRole("button",{name:"Publish event",exact:true}).click();
-    await page.getByRole("heading",{name:"Share event"}).waitFor();
+    await page.getByText("Share the event",{exact:true}).waitFor();
     await page.getByRole("region",{name:"Tournament guide"}).getByRole("button",{name:"Set up registration"}).first().click();
     await page.getByText("for this tournament pilot.",{exact:false}).waitFor();
     assert.equal(await page.getByLabel("Entry payment",{exact:true}).count(),0);

@@ -110,3 +110,8 @@ References: [Harbour whole-event evidence](../engineering/WPU-TOURNAMENT-DAY-ACC
 ### Guided setup and scoring acceptance
 
 The guided organiser flow begins in Prepare and hands off to Courts after Go Live. Practice can be opened from court planning. Match scoring presets and per-stage rules are configured with the format and qualification rules. Standard and team match-line scorecards use the selected game target, margin and cap in both completed-game reports and rally capture. For this rally format, the rally winner scores and serves next. The acceptance run must cover private rehearsal, organiser launch, assigned official submission, verification and publication on a new unlisted event. Independent first-time organiser and referee acceptance is a separate gate.
+
+
+### Get ready and Match day interface acceptance
+
+The managed organiser workspace uses two stages. Its start screen shows the next task and keeps secondary tasks under tools and sharing. Venue setup owns court identities and opening hours. Match-day scheduling uses saved open court IDs, checks division and player conflicts, previews the booking batch and applies only the reviewed plan. Record an independent organiser and referee run from setup through score verification with no coaching before accepting the redesign.
