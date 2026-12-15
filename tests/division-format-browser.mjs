@@ -70,6 +70,20 @@ try {
     await editor.getByLabel("Number of pools").selectOption("4");
     const preview=await editor.getByRole("status").filter({hasText:"Preview"}).innerText();
     assert.deepEqual(preview.split("Preview")[1].match(/\d+/g).sort(),["3","3","3","4"]);
+    const pool=(name)=>editor.getByRole("region",{name,exact:true});
+    const firstMove=pool("Pool A").getByRole("button",{name:/^Move /}).first();
+    const movedEntry=await firstMove.getAttribute("aria-label");
+    await firstMove.click();
+    await editor.getByLabel("Destination pool").selectOption({label:"Pool B"});
+    await editor.getByRole("button",{name:"Move to Pool B",exact:true}).click();
+    const moved=pool("Pool B").getByRole("button",{name:movedEntry,exact:true});
+    await moved.waitFor();
+    await moved.click();
+    await editor.getByLabel("Destination pool").selectOption({label:"Pool C"});
+    const swapped=await pool("Pool C").getByRole("button",{name:/^Move /}).first().getAttribute("aria-label");
+    await editor.getByLabel("Swap with").selectOption({label:swapped.slice(5)});
+    await editor.getByRole("button",{name:"Swap places",exact:true}).click();
+    await pool("Pool B").getByRole("button",{name:swapped,exact:true}).waitFor();
     await editor.locator("summary").filter({hasText:"Points and countback"}).click();
     await editor.getByLabel("Points for a win").selectOption("4");
     await editor.getByLabel("Points for a loss").selectOption("1");
@@ -79,6 +93,7 @@ try {
     await pools.getByRole("heading",{name:"Group D",exact:true}).waitFor();
     await pools.getByRole("button",{name:"Edit groups",exact:true}).click();
     assert.equal(await editor.getByLabel("Number of pools").inputValue(),"4");
+    await pool("Pool C").getByRole("button",{name:movedEntry,exact:true}).waitFor();
     await editor.locator("summary").filter({hasText:"Points and countback"}).click();
     assert.equal(await editor.getByLabel("Points for a win").inputValue(),"4");
     await editor.getByRole("button",{name:"Close",exact:true}).click();
