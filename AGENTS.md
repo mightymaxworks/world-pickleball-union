@@ -7,3 +7,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## WPU tournament work
+
+- Use this repository's `main` as the canonical baseline. Start with the [blueprint](docs/product/WPU-TOURNAMENT-MANAGEMENT-BLUEPRINT.md), [development pipeline](docs/product/WPU-TOURNAMENT-LAUNCH-PIPELINE.md) and [test guide](docs/engineering/WPU-TOURNAMENT-LAUNCH-TEST-GUIDE.md).
+- Use a branch and pull request. Keep scope, decisions, the exact tested revision and acceptance evidence in GitHub. Update the relevant specification and test steps when the product behaviour changes.
+- Preserve the 8/88 rule and approved scope. Protect Manshi Cup and Harbour by using fresh test fixtures. Separate isolated, staging and production evidence. Verify deployments and independent human acceptance as separate gates.

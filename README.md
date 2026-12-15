@@ -1,36 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# World Pickleball Union
 
-## Getting Started
+This repository is the shared source of truth for WPU software, tournament specifications and release evidence. Start with the links below whether you work directly in GitHub or use Claude Code, OpenAI Codex or another coding assistant.
 
-First, run the development server:
+| Start here | Purpose |
+| --- | --- |
+| [Tournament management blueprint](docs/product/WPU-TOURNAMENT-MANAGEMENT-BLUEPRINT.md) | Product scope, current coverage, architecture and acceptance principles |
+| [Tournament development pipeline](docs/product/WPU-TOURNAMENT-LAUNCH-PIPELINE.md) | Phase sequencing, dependencies, competitive benchmarks and release gates |
+| [Tournament launch test guide](docs/engineering/WPU-TOURNAMENT-LAUNCH-TEST-GUIDE.md) | Isolated tests, independent venue checks and role-by-role instructions |
+| [AGENTS.md](AGENTS.md) | Shared contributor instructions. Claude Code imports this guidance through [CLAUDE.md](CLAUDE.md). |
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Contribution workflow
+
+1. Use the current `main` commit as the baseline and work on a branch in this repository. Keep the phase, purpose and acceptance criteria in the GitHub issue or PR.
+2. Open a pull request with the code, affected specifications, test evidence and any deployment implications together. Record decisions and exceptions in GitHub so the next contributor can reproduce the reasoning.
+3. Treat the merged commit as the canonical specification. Check the production build and deployment separately before reporting any capability as live. Keep human acceptance evidence separate from automated tests.
+
+## Local tournament checks
+
+Use Node.js 24. Install dependencies and browser support, then run the isolated suite.
+
+```sh
+npm ci
+npx playwright install chromium
+npm run test:tournament
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Use `npm run dev` for local development on port 3001. The deployed app runs on Cloudflare Workers via OpenNext with D1. Keep staging and production bindings separate. Use the launch test guide for fixture scope, feature readiness and release verification.
