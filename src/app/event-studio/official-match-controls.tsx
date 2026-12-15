@@ -2,7 +2,10 @@ import {useState} from "react";
 import Link from "next/link";
 import {officialFlagLabel,outcomeText,type Match} from "@/lib/tournaments/round-robin";
 
-export default function OfficialMatchControls({match,busy,send}:{match:Match;busy:boolean;send:(data:Record<string,unknown>)=>void}){
+type OfficialControlMatch=Pick<Match,"id"|"finishedAt"|"officialReport"> & {
+  official?:{name:string};rally?:{device?:string|boolean};officialFlag?:Pick<NonNullable<Match["officialFlag"]>,"kind">;
+};
+export default function OfficialMatchControls({match,busy,send}:{match:OfficialControlMatch;busy:boolean;send:(data:Record<string,unknown>)=>void}){
   const [passport,setPassport]=useState("");
   return <details>
     <summary>{match.official?"Match official · "+match.official.name:"Assign a match official"}</summary>
@@ -22,7 +25,7 @@ export default function OfficialMatchControls({match,busy,send}:{match:Match;bus
   </details>;
 }
 
-export function OfficialScoreReview({match,busy,send}:{match:Match;busy:boolean;send:(data:Record<string,unknown>)=>void}){
+export function OfficialScoreReview({match,busy,send}:{match:Pick<Match,"id"|"officialReport">;busy:boolean;send:(data:Record<string,unknown>)=>void}){
   const [returning,setReturning]=useState(false);
   const [reason,setReason]=useState("");
   const report=match.officialReport;

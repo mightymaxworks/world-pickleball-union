@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { clubRules, newFixture, suggestLineup } from "../src/lib/team-events/fixture.ts";
 
@@ -111,8 +112,56 @@ export async function verifyTeamPhase1(sandbox,id){
   assert.deepEqual(run.fixtures[0].courts,courts);
   assert.deepEqual(run.fixtures[0].lineups.a.m1,[reserve]);
   assert.equal((await read(a)).run.fixtures[0].substitutions[0].status,"approved");
-  if(managedEvent)clockControl.set(run.eventDate+"T09:30:00Z");
-  await cmd("start",{fixture,match:"m1"});
+  let officialReceipt;
+  if(managedEvent){
+    const referee=await passport("p1-line-referee","Team Line Referee",35);
+    const division=managedEvent.draft.divisions.find(d=>d.kind==="team").id;
+    const official="/api/event-studio/official";
+    await cmd("team-official-assign",{fixture,match:"m1",playerCode:referee.code},a,403);
+    if(browser){
+      await browser.assignTeamOfficial(base,id,organiser,tie.teams,referee.code);
+      ({run,revision}=await read());
+    }else await cmd("team-official-assign",{fixture,match:"m1",playerCode:referee.code});
+    let assigned=(await request(official,{cookie:referee.cookie})).data.fixtures.find(row=>row.event===id);
+    assert.equal(assigned.pointScoring,true);
+    assert.equal(assigned.doubles,false);
+    assert.equal(assigned.status,"upcoming");
+    assert.ok(assigned.names[0].includes("Reserve Man"));
+    assert.equal((await request(official,{cookie:other.cookie})).data.fixtures.some(row=>row.event===id),false);
+    let device=randomUUID();
+    async function officiate(action,fields={},status=200,cookie=referee.cookie){
+      const result=await request(official,{cookie,status,body:{event:id,division,match:assigned.id,action,revision:assigned.revision,
+        boardRevision:assigned.rally?.revision,device,receipt:randomUUID(),...fields}});
+      if(status===200)assigned=result.data.match;
+    }
+    await officiate("start-match",{},404,other.cookie);
+    await officiate("start-match",{},409);
+    clockControl.set(run.eventDate+"T09:30:00Z");
+    await officiate("start-match");
+    await officiate("rally-claim");
+    await officiate("rally-edit",{rally:{type:"game",serve:"a",a:0,b:0}});
+    const saved={receipt:randomUUID(),rally:{type:"rally",winner:"a"}};
+    await officiate("rally-edit",saved);
+    await officiate("rally-edit",saved);
+    assert.deepEqual(assigned.rally.board.score,[1,0]);
+    await officiate("rally-edit",{rally:{type:"undo"}});
+    ({run,revision}=await read());
+    await cmd("score",{fixture,match:"m1",outcome:{kind:"score",a:11,b:5}},organiser,409);
+    await cmd("rally-release",{fixture,match:"m1"});
+    await officiate("rally-edit",{rally:{type:"rally",winner:"a"}},409);
+    device=randomUUID();
+    await officiate("rally-claim");
+    assert.deepEqual(assigned.rally.board.score,[0,0]);
+    for(let i=0;i<11;i++)await officiate("rally-edit",{rally:{type:"rally",winner:"a"}});
+    officialReceipt=randomUUID();
+    await officiate("rally-submit",{receipt:officialReceipt});
+    await officiate("rally-submit",{receipt:officialReceipt});
+    assert.equal(assigned.status,"reported");
+    ({run,revision}=await read());
+    assert.equal(run.fixtures[0].scores.m1,undefined);
+    assert.equal(run.fixtures[0].officials.m1.report.id,officialReceipt);
+    assert.equal((await read(a)).run.fixtures[0].officials,undefined);
+  }else await cmd("start",{fixture,match:"m1"});
   await cmd("request-substitution",{...requestBody,outPlayer:reserve},a,409);
   await reopen();
   const savedTie=(await read()).run.fixtures[0];
@@ -128,7 +177,9 @@ export async function verifyTeamPhase1(sandbox,id){
     assert.match(board,/Managed Team Trial/);
     assert.doesNotMatch(board,/Test Reserve Man|Darren Phaseone/);
     assert.equal((await request(api+"?event="+id,{cookie:a})).data.run.matchDay.rows.length>0,true);
-    await cmd("score",{fixture,match:"m1",outcome:{kind:"score",a:11,b:5}});
+    await cmd("score",{fixture,match:"m1",outcome:{kind:"score",a:11,b:5}},organiser,409);
+    await cmd("score",{fixture,match:"m1",officialReceipt});
+    assert.deepEqual(run.fixtures[0].scores.m1,{kind:"score",a:11,b:0});
     for(const slot of rules.slots.slice(1)){
       clockControl.advance(45);
       await cmd("start",{fixture,match:slot.id});
@@ -145,7 +196,7 @@ export async function verifyTeamPhase1(sandbox,id){
     const response=await request("/api/event-studio/run",{cookie:organiser,body:{event:id,action:"sign-event-closeout",basis:closeout.basis,confirmed:true}});
     assert.equal(response.data.closeout.status,"closed");
     assert.deepEqual(response.data.closeout.receipt.divisions.map(d=>d.id),[division.id]);
-    console.log("Approved organiser team pilot: captain views, unlisted schedule, verified team results, export and event receipt passed.");
+    console.log("Approved organiser team pilot: captain views, assigned referee point scoring, retry and handover, verified team results, export and event receipt passed.");
   }else assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",id))[0].published_revision,null);
   console.log("Phase 1: private Passport name/ID, manual entry, reserve eligibility, deadline, blind submissions, decline/approval, match protection and storage reopen passed.");
 }

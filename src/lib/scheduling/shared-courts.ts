@@ -30,7 +30,7 @@ export function teamBookings(run:PrivateRun):CourtBooking[]{
       const person=people.get(id);
       return person?[person]:[];
     }).sort(),
-    finishedAt:state.finishedAt?.[slot],status:state.scores[slot]?"complete":state.started.includes(slot)?"playing":"scheduled",
+    finishedAt:state.finishedAt?.[slot],status:state.scores[slot]||state.finishedAt?.[slot]?"complete":state.started.includes(slot)?"playing":"scheduled",
   })))??[];
 }
 

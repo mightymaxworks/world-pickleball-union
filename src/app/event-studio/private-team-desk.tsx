@@ -1,3 +1,5 @@
+import {isManagedPilotEvent} from "@/lib/events/tournament-test-event";
+import OfficialMatchControls,{OfficialScoreReview} from "./official-match-controls";
 import {useState} from "react";
 import {slotName} from "@/lib/team-events/fixture";
 import {stageLabels,teamFormats} from "@/lib/team-events/tournament";
@@ -81,6 +83,15 @@ export default function PrivateTeamDesk({event,run,busy,send,resultsOnly=false,o
         {editable&&!Object.keys(open.courts).length&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("schedule",body(open),"Courts allocated.")}>Allocate courts</button>}
         <ol className="es-team-list">{open.slots.map(slot=>{
           const names:[string,string]=[nameFor(open,"a",slot.id),nameFor(open,"b",slot.id)],court=open.courts[slot.id],score=open.scores[slot.id];
+          const official=open.officials?.[slot.id];
+          const officialMatch={id:slot.id,official:official?.name?{name:official.name}:undefined,
+            officialReport:official?.report,rally:{device:official?.held},officialFlag:official?.flag?{kind:official.flag}:undefined};
+          const sendOfficial=(data:Record<string,unknown>)=>{
+            const {action,receipt,reason,...fields}=data;
+            const next=action==="official-assign"?"team-official-assign":action==="official-return"?"team-official-return":
+              action==="official-clear-flag"?"team-official-clear-flag":String(action);
+            void send(next,{...body(open),...fields,...(action==="official-return"?{officialReceipt:receipt,note:reason}:{})});
+          };
           const requests=open.substitutions.filter(p=>p.match===slot.id);
           const waiting=requests.some(p=>p.status==="pending");
           return <li key={slot.id}><h4>{slotName(slot)}</h4><p>{names.join(" vs ")}</p>
@@ -93,12 +104,15 @@ export default function PrivateTeamDesk({event,run,busy,send,resultsOnly=false,o
                 review={(approve,note)=>void send("review-substitution",{...body(open),match:slot.id,side:request.side,approve,note},
                   approve?"Substitution approved.":"Substitution declined.")}/>;
             })}
+            {editable&&court&&!score&&isManagedPilotEvent(event)&&<OfficialMatchControls key={open.id+":"+slot.id}
+              match={officialMatch} busy={busy} send={sendOfficial}/>}
+            {editable&&official?.report&&<OfficialScoreReview key={official.report.id} match={officialMatch} busy={busy} send={sendOfficial}/>}
             {editable&&court&&<div className="es-reg-actions">
               {!open.started.includes(slot.id)&&<button type="button" className="es-secondary" disabled={busy||waiting} onClick={()=>void send("start",{...body(open),match:slot.id},"Match started.")}>Start match</button>}
-              {open.started.includes(slot.id)&&scoring!==slot.id&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>setScoring(slot.id)}>{score?"Correct score":"Enter score"}</button>}
+              {open.started.includes(slot.id)&&!official?.held&&!official?.report&&scoring!==slot.id&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>setScoring(slot.id)}>{score?"Correct score":"Enter score"}</button>}
             </div>}
             {mayReviewPool&&!pending&&score&&scoring!==slot.id&&<button type="button" className="es-secondary" onClick={()=>setScoring(slot.id)}>Propose score correction</button>}
-            {!pending&&(editable||mayReviewPool)&&picked?.id===slot.id&&<ScoreEditor key={slot.id} names={names} previous={score} format={slot.bestOf} busy={busy}
+            {!pending&&!official?.report&&!official?.held&&(editable||mayReviewPool)&&picked?.id===slot.id&&<ScoreEditor key={slot.id} names={names} previous={score} format={slot.bestOf} busy={busy}
               onCancel={()=>setScoring(undefined)} onSave={(outcome,reason)=>void send(score?"correct-score":"score",{...body(open),match:slot.id,outcome,reason},mayReviewPool?"Correction ready to review.":"Score saved.").then(ok=>{if(ok)setScoring(undefined);})}/>}
           </li>;
         })}</ol>

@@ -21,6 +21,7 @@ export type Rules = { slots: MatchSlot[]; minRoster: number; maxRoster: number; 
 export type Player = { id: number; name: string; age: number; photo?: string; gender: "men" | "women" };
 export type FixtureSide = { name: string; players: readonly Player[] };
 export type Lineup = Record<string, number[]>;
+import type { TeamLineOfficiating } from "./team-officiating.ts";
 export type FixtureState = {
   rules: Rules;
   sides: Record<Team, FixtureSide>;
@@ -30,6 +31,7 @@ export type FixtureState = {
   courts: Record<string, Slot>;
   started: string[];
   finishedAt?: Record<string,string>;
+  officiating?:Record<string,TeamLineOfficiating>;
   scores: Record<string, Outcome>;
   decider?:Outcome;
   verified: boolean;
@@ -277,7 +279,7 @@ export function shiftFixtureCourts(state:FixtureState,match:string,delay:number)
 export function startMatch(state: FixtureState, id: string): FixtureState | undefined {
   if (!state.locked || !state.courts[id] || state.started.includes(id)) return;
   const players = (slot:string) => teams.flatMap(team=>state.submitted[team]?.[slot]??[]);
-  if (state.started.some(active=>!state.scores[active] && (state.courts[active].court===state.courts[id].court ||
+  if (state.started.some(active=>!state.scores[active]&&!state.finishedAt?.[active] && (state.courts[active].court===state.courts[id].court ||
     players(active).some(p=>players(id).includes(p))))) return;
   return {...state,started:[...state.started,id]};
 }

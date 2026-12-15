@@ -1,6 +1,7 @@
 import { approvedHostEvent } from "../events/host-onboarding.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
-import { readRallyEvent,replayRallies,type RallyLog } from "./rally-score.ts";
+import { changeRallyLog } from "./rally-command.ts";
+import { readRallyEvent } from "./rally-score.ts";
 import { currentStage } from "../team-events/tournament.ts";
 import { deserializePrivateRun } from "../team-events/private-run.ts";
 import { slotName } from "../team-events/fixture.ts";
@@ -696,41 +697,19 @@ export async function changeRun(account:string,event:string,division:string,comm
     const match=officialMatch??state.matches.find(m=>m.id===command.match);
     if(!rallyPilotEnabled(event)||!match||!match.official||!match.startedAt||match.finishedAt||match.outcome||match.officialReport)
       return fail(409,"Point scoring is not available for this match.");
-    const log:RallyLog=match.rally??{revision:0,events:[]};
-    const {device,boardRevision,receipt}=command;
-    const validId=(id:unknown):id is string=>typeof id==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
+    const release=action==="rally-release";
+    if(!release&&!officialActor)return fail(422,"Open point scoring on the official’s device.");
     const config={doubles:entrantKind==="doubles",bestOf:(match.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool)??1};
-    if(action==="rally-release"){
-      if(!log.device)return fail(409,"No scorer device is holding this match.");
-      delete log.device;
-    }else{
-      if(!officialActor||!validId(device))return fail(422,"Open point scoring on the official’s device.");
-      if(action==="rally-claim"){
-        if(log.device===device)return {ok:true as const,run};
-        if(log.device)return fail(409,"Another device is scoring. Ask the tournament desk to release it.");
-        log.device=device;
-      }else{
-        if(log.device!==device)return fail(409,"This device doesn’t hold the score. Ask the desk to review the handover.");
-        if(!validId(receipt)||boardRevision!==log.revision)return fail(409,"The score changed. Refresh and review before retrying.");
-        if(action==="rally-edit"){
-          const value=readRallyEvent(command.rally);
-          if(!value||log.events.length>=600||log.events.some(x=>x.id===receipt))return fail(422,"This rally could not be recorded.");
-          const events=[...log.events,{id:receipt,value}];
-          if(!replayRallies(config,events.map(x=>x.value)))return fail(422,"Check the game state before recording this rally.");
-          log.events=events;
-        }else{
-          const board=replayRallies(config,log.events.map(x=>x.value));
-          if(!board?.complete)return fail(422,"Finish the match before sending it for verification.");
-          const outcome=parseOutcome(config.bestOf===1?{kind:"score",a:board.games[0][0],b:board.games[0][1]}:{kind:"series",games:board.games},config.bestOf);
-          if(!outcome||outcome.kind==="walkover")return fail(422,"The confirmed games don’t produce a valid final score.");
-          const at=new Date().toISOString();
-          match.officialReport={id:receipt,outcome,at,name:match.official.name};
-          match.finishedAt=at;delete match.estimatedFinishAt;delete log.device;
-        }
-      }
+    const result=changeRallyLog(match.rally,config,command,release);
+    if(!result.ok)return result;
+    if(!result.changed)return {ok:true as const,run};
+    if(result.outcome){
+      const at=new Date().toISOString();
+      match.officialReport={id:result.receipt,outcome:result.outcome,at,name:match.official.name};
+      match.finishedAt=at;delete match.estimatedFinishAt;
     }
-    log.revision++;match.rally=log;
-    detail={kind:action,match:match.id,boardRevision:log.revision,receipt,rally:readRallyEvent(command.rally)};
+    match.rally=result.log;
+    detail={kind:action,match:match.id,boardRevision:result.log.revision,receipt:command.receipt,rally:readRallyEvent(command.rally)};
     action="schedule";
   }else if(action==="official-finish"||action==="official-report"||action==="official-flag"){
     const match=officialMatch!;

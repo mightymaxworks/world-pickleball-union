@@ -1,3 +1,6 @@
+import { changeTeamLine } from "./team-officiating.ts";
+import { venueMinute } from "../scheduling/court-recommendations.ts";
+import type { OfficialAssignment } from "../tournaments/round-robin.ts";
 import { matchDay } from "../tournaments/match-day.ts";
 import { isManagedPilotEvent, isTeamAcceptanceEvent } from "../events/tournament-test-event.ts";
 import { buildTeamResult } from "./publication.ts";
@@ -87,8 +90,10 @@ async function rosterPlayer(event:string,command:Command):Promise<RosterPlayer>{
   return {person:"guest:"+digest(JSON.stringify([event,name.normalize("NFKC").toLowerCase().replace(/\s+/gu," "),p.birthDate])),
     name,birthDate:p.birthDate,gender:p.gender==="male"?"men":"women",manual:true};
 }
+const teamRefereeDeskActions=new Set(["team-official-assign","team-official-return","team-official-clear-flag","rally-release"]);
+const teamRefereeActions=new Set(["start-match","rally-claim","rally-edit","rally-submit","official-flag","official-finish","official-report"]);
 const captainAction=(action:string)=>action==="submit-lineup"||action==="request-substitution";
-export async function changePrivateTeamRun(account:string,event:string,cmd:Command){
+export async function changePrivateTeamRun(account:string,event:string,cmd:Command,referee?:{account:string;person:string}){
   const ctx=await load(account,event);
   const action=cmd.action;
   if(typeof action!=="string")throw new RunError(400,"Choose a tournament command.");
@@ -98,9 +103,53 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     throw new RunError(403,"Only the event organiser can do that.");
   if(action!=="join"&&cmd.revision!==ctx.revision)throw new RunError(409,"This tournament has changed. Reload before applying the command.");
   const clock=sharedCourtsEnabled(event)?new Date().toISOString():undefined;
+  if(referee&&!teamRefereeActions.has(action)||!referee&&teamRefereeActions.has(action))
+    throw new RunError(403,"This action isn’t available to this role.");
   if((action==="shift-court"||action==="move-match"||action==="schedule"&&(cmd.day!==undefined||cmd.start!==undefined))&&!sharedCourtsEnabled(event))throw new RunError(400,"Unknown tournament command.");
   let next:PrivateRun, invite:string|undefined;
-  if(action==="create"){
+  if(referee||teamRefereeDeskActions.has(action)){
+    if(!isManagedPilotEvent(event)||!ctx.published||!ctx.teamDivision||!ctx.actor.organiser||!clock)
+      throw new RunError(404,"Team referee scoring isn’t available here.");
+    const fixture=ctx.state?.tournament?.fixtures.find(f=>f.id===cmd.fixture);
+    const slot=fixture?.state.rules.slots.find(m=>m.id===cmd.match);
+    if(!fixture||!slot||!fixture.state.locked||!fixture.state.courts[slot.id])
+      throw new RunError(404,"Choose a scheduled team match with locked lineups.");
+    const state=fixture.state;
+    const line=state.officiating?.[slot.id];
+    const playing=new Set([...(state.submitted.a?.[slot.id]??[]),...(state.submitted.b?.[slot.id]??[])]);
+    const isPlaying=(person:string)=>ctx.state!.registration.some(team=>team.members.some(p=>p.person===person&&playing.has(p.id)));
+    if(referee&&(line?.assigned?.account!==referee.account||line.assigned.assignedBy!==account||isPlaying(referee.person)))
+      throw new RunError(404,"This match is not assigned to you.");
+    if(action==="start-match"){
+      const booking=teamBookings(ctx.state!).find(b=>b.id===fixture.id+"/"+slot.id)!;
+      const now=venueMinute(clock,ctx.timezone);
+      if(!now||now.date<booking.date||now.date===booking.date&&now.minute<booking.start)
+        throw new RunError(409,"This match is not due yet. Ask the desk to approve an earlier start.");
+      if(state.started.includes(slot.id))return {revision:ctx.revision};
+      next=runCommand(ctx.state!,ctx.actor,{...cmd,action:"start"},undefined,clock);
+    }else{
+      let assigned:OfficialAssignment|undefined;
+      if(action==="team-official-assign"){
+        if(typeof cmd.playerCode!=="string")throw new RunError(422,"Enter a WPU Passport ID, or remove the assignment.");
+        const code=cmd.playerCode.trim().toUpperCase();
+        if(code){
+          const passport=await verifiedRosterPassport(code);
+          if(!passport)throw new RunError(422,"No active verified Passport matches this ID.");
+          const [a]=await queryD1(`SELECT a.id FROM wpu_accounts a WHERE a.person_id=? AND ${verifiedAccount} ORDER BY a.id LIMIT 1`,[passport.profile.person_id]);
+          if(!a)throw new RunError(422,"No active verified account matches this Passport.");
+          if(isPlaying(String(passport.profile.person_id)))throw new RunError(422,"Assign a referee who is not playing this match.");
+          assigned={account:String(a.id),assignedBy:account,name:String(passport.profile.display_name)};
+        }
+      }
+      const result=changeTeamLine(state,slot,cmd,clock,assigned);
+      if(!result.ok)throw new RunError(result.status,result.error);
+      if(!result.changed)return {revision:ctx.revision};
+      next=structuredClone(ctx.state!);
+      const updated=next.tournament!.fixtures.find(f=>f.id===fixture.id)!.state;
+      (updated.officiating??={})[slot.id]=result.line;
+      if(result.finished)(updated.finishedAt??={})[slot.id]??=clock;
+    }
+  }else if(action==="create"){
     if(!ctx.actor.organiser)throw new RunError(404,"Private tournament not found.");
     if(isManagedPilotEvent(event)&&!ctx.published&&ctx.draftTeamCount!==1)throw new RunError(409,"Add exactly one team division before creating a team setup.");
     if(ctx.state||ctx.published&&!(isManagedPilotEvent(event)&&ctx.teamDivision)||!ctx.eventDate)throw new RunError(409,"Choose a dated event with no team setup yet. Published test events need one team division.");
@@ -136,7 +185,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   const shared=changed.length?await liveBookingsForTeams(account,event):null;
   if(shared){
     const all=[...after,...shared.bookings];
-    const issue=action==="start"&&clock?
+    const issue=(action==="start"||action==="start-match")&&clock?
       changed.map(slot=>startRecoveryIssue(slot,all,clock)).find(Boolean)??sharedCourtIssue(changed,shared.bookings):
       sharedCourtIssue(changed,shared.bookings)??moveRecoveryIssue(changed,all,ctx.timezone);
     if(issue)throw new RunError(422,issue);
@@ -166,13 +215,14 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     SELECT e.id,?,a.id,?,? FROM wpu_studio_events e JOIN wpu_accounts a ON a.id=? AND ${verifiedAccount}
     WHERE e.id=? AND (?=0 OR ${organiserPredicate("e.organisation_id")})
       AND (?<>'create' OR e.published_revision IS NULL OR (?=1 AND e.published_revision IS NOT NULL AND e.revision=?))
-      AND (?<>'publish-results' OR e.revision=?)
+      AND (?=0 OR e.revision=?)
       AND COALESCE((SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id),0)=?
     ${guard} ${planGuard}
     ON CONFLICT(event_id,revision) DO NOTHING RETURNING revision`,[
-    ctx.revision+1,action,serializePrivateRun(next),account,event,Number(organiserOnly),account,action,Number(isManagedPilotEvent(event)&&ctx.published&&!!ctx.teamDivision),ctx.eventRevision,action,ctx.eventRevision,ctx.revision,
+    ctx.revision+1,action,serializePrivateRun(next),referee?.account??account,event,Number(organiserOnly),account,action,Number(isManagedPilotEvent(event)&&ctx.published&&!!ctx.teamDivision),ctx.eventRevision,Number(action==="publish-results"||referee!==undefined||teamRefereeDeskActions.has(action)),ctx.eventRevision,ctx.revision,
     ...(shared?[shared.guard]:[]),...(shared?.workspace?[shared.workspace.eventRevision,shared.workspace.revision]:[]),
   ]);
   if(!written.length)throw new RunError(409,"This tournament or your access changed. Reload before continuing.");
+  if(referee)return {revision:ctx.revision+1};
   return {revision:ctx.revision+1,run:await runView(account,event,next,{...ctx,publicationRevision:action==="publish-results"?ctx.revision+1:ctx.publicationRevision,resultRevision:action==="stream"?ctx.resultRevision:ctx.revision+1},ctx.revision+1),...(invite?{invite}:{})};
 }

@@ -383,7 +383,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     case "start":
       check(slot,422,"Choose a match.");
       check(!matches.some(x=>x.match===slot.id&&x.status==="pending"),409,"Review the pending substitution before starting this match.");
-      check(!t.fixtures.some(row=>row.id!==f.id&&row.state.started.some(id=>!row.state.scores[id])),409,"Finish the active fixture before starting another.");
+      check(!t.fixtures.some(row=>row.id!==f.id&&row.state.started.some(id=>!row.state.scores[id]&&!row.state.finishedAt?.[id])),409,"Finish the active fixture before starting another.");
       next=startMatch(f.state,slot.id);break;
     case "score":
     case "correct-score": {
@@ -391,12 +391,23 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       check(action==="correct-score"?!!f.state.scores[slot.id]:!f.state.scores[slot.id],409,"Use correction when replacing a saved score.");
       const reason=action==="correct-score"?text(cmd.reason):undefined;
       check(action!=="correct-score"||reason,422,"Record a correction reason.");
-      const outcome=parseOutcome(cmd.outcome,slot.bestOf);
+      const official=f.state.officiating?.[slot.id];
+      const report=official?.report;
+      check(!official?.rally?.device,409,"Release the scorer device before entering a desk score.");
+      check(report?cmd.officialReceipt===report.id:cmd.officialReceipt===undefined,409,"Review or return the current referee report first.");
+      const outcome=parseOutcome(report?.outcome??cmd.outcome,slot.bestOf);
       check(outcome,422,"Enter a valid match score.");
       next=saveScore(f.state,slot.id,outcome,reason);
       if(next&&reason&&f.state.scores[slot.id])(s.teamCorrections??=[]).push({fixture:f.id,match:slot.id,previous:f.state.scores[slot.id],outcome,reason});
       if(next&&recordedAt&&action==="score"&&outcome.kind!=="walkover")
-        next.finishedAt={...next.finishedAt,[slot.id]:recordedAt};
+        next.finishedAt={...next.finishedAt,[slot.id]:next.finishedAt?.[slot.id]??recordedAt};
+      if(next&&report&&official){
+        official.accepted=report.id;
+        delete official.report;
+        delete official.rally;
+        delete official.flag;
+        delete official.note;
+      }
       break;
     }
     case "record-decider": {
@@ -438,7 +449,9 @@ export function privateView(s:PrivateRun,actor:Actor){
         courts:state.courts,started:state.started,lineupsLocked:state.locked,deadline:s.lineupDeadlines?.[f.id],
         substitutions:(s.substitutions?.[f.id]??[]).filter(p=>actor.organiser||side===p.side),
         ...(actor.organiser||state.locked?{lineups:state.submitted}:ownLineup&&side?{lineups:{[side]:ownLineup}}:{}),
-        ...(actor.organiser?{history:state.log}:{})};
+        ...(actor.organiser?{history:state.log,officials:Object.fromEntries(Object.entries(state.officiating??{}).map(([id,o])=>[id,{
+          name:o.assigned?.name,report:o.report,held:!!o.rally?.device,flag:o.flag,
+        }]))}:{})};
     }),
     standings:t?Object.fromEntries(competitionPools(format).map(p=>[p,standings(t,p).map(({team,...row})=>({team:team.name,...row}))])):undefined,
     bracket:t?knockoutBracket(t).map(({fixture,...node})=>({...node,fixture:fixture?.id})):undefined,

@@ -1,3 +1,4 @@
+import { changeTeamOfficialFixture, teamOfficialFixtures, teamOfficialKey } from "../team-events/team-official-service.ts";
 import { isManagedPilotEvent } from "../events/tournament-test-event.ts";
 import { approvedHostEvent } from "../events/host-onboarding.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
@@ -53,13 +54,18 @@ function serialise(row:Assignment){
     note:match.officialNote,flag:match.officialFlag?.kind};
 }
 export type OfficialFixture=ReturnType<typeof serialise>;
-export async function officialFixtures(account:string){return (await assignments(account)).map(serialise);}
+export async function officialFixtures(account:string){
+  const [standard,teams]=await Promise.all([assignments(account),teamOfficialFixtures(account)]);
+  return [...standard.map(serialise),...teams].sort((a,b)=>Number(a.status==="verified")-Number(b.status==="verified")||
+    a.day.localeCompare(b.day)||a.time.localeCompare(b.time)||a.id.localeCompare(b.id)).slice(0,60);
+}
 
 const fail=(status:number,error:string)=>({ok:false as const,status,error});
 export async function changeOfficialFixture(account:string,body:Record<string,unknown>){
   const {event,division,match,action,revision,receipt}=body;
   if(!isEventId(event)||!isEventId(division)||typeof match!=="string"||!matchKey.test(match)||!commands.includes(action as CourtCommand))
     return fail(400,"Choose one of your assigned matches and a court action.");
+  if(teamOfficialKey(match))return changeTeamOfficialFixture(account,{event,division,match},body);
   const [row]=await assignments(account,{event,division,match});
   if(!row)return fail(404,"This match is not assigned to you.");
   const assignedBy=row.match.official!.assignedBy;
