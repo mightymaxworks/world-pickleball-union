@@ -4,6 +4,8 @@ import { buildBracket, validateBracket, type Qualifier, type Seat } from "./pool
 import { pointsOf, poolDefaults, previewPlan, seedDivision, type PoolPlan, type PoolSettings } from "./pool-plan.ts";
 import { type Fixture, type Settings } from "./fixture.ts";
 import { allocate, moveSlots, scanConflicts, suggestTimes, type Conflict, type Schedule, type Slot } from "./schedule.ts";
+import { readGroupEdit, sameGroups } from "../tournaments/group-edits.ts";
+import type { LeagueScoring } from "../tournaments/league.ts";
 
 export type Rehearsal={fixture:Fixture;draw:Draw;settings:Settings;schedule:Schedule;played:Set<string>;manual?:Map<string,Outcome>;started?:Set<string>;keptGroups:Set<string>;upset?:string;withdrawn?:string};
 export function createRehearsal(fixture:Fixture):Rehearsal {
@@ -90,6 +92,32 @@ export function exchangeSeeds(r:Rehearsal,edit:SeedEdit) {
 }
 
 export type PlanChange={state:Rehearsal}|{error:string};
+
+export function rehearsalPoolCounts(d:Division){
+  const minSize=d.format==="round-robin"?2:3;
+  return [...new Set([...Array.from({length:Math.floor(d.entries.length/minSize)},(_,i)=>i+1),d.groups.length])].sort((a,b)=>a-b);
+}
+
+export function editRehearsalGroups(r:Rehearsal,id:string,groups:string[][],scoring?:LeagueScoring):PlanChange{
+  const division=r.draw.divisions.find(d=>d.id===id);
+  if(!division?.groups.length)return {error:"This division has no groups."};
+  if(division.poolPlan?.certified||divisionHasStarted(r,id))return {error:"Groups are locked in this rehearsal."};
+  const entries=new Map(division.entries.map(entry=>[entry.id,entry]));
+  const layout=readGroupEdit(groups,[...entries.keys()],rehearsalPoolCounts(division),16);
+  if(!layout)return {error:"Check the entries and the size of each pool."};
+  const changed=!sameGroups(division.groups.map(group=>group.map(entry=>entry.id)),layout);
+  const kept=division.groups.some((group,i)=>r.keptGroups.has(id+"-group-"+i)&&
+    (!layout[i]||!sameGroups([group.map(entry=>entry.id)],[layout[i]])));
+  if(changed&&kept)return {error:"Unlock the kept pools before changing their entries."};
+  const updated={...division,groups:changed?layout.map(group=>group.map(entry=>entries.get(entry)!)):division.groups,
+    leagueScoring:scoring??division.leagueScoring};
+  if(changed&&division.format==="pools"){
+    const previous=division.poolPlan;
+    updated.poolPlan=previewPlan(updated,{...(previous?.settings??poolDefaults(id)),method:"manual"},previous?.manual);
+  }
+  return {state:replaceDivision(r,updated,true,!changed)};
+}
+
 export function updatePoolDraw(r:Rehearsal,id:string,settings:PoolSettings,count:number,manual?:Seat[],reseed=false):PlanChange {
   const d=r.draw.divisions.find(d=>d.id===id&&d.format==="pools");
   if(!d||!d.groups.length)return {error:"This division has no pools."};
