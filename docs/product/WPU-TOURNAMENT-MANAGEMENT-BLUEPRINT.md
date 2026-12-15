@@ -1,9 +1,9 @@
 # WPU Tournament Management System
 ## Product, operations and technical blueprint
 
-**Blueprint v2 · 15 December 2026 · Verified production baseline c17fd07**
+**Blueprint v3 · 15 December 2026 · Verified production baseline c17fd07**
 
-The free approved-organiser pilot connects the core event workflow. This blueprint adds the product requirements for paid registration, full officiating operations, live video and verified competitive advantage. Future phases below are delivery commitments to test, with status and release decisions tracked in GitHub.
+The free approved-organiser pilot connects the core event workflow. This blueprint defines the requirements for paid registration, full officiating operations, live video and verified competitive advantage. It also defines how independently operated platforms will contribute to and deploy the same tournament product. Future phases below are delivery commitments to test, with status and release decisions tracked in GitHub.
 
 ### 1. Product direction
 
@@ -143,11 +143,36 @@ Acceptance begins with one featured court and a signed-out fan on a phone. Move 
 
 The first competitive focus is staffed club tournaments and complex team events. Use a controlled comparison at matching field sizes, with a club event, a mixed-division weekend and a staffed team championship. Measure unaided setup and closeout, completed entries, support interventions, court idle time, recovery from a disruption, scoring errors and the time a signed-out spectator needs to find a match and stream. Share the test protocol and scope of the claim. The [development pipeline](https://github.com/mightymaxworks/world-pickleball-union/blob/main/docs/product/WPU-TOURNAMENT-LAUNCH-PIPELINE.md) gives each workstream its release gate and dependency.
 
-### 13. One development source of truth
+### 13. One shared tournament product
 
-Use [mightymaxworks/world-pickleball-union](https://github.com/mightymaxworks/world-pickleball-union) for the code, blueprint, development pipeline, test guide and release decisions. Put work in issues and branches. Put decisions and evidence in the PR. The merged `main` revision is canonical, and deployment evidence identifies which revision users are actually running.
+Use [mightymaxworks/world-pickleball-union](https://github.com/mightymaxworks/world-pickleball-union) as the common home for the tournament app, product blueprint, launch pipeline, test guide and release decisions. Merged `main` is the canonical development baseline. Each platform instance runs an identifiable approved release from that repository. WPU follows the same contribution and release policy as every participating platform.
 
-OpenAI Codex uses the repository's `AGENTS.md`. Claude Code reads `CLAUDE.md`, which imports that same `AGENTS.md`. Both tools and human contributors open the same product files. Provide repository access through the normal GitHub account or team permissions. For tools that cannot read the repository directly, provide the relevant file and commit link. Record accepted decisions back in GitHub so they survive a change of tool or developer. Keep this document's shared copy aligned to a GitHub revision. Use PR reviews and required checks where configured. Repository protection settings are owned by the project maintainers.
+#### Shared application and platform boundaries
+
+Start with the existing application as the shared deployable tournament product. Keep internal module boundaries so a host integration can reuse the same modules when embedding is needed. Put provider adapters and non-secret configuration in the same repository. Keep production credentials in each deployment's secret store.
+
+| Shared product | What an instance may configure or integrate |
+|---|---|
+| Event lifecycle, eligibility, registration and payment states, presets, draws, court scheduling, team rules, officiating, scoring, verification, results and corrections | Approved presets, supported providers, regional defaults, currencies, payment merchant and streaming accounts |
+| Event Studio, organiser onboarding, player and spectator pages, Captain Desk and referee workflows. Shared navigation, components, design tokens, accessible patterns and translations | Brand tokens, approved layout slots, locale, host navigation around the workspace and how users enter it. Keep shared steps, plain labels and accessibility checks across themes. |
+| Role and permission semantics, stable record identifiers, API and event contracts, migrations, release checks and fixtures | Host sign-in, scoped identity mapping, domains, storage, residency, credentials and explicitly approved integrations |
+
+An **instance** is a deployment with a release, configuration and operator. A **tenant** is an organisation within an instance. Enforce organisation scopes in application reads and writes, and isolate deployment data, keys and provider credentials. Use scoped identifiers for any approved exchange. Passport sign-in or a partner integration may link identities subject to an agreed data-sharing policy. An identity link grants no access to another instance's private rosters, payments, roles or unpublished results. Use separate fixtures and provider sandboxes for each acceptance environment.
+
+#### How platform teams contribute
+
+1. Use an issue and a branch from the common baseline. State the affected workflows and platforms, how to reproduce the need, and what a successful change looks like.
+2. Open one PR with the change, its tests and any product, UI, API, migration or release implications. Implement fixes and reusable capabilities in the shared product. Use documented configuration or adapters for host differences. Resolve proposed platform workarounds upstream so they have an owner and do not become permanent forks.
+3. A shared maintainer reviews common logic or UI changes. An owner from each affected integration reviews its contract or configuration changes. Run the shared suite and the relevant platform checks for both logic and the screens people use. Resolve cross-platform behaviour and priorities in GitHub.
+4. Start human, Codex and Claude Code work with the same repository guidance. Codex uses `AGENTS.md` and Claude Code loads it through `CLAUDE.md`. Use GitHub access for each team. Record accepted decisions, the tested SHA, acceptance evidence and release exceptions in GitHub. Align any Library review copy to the repository revision.
+
+#### How approved changes reach each instance
+
+- **Build and track.** Tag an approved source revision. Promote the same tested artifact wherever the runtime supports it. If a host requires a different build, record its artifact and run the same conformance suite from the same source SHA. Record each instance's target and running release, artifact ID, config revision, schema/API versions, health, last verification and operator. Give each release a rollout window and an owner for any exception.
+- **Validate and promote.** Test shared flows and adapter contracts in CI, including keyboard, touch and enlarged-text checks on default and partner themes. Promote compatible releases through staging and a limited rollout before wider enablement. Use platform-scoped activation when needed. Coordinate breaking contracts, migrations, payments and busy tournament windows with affected owners. Show which instances are behind, why and when they are expected to catch up.
+- **Protect events and recover.** Pin the rules and event policy versions used by open or running tournaments so a new release does not silently change eligibility, brackets, scoring or financial terms. Use version-compatible contracts and staged migrations where old and new versions overlap. Pause a failed rollout and restore the last known-good compatible app and config. For changes that cannot be safely reversed against the new schema, rehearse recovery or a forward fix before approval. Verify preserved match state, unpublished data privacy and single settlement across retries. Use fresh events for drills. Keep Manshi Cup and Harbour out of migration and acceptance fixtures.
+
+See the [shared platform delivery gates](WPU-TOURNAMENT-LAUNCH-PIPELINE.md#shared-platform-delivery) for the two-instance proof and ongoing rollout. This section sets the target architecture and contributor policy. The platform delivery gates track when the release and deployment controls have been built and verified.
 
 ### Working links and sources
 

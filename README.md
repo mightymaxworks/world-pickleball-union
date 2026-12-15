@@ -6,6 +6,7 @@ This repository is the shared source of truth for WPU software, tournament speci
 | --- | --- |
 | [Tournament management blueprint](docs/product/WPU-TOURNAMENT-MANAGEMENT-BLUEPRINT.md) | Product scope, current coverage, architecture and acceptance principles |
 | [Tournament development pipeline](docs/product/WPU-TOURNAMENT-LAUNCH-PIPELINE.md) | Phase sequencing, dependencies, competitive benchmarks and release gates |
+| [Shared platform delivery](docs/product/WPU-TOURNAMENT-LAUNCH-PIPELINE.md#shared-platform-delivery) | Contribution and rollout gates for independently operated instances running the shared product |
 | [Tournament launch test guide](docs/engineering/WPU-TOURNAMENT-LAUNCH-TEST-GUIDE.md) | Isolated tests, independent venue checks and role-by-role instructions |
 | [AGENTS.md](AGENTS.md) | Shared contributor instructions. Claude Code imports this guidance through [CLAUDE.md](CLAUDE.md). |
 
@@ -13,7 +14,7 @@ This repository is the shared source of truth for WPU software, tournament speci
 
 1. Use the current `main` commit as the baseline and work on a branch in this repository. Keep the phase, purpose and acceptance criteria in the GitHub issue or PR.
 2. Open a pull request with the code, affected specifications, test evidence and any deployment implications together. Record decisions and exceptions in GitHub so the next contributor can reproduce the reasoning.
-3. Treat the merged commit as the canonical specification. Check the production build and deployment separately before reporting any capability as live. Keep human acceptance evidence separate from automated tests.
+3. Treat the merged commit as the canonical specification. Check each affected instance's running build and release evidence before reporting a capability as live there. Keep human acceptance evidence separate from automated tests.
 
 ## Local tournament checks
 
