@@ -220,7 +220,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
       <p>{currentMatch.time} · {currentMatch.court}</p>{error&&<p className="es-error" role="alert">{error}</p>}
       {roundPoints&&<MatchRankingPreview preview={roundPoints} match={currentMatch} names={pairs}/>}
       {score(currentMatch)}
-      {currentMatch.court&&currentMatch.time&&!currentMatch.outcome&&!run.format&&<OfficialMatchControls key={currentMatch.id} match={currentMatch} busy={busy} send={command=>void send(command)}/>}
+      {currentMatch.court&&currentMatch.time&&!currentMatch.outcome&&(!run.format||isManagedPilotEvent(eventId??""))&&<OfficialMatchControls key={currentMatch.id} match={currentMatch} busy={busy} send={command=>void send(command)}/>}
     </WorkspacePanel>}
     {connected&&pools&&(view==="pools"||view==="knockout")&&<nav className="es-draw-stage-nav" aria-label="Draw stage">
       <button type="button" className="es-secondary" aria-pressed={view==="pools"} onClick={()=>setView("pools")}>Pools</button>

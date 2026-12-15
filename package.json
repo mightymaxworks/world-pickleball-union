@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start -p 3001",
     "lint": "eslint",
-    "solo:tournament": "node scripts/wpu-solo-tournament.mjs"
+    "solo:tournament": "node scripts/wpu-solo-tournament.mjs",
+    "test:tournament": "node scripts/wpu-tournament-suite.mjs"
   },
   "dependencies": {
     "next": "16.4.5",

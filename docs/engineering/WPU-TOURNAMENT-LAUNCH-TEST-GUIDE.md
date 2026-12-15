@@ -4,6 +4,8 @@ Follow the [launch pipeline](../product/WPU-TOURNAMENT-LAUNCH-PIPELINE.md). A sy
 
 ## Run the isolated checks
 
+Run `npm ci`, `npx playwright install chromium`, then `npm run test:tournament` with Node.js 24. This runs the unit and service tests, the production build, and the local HTTP and Chromium scenarios for organiser approval, formats, referees, team captains, roster imports, scheduling, public results, and closeout. The payment service tests use simulated provider responses. Use `WPU_SOLO_CHROMIUM` to point to an existing Chromium executable or `WPU_SOLO_PORT` to select a free local port.
+
 Use Node 24, `npm ci`, `npm run build`, and `npx playwright install chromium`. The launchers create disposable data, do not send email, and do not write to production.
 
 | Pipeline step | Command | What should pass |
@@ -50,7 +52,7 @@ Start a new fictional event in [My Event Studio](https://worldpickleball.world/e
 
 ### Standalone bracket and team division
 
-1. Add **Singles → Single elimination** to a fresh test event. Enter at least three players to see an opening bye. Open entries, check in, open **Review seed order**, and reorder seeds before locking the bracket. Check that an available bye goes to a top seed. Schedule from **Live → Draw**, rehearse, then review Go Live. Use the organiser scorecard, finish the bracket, publish, export and sign off.
+1. Add **Singles → Single elimination** to a fresh test event. Enter at least three players to see an opening bye. Open entries, check in, open **Review seed order**, and reorder seeds before locking the bracket. Check that an available bye goes to a top seed. Schedule from **Live → Draw**, rehearse, then review Go Live. Assign a referee to the scheduled opener. Have the referee record points and submit the result from **My assignments**. Verify their report in Event Studio and check that the winner advances only after verification. Finish the bracket, publish, export and sign off.
 2. Add one **Team event** division. Open **Team event setup** and choose team round robin, pools + knockout, or single elimination. Edit the match lines and roster rules, save setup, and publish the event. Open **Players** in the team division. Invite captains and players, nominate reserves, check in teams, and lock the draw. Two teams are enough for a single-elimination final, and four are needed for pools + knockout.
 3. Set a lineup deadline and use separate Captain Desk sessions. Test that one side cannot see the other lineup before locking. Nominate a reserve, request a substitution, and have the organiser approve it. Schedule and score the ties, verify each tie, and publish team results. Check the unlisted spectator schedule and results, export the CSV and sign off. If there are standard divisions in the same event, sign-off should wait for them as well.
 4. For each case, leave the event off the public calendar and confirm no official sporting record or ranking points were issued. Existing events, including Harbour and Manshi Cup, are not test fixtures.

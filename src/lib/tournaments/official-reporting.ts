@@ -1,3 +1,4 @@
+import { isManagedPilotEvent } from "../events/tournament-test-event.ts";
 import { approvedHostEvent } from "../events/host-onboarding.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { readRallyEvent,replayRallies } from "./rally-score.ts";
@@ -30,7 +31,7 @@ async function assignments(account:string, target?:{event:string;division:string
     LIMIT 60`,[account,...(target?[target.event,target.division,target.match]:[])]);
   return rows.flatMap(row=>{
     const state=JSON.parse(String(row.state_json)) as RunState;
-    if(state.standaloneKnockout)return [];
+    if(state.standaloneKnockout&&!isManagedPilotEvent(String(row.event)))return [];
     const match=state.matches.find(m=>m.id===row.match_id);
     if(!match?.court||!match.time||!match.official||!state.pairs[match.a]||!state.pairs[match.b])return [];
     return [{event:String(row.event),division:String(row.division_id),revision:Number(row.revision),
@@ -96,7 +97,7 @@ export async function changeOfficialFixture(account:string,body:Record<string,un
       return fail(409,"The desk needs to confirm Go Live before this match can start.");
     if(row.match.finishedAt)return fail(409,"This match has already finished on court.");
   }
-  const updated=await changeRun(assignedBy,event,division,{match,action,revision:rallyAction?row.revision:revision,outcome,receipt,flag:body.flag,device:body.device,boardRevision:body.boardRevision,rally:body.rally},kind,false,account);
+  const updated=await changeRun(assignedBy,event,division,{match,action,revision:rallyAction?row.revision:revision,outcome,receipt,flag:body.flag,device:body.device,boardRevision:body.boardRevision,rally:body.rally},kind,Boolean(row.state.standaloneKnockout),account);
   if(!updated.ok)return updated;
   const [fresh]=await assignments(account,{event,division,match});
   return fresh?{ok:true as const,match:serialise(fresh)}:fail(404,"This match is no longer assigned to you.");

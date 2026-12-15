@@ -668,7 +668,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     return planned??(operation==="score"?undefined:moveRecoveryIssue(changed,all,run!.timezone));
   }
   if(action==="official-assign"){
-    if(standalone)return fail(422,"Official reporting isn’t enabled for this format.");
+    if(standalone&&!isManagedPilotEvent(event))return fail(422,"Official reporting isn’t enabled for this format.");
     const match=state.matches.find(m=>m.id===command.match);
     if(!match?.court||!match.time||!state.pairs[match.a]||!state.pairs[match.b]||match.outcome||match.officialReport)
       return fail(422,"Choose an assigned-court match without a submitted result.");

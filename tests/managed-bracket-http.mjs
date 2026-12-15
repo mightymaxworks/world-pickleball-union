@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 
 export async function verifyManagedBracket({request,signIn,query,host,event,division}){
   const cookie=host.cookie,studio="/api/event-studio",id=event.id,api=studio+"/run";
@@ -29,6 +30,44 @@ export async function verifyManagedBracket({request,signIn,query,host,event,divi
   await request(api,{cookie,body:{event:id,action:"save-rehearsal",basis:readiness.basis,steps:["draw","courts","score"]}});
   ({readiness}=await get({view:"launch"}));
   await request(api,{cookie,body:{event:id,action:"confirm-launch",basis:readiness.basis,launchBasis:readiness.launchBasis,confirmed:true}});
+  const fixture=run.state.matches.find(match=>match.a>=0&&match.b>=0);
+  assert.ok(fixture);
+  const referee=(await signIn("bracket-referee","Bracket Referee",118)).cookie;
+  const outsider=(await signIn("bracket-outsider","Bracket Outsider",119)).cookie;
+  const [reporter]=await query(`SELECT p.public_player_code AS code FROM wpu_player_profiles p
+    JOIN wpu_accounts a ON a.person_id=p.person_id JOIN wpu_auth_emails e ON e.account_id=a.id
+    WHERE e.email_normalized='bracket-referee@solo.wpu.test'`);
+  await act("official-assign",{match:fixture.id,playerCode:reporter.code});
+  const officialApi=studio+"/official";
+  const {data:{fixtures}}=await request(officialApi,{cookie:referee});
+  let assigned=fixtures.find(match=>match.event===id&&match.id===fixture.id);
+  assert.ok(assigned?.pointScoring);
+  const device=randomUUID();
+  const send=async(action,extra={},actor=referee,status=200)=>{
+    const {data}=await request(officialApi,{cookie:actor,status,body:{...params,match:fixture.id,action,revision:assigned.revision,
+      boardRevision:assigned.rally?.revision,device,receipt:randomUUID(),...extra}});
+    if(status===200)assigned=data.match;
+  };
+  const OriginalDate=globalThis.Date;
+  globalThis.Date=class extends OriginalDate{
+    constructor(...values){super(...(values.length?values:[event.draft.date+"T09:01:00+08:00"]));}
+  };
+  try{
+    await send("start-match",{},outsider,404);
+    await send("start-match");
+    await send("rally-claim");
+    await send("rally-edit",{rally:{type:"game",serve:"a",a:0,b:0}});
+    for(let point=0;point<11;point++)await send("rally-edit",{rally:{type:"rally",winner:"a"}});
+    await send("rally-submit");
+    ({run}=await get(args));
+    const reported=run.state.matches.find(match=>match.id===fixture.id).officialReport;
+    assert.ok(reported);
+    const finalBefore=run.state.matches.find(match=>match.id!==fixture.id);
+    assert.ok(finalBefore.a<0||finalBefore.b<0,"Referee submission alone does not advance the bracket");
+    await act("score",{match:fixture.id,officialReceipt:reported.id});
+    const finalAfter=run.state.matches.find(match=>match.id!==fixture.id);
+    assert.ok(finalAfter.a>=0&&finalAfter.b>=0,"Organiser verification advances the bracket");
+  }finally{globalThis.Date=OriginalDate;}
   while(run.state.matches.some(m=>!m.outcome)){
     const match=run.state.matches.find(m=>m.a>=0&&m.b>=0&&!m.outcome);
     assert.ok(match,"a bracket match is ready to score");
@@ -39,5 +78,5 @@ export async function verifyManagedBracket({request,signIn,query,host,event,divi
   const {closeout}=await get({view:"event-closeout"});
   assert.equal(closeout.status,"ready");
   assert.equal((await request(api,{cookie,body:{event:id,action:"sign-event-closeout",confirmed:true,basis:closeout.basis}})).data.closeout.status,"closed");
-  console.log("Managed single elimination: WPU entries, seed and bye, shared court board, verified results and signed receipt passed.");
+  console.log("Managed single elimination: WPU entries, seed and bye, referee point scoring, verified advancement and signed receipt passed.");
 }
