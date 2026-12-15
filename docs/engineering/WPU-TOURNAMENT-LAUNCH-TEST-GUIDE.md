@@ -58,6 +58,27 @@ Start a new fictional event in [My Event Studio](https://worldpickleball.world/e
 4. Set a lineup deadline and use separate Captain Desk sessions. Test that one side cannot see the other lineup before locking. Nominate a reserve, request a substitution, and have the organiser approve it. Schedule the ties. Assign a non-playing referee to a team line using their WPU Passport ID. Open My matches, score points, undo one, release the scoring device from the desk and resume on another device. Submit and verify the referee’s report, then verify each tie and publish team results. Check the unlisted spectator schedule and results, export the CSV and sign off. If there are standard divisions in the same event, sign-off should wait for them as well.
 5. For each case, leave the event off the public calendar and confirm no official sporting record or ranking points were issued. Existing events, including Harbour and Manshi Cup, are not test fixtures.
 
+## Recover an unavailable court
+
+Use a new managed, unlisted tournament with free singles and doubles, a player entered in both divisions, and two courts with saved opening hours. Give Court 1 an in-play match and upcoming matches in both divisions. Leave enough space on Court 2 to take the later matches. Record the court and time shown in [Player Passport](https://worldpickleball.world/passport/entries), in the affected referee’s [My matches](https://worldpickleball.world/event-studio/official), and on the signed-out court board from the organiser’s event link.
+
+1. In [Event Studio](https://worldpickleball.world/event-studio), open **Live → Courts → All divisions**. On Court 1 choose **Running late? → Court unavailable? Move matches → Find another court**.
+2. Read the before and after list. It should propose Court 2 and preserve start times where possible. Refresh the player, referee and spectator views before applying. They should still show the original bookings. On a phone, check that the review fits the screen. With a keyboard, check that focus moves to the review.
+3. Choose **Apply to live schedule**. Refresh the three views. Verify the moved matches show their new court and the in-play match is still on Court 1. In another organiser tab, try confirming a preview taken before the move. It should ask for a fresh preview.
+4. Try a manual move that would put the shared player on two courts at once. The desk should reject it. Move the match to a free slot with enough rest, review, and apply. If another court cannot take the whole group, use **Rehearse across divisions** to review smaller moves. Upcoming team matches on the affected court need to be addressed in the team desk first.
+5. If a court is unavailable for future bookings, record that separately in the venue plan. This action moves existing singles and doubles bookings. Share the test event link and report any differences across roles.
+
+## Choose four pools for 13 teams
+
+Use a fresh, free, unlisted managed test event with one team division. Keep existing draws in Manshi Cup and Harbour out of this test.
+
+1. In [Event Studio](https://worldpickleball.world/event-studio), select the team division and open **Prepare → Overview → Team event setup → Change team rules**. Select **Pools + knockout**. Add 13 fictional teams under **Teams and seed order** and choose **4** under **Number of pools**.
+2. Save private team rules and reopen the event. Confirm the setup still shows four pools with one group of four and three groups of three. With fewer than eight teams, four pools should be unavailable.
+3. Choose **Rehearse these rules → Open tournament draw**. Check Pools A–D contain every team exactly once. Simulate the pool stage and create the quarterfinals. Check eight qualifiers, one winner and one runner-up per quarterfinal, and four quarterfinal ties.
+4. For live acceptance, use a fresh managed event with eligible rosters and checked-in teams. Lock the draw after reviewing the group count. Confirm the draw rules can no longer be edited, then verify all pool ties and check that the four quarterfinals match the standings.
+5. For a standard singles or doubles **Pools + knockout** division, use **Draw → Check-in → Number of pools** before **Lock roster and create pools**. Check the size preview and choose how many entrants advance from each pool. With 13 entries, the suggested three pools can be overridden with four.
+6. For pools-only play, choose **Round robin**, then choose the group count in the same check-in or team setup control. One pool is the default. Complete every pool, publish the pool standings and sign off. Check that the flow offers no knockout round and that public results show separate standings.
+
 ## Starting scores in Open Doubles
 
 Create a managed **Open Doubles → Round robin** test. Under division settings, enable starting-score handicaps. For the women’s pair versus men’s pair matchup, give the women’s pair three points and set the target to 15. Enter three pairs covering women’s, men’s and mixed pair categories. Check in, lock, schedule, rehearse and confirm Go Live. On the assigned referee’s **My matches** page, start the handicapped game and confirm the women’s pair starts at 3, the first server starts on the right, and a game ends at 15 with a two-point lead. The head start repeats in each game of a series. Verify and publish results, then compare the result page and export before sign-off. This test does not award ranking points.

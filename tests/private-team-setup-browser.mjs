@@ -43,6 +43,32 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
     await page.getByText(/21 of 21 fixtures verified/).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
     console.log("Team presets, saved rules, check-in navigation and same-format rehearsal verified at "+width+" px.");
+
+    await page.goto(base+"/event-studio?event="+event);
+    await setup.getByRole("button",{name:"Change team rules",exact:true}).click();
+    await setup.getByLabel("Competition format").selectOption("pools-knockout");
+    assert.equal(await setup.getByLabel("Number of pools").locator('option[value="4"]').evaluate(option=>option.disabled),true);
+    await setup.getByText("Teams and seed order · 7 teams",{exact:true}).click();
+    for(let i=8;i<=13;i++){
+      await setup.getByRole("button",{name:"Add team",exact:true}).click();
+      await setup.getByRole("textbox",{name:"Seed "+i,exact:true}).fill("Fictional Team "+i);
+    }
+    await setup.getByLabel("Number of pools").selectOption("4");
+    await setup.getByRole("button",{name:"Save private team rules",exact:true}).click();
+    await setup.getByText(/4 pools of 4, 3, 3, 3/).waitFor();
+    await page.reload();
+    await setup.getByText(/4 pools of 4, 3, 3, 3/).waitFor();
+    await setup.getByRole("button",{name:"Rehearse these rules",exact:true}).click();
+    const practice=page.getByRole("region",{name:"Team tournament rehearsal"});
+    await practice.getByRole("button",{name:"Open tournament draw",exact:true}).click();
+    const tables=practice.getByRole("table",{name:/Pool [A-D] standings/});
+    const sizes=await tables.evaluateAll(items=>items.map(table=>table.querySelectorAll("tbody tr").length));
+    assert.deepEqual(sizes.sort(),[3,3,3,4]);
+    await practice.getByRole("button",{name:"Simulate pool stage",exact:true}).click();
+    await practice.getByRole("button",{name:"Create quarterfinals",exact:true}).click();
+    await practice.getByText("Quarterfinals",{exact:true}).first().waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+    console.log("13 teams saved four pools, reopened with the saved count, and rehearsed the quarterfinal at "+width+" px.");
   } finally {await browser.close();}
 }
 

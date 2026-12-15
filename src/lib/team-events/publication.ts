@@ -1,11 +1,11 @@
 import { fixtureResult,slotName } from "./fixture.ts";
 import type { PrivateRun } from "./private-run.ts";
-import { competitionPools,standings,tournamentWinner,type Stage,type TeamFormat } from "./tournament.ts";
+import { competitionPools,stageReady,standings,tournamentWinner,type Stage,type TeamFormat } from "./tournament.ts";
 import { outcomeText,outcomeWinner,type Outcome } from "../tournaments/round-robin.ts";
 
 export type TeamResultEdition={
   revision:number;replaces:number|null;division:string;name:string;
-  eventDate:string;timezone:string;format:TeamFormat;champion:string;
+  eventDate:string;timezone:string;format:TeamFormat;champion?:string;
   standings:{pool:string;rows:{team:string;played:number;wins:number;points:number}[]}[];
   ties:{id:string;stage:Stage;label:string;teams:[string,string];winner:"a"|"b";wins:{a:number;b:number};
     matches:{id:string;label:string;outcome:Outcome;court:number;day:number;start:number}[];decider?:Outcome}[];
@@ -17,7 +17,7 @@ export function buildTeamResult(run:PrivateRun,meta:Pick<TeamResultEdition,"revi
   const t=run.tournament;
   if(!t||run.pending||!t.fixtures.length)return null;
   const winner=tournamentWinner(t);
-  if(!winner)return null;
+  if(!winner&&!(t.groupedRoundRobin&&stageReady(t,"pool")))return null;
   const ties:TeamResultEdition["ties"]=[];
   for(const {id,stage,label,state} of t.fixtures){
     const {clinched,wins}=fixtureResult(state);
@@ -29,8 +29,8 @@ export function buildTeamResult(run:PrivateRun,meta:Pick<TeamResultEdition,"revi
       }),...(state.decider?{decider:state.decider}:{})});
   }
   const format=t.format??run.format??"pools-knockout";
-  return {...meta,eventDate:run.eventDate,format,champion:winner.name,ties,
-    standings:competitionPools(format).map(pool=>({pool,rows:standings(t,pool).map(({team,played,wins,points})=>({team:team.name,played,wins,points}))}))};
+  return {...meta,eventDate:run.eventDate,format,...(winner?{champion:winner.name}:{}),ties,
+    standings:competitionPools(format,t).map(pool=>({pool,rows:standings(t,pool).map(({team,played,wins,points})=>({team:team.name,played,wins,points}))}))};
 }
 
 function csvCell(value:string|number){

@@ -1,0 +1,28 @@
+name: Waypoint two-instance acceptance
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'database/**'
+      - 'package*.json'
+      - 'next.config.ts'
+      - '.github/workflows/waypoint-instance-proof.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  instance-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: node scripts/waypoint-instance-proof.mjs

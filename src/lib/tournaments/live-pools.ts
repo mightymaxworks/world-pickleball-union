@@ -12,6 +12,7 @@ export type LiveKnockout={
 };
 export type LivePools={
   groups:number[][];advance:1|2;seed:string;minutes?:number;
+  poolOnly?:true;
   knockout?:LiveKnockout;
 };
 const entry=(state:RunState,i:number)=>({id:String(i),name:state.pairs[i].label,pair:i});
@@ -23,9 +24,12 @@ export function poolMatches(groups:number[][]):Match[] {
   return groups.flatMap((g,pool)=>circleDraw(g.length,2).map(m=>({...m,id:"pool-"+pool+"-"+m.id,pool,a:g[m.a],b:g[m.b]})))
     .sort((a,b)=>a.round-b.round||a.pool-b.pool);
 }
-export function startLivePools(size:number,seed:string,advance:1|2):LivePools {
-  const ordered=seedPools(Array.from({length:size},(_,i)=>i),Math.max(2,defaultPoolCount(size)),"pots",seed);
-  return {groups:ordered,advance,seed};
+export const suggestedLivePoolCount=(size:number)=>Math.max(2,defaultPoolCount(size));
+export const livePoolCounts=(size:number)=>Array.from({length:Math.max(0,Math.floor(size/2)-1)},(_,i)=>i+2)
+  .filter(count=>Math.ceil(size/count)<=16);
+export function startLivePools(size:number,seed:string,advance:1|2,count=suggestedLivePoolCount(size),poolOnly=false):LivePools {
+  const ordered=seedPools(Array.from({length:size},(_,i)=>i),count,"pots",seed);
+  return {groups:ordered,advance,seed,...(poolOnly?{poolOnly:true}:{})};
 }
 export function moveLivePool(state:RunState,from:number,to:number,pair:number,swap?:number):RunState|null {
   const p=state.pools;
@@ -42,14 +46,14 @@ export function livePoolTables(state:RunState):LivePoolTable[] {
   return pools.groups.map((g,i)=>{
     const matches=state.matches.filter(m=>m.pool===i),played=matches.filter(m=>m.outcome),complete=matches.length>0&&played.length===matches.length;
     const entries=g.map(n=>entry(state,n));
-    return {name:poolName(i),complete,played:played.length,total:matches.length,advances:Math.min(g.length,pools.advance),
+    return {name:poolName(i),complete,played:played.length,total:matches.length,advances:pools.poolOnly?0:Math.min(g.length,pools.advance),
       rows:leagueStandings(entries,played.map(m=>{const [pointsA,pointsB]=outcomePoints(m.outcome!);return {a:String(m.a),b:String(m.b),winner:String(matchWinner(m)),pointsA,pointsB};}),
         {scoring:state.scoring??DEFAULT_POOL_SCORING,complete,totalPointTieBreak:!!state.matchFormats,lot:lotOrder(entries.map(e=>e.id),pools.seed+":"+i)})};
   });
 }
 export function liveKnockoutQualifiers(state:RunState,tables=livePoolTables(state)){
   const p=state.pools;
-  if(!p||!tables.length||tables.some(t=>!t.complete))return [];
+  if(!p||p.poolOnly||!tables.length||tables.some(t=>!t.complete))return [];
   return qualification(p.groups.map(g=>g.length),p.advance).map(q=>({
     ...q,pair:tables[q.pool].rows[q.place-1].entry.pair,
   }));

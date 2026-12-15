@@ -1,11 +1,11 @@
 import { useState } from "react";
 import type { View } from "@/lib/events/workspace";
 import type { Rules } from "@/lib/team-events/fixture";
-import {defaultTeamFormat,teamFormats,type TeamFormat} from "@/lib/team-events/tournament";
+import {defaultTeamFormat,teamFormats,type TeamFormat,type TeamPoolCount} from "@/lib/team-events/tournament";
 import TeamRehearsal from "./team-rehearsal";
 import TeamTournamentRehearsal from "./team-tournament-rehearsal";
 
-export default function TeamRehearsalHub(props:{rules?:Rules;format?:TeamFormat;names?:string[];view:View;onView:(v:View)=>void;onExit:()=>void}) {
+export default function TeamRehearsalHub(props:{rules?:Rules;format?:TeamFormat;names?:string[];poolCount?:TeamPoolCount;view:View;onView:(v:View)=>void;onExit:()=>void}) {
   const [mode,setMode]=useState<"fixture"|"tournament">(props.rules?"tournament":"fixture");
   return <>
     <div className="es-reg-actions es-team-format" role="group" aria-label="Team rehearsal format">

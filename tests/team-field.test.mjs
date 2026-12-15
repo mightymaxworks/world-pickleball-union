@@ -3,6 +3,8 @@ import test from "node:test";
 import {clubRules,suggestLineup} from "../src/lib/team-events/fixture.ts";
 import {advanceTournament,currentStage,knockoutBracket,newSeededTournament,practiceSeedOrder,simulateStage,standings,teamFixtureCount,tournamentWinner} from "../src/lib/team-events/tournament.ts";
 import {createPrivateRun,deserializePrivateRun,privateView,readTeamField,runCommand,serializePrivateRun} from "../src/lib/team-events/private-run.ts";
+import {buildTeamResult} from "../src/lib/team-events/publication.ts";
+import {livePoolCounts,startLivePools} from "../src/lib/tournaments/live-pools.ts";
 
 const rules=clubRules();
 const namesFor=n=>Array.from({length:n},(_,i)=>"Team "+(i+1));
@@ -61,6 +63,50 @@ test("pools distribute seeds into two balanced pools, cross over and preserve se
       [standings(completed,"A")[0].team.name,standings(completed,"B")[1].team.name]);
     assert.equal(finish(t).fixtures.length,teamFixtureCount("pools-knockout",n));
   }
+});
+
+test("13 entrants can use four balanced pools while existing automatic draws still use three",()=>{
+  assert.deepEqual(livePoolCounts(13),[2,3,4,5,6]);
+  assert.equal(startLivePools(13,"pools",2).groups.length,3);
+  const groups=startLivePools(13,"pools",2,4).groups;
+  assert.deepEqual(groups.map(g=>g.length).sort(),[3,3,3,4]);
+  assert.deepEqual(groups.flat().sort((a,b)=>a-b),Array.from({length:13},(_,i)=>i));
+});
+
+test("13 teams persist four pools, feed eight qualifiers into quarterfinals and publish all four standings",()=>{
+  const org={organiser:true,person:"org"},names=namesFor(13);
+  let run=createPrivateRun("2027-02-01",rules,"pools-knockout",names);
+  assert.throws(()=>createPrivateRun(run.eventDate,rules,"pools-knockout",namesFor(7),4),/eight teams/);
+  run=runCommand(run,org,{action:"configure",rules,teamNames:names,poolCount:4});
+  assert.equal(privateView(deserializePrivateRun(serializePrivateRun(run)),org).poolCount,4);
+  const tournament=newSeededTournament(practiceSeedOrder(names,rules),rules,"pools-knockout",run.poolCount);
+  assert.deepEqual(Object.values(tournament.groups).map(group=>group.length).sort(),[3,3,3,4]);
+  assert.equal(tournament.fixtures.length,15);
+  assert.equal(advanceTournament(tournament),tournament);
+  const finishedPools=simulateStage(tournament);
+  const quarter=advanceTournament(finishedPools);
+  assert.equal(currentStage(quarter),"quarter");
+  const ties=quarter.fixtures.filter(f=>f.stage==="quarter");
+  assert.equal(ties.length,4);
+  const expected=Object.keys(tournament.groups).flatMap(pool=>standings(finishedPools,pool).slice(0,2).map(x=>x.team.name));
+  assert.deepEqual(ties.flatMap(f=>[f.state.sides.a.name,f.state.sides.b.name]).sort(),expected.sort());
+  assert.throws(()=>runCommand({...run,tournament},org,{action:"configure",rules,poolCount:2}),/locked/);
+  const finished=finish(deserializePrivateRun(serializePrivateRun({...run,tournament})).tournament);
+  assert.equal(finished.fixtures.length,22);
+  const published=buildTeamResult({...run,tournament:finished},{revision:1,replaces:null,name:"Team test",division:"test",timezone:"UTC"});
+  assert.ok(published);
+  assert.deepEqual(published.standings.map(group=>group.pool),["A","B","C","D"]);
+});
+
+test("13 teams can publish four independent round-robin tables without a knockout or overall champion",()=>{
+  const names=namesFor(13),run=createPrivateRun("2027-02-01",rules,"round-robin",names,4);
+  const t=newSeededTournament(practiceSeedOrder(names,rules),rules,"round-robin",run.poolCount);
+  assert.equal(t.fixtures.length,15);
+  const played=simulateStage(t);
+  assert.equal(advanceTournament(played),played);
+  const published=buildTeamResult({...run,tournament:played},{revision:1,replaces:null,name:"Team pools",division:"test",timezone:"UTC"});
+  assert.equal(published.champion,undefined);
+  assert.deepEqual(published.standings.map(group=>group.rows.length).sort(),[3,3,3,4]);
 });
 
 test("manual seeding protects real rosters and invites and freezes the teams after lock",()=>{

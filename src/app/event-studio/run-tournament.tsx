@@ -39,7 +39,7 @@ import PoolCardHeading from "./pool-card-heading";
 import PoolStandingsSummary from "./pool-standings-summary";
 import WorkspacePanel from "./workspace-panel";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
-import { formatClock, lastSlotEnd, knockoutMatches, checkLiveKnockout, liveKnockoutQualifiers, livePoolTables, poolName, type LiveDrawMode } from "@/lib/tournaments/live-pools";
+import { formatClock, lastSlotEnd, knockoutMatches, checkLiveKnockout, liveKnockoutQualifiers, livePoolCounts, livePoolTables, poolName, suggestedLivePoolCount, type LiveDrawMode } from "@/lib/tournaments/live-pools";
 
 const standaloneName=(format:StandaloneFormat)=>format==="double-elimination"?"Double elimination":"Single elimination";
 type Run=NonNullable<Awaited<ReturnType<typeof runWorkspace>>>;
@@ -56,6 +56,7 @@ function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
   const entrants=run.entrantKind==="singles"?"players":"pairs";
   const [ids,setIds]=useState(run.state.checkedIn.filter(id=>run.candidates.some(p=>p.id===id)));
   const [advance,setAdvance]=useState<1|2>(2);
+  const [poolCount,setPoolCount]=useState<number>();
   const [seeds,setSeeds]=useState<string[]>([]);
   const seedOrder=seeds.length===ids.length&&seeds.every(id=>ids.includes(id))?seeds:ids;
   function moveSeed(index:number,delta:number){
@@ -64,6 +65,9 @@ function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
   }
   const dirty=JSON.stringify(ids)!==JSON.stringify(run.state.checkedIn);
   const ready=!dirty&&ids.length>=run.minPairs&&ids.length<=run.maxPairs&&run.registrationClosed&&!run.activeOffers;
+  const counts=run.format?[]:run.poolFormat?livePoolCounts(ids.length):[1,...livePoolCounts(ids.length)];
+  const suggested=run.poolFormat?suggestedLivePoolCount(ids.length):1;
+  const chosen=poolCount!==undefined&&counts.includes(poolCount)?poolCount:suggested;
   return <section className="es-run-card">
     <div className="es-run-section-head"><div><p className="es-kicker">01 · Check-in</p><h2>Check in your {entrants}</h2></div>
       <span className="es-pill">{ids.length} of {run.candidates.length} selected</span></div>
@@ -80,15 +84,22 @@ function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
           <button type="button" className="es-secondary" disabled={busy||index===seedOrder.length-1} onClick={()=>moveSeed(index,1)} aria-label={"Move seed "+(index+1)+" down"}>Move down</button></div>
       </li>)}</ol>
     </details>}
-    {run.poolFormat&&<label>Who advances?<select value={advance} onChange={e=>setAdvance(e.target.value==="1"?1:2)}><option value={2}>Top two per pool</option><option value={1}>Pool winners only</option></select></label>}
+    {!run.format&&<fieldset className="es-fields" disabled={busy}>
+      <legend>Pool draw</legend>
+      {counts.length>0&&<><label>Number of pools<select value={chosen} onChange={e=>setPoolCount(Number(e.target.value))}>
+        {counts.map(count=><option key={count} value={count}>{count}{count===suggested?" (suggested)":""}</option>)}
+      </select></label>
+      <p>{Array.from({length:chosen},(_,i)=>Math.floor(ids.length/chosen)+(i<ids.length%chosen?1:0)).join(", ")} {entrants} across {chosen} pools.</p></>}
+      {run.poolFormat?<label>Who advances?<select value={advance} onChange={e=>setAdvance(e.target.value==="1"?1:2)}><option value={2}>Top two per pool</option><option value={1}>Pool winners only</option></select></label>:<p>Each group finishes with its own standings.</p>}
+    </fieldset>}
     <div className="es-reg-actions">
       <button className="es-secondary" type="button" disabled={busy||!dirty} onClick={()=>send({action:"check-in",ids})}>Save check-in</button>
       <button className="es-primary" type="button" disabled={busy||!ready} onClick={()=>{
-        if(window.confirm("Lock these "+ids.length+" "+entrants+" and create the "+(run.poolFormat?"pools":"draw")+"? The roster can’t be edited afterwards."))send({action:"lock",...(run.poolFormat?{advance}:run.format?{seedOrder,confirmed:true}:{})});
-      }}>{run.poolFormat?"Lock roster and create pools":"Lock roster and generate draw"}</button>
+        if(window.confirm("Lock these "+ids.length+" "+entrants+" and create "+(run.poolFormat||chosen>1?chosen+" pools":"the draw")+"? The roster can’t be edited afterwards."))send({action:"lock",...(run.poolFormat?{advance,poolCount:chosen}:run.format?{seedOrder,confirmed:true}:{poolCount:chosen})});
+      }}>{run.poolFormat||chosen>1?"Lock roster and create pools":"Lock roster and generate draw"}</button>
     </div>
     <p className="es-comp-help">{dirty?"Save your check-in changes first.":ids.length<run.minPairs?"At least "+run.minPairs+" checked-in "+entrants+" are needed.":
-      !run.registrationClosed?"The roster can be locked after the entry deadline.":run.activeOffers?"Wait for active waitlist offers to be claimed or expire.":run.poolFormat?"Entrants are placed in balanced pools. You can move them before scoring starts.":run.format?"This creates the "+standaloneName(run.format).toLowerCase()+" bracket. The highest seeds receive available byes.":"The draw is a single round robin, with no ranking-based seeding."}</p>
+      !run.registrationClosed?"The roster can be locked after the entry deadline.":run.activeOffers?"Wait for active waitlist offers to be claimed or expire.":run.poolFormat||chosen>1?"Entrants are placed in balanced pools. You can move them before scoring starts.":run.format?"This creates the "+standaloneName(run.format).toLowerCase()+" bracket. The highest seeds receive available byes.":"The draw is a single round robin, with no ranking-based seeding."}</p>
   </section>;
 }
 
@@ -163,8 +174,9 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
   const [drawPoints,setDrawPoints]=useState<Record<string,string>>({});
   const [showCompleted,setShowCompleted]=useState(false);
   const matches=run.state.matches,pairs=run.state.pairs.map(p=>p.label),pools=run.state.pools;
+  const poolKnockout=!!pools&&!pools.poolOnly;
   const tabs: (readonly [LiveView,string])[]=[["matches","Matches"],["pools",pools?"Pools":"Standings"],
-    ...((pools||run.format)?[["knockout","Knockout"] as const]:[]),["results","Results"]];
+    ...((poolKnockout||run.format)?[["knockout","Knockout"] as const]:[]),["results","Results"]];
   const poolMatches=matches.filter(m=>m.stage!=="knockout");
   const knockout=matches.filter(m=>m.stage==="knockout");
   const guided=useContext(GuidedStudioContext);
@@ -175,13 +187,14 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
   const closeoutLink=(file:"csv"|"json")=>eventId?endpoint+"?"+new URLSearchParams({event:eventId,division:run.divisionId,entrantKind:run.entrantKind,
     view:"export",file,...(run.format?{format:run.format}:{})}):undefined;
   const correctionMode=run.publishedRevision!==null&&run.publishedRevision!==run.revision;
-  const canPublish=complete===matches.length&&(!pools||!!pools.knockout)&&run.publishedRevision!==run.revision;
+  const canPublish=complete===matches.length&&(!poolKnockout||!!pools?.knockout)&&run.publishedRevision!==run.revision;
   const roundPoints=run.roundPoints;
   const poolProjection=(row:{entry:{pair:number}})=><RoundRankingLine entry={roundPoints?.entries[row.entry.pair]} showNext={false}/>;
   const tables=livePoolTables(run.state),table=tables[pool]??tables[0];
   const focusedPool=poolFocus!==""?tables[Number(poolFocus)]:undefined;
   const allPoolDone=!!pools&&tables.every(t=>t.complete);
-  const choosingDraw=view==="knockout"&&allPoolDone&&!pools?.knockout;
+  const awaitingDraw=poolKnockout&&allPoolDone&&!pools?.knockout;
+  const choosingDraw=view==="knockout"&&awaitingDraw;
   const winners=choosingDraw?liveKnockoutQualifiers(run.state,tables).filter(q=>q.place===1):[];
   const seedingPoints=drawMode==="seeded"?Object.fromEntries(winners.flatMap(q=>{
     const id=run.state.pairs[q.pair].id, value=drawPoints[id];
@@ -202,7 +215,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
       setEditing(null);setScorePool(m.pool);
       const roundDone=m.pool!==undefined&&poolMatches.filter(x=>x.pool===m.pool&&x.round===m.round&&x.id!==m.id).every(x=>x.outcome);
       setMatchFeedback(roundDone?poolName(m.pool!)+" · Round "+m.round+" complete.":"Score saved · Standings and progress updated.");
-      if(!connected&&pools&&!pools.knockout&&poolMatches.filter(x=>!x.outcome).length===1){setView("knockout");setReview(true);}
+      if(!connected&&poolKnockout&&!pools?.knockout&&poolMatches.filter(x=>!x.outcome).length===1){setView("knockout");setReview(true);}
     });}} onCancel={()=>setEditing(null)}/>;
   }
   const delayMatch=matches.find(m=>m.id===delayFor&&m.court&&m.time&&!courtMatchLocked(run.state,m));
@@ -225,7 +238,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
       {score(currentMatch)}
       {currentMatch.court&&currentMatch.time&&!currentMatch.outcome&&(!run.format||isManagedPilotEvent(eventId??""))&&<OfficialMatchControls key={currentMatch.id} match={currentMatch} busy={busy} send={command=>void send(command)}/>}
     </WorkspacePanel>}
-    {connected&&pools&&(view==="pools"||view==="knockout")&&<nav className="es-draw-stage-nav" aria-label="Draw stage">
+    {connected&&poolKnockout&&(view==="pools"||view==="knockout")&&<nav className="es-draw-stage-nav" aria-label="Draw stage">
       <button type="button" className="es-secondary" aria-pressed={view==="pools"} onClick={()=>setView("pools")}>Pools</button>
       <button type="button" className="es-secondary" aria-pressed={view==="knockout"} onClick={()=>setView("knockout")}>Knockout</button>
     </nav>}
@@ -236,13 +249,13 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
     {view==="matches"&&<>
       {!connected&&currentMatch?<section className="es-run-card" aria-labelledby="es-score-heading"><h2 id="es-score-heading">{currentMatch.outcome?"Correct a score":"Enter score"}</h2>
         <p>{currentMatch.pool===undefined?(currentMatch.bracketPhase??(currentMatch.stage==="knockout"?"Knockout":"Round robin")):poolName(currentMatch.pool)} · {currentMatch.time} · {currentMatch.court}</p>{score(currentMatch)}</section>:
-      <div className={connected&&allPoolDone&&!pools?.knockout?"es-connected-milestone":undefined}><WorkspaceNext
-        title={canPublish?"Results ready":allPoolDone&&!pools?.knockout?"Pool play complete":readyMatch?"Next score":matches.some(m=>!m.court&&!m.outcome)?"Assign courts":"Matches complete"}
-        detail={canPublish?"Review the recorded scores before making results public.":allPoolDone&&!pools?.knockout?"Review who advances, then confirm the knockout draw.":
+      <div className={connected&&awaitingDraw?"es-connected-milestone":undefined}><WorkspaceNext
+        title={canPublish?"Results ready":awaitingDraw?"Pool play complete":readyMatch?"Next score":matches.some(m=>!m.court&&!m.outcome)?"Assign courts":"Matches complete"}
+        detail={canPublish?"Review the recorded scores before making results public.":awaitingDraw?"Review who advances, then confirm the knockout draw.":
           readyMatch?pairs[readyMatch.a]+" vs "+pairs[readyMatch.b]+" · "+readyMatch.time+" · "+readyMatch.court:
           matches.some(m=>!m.court&&!m.outcome)?"Give unscheduled matches a court and time before scoring.":"The latest verified results are available in Results."}
         action={canPublish?<button className="es-primary" onClick={()=>setView("results")}>Review results</button>:
-          allPoolDone&&!pools?.knockout?<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>{connected?"Review draw preview":"Review qualifiers"}</button>:
+          awaitingDraw?<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>{connected?"Review draw preview":"Review qualifiers"}</button>:
           readyMatch?<button className="es-primary" onClick={()=>openScore(readyMatch.id)}>Enter score</button>:
           connected&&matches.some(m=>!m.court&&!m.outcome)?<button className="es-primary" onClick={()=>setView("courts")}>Open courts</button>:
           connected&&run.publishedRevision!==null?<button className="es-primary" onClick={()=>setView("results")}>View results</button>:undefined}/></div>}
@@ -279,7 +292,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
         {(courtFocus||matches.some(m=>!m.court||!m.time))&&<button className="es-secondary" type="button" onClick={()=>onCourtFocus?.(!courtFocus)}>
           {courtFocus?"Back to court timeline":"Needs a court · "+matches.filter(m=>!m.court||!m.time).length}
         </button>}
-        {allPoolDone&&!pools?.knockout&&<button className="es-primary" type="button" onClick={()=>{setView("knockout");setReview(true);}}>Review draw</button>}
+        {awaitingDraw&&<button className="es-primary" type="button" onClick={()=>{setView("knockout");setReview(true);}}>Review draw</button>}
       </div>}
       {connected&&courtFocus&&<ul className="es-run-matches es-unassigned-matches">{matches.filter(m=>!m.court||!m.time).map(m=><li key={m.id}>
         <strong><PlayerLabel name={pairs[m.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[m.b]??"Earlier match winner"}/></strong>
@@ -341,7 +354,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
         {guided&&canEditPools&&tables.length>1&&<button type="button" className="es-secondary es-pool-edit" aria-pressed={editingPools} onClick={()=>setEditingPools(v=>!v)}>{editingPools?"Done editing":"Edit groups"}</button>}
       </div>
       {(!guided||!canEditPools)&&<p className="es-pool-summary-note">{poolPointsRule(run.state.scoring??DEFAULT_POOL_SCORING)}</p>}
-      <RoundRankingNote preview={roundPoints} awaitingDraw={allPoolDone&&!pools.knockout}/>
+      <RoundRankingNote preview={roundPoints} awaitingDraw={awaitingDraw}/>
       <PoolJumps pools={tables.map(t=>t.name)} prefix="es-live-pool"/>
       <div className="es-connected-pools">{tables.map((t,i)=><article className="es-connected-pool es-pool-card" key={t.name} id={"es-live-pool-"+i} tabIndex={-1}>
         <PoolCardHeading name={t.name} entries={t.rows.length} advances={t.advances} played={t.played} total={t.total} simplified={guided}/>
@@ -352,8 +365,8 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
       </article>)}</div>
       {poolReceipt&&onReviewCourtImpact&&!move&&<PoolChangeReceipt change={poolReceipt} onReview={onReviewCourtImpact} onDismiss={()=>setPoolReceipt(undefined)}/>}
       {focusedPool&&!move&&<WorkspacePanel title={focusedPool.name} onClose={()=>setPoolFocus("")}>
-        <p>{focusedPool.rows.length} {run.entrantKind==="singles"?"players":"pairs"} · {focusedPool.advances} advance</p>
-        <RoundRankingNote preview={roundPoints} awaitingDraw={allPoolDone&&!pools.knockout}/>
+        <p>{focusedPool.rows.length} {run.entrantKind==="singles"?"players":"pairs"}{focusedPool.advances>0?" · "+focusedPool.advances+" advance":""}</p>
+        <RoundRankingNote preview={roundPoints} awaitingDraw={awaitingDraw}/>
         <LeagueTable projection={roundPoints?poolProjection:undefined} rows={focusedPool.rows} title={focusedPool.name+" standings"} scoring={run.state.scoring??DEFAULT_POOL_SCORING} complete={focusedPool.complete}
           advances={new Set(focusedPool.rows.slice(0,focusedPool.advances).map(r=>r.entry.id))}
           action={canEditPools&&tables.length>1?row=><button type="button" className="es-secondary" onClick={()=>setMove({pair:row.entry.pair,from:Number(poolFocus)})}>Move</button>:undefined}/>
@@ -377,7 +390,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
         })} inline/>
       </WorkspacePanel>}
       {!!complete&&<details><summary>Scoring and tie-breaks</summary><p>{run.state.matchFormats?"League points or match wins come first, then total point difference across all games. If still tied, use the recorded draw.":"League points or match wins come first. A two-way tie uses head-to-head. Larger ties use results between tied pairs."}</p></details>}
-      {allPoolDone&&<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>Review draw</button>}
+      {poolKnockout&&allPoolDone&&<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>Review draw</button>}
     </section>}
     {view==="pools"&&connected&&run.format&&<WorkspaceNext title={standaloneName(run.format)} detail="This division starts in a knockout bracket, with no pool stage." action={<button type="button" className="es-primary" onClick={()=>setView("knockout")}>Open knockout bracket</button>}/>}
     {view==="pools"&&connected&&!pools&&!run.format&&<section className="es-pool-board">
@@ -387,13 +400,13 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
     {view==="pools"&&!connected&&(pools&&table?<section className="es-run-card">
       <div className="es-run-section-head"><h2>Pool standings</h2><label>Choose a pool<select value={pool} onChange={e=>{setPool(Number(e.target.value));setMove(null);}}>
         {tables.map((t,i)=><option value={i} key={i}>{t.name} · {t.played} of {t.total} played</option>)}</select></label></div>
-      <p>{table.played} of {table.total} matches complete · {table.advances===1?"Pool winner advances":"Top "+table.advances+" advance"}</p>
-      <RoundRankingNote preview={roundPoints} awaitingDraw={allPoolDone&&!pools.knockout}/>
+      <p>{table.played} of {table.total} matches complete{table.advances>0?(table.advances===1?" · Pool winner advances":" · Top "+table.advances+" advance"):""}</p>
+      <RoundRankingNote preview={roundPoints} awaitingDraw={awaitingDraw}/>
       <LeagueTable projection={roundPoints?poolProjection:undefined} rows={table.rows} title={table.name+" standings"} scoring={run.state.scoring??DEFAULT_POOL_SCORING} complete={table.complete}
         advances={new Set(table.rows.slice(0,table.advances).map(r=>r.entry.id))}
         action={!complete?row=><button className="es-secondary" aria-label={"Move "+row.entry.name} onClick={()=>setMove({pair:row.entry.pair,from:pool})}>Move</button>:undefined}/>
       {!complete&&move&&<MoveLivePair key={move.pair} run={run} pair={move.pair} from={move.from} busy={busy} onCancel={()=>setMove(null)} send={send}/>}
-      {allPoolDone&&<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>{pools.knockout?"View official knockout":"Review qualifiers"}</button>}
+      {poolKnockout&&allPoolDone&&<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>{pools.knockout?"View official knockout":"Review qualifiers"}</button>}
       <details><summary>Scoring and tie-breaks</summary><p>{run.state.matchFormats?"Match wins or league points, then total point difference, then the recorded draw.":"Match wins or league points, then the legacy head-to-head and mini-table rules."} Walkovers add no score points.</p></details>
     </section>:<RunStandings rows={standings(pairs.length,matches,run.state.scoring)} pairs={pairs} scoring={run.state.scoring}/>)}
     {view==="knockout"&&run.state.standaloneKnockout&&<section className="es-run-card"><h2>{run.format==="double-elimination"?"Double-elimination bracket":"Single-elimination bracket"}</h2>
@@ -415,9 +428,9 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
       {!knockout.some(m=>m.startedAt||m.outcome)&&<RunSchedule busy={busy} scheduled={knockout.every(m=>m.time&&m.court)} send={send}
         stage="knockout" days={run.venueDays} eventDay={run.eventDate}/>}
     </section>}
-    {view==="knockout"&&!pools&&!run.format&&connected&&<WorkspaceNext title="No knockout for this division" detail="This round robin finishes with league standings." action={<button className="es-primary" onClick={()=>setView("pools")}>View standings</button>}/>}
-    {view==="knockout"&&pools&&<section className="es-run-card"><h2>Knockout draw</h2>
-      <RoundRankingNote preview={roundPoints} awaitingDraw={allPoolDone&&!pools.knockout}/>
+    {view==="knockout"&&!poolKnockout&&!run.format&&connected&&<WorkspaceNext title="No knockout for this division" detail="This round robin finishes with league standings." action={<button className="es-primary" onClick={()=>setView("pools")}>View standings</button>}/>}
+    {view==="knockout"&&pools&&!pools.poolOnly&&<section className="es-run-card"><h2>Knockout draw</h2>
+      <RoundRankingNote preview={roundPoints} awaitingDraw={awaitingDraw}/>
       {choosingDraw&&<fieldset className="es-fields es-league-settings es-live-knockout-seeding" disabled={busy}>
         <legend>Knockout seeding</legend>
         <label>Draw mode<select value={drawMode} onChange={e=>{setDrawMode(e.target.value==="seeded"?"seeded":"random");setReview(false);setConfirmDraw(false);}}>
@@ -618,7 +631,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
       matches:state.matches.length,scheduled:state.matches.filter(m=>m.court).length,scored:state.matches.filter(m=>m.outcome).length,
       qualifiers:tables.length&&tables.every(t=>t.complete)?tables.reduce((n,t)=>n+t.advances,0):0,
       published:run.publishedRevision!==null,correction:run.publishedRevision!==null&&run.revision!==run.publishedRevision,
-      awaitingKnockout:!!state.pools&&!state.pools.knockout&&tables.length>0&&tables.every(t=>t.complete)});
+      awaitingKnockout:!!state.pools&&!state.pools.poolOnly&&!state.pools.knockout&&tables.length>0&&tables.every(t=>t.complete)});
   },[active,onProgress,run]);
   useEffect(()=>()=>snapshotRequest.current?.abort(),[active,id,selected]);
   useEffect(()=>{
@@ -768,7 +781,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,integrated,canSeed
     const timer=window.setInterval(()=>{if(!document.hidden)void refresh();},12000);
     return ()=>{abort.abort();window.clearInterval(timer);};
   },[event,reload]);
-  async function sendDelay(minutes:number,review?:DelayReview){
+  async function sendDelay(minutes:number,relocate:boolean,review?:DelayReview){
     if(delay?.team){
       const response=await fetch("/api/event-studio/private-team",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({event,action:"shift-court",revision:delay.revision,fixture:delay.team.fixture,match:delay.team.match,
@@ -781,7 +794,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,integrated,canSeed
       return {response,data:{...data,...(response.ok?{applied:review?.changes.length}:{} )}};
     }
     const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({event,action:"event-court-delay",anchor:delay?.id,minutes,...(review?{confirmed:true,receipt:review.receipt,destination:review.option?.court}:{preview:true})})});
+      body:JSON.stringify({event,action:"event-court-delay",anchor:delay?.id,minutes,...(relocate?{relocate:true}:{}),...(review?{confirmed:true,receipt:review.receipt,destination:review.option?.court}:{preview:true})})});
     const data=await response.json();
     return {response,data};
   }
@@ -864,13 +877,14 @@ function EventCourtBoard({event,reload,onChanged,openDivision,integrated,canSeed
         return response.ok?{ok:true,preview:data.preview,receipt:data.receipt}:{ok:false,error:data.error??"Couldn’t save the booking.",stale:response.status===409};
       }}/>}
     {delay?.court&&delay.time&&<CourtDelayPanel key={delay.id} court={delay.court} time={delay.time} initialMinutes={suggestedDelay}
+      canRelocate={!!board?.basis&&!delay.team&&isManagedPilotEvent(event)}
       scope={delay.team?"Preview this team tie’s upcoming matches on this court. Other bookings stay put.":integrated?"Preview changes to upcoming singles and doubles matches on this court. Team bookings and other courts stay put.":"Preview a delay to this match and later matches on this court, across divisions. Other courts won’t move."}
-      preview={async minutes=>{
-        const {response,data}=await sendDelay(minutes);
+      preview={async (minutes,relocate)=>{
+        const {response,data}=await sendDelay(minutes,relocate);
         return response.ok&&data.preview?{value:data.preview}:{error:data.error??"Couldn’t preview this event delay.",alternatives:data.alternatives};
       }}
-      confirm={async (minutes,review)=>{
-        const {response,data}=await sendDelay(minutes,review);
+      confirm={async (minutes,review,relocate)=>{
+        const {response,data}=await sendDelay(minutes,relocate,review);
         if(!response.ok){
           if(response.status===409)onChanged();
           return {error:data.error??"Couldn’t apply this event delay.",stale:response.status===409};

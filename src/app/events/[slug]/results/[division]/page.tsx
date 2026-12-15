@@ -30,9 +30,9 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
     <div className="es-shell es-run-results">
       <header className="es-reg-head"><p className="es-kicker">Organiser-verified test results</p><h1>{team.result.name}</h1>
         <p>{team.title} · {displayDate(team.result.eventDate)} · {teamFormats[team.result.format]}</p></header>
-      <section className="es-run-card"><h2>Team champion</h2><p><strong>{team.result.champion}</strong></p></section>
+      {team.result.champion&&<section className="es-run-card"><h2>Team champion</h2><p><strong>{team.result.champion}</strong></p></section>}
       {team.result.standings.length>0&&<details className="es-run-card"><summary>View standings</summary>
-        {team.result.standings.map(pool=><div key={pool.pool}><h3>{team.result.format==="round-robin"?"Round robin":"Pool "+pool.pool}</h3>
+        {team.result.standings.map(pool=><div key={pool.pool}><h3>{team.result.format==="round-robin"&&team.result.standings.length===1?"Round robin":"Pool "+pool.pool}</h3>
           <table className="es-team-standings"><thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Points</th></tr></thead>
             <tbody>{pool.rows.map(row=><tr key={row.team}><th scope="row">{row.team}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.points}</td></tr>)}</tbody>
           </table></div>)}
@@ -54,7 +54,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
     <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link><Link className="es-passport" href="/competitions">WPU Competitions</Link></header>
     <div className="es-shell es-run-results">
       <header className="es-reg-head"><p className="es-kicker">Organiser-verified results</p><h1>{published.name}</h1>
-        <p>{published.title} · {displayDate(published.eventDate)} · {pools?"Pools, then knockout":format==="double-elimination"?"Double elimination":bracket?"Single elimination":"Round robin"}</p></header>
+        <p>{published.title} · {displayDate(published.eventDate)} · {pools?(pools.some(pool=>pool.advances>0)?"Pools, then knockout":"Pool standings"):format==="double-elimination"?"Double elimination":bracket?"Single elimination":"Round robin"}</p></header>
       {final&&<section className="es-run-card"><h2>Final placings</h2><MatchWinner name={pairs[final.winner]}/>
         <p><strong>Runner-up</strong> · <PlayerLabel name={pairs[final.runnerUp]}/></p></section>}
       {bracket&&format!=="double-elimination"&&<DrawLadder slots={bracket.seats.length} matches={buildMatchLadder(pairs,bracket,matches.filter(m=>m.stage==="knockout"),true)}/>}

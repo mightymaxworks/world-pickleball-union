@@ -154,10 +154,13 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   assert.match((await request(app,{cookie:other.cookie})).data,/Application declined/);
   assert.deepEqual((await request(studio,{cookie:other.cookie})).data.organisations,[]);
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:true,category:"womens-singles"});
+  const pooledFields={...fields,title:"Pools Only Singles Trial"};
+  const {data:{event:pooled}}=await create({...draft,...pooledFields});
+  await verifyOrganiserDay({request,signIn,query,host,event:pooled,fields:pooledFields,managed:true,poolCount:2});
   const singles={...newDivision("singles",randomUUID(),[]),format:"round-robin",capacity:8};
   const doubles={...newDivision("mixed",randomUUID(),[]),format:"pools",capacity:8};
   const {data:{event:multi}}=await create({...draft,title:"Multi-format organiser pilot",divisions:[singles,doubles]});
-  await verifyManagedFormats({request,signIn,query,host,event:multi,singles,doubles});
+  await verifyManagedFormats({request,signIn,query,host,event:multi,singles,doubles,base});
   const bracket={...newDivision("singles",randomUUID(),[]),format:"single-elimination",capacity:8};
   const {data:{event:knockout}}=await create({...draft,title:"Managed Knockout Trial",divisions:[bracket]});
   await verifyManagedBracket({request,signIn,query,host,event:knockout,division:bracket});
@@ -191,4 +194,5 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
       clockControl:{set:value=>{virtual=RealDate.parse(value);},advance:mins=>{virtual+=mins*60000;}}},teamEvent.id);
   }finally{globalThis.Date=RealDate;}
   console.log("Verified email-first sign-in and registration, open applications for verified accounts, matched enquiry, explicit approval, and an unlisted singles lifecycle.");
+  return {cookie:host.cookie, eventId:event.id, eventSlug:event.slug};
 }

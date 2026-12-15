@@ -103,7 +103,7 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:false});
 }
 
-export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles"}){
+export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1}){
   const division={...newDivision(category,randomUUID(),[]),format:"round-robin",capacity:8};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
   if(!managed)globalThis[Symbol.for("__cloudflare-context__")].env.WPU_HOST_ACCEPTANCE_EVENT_ID=event.id;
@@ -127,7 +127,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   const choices=(await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,view:"desk"}),{cookie:host.cookie})).data.divisions;
   assert.ok(choices.some(c=>c.id===division.id&&c.entrantKind==="singles"));
   let firstPlayer;
-  for(const n of [1,2,3]){
+  for(const n of poolCount===2?[1,2,3,4]:[1,2,3]){
     const {cookie}=await signIn("host-entrant-"+n,"Test Entrant "+n,category==="womens-singles"?65+(n-1)*2:64+n);
     firstPlayer??=cookie;
     const entry={event:event.slug,division:division.id};
@@ -148,8 +148,9 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     run=data.run;
   }
   await act("check-in",{ids:run.candidates.map(c=>c.id)});
-  await act("lock");
-  if(managed)assert.equal((await guidance()).missingCourts,3);
+  await act("lock",{poolCount});
+  if(managed)assert.equal((await guidance()).missingCourts,poolCount===2?2:3);
+  if(poolCount===2)assert.deepEqual(run.state.pools.groups.map(pool=>pool.length),[2,2]);
   await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
   if(managed){
     assert.equal((await guidance()).rehearsal,"pending");
@@ -171,7 +172,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   if(!managed)globalThis[Symbol.for("__cloudflare-context__")].env.WPU_REFEREE_RALLY_EVENT_ID=event.id;
   await act("official-assign",{match:fixture.id,playerCode:reporter.code});
   const officialApi="/api/event-studio/official",device=randomUUID();
-  let [assigned]=(await request(officialApi,{cookie:referee})).data.fixtures;
+  let assigned=(await request(officialApi,{cookie:referee})).data.fixtures.find(match=>match.event===event.id&&match.id===fixture.id);
   async function send(action,extra={}){
     const {data}=await request(officialApi,{cookie:referee,body:{...params,action,match:fixture.id,device,
       revision:assigned.revision,boardRevision:assigned.rally?.revision,receipt:randomUUID(),...extra}});
@@ -199,6 +200,11 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     if(managed)assert.equal((await guidance()).published,true);
     const publicResult="/events/"+event.slug+"/results/"+division.id;
     assert.match((await request(publicResult)).data,/Organiser-verified results/);
+    if(poolCount===2){
+      const result=(await request(publicResult)).data;
+      assert.match(result,/Pool standings/);
+      assert.doesNotMatch(result,/Pools, then knockout/);
+    }
     const {data:{closeout}}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:host.cookie});
     assert.equal(closeout.status,"ready");
     if(managed){
