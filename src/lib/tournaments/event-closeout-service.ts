@@ -30,7 +30,7 @@ return `WITH event AS (
       WHERE json_extract(m.value,'$.court') IS NULL),
     'drawLocked',${teamValue("p.revision IS NOT NULL","coalesce(json_type(x.state_json,'$.pools.knockout')='object',0)")})
     ${standalone?`, CASE WHEN ${team} THEN '$.__unused' ELSE '$.teamPilot' END,
-      CASE WHEN json_extract(d.value,'$.format')='single-elimination' AND json_extract(d.value,'$.kind')<>'team'
+      CASE WHEN json_extract(d.value,'$.format') IN ('single-elimination','double-elimination') AND json_extract(d.value,'$.kind')<>'team'
       THEN '$.__unused' ELSE '$.standalonePilot' END)`:""} AS division
   FROM event e JOIN json_each(e.published_json,'$.programme.divisions') d
   LEFT JOIN wpu_event_registration r ON r.event_id=e.id AND r.division_id=json_extract(d.value,'$.id')

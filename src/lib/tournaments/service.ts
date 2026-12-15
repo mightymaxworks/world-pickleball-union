@@ -15,7 +15,7 @@ import { readEventCourtMoves, type EventCourtChange } from "./event-court-plan.t
 import { timeMinutes, timeText, parseScheduleBook } from "../scheduling/planner.ts";
 import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
 import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
-import { parseMatchFormats } from "../events/competition.ts";
+import { isStandaloneFormat, parseMatchFormats } from "../events/competition.ts";
 import { knockoutMatches, checkLiveKnockout, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, startLivePools } from "./live-pools.ts";
 import { parseLeagueScoring } from "./league.ts";
 import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
@@ -39,7 +39,8 @@ const poolFormat="json_extract(r.division_json,'$.format')='pools'";
 const rosterType=(kind:EntrantKind)=>kind==="singles"?"r.kind='singles'":"r.kind IN ('doubles','mens-doubles','womens-doubles','mixed')";
 const entryShape=(kind:EntrantKind)=>kind==="singles"?"t.partner_id IS NULL":"t.partner_id IS NOT NULL";
 const eligible=(kind:EntrantKind,standalone=false)=>standalone?
-  `${rosterType(kind)} AND r.fee_minor=0 AND r.capacity BETWEEN ${MIN_KNOCKOUT_ENTRANTS} AND ${MAX_KNOCKOUT_ENTRANTS} AND json_extract(r.division_json,'$.format')='single-elimination'` :
+  `${rosterType(kind)} AND r.fee_minor=0 AND r.capacity BETWEEN ${MIN_KNOCKOUT_ENTRANTS} AND ${MAX_KNOCKOUT_ENTRANTS} AND (json_extract(r.division_json,'$.format')='single-elimination' OR
+    (${pilotEventSQL("e.id")} AND json_extract(r.division_json,'$.format')='double-elimination'))` :
   `${rosterType(kind)} AND (${Object.entries(liveDeskFormats).map(([format,rule])=>
     `(${rule.freeOnly?"r.fee_minor=0 AND ":""}r.capacity BETWEEN ${rule.min} AND ${rule.max} AND json_extract(r.division_json,'$.format')='${format}')`).join(" OR ")})`;
 const fromRegistration="FROM wpu_event_registration r JOIN wpu_studio_events e ON e.id=r.event_id";
@@ -53,10 +54,10 @@ export async function tournamentRunReady() {
 
 export async function runChoices(account:string,event:string,entrantKind:EntrantKind="doubles",standalone=false) {
   const scoped=runScope(entrantKind,standalone);
-  return (await queryD1(`SELECT r.division_id,r.division_name,coalesce(x.revision,0) AS revision,x.public_revision
+  return (await queryD1(`SELECT r.division_id,r.division_name,json_extract(r.division_json,'$.format') AS format,coalesce(x.revision,0) AS revision,x.public_revision
     ${fromRegistration} LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE ${scoped} ORDER BY r.division_name,r.division_id`,[event,account])).map(r=>({
-    id:String(r.division_id),name:String(r.division_name),started:Number(r.revision)>0,published:r.public_revision!=null,
+    id:String(r.division_id),name:String(r.division_name),started:Number(r.revision)>0,published:r.public_revision!=null,...(standalone&&isStandaloneFormat(r.format)?{format:r.format}:{}),
   }));
 }
 
@@ -69,8 +70,8 @@ export async function eventRunChoices(account:string,event:string,includeSingles
   return [
     ...doubles.map(d=>({...d,entrantKind:"doubles" as const})),
     ...singles.map(d=>({...d,entrantKind:"singles" as const})),
-    ...knockoutDoubles.map(d=>({...d,entrantKind:"doubles" as const,format:"single-elimination" as const})),
-    ...knockoutSingles.map(d=>({...d,entrantKind:"singles" as const,format:"single-elimination" as const})),
+    ...knockoutDoubles.map(d=>({...d,entrantKind:"doubles" as const})),
+    ...knockoutSingles.map(d=>({...d,entrantKind:"singles" as const})),
   ].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
 }
 
@@ -280,7 +281,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
   const publicFinal=publicState?.matches.filter(m=>m.stage==="knockout").at(-1);
   const tier=rankingEvent?.tiers?.[division];
   const roundPoints=tier?projectRoundPoints(state,tier):undefined;
-  return {venueDays:workspace?.revision?workspace.book.plans[0].days:[String(row.event_date)],entrantKind,...(standalone?{format:"single-elimination" as const}:{}),publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
+  return {venueDays:workspace?.revision?workspace.book.plans[0].days:[String(row.event_date)],entrantKind,...(standalone&&isStandaloneFormat(rules.format)?{format:rules.format}:{}),publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
     ...(roundPoints?{roundPoints}:{}),externalRoster:isExternal,hasOrganiserRoster:row.has_organiser_roster===1,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key)})):confirmed.flatMap(p=>{const entry=registeredEntrant(entrantKind,p);return entry?[entry]:[];}),
@@ -794,7 +795,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     state.pairs=pairs;
     if(standalone){
       if(command.confirmed!==true)return fail(422,"Confirm the seeded draw before locking.");
-      const draw=createStandaloneKnockout(pairs,command.seedOrder);
+      const draw=createStandaloneKnockout(pairs,command.seedOrder,run.format);
       if(!draw)return fail(422,"Provide each checked-in entrant exactly once, in seed order.");
       state.standaloneKnockout=draw;
       state.matches=knockoutMatches(state);
@@ -941,7 +942,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(previous){
       const reason=typeof command.reason==="string"?command.reason.trim():"";
       if(!reason||reason.length>300)return fail(422,"Give a correction reason of up to 300 characters.");
-      if(match.stage==="knockout"&&state.matches.some(m=>m.stage==="knockout"&&m.round>match.round&&(m.outcome||m.startedAt)))
+      if(match.stage==="knockout"&&!state.standaloneKnockout?.doubleElimination&&state.matches.some(m=>m.stage==="knockout"&&m.round>match.round&&(m.outcome||m.startedAt)))
         return fail(409,"A later knockout round has already started or been scored. This correction needs an official review.");
       action="correct";
       detail={match:match.id,previous,outcome,reason};
@@ -951,7 +952,18 @@ export async function changeRun(account:string,event:string,division:string,comm
     delete match.officialReport;delete match.officialNote;delete match.officialFlag;
     match.estimatedFinishAt=undefined;
     match.outcome=outcome;
-    if(match.stage==="knockout")state.matches=[...state.matches.filter(m=>m.stage!=="knockout"),...knockoutMatches(state)];
+    if(match.stage==="knockout"){
+      const next=knockoutMatches(state);
+      if(previous&&state.standaloneKnockout?.doubleElimination){
+        const byId=new Map(next.map(m=>[m.id,m]));
+        if(state.matches.some(m=>{
+          const after=byId.get(m.id);
+          return m.id!==match.id&&(m.startedAt||m.outcome||m.officialReport)&&
+            (!after||after.a!==m.a||after.b!==m.b);
+        }))return fail(409,"This changes a match that has already started or been scored. The correction needs an official review.");
+      }
+      state.matches=[...state.matches.filter(m=>m.stage!=="knockout"),...next];
+    }
   }else if(action==="publish"){
     if(!state.matches.length||state.pools&&!state.pools.knockout||state.matches.some(m=>!m.court||!m.outcome))return fail(422,"Record an outcome for every scheduled match before publishing.");
     if(run.revision===run.publishedRevision)return {ok:true as const,run};

@@ -1,3 +1,5 @@
+import { doubleEliminationPhases } from "@/lib/tournaments/double-elimination";
+import type { StandaloneFormat } from "@/lib/events/competition";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import {timeText} from "@/lib/scheduling/planner";
 import { matchForCourtProposal, type CourtProposal } from "@/lib/tournaments/court-proposal.ts";
@@ -39,8 +41,9 @@ import WorkspacePanel from "./workspace-panel";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { formatClock, lastSlotEnd, knockoutMatches, checkLiveKnockout, liveKnockoutQualifiers, livePoolTables, poolName, type LiveDrawMode } from "@/lib/tournaments/live-pools";
 
+const standaloneName=(format:StandaloneFormat)=>format==="double-elimination"?"Double elimination":"Single elimination";
 type Run=NonNullable<Awaited<ReturnType<typeof runWorkspace>>>;
-type Choice={id:string;name:string;started:boolean;published:boolean;entrantKind:"doubles"|"singles";format?:"single-elimination"};
+type Choice={id:string;name:string;started:boolean;published:boolean;entrantKind:"doubles"|"singles";format?:StandaloneFormat};
 const endpoint="/api/event-studio/run";
 const describe=(m:Match)=>!m.outcome?"Not scored":m.outcome.kind!=="walkover"?outcomeText(m.outcome):"Walkover to "+(m.outcome.winner==="a"?"side A":"side B");
 function RecordedWinner({match,pairs}:{match:Match;pairs:string[]}){
@@ -85,7 +88,7 @@ function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
       }}>{run.poolFormat?"Lock roster and create pools":"Lock roster and generate draw"}</button>
     </div>
     <p className="es-comp-help">{dirty?"Save your check-in changes first.":ids.length<run.minPairs?"At least "+run.minPairs+" checked-in "+entrants+" are needed.":
-      !run.registrationClosed?"The roster can be locked after the entry deadline.":run.activeOffers?"Wait for active waitlist offers to be claimed or expire.":run.poolFormat?"Entrants are placed in balanced pools. You can move them before scoring starts.":run.format?"This creates a single-elimination bracket. The highest seeds receive available byes.":"The draw is a single round robin, with no ranking-based seeding."}</p>
+      !run.registrationClosed?"The roster can be locked after the entry deadline.":run.activeOffers?"Wait for active waitlist offers to be claimed or expire.":run.poolFormat?"Entrants are placed in balanced pools. You can move them before scoring starts.":run.format?"This creates the "+standaloneName(run.format).toLowerCase()+" bracket. The highest seeds receive available byes.":"The draw is a single round robin, with no ranking-based seeding."}</p>
   </section>;
 }
 
@@ -232,7 +235,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
     {!connected&&<nav className="es-studio-sections" aria-label="Live division views">{tabs.map(([key,label])=><button type="button" className="es-section-tab" key={key} aria-pressed={view===key} onClick={()=>setView(key)}>{label}</button>)}</nav>}
     {view==="matches"&&<>
       {!connected&&currentMatch?<section className="es-run-card" aria-labelledby="es-score-heading"><h2 id="es-score-heading">{currentMatch.outcome?"Correct a score":"Enter score"}</h2>
-        <p>{currentMatch.pool===undefined?(currentMatch.stage==="knockout"?"Knockout":"Round robin"):poolName(currentMatch.pool)} · {currentMatch.time} · {currentMatch.court}</p>{score(currentMatch)}</section>:
+        <p>{currentMatch.pool===undefined?(currentMatch.bracketPhase??(currentMatch.stage==="knockout"?"Knockout":"Round robin")):poolName(currentMatch.pool)} · {currentMatch.time} · {currentMatch.court}</p>{score(currentMatch)}</section>:
       <div className={connected&&allPoolDone&&!pools?.knockout?"es-connected-milestone":undefined}><WorkspaceNext
         title={canPublish?"Results ready":allPoolDone&&!pools?.knockout?"Pool play complete":readyMatch?"Next score":matches.some(m=>!m.court&&!m.outcome)?"Assign courts":"Matches complete"}
         detail={canPublish?"Review the recorded scores before making results public.":allPoolDone&&!pools?.knockout?"Review who advances, then confirm the knockout draw.":
@@ -250,11 +253,11 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
         {complete>0&&<label className="es-run-toggle"><input type="checkbox" checked={showCompleted} onChange={e=>setShowCompleted(e.target.checked)}/>Show completed matches</label>}
         {!visible.length&&<p>No matches to show in this view.</p>}
         <ul className="es-run-matches">{visible.map(m=><li key={m.id}><div className="es-run-section-head"><div>
-          <p className="es-kicker">{m.pool!==undefined?poolName(m.pool):m.stage==="knockout"?"Knockout":"Round robin"} · Round {m.round}{m.time?" · "+(m.date?displayDate(m.date)+" · ":"")+m.time+" · "+m.court:""}</p>
+          <p className="es-kicker">{m.pool!==undefined?poolName(m.pool):m.bracketPhase??(m.stage==="knockout"?"Knockout":"Round robin")} · Round {m.round}{m.time?" · "+(m.date?displayDate(m.date)+" · ":"")+m.time+" · "+m.court:""}</p>
           <strong><PlayerLabel name={pairs[m.a]}/> vs <PlayerLabel name={pairs[m.b]}/></strong><RecordedWinner match={m} pairs={pairs}/>
           {m.officialReport&&<p>Score awaiting verification</p>}
           {m.officialFlag&&<p>{officialFlagLabel[m.officialFlag.kind]}</p>}</div>
-          {m.court&&(!m.outcome||m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":m.officialReport?"Review report":"Enter score"}</button>}
+          {m.court&&m.a>=0&&m.b>=0&&(!m.outcome||m.stage==="knockout"||!pools?.knockout)&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":m.officialReport?"Review report":"Enter score"}</button>}
         </div></li>)}</ul>
       </section>}
     </>}
@@ -315,7 +318,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
         const fixtures=matches.filter(m=>m.court===court).sort((a,b)=>(a.time??"").localeCompare(b.time??""));
         return <article className={"es-connected-court"+(proposal?.court===court?" es-connected-picked":"")} key={court}><h3>{court}</h3><ol>
         {fixtures.map(m=><li key={m.id} className="es-court-fixture">
-          <strong>{m.time} · {m.pool!==undefined?poolName(m.pool):m.stage==="knockout"?"Knockout":"Round robin"}</strong>
+          <strong>{m.time} · {m.pool!==undefined?poolName(m.pool):m.bracketPhase??(m.stage==="knockout"?"Knockout":"Round robin")}</strong>
           <p><PlayerLabel name={pairs[m.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[m.b]??"Earlier match winner"}/></p>
           {m.outcome&&<RecordedWinner match={m} pairs={pairs}/>}
           <div className="es-court-fixture-actions">
@@ -376,7 +379,7 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
       {!!complete&&<details><summary>Scoring and tie-breaks</summary><p>{run.state.matchFormats?"League points or match wins come first, then total point difference across all games. If still tied, use the recorded draw.":"League points or match wins come first. A two-way tie uses head-to-head. Larger ties use results between tied pairs."}</p></details>}
       {allPoolDone&&<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>Review draw</button>}
     </section>}
-    {view==="pools"&&connected&&run.format&&<WorkspaceNext title="Single-elimination division" detail="This division starts in a knockout bracket, with no pool stage." action={<button type="button" className="es-primary" onClick={()=>setView("knockout")}>Open knockout bracket</button>}/>}
+    {view==="pools"&&connected&&run.format&&<WorkspaceNext title={standaloneName(run.format)} detail="This division starts in a knockout bracket, with no pool stage." action={<button type="button" className="es-primary" onClick={()=>setView("knockout")}>Open knockout bracket</button>}/>}
     {view==="pools"&&connected&&!pools&&!run.format&&<section className="es-pool-board">
       <div><h2>One round-robin group</h2><p>This division plays in one group. There are no separate pools.</p></div>
       <RunStandings rows={standings(pairs.length,matches,run.state.scoring)} pairs={pairs} scoring={run.state.scoring}/>
@@ -393,9 +396,22 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
       {allPoolDone&&<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>{pools.knockout?"View official knockout":"Review qualifiers"}</button>}
       <details><summary>Scoring and tie-breaks</summary><p>{run.state.matchFormats?"Match wins or league points, then total point difference, then the recorded draw.":"Match wins or league points, then the legacy head-to-head and mini-table rules."} Walkovers add no score points.</p></details>
     </section>:<RunStandings rows={standings(pairs.length,matches,run.state.scoring)} pairs={pairs} scoring={run.state.scoring}/>)}
-    {view==="knockout"&&run.state.standaloneKnockout&&<section className="es-run-card"><h2>Single-elimination bracket</h2>
-      <DrawLadder slots={run.state.standaloneKnockout.seats.length} matches={buildMatchLadder(pairs,run.state.standaloneKnockout,knockout,true,{date:run.eventDate,timezone:run.timezone},m=>
-        m.court&&m.a>=0&&m.b>=0?<button type="button" className="es-secondary" onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":"Enter score"}</button>:undefined)}/>
+    {view==="knockout"&&run.state.standaloneKnockout&&<section className="es-run-card"><h2>{run.format==="double-elimination"?"Double-elimination bracket":"Single-elimination bracket"}</h2>
+      {run.format==="double-elimination"?<>
+        <p>Players or pairs move to the losers’ bracket after their first loss. A final reset is played if the winner of the losers’ bracket wins the grand final.</p>
+        {doubleEliminationPhases.map(phase=>{
+          const fixtures=knockout.filter(m=>m.bracketPhase===phase);
+          return fixtures.length>0&&<section key={phase}><h3>{phase}</h3>
+            <ul className="es-run-matches">{fixtures.map(m=><li key={m.id}>
+              <p className="es-kicker">Match {m.bracketNumber}{m.time?" · "+(m.date?displayDate(m.date)+" · ":"")+m.court+" · "+m.time:""}</p>
+              <strong>{m.a<0?"Awaiting earlier result":pairs[m.a]} vs {m.b<0?"Awaiting earlier result":pairs[m.b]}</strong>
+              {m.outcome&&<RecordedWinner match={m} pairs={pairs}/>}
+              {m.court&&m.a>=0&&m.b>=0&&<button type="button" className="es-secondary" onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":m.officialReport?"Review report":"Enter score"}</button>}
+            </li>)}</ul>
+          </section>;
+        })}
+      </>:<DrawLadder slots={run.state.standaloneKnockout.seats.length} matches={buildMatchLadder(pairs,run.state.standaloneKnockout,knockout,true,{date:run.eventDate,timezone:run.timezone},m=>
+        m.court&&m.a>=0&&m.b>=0?<button type="button" className="es-secondary" onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":"Enter score"}</button>:undefined)}/>}
       {!knockout.some(m=>m.startedAt||m.outcome)&&<RunSchedule busy={busy} scheduled={knockout.every(m=>m.time&&m.court)} send={send}
         stage="knockout" days={run.venueDays} eventDay={run.eventDate}/>}
     </section>}

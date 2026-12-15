@@ -27,7 +27,7 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     assert.deepEqual(await page.getByLabel("First division").locator("option").evaluateAll(options=>options.map(o=>o.value)),
       ["singles","mens-singles","womens-singles","doubles","mens-doubles","womens-doubles","mixed","team"]);
     assert.equal(await page.getByLabel("First division").inputValue(),"singles");
-    assert.deepEqual(await page.getByLabel("Draw format").locator("option").evaluateAll(options=>options.map(o=>o.value)),["round-robin","pools","single-elimination"]);
+    assert.deepEqual(await page.getByLabel("Draw format").locator("option").evaluateAll(options=>options.map(o=>o.value)),["round-robin","pools","single-elimination","double-elimination"]);
     await page.getByLabel("Tournament name").fill("Phone organiser pilot");
     await page.getByLabel("Date",{exact:true}).fill(new Date(Date.now()+6*86400000).toISOString().slice(0,10));
     await page.getByLabel("Venue",{exact:true}).fill("Fictional Phone Courts");

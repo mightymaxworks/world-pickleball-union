@@ -138,7 +138,7 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   await request("/events/"+event.slug,{status:404});
   const {data:{event:wrong}}=await create(draftWithWrongFormat);
   await request(studio,{cookie:host.cookie,status:422,body:{action:"publish",id:wrong.id,revision:wrong.revision}});
-  const {data:{event:badDraw}}=await create({...draft,divisions:[{...newDivision("womens-singles",randomUUID(),[]),format:"double-elimination"}]});
+  const {data:{event:badDraw}}=await create({...draft,divisions:[{...newDivision("womens-singles",randomUUID(),[]),format:"double-elimination",capacity:65}]});
   await request(studio,{cookie:host.cookie,status:422,body:{action:"publish",id:badDraw.id,revision:badDraw.revision}});
   const {data:{event:mens}}=await create({...draft,divisions:[{...newDivision("mens-singles",randomUUID(),[]),format:"round-robin"}]});
   await request(studio,{cookie:host.cookie,body:{action:"publish",id:mens.id,revision:mens.revision}});
@@ -158,6 +158,9 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   const bracket={...newDivision("singles",randomUUID(),[]),format:"single-elimination",capacity:8};
   const {data:{event:knockout}}=await create({...draft,title:"Managed Knockout Trial",divisions:[bracket]});
   await verifyManagedBracket({request,signIn,query,host,event:knockout,division:bracket});
+  const doubleBracket={...bracket,id:randomUUID(),format:"double-elimination"};
+  const {data:{event:doubleKnockout}}=await create({...draft,title:"Managed Double Elimination Trial",divisions:[doubleBracket]});
+  await verifyManagedBracket({request,signIn,query,host,event:doubleKnockout,division:doubleBracket});
   const team={...newDivision("team",randomUUID(),[]),format:"pools",name:"Managed Team Trial"};
   const {data:{event:teamEvent}}=await create({...draft,timezone:"UTC",title:"Managed Team Testing",divisions:[team]});
   const teamApi="/api/event-studio/private-team";

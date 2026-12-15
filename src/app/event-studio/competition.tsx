@@ -1,7 +1,7 @@
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { useState } from "react";
 import {
-  changeDoublesCategory, changeSinglesCategory, describeEntry, divisionKinds, doublesCategoryLabel, doublesKinds, drawFormats, isDoublesKind, isSinglesKind,
+  changeDoublesCategory, changeSinglesCategory, describeEntry, divisionKinds, doublesCategoryLabel, doublesKinds, drawFormats, isDoublesKind, isSinglesKind, isStandaloneFormat,
   MAX_DIVISION_CAPACITY, MAX_DIVISION_NAME, MAX_DIVISIONS,
   newDivision, nextDivisionName, planDivisions, rankingTracks, singlesCategoryLabel, singlesKinds, tracksFor, validMinimumAge,
   type Division, type DivisionKind, type DrawFormat, type RankingTrack,
@@ -87,7 +87,7 @@ export function divisionFormatPatch(division:Division,format:DrawFormat):Partial
 
 export function DivisionDrawFormat({division,onChange,standalone=false}:{division:Division;standalone?:boolean;onChange:(format:DrawFormat)=>void}) {
   return <label>Format<select aria-label="Format" value={division.format} onChange={e=>onChange(e.target.value as DrawFormat)}>
-    {Object.entries(drawFormats).map(([value,name])=><option key={value} value={value}>{name}{division.kind==="team"||value==="double-elimination"||value==="single-elimination"&&!standalone?" — rehearsal only":""}</option>)}
+    {Object.entries(drawFormats).map(([value,name])=><option key={value} value={value}>{name}{division.kind==="team"||isStandaloneFormat(value)&&!standalone?" — rehearsal only":""}</option>)}
   </select></label>;
 }
 
