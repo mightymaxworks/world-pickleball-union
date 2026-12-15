@@ -163,9 +163,16 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
         await page.getByLabel("View",{exact:true}).selectOption("draw");
         await page.getByRole("button",{name:"Edit groups",exact:true}).press("Enter");
         const panel=page.getByRole("dialog",{name:"Edit groups",exact:true});
+        const poolA=panel.getByRole("region",{name:"Pool A",exact:true});
+        await poolA.getByRole("button",{name:/^Move /}).first().click();
+        await panel.getByText("Swap to keep both pools within their size limits.",{exact:true}).waitFor();
+        assert.equal(await panel.getByRole("button",{name:"Move to Pool B",exact:true}).isEnabled(),false);
+        await panel.getByLabel("Swap with").selectOption({index:1});
+        await panel.getByRole("button",{name:"Swap places",exact:true}).click();
+        await panel.getByRole("status").filter({hasText:/swapped pools/}).waitFor();
         await panel.getByLabel("Number of pools").selectOption("1");
         await panel.getByRole("status").filter({hasText:/Preview\s*4/}).waitFor();
-        assert.equal(await panel.getByLabel(/^Pool for /).first().isVisible(),false);
+        assert.equal(await panel.getByRole("button",{name:/^Move /}).count(),0);
         await panel.locator("summary").filter({hasText:"Points and countback"}).click();
         await panel.getByLabel("Points for a win").selectOption("4");
         await panel.getByLabel("Points for a loss").selectOption("1");
