@@ -89,11 +89,11 @@ Use a new unlisted event. In singles or doubles, open competition settings and f
 
 ## Edit groups after generating the draw
 
-1. Use a fresh test event and generate the draw without scoring. To change the competition, use **Live → Draw → Pools → Edit groups**. In a team division, use **Live → Draw → Edit groups**.
-2. Change the count and compare **Current groups** with **Preview**. In **Pool assignments**, choose **Move** beside a name, select the destination, and choose **Move to Pool B** or pick a name and choose **Swap places**. In a two-entry pool, verify that swapping stays available. Open **Points and countback** to choose four points for a win, one for a loss, and **Head-to-head first**. Check that the example shows nine points for two wins and one loss.
-3. Check the booking impact and apply once. Refresh the draw and reopen the editor to verify both the pool count and points rule were saved. Matches with the same opponents keep their court and existing setup. If a match is already in play, try separating its opponents into different pools. The editor should block that move.
-4. Save the first point from the referee desk or a completed match score from Event Studio. Reopen Draw. The group edit control is replaced by **Groups locked · scores have been saved**. Undoing a point on the scoreboard does not reopen the draw.
-5. In **Rehearse**, start a pools + knockout rehearsal with 13 entries. In **Draw**, open **Edit groups**, choose four pools, and check the 4–3–3–3 preview. Set the points in the same panel and apply once. Check that the fourth pool appears and that reopening the editor shows the new rules. **Prepare** uses this same editor when the private draw planner is open. Private edits are scoped to the current preview, and the competition rules are saved from Live.
+1. Create a fresh unlisted test event with 13 entries and a pools or pools + knockout division. Generate the draw without scoring. Open **Live → Draw → Pools**. For teams, open **Live → Draw**. Check that every name appears on the same page.
+2. Set **Number of pools** to four. The cards show the proposed assignments and sizes 3, 3, 3, and 4 in some order. Choose **Move** beside a name, choose a destination, then choose **Move to Pool B** or pick another name and choose **Swap places**. Check that the names update immediately. A two-entry pool allows a swap.
+3. Optionally open **Points and countback** to choose four points for a win, one for a loss, and **Head-to-head first**. Review the matchup and booking impact, then click **Save draw changes** once. Refresh and verify the pool count, assignments, and rules. Matches with the same opponents keep their existing setup.
+4. If a match is already in play, try separating its opponents. The save is blocked. Save the first point from the referee desk or a match score from Event Studio. Draw still shows assignments and standings with **Groups locked · scores have been saved**.
+5. **Prepare** and **Rehearse** show the same inline editor in the private draw planner. A save there affects the current private preview. Save the actual competition draw in **Live**.
 
 ## Starting scores in Open Doubles
 

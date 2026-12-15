@@ -103,8 +103,8 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:false});
 }
 
-export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1,base}){
-  const division={...newDivision(category,randomUUID(),[]),format:"round-robin",capacity:8};
+export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1,base,inlineTrial=false}){
+  const division={...newDivision(category,randomUUID(),[]),format:"round-robin",capacity:inlineTrial?13:8};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
   if(!managed)globalThis[Symbol.for("__cloudflare-context__")].env.WPU_HOST_ACCEPTANCE_EVENT_ID=event.id;
   await request("/api/event-studio",{cookie:host.cookie,body:{action:"publish",id:event.id,revision:updated.revision}});
@@ -127,7 +127,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   const choices=(await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,view:"desk"}),{cookie:host.cookie})).data.divisions;
   assert.ok(choices.some(c=>c.id===division.id&&c.entrantKind==="singles"));
   let firstPlayer;
-  for(const n of poolCount===2?[1,2,3,4]:[1,2,3]){
+  for(const n of Array.from({length:inlineTrial?13:poolCount===2?4:3},(_,i)=>i+1)){
     const {cookie}=await signIn("host-entrant-"+n,"Test Entrant "+n,category==="womens-singles"?65+(n-1)*2:64+n);
     firstPlayer??=cookie;
     const entry={event:event.slug,division:division.id};
@@ -149,6 +149,52 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   }
   await act("check-in",{ids:run.candidates.map(c=>c.id)});
   await act("lock",{poolCount});
+  if(inlineTrial){
+    const {chromium}=await import("playwright");
+    const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+    try{
+      const page=await browser.newPage({viewport:{width:390,height:850}});
+      const split=host.cookie.indexOf("=");
+      await page.context().addCookies([{url:"https://localhost",name:host.cookie.slice(0,split),value:host.cookie.slice(split+1),secure:true,httpOnly:true}]);
+      const commands=[];
+      page.on("request",req=>{
+        if(req.method()==="POST"&&new URL(req.url()).pathname===runApi)commands.push(req.postDataJSON());
+      });
+      const openDraw=async()=>{
+        await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"}));
+        await page.getByLabel("View",{exact:true}).selectOption("draw");
+      };
+      await openDraw();
+      const board=page.getByRole("region",{name:"Pool assignments"});
+      const pool=(name)=>board.getByRole("region",{name:"Pool "+name,exact:true});
+      const names=group=>pool(group).getByRole("listitem").count();
+      await pool("D").waitFor();
+      assert.equal(await page.getByRole("button",{name:/^(Refresh division data|Reload division)$/}).count(),0);
+      assert.deepEqual((await Promise.all(["A","B","C","D"].map(names))).sort(),[3,3,3,4]);
+      const source=pool("A").getByRole("button",{name:/^Move /}).first();
+      const moved=await source.getAttribute("aria-label");
+      await source.click();
+      await board.getByRole("button",{name:"Move to Pool B",exact:true}).click();
+      const inB=pool("B").getByRole("button",{name:moved,exact:true});
+      await inB.click();
+      await board.getByLabel("Destination pool").selectOption({label:"Pool C"});
+      const swapped=await pool("C").getByRole("button",{name:/^Move /}).first().getAttribute("aria-label");
+      await board.getByLabel("Swap with").selectOption({label:swapped.slice(5)});
+      await board.getByRole("button",{name:"Swap places",exact:true}).click();
+      await pool("B").getByRole("button",{name:swapped,exact:true}).waitFor();
+      assert.equal(commands.length,0);
+      await board.getByRole("button",{name:"Save draw changes",exact:true}).click();
+      await page.getByRole("status").filter({hasText:"Groups updated."}).waitFor();
+      assert.deepEqual(commands.map(command=>command.action),["edit-groups"]);
+      await openDraw();
+      await pool("C").getByRole("button",{name:moved,exact:true}).waitFor();
+      await pool("B").getByRole("button",{name:swapped,exact:true}).waitFor();
+      assert.equal(await board.getByRole("listitem").count(),13);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      console.log("Live Draw: all 13 entries visible across four pools, move and swap saved in one request and verified after reload.");
+    }finally{await browser.close();}
+    return;
+  }
   if(managed)assert.equal((await guidance()).missingCourts,poolCount===2?2:3);
   if(poolCount===2){
     assert.deepEqual(run.state.pools.groups.map(pool=>pool.length),[2,2]);
@@ -161,8 +207,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
         await page.context().addCookies([{url:"https://localhost",name:host.cookie.slice(0,split),value:host.cookie.slice(split+1),secure:true,httpOnly:true}]);
         await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"}));
         await page.getByLabel("View",{exact:true}).selectOption("draw");
-        await page.getByRole("button",{name:"Edit groups",exact:true}).press("Enter");
-        const panel=page.getByRole("dialog",{name:"Edit groups",exact:true});
+        const panel=page.getByRole("region",{name:"Pool assignments",exact:true});
         const poolA=panel.getByRole("region",{name:"Pool A",exact:true});
         await poolA.getByRole("button",{name:/^Move /}).first().click();
         await panel.getByText("Swap to keep both pools within their size limits.",{exact:true}).waitFor();
@@ -171,7 +216,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
         await panel.getByRole("button",{name:"Swap places",exact:true}).click();
         await panel.getByRole("status").filter({hasText:/swapped pools/}).waitFor();
         await panel.getByLabel("Number of pools").selectOption("1");
-        await panel.getByRole("status").filter({hasText:/Preview\s*4/}).waitFor();
+        await panel.getByRole("status").filter({hasText:/Preview · 4/}).waitFor();
         assert.equal(await panel.getByRole("button",{name:/^Move /}).count(),0);
         await panel.locator("summary").filter({hasText:"Points and countback"}).click();
         await panel.getByLabel("Points for a win").selectOption("4");
@@ -179,12 +224,12 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
         await panel.getByLabel("When pool points are tied").selectOption("head-to-head");
         await panel.getByText("9 pool points",{exact:true}).waitFor();
         await panel.getByText("A places first on head-to-head.",{exact:true}).waitFor();
-        assert.equal(await panel.getByRole("button",{name:"Apply changes",exact:true}).isEnabled(),true);
+        assert.equal(await panel.getByRole("button",{name:"Save draw changes",exact:true}).isEnabled(),true);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
         const unmodified=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
         assert.equal(unmodified.state.pools.groups.length,2);
-        await panel.getByRole("button",{name:"Apply changes",exact:true}).click();
-        await panel.waitFor({state:"detached"});
+        await panel.getByRole("button",{name:"Save draw changes",exact:true}).click();
+        await page.getByRole("status").filter({hasText:"Groups updated."}).waitFor();
         run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
       }finally{await browser.close();}
     }else{
