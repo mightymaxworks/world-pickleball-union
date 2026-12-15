@@ -831,7 +831,10 @@ export async function changeRun(account:string,event:string,division:string,comm
     }else if(run.poolFormat||typeof poolCount==="number"&&poolCount>1){
       state.pools=startLivePools(pairs.length,crypto.randomUUID(),command.advance===1?1:2,typeof poolCount==="number"?poolCount:undefined,!run.poolFormat);
       state.matches=poolMatches(state.pools.groups);
-    }else state.matches=circleDraw(pairs.length);
+    }else{
+      state.matches=circleDraw(pairs.length);
+      if(state.scoring?.countback)state.scoringSeed=crypto.randomUUID();
+    }
     lockIds=pairs.map(p=>p.id);
     detail={pairs:lockIds,matches:state.matches.length,...(state.standaloneKnockout?{draw:state.standaloneKnockout}:{}),...(state.pools?{poolSeed:state.pools.seed,pools:state.pools.groups,advance:state.pools.advance}:{})};
   }else if(action==="move-pool"){

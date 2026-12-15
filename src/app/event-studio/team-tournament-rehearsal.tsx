@@ -3,6 +3,7 @@ import type { View } from "@/lib/events/workspace";
 import { fixtureResult, manshiRules, type Rules } from "@/lib/team-events/fixture";
 import { advanceTournament, competitionPools, currentStage, defaultTeamFormat, defaultTeamPoolCount, defaultTeamNames, fixtureLocked, teamFormatDetail, knockoutBracket, newTournament, newSeededTournament, practiceSeedOrder, poolNames, pools, pointsPerPoolWin, stageLabels, replaceFixture, simulateStage,
   stageReady, standings, teamFixtureCount, teamFormats, tournamentWinner, nextTeamRound, type TeamPoolCount, type TeamFormat, type Stage, type TournamentFixture } from "@/lib/team-events/tournament";
+import {CountbackSummary} from "./pool-scoring-settings";
 import DrawLadder from "./draw-ladder";
 import PlayerLabel from "./player-label";
 import { TeamFixtureWorkspace } from "./team-rehearsal";
@@ -12,9 +13,9 @@ const score=(fixture:TournamentFixture)=>{
   return complete?wins.a+"–"+wins.b+(fixture.state.verified?" · Verified":" · Awaiting verification"):"";
 };
 
-export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,names,poolCount=defaultTeamPoolCount(format),view,onView,onExit}:{rules?:Rules;format?:TeamFormat;names?:string[];poolCount?:TeamPoolCount;view:View;onView:(v:View)=>void;onExit:()=>void}) {
+export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,names,poolCount=defaultTeamPoolCount(format),scoring,view,onView,onExit}:{rules?:Rules;format?:TeamFormat;names?:string[];poolCount?:TeamPoolCount;scoring?:import("@/lib/tournaments/league").LeagueScoring;view:View;onView:(v:View)=>void;onExit:()=>void}) {
   const [event,setEvent]=useState(()=>!names||(poolCount===defaultTeamPoolCount(format)&&names.length===6&&names.every((name,i)=>name===defaultTeamNames[i]))?
-    newTournament(pools,rules,format):newSeededTournament(practiceSeedOrder(names,rules??manshiRules()),rules??manshiRules(),format,poolCount));
+    {...newTournament(pools,rules,format),...(scoring?{scoring}:{})}:newSeededTournament(practiceSeedOrder(names,rules??manshiRules()),rules??manshiRules(),format,poolCount,scoring));
   const [selected,setSelected]=useState<string>();
   const [notice,setNotice]=useState("");
   const stage=currentStage(event), winner=tournamentWinner(event), finished=!!winner||!!event.groupedRoundRobin&&stageReady(event,"pool");
@@ -84,7 +85,8 @@ export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,
     </section>}
     {(view==="draw"||view==="groups")&&<section aria-label="Team tournament draw">
       <h2>Tournament draw</h2>
-      {groupKeys.length>0&&<p>Only verified fixtures count. A fixture win earns {pointsPerPoolWin} points and a loss earns 0. Teams tied on points are ranked by match difference, then point difference, then rehearsal seed.</p>}
+      {groupKeys.length>0&&<p>Only verified fixtures count. A tie win earns {scoring?.win??pointsPerPoolWin} points and a loss earns {scoring?.loss??0}.</p>}
+      {scoring?.countback?<CountbackSummary scoring={scoring} team/>:groupKeys.length>0&&<p>Tied teams are ordered by match-line difference, then point difference, then rehearsal seed.</p>}
       {stageActions}
       <div className="es-team-grid">{groupKeys.map(pool=><section className="es-connected-surface" key={pool}>
         <h3>{roundRobin&&!event.groupedRoundRobin?"Standings":"Pool "+pool}</h3>

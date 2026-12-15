@@ -6,6 +6,8 @@ import {nextTeamRound,stageLabels,teamFormats} from "@/lib/team-events/tournamen
 import {outcomeText,outcomeWinner} from "@/lib/tournaments/round-robin";
 import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
+import {CountbackSummary} from "./pool-scoring-settings";
+import {poolPointsRule} from "@/lib/tournaments/league";
 import DrawLadder from "./draw-ladder";
 import ScoreEditor from "./score-editor";
 
@@ -141,6 +143,7 @@ export default function PrivateTeamDesk({event,run,busy,send,resultsOnly=false,o
       {!!previous.length&&<details><summary>Previous rounds</summary>
         <ul className="es-team-list">{previous.map(f=><li key={f.id}><button type="button" className="es-secondary" onClick={()=>setSelection(f.id)}>{f.teams.join(" vs ")}</button></li>)}</ul>
       </details>}
+      {run.standings&&run.scoring&&<><p>{poolPointsRule(run.scoring)}.</p><CountbackSummary scoring={run.scoring} team/></>}
       {run.standings&&Object.entries(run.standings).map(([pool,standings])=><section className="es-connected-surface" key={pool}>
         <h4>{run.format==="round-robin"?"Standings":"Pool "+pool}</h4>
         <table className="es-team-standings"><thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Points</th></tr></thead>

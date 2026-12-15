@@ -620,3 +620,7 @@
 
 .wpu-next-match { border-inline-start: .3rem solid #537400; margin-block: 1rem; padding: 1rem; overflow-wrap: anywhere; }
 .wpu-next-match > p { margin-block: .45rem; }
+
+.es-pool-rule-preview { padding: 0.85rem 1rem; border: 1px solid #cdd8e6; border-radius: 0.75rem; background: #f4f7fc; color: #142d51; }
+.es-pool-rule-preview > p { margin: 0.45rem 0; }
+.es-pool-rule-preview ol { margin: 0.25rem 0 0.5rem; padding-inline-start: 1.3rem; list-style: decimal; }

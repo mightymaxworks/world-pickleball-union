@@ -79,6 +79,14 @@ Use a fresh, free, unlisted managed test event with one team division. Keep exis
 5. For a standard singles or doubles **Pools + knockout** division, use **Draw → Check-in → Number of pools** before **Lock roster and create pools**. Check the size preview and choose how many entrants advance from each pool. With 13 entries, the suggested three pools can be overridden with four.
 6. For pools-only play, choose **Round robin**, then choose the group count in the same check-in or team setup control. One pool is the default. Complete every pool, publish the pool standings and sign off. Check that the flow offers no knockout round and that public results show separate standings.
 
+## Configure points and countback
+
+Use a new unlisted event. In singles or doubles, open competition settings and find **Points and ties**. In round robin, choose **Pool points** under **Rank by** to show those controls. For teams, open **Team event setup → Change team rules**.
+
+1. Choose four points for a win and one for a loss. Check that the worked example shows nine points for two wins and one loss.
+2. Switch between **Head-to-head first** and **Overall point difference first**. Check the tie example changes the winner and the ordered rules explain how any remaining tie is resolved.
+3. Save and reopen the settings. For a standard division, publish the setup before opening registration. For teams, lock the draw after reviewing the saved rules. Compare the standings and qualifiers with the chosen countback after every pool match is verified. Check the published results show the same rule. Use a fresh event for any comparison requiring a different policy.
+
 ## Starting scores in Open Doubles
 
 Create a managed **Open Doubles → Round robin** test. Under division settings, enable starting-score handicaps. For the women’s pair versus men’s pair matchup, give the women’s pair three points and set the target to 15. Enter three pairs covering women’s, men’s and mixed pair categories. Check in, lock, schedule, rehearse and confirm Go Live. On the assigned referee’s **My matches** page, start the handicapped game and confirm the women’s pair starts at 3, the first server starts on the right, and a game ends at 15 with a two-point lead. The head start repeats in each game of a series. Verify and publish results, then compare the result page and export before sign-off. This test does not award ranking points.

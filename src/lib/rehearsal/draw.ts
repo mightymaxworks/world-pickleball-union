@@ -173,7 +173,7 @@ export function standings(group:Group,results:Map<string,Result>):Standing[] {
   });
   return leagueStandings([...group.entries].sort((a,b)=>a.seed-b.seed),matches,{
     scoring:group.scoring,totalPointTieBreak:group.totalPointTieBreak,complete:matches.length===group.games.length,fallback:"seed",resolveProvisional:true,
-    lot:group.tieLot?lotOrder(group.entries.map(r=>r.id),group.tieLot):undefined,
+    lot:group.tieLot||group.scoring?.countback?lotOrder(group.entries.map(r=>r.id),group.tieLot??group.id):undefined,
   });
 }
 export const eligibleStandings=(group:Group,results:Map<string,Result>)=>standings(group,results).filter(r=>r.entry.id!==group.ineligible);

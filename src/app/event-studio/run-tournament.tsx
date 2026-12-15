@@ -12,6 +12,7 @@ import TimeSelect from "./time-select";
 import { useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { GuidedStudioContext } from "./connected-workspace";
+import {CountbackSummary} from "./pool-scoring-settings";
 import CourtAdvisory from "./court-advisory";
 import CourtTimeline from "./court-timeline";
 import CourtDelayPanel, {type DelayResult, type DelayReview} from "./court-delay-panel";
@@ -389,13 +390,13 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
           onCourtImpact?.(impact);onSaved?.();
         })} inline/>
       </WorkspacePanel>}
-      {!!complete&&<details><summary>Scoring and tie-breaks</summary><p>{run.state.matchFormats?"League points or match wins come first, then total point difference across all games. If still tied, use the recorded draw.":"League points or match wins come first. A two-way tie uses head-to-head. Larger ties use results between tied pairs."}</p></details>}
+      {!!complete&&<details><summary>Scoring and tie-breaks</summary>{run.state.scoring?.countback?<CountbackSummary scoring={run.state.scoring}/>:<p>{run.state.matchFormats?"League points or match wins come first, then total point difference across all games. If still tied, use the recorded draw.":"League points or match wins come first. A two-way tie uses head-to-head. Larger ties use results between tied pairs."}</p>}</details>}
       {poolKnockout&&allPoolDone&&<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>Review draw</button>}
     </section>}
     {view==="pools"&&connected&&run.format&&<WorkspaceNext title={standaloneName(run.format)} detail="This division starts in a knockout bracket, with no pool stage." action={<button type="button" className="es-primary" onClick={()=>setView("knockout")}>Open knockout bracket</button>}/>}
     {view==="pools"&&connected&&!pools&&!run.format&&<section className="es-pool-board">
       <div><h2>One round-robin group</h2><p>This division plays in one group. There are no separate pools.</p></div>
-      <RunStandings rows={standings(pairs.length,matches,run.state.scoring)} pairs={pairs} scoring={run.state.scoring}/>
+      <RunStandings rows={standings(pairs.length,matches,run.state.scoring,run.state.scoringSeed)} pairs={pairs} scoring={run.state.scoring}/>
     </section>}
     {view==="pools"&&!connected&&(pools&&table?<section className="es-run-card">
       <div className="es-run-section-head"><h2>Pool standings</h2><label>Choose a pool<select value={pool} onChange={e=>{setPool(Number(e.target.value));setMove(null);}}>
@@ -407,8 +408,8 @@ function DrawWorkspace({run,eventId,rankingPreview,busy,send,controlledView,onVi
         action={!complete?row=><button className="es-secondary" aria-label={"Move "+row.entry.name} onClick={()=>setMove({pair:row.entry.pair,from:pool})}>Move</button>:undefined}/>
       {!complete&&move&&<MoveLivePair key={move.pair} run={run} pair={move.pair} from={move.from} busy={busy} onCancel={()=>setMove(null)} send={send}/>}
       {poolKnockout&&allPoolDone&&<button className="es-primary" onClick={()=>{setView("knockout");setReview(true);}}>{pools.knockout?"View official knockout":"Review qualifiers"}</button>}
-      <details><summary>Scoring and tie-breaks</summary><p>{run.state.matchFormats?"Match wins or league points, then total point difference, then the recorded draw.":"Match wins or league points, then the legacy head-to-head and mini-table rules."} Walkovers add no score points.</p></details>
-    </section>:<RunStandings rows={standings(pairs.length,matches,run.state.scoring)} pairs={pairs} scoring={run.state.scoring}/>)}
+      <details><summary>Scoring and tie-breaks</summary>{run.state.scoring?.countback?<CountbackSummary scoring={run.state.scoring}/>:<p>{run.state.matchFormats?"Match wins or league points, then total point difference, then the recorded draw.":"Match wins or league points, then the legacy head-to-head and mini-table rules."} Walkovers add no score points.</p>}</details>
+    </section>:<RunStandings rows={standings(pairs.length,matches,run.state.scoring,run.state.scoringSeed)} pairs={pairs} scoring={run.state.scoring}/>)}
     {view==="knockout"&&run.state.standaloneKnockout&&<section className="es-run-card"><h2>{run.format==="double-elimination"?"Double-elimination bracket":"Single-elimination bracket"}</h2>
       {run.format==="double-elimination"?<>
         <p>Players or pairs move to the losers’ bracket after their first loss. A final reset is played if the winner of the losers’ bracket wins the grand final.</p>

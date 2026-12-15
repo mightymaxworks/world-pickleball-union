@@ -1,4 +1,6 @@
 import { outcomePoints } from "../tournaments/round-robin.ts";
+import { leagueStandings, poolPoints, type LeagueScoring } from "../tournaments/league.ts";
+import { lotOrder } from "../rehearsal/pool-draw.ts";
 import { assignCourts, fixtureResult, lockLineups, manshiRules, newFixture, practicePlayers, simulateFixture, submitLineup,
   suggestLineup, teams, verifyFixture, type FixtureSide, type FixtureState, type Rules, type Team } from "./fixture.ts";
 
@@ -47,7 +49,7 @@ export const pools: Readonly<Record<typeof poolNames[number],readonly FixtureSid
 export type TournamentFixture = { id:string; stage:Stage; label:string; pool?:Pool; practiceWinner:Team; state:FixtureState };
 type BracketOrigin={seed?:number;from?:string;qualifier?:{pool:Pool;place:1|2}};
 type BracketNode={id:string;label:string;stage:Stage;origins:[BracketOrigin,BracketOrigin]};
-export type Tournament = { seedOrder?:readonly FixtureSide[]; groupedRoundRobin?:true; plan?:BracketNode[]; rules?:Rules; format?:TeamFormat; groups:Readonly<Record<"A"|"B",readonly FixtureSide[]>&Partial<Record<"C"|"D",readonly FixtureSide[]>>>; fixtures:TournamentFixture[] };
+export type Tournament = { seedOrder?:readonly FixtureSide[]; groupedRoundRobin?:true; plan?:BracketNode[]; rules?:Rules; scoring?:LeagueScoring; format?:TeamFormat; groups:Readonly<Record<"A"|"B",readonly FixtureSide[]>&Partial<Record<"C"|"D",readonly FixtureSide[]>>>; fixtures:TournamentFixture[] };
 function fixture(id:string,stage:Stage,label:string,a:FixtureSide,b:FixtureSide,practiceWinner:Team="a",pool?:Pool,rules?:Rules):TournamentFixture{
   return {id,stage,label,pool,practiceWinner,state:newFixture(rules,{a,b})};
 }
@@ -124,7 +126,7 @@ function addBracketStage(t:Tournament,nodes:BracketNode[]):Tournament{
   if(fixtures.some(f=>!f))return t;
   return {...t,fixtures:[...t.fixtures,...fixtures.filter(f=>f!==null)]};
 }
-export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules,format:TeamFormat,count:TeamPoolCount=defaultTeamPoolCount(format)):Tournament{
+export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules,format:TeamFormat,count:TeamPoolCount=defaultTeamPoolCount(format),scoring?:LeagueScoring):Tournament{
   const issue=teamFieldIssue(seedOrder.map(team=>team.name),format);
   if(issue)throw Error(issue);
   if(format!=="single-elimination"&&count===4){
@@ -138,20 +140,20 @@ export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules
       const [winner,runnerUp]=qualifiers[i];
       return {...node,origins:[{qualifier:{pool:winner,place:1}},{qualifier:{pool:runnerUp,place:2}}]};
     });
-    return {seedOrder,rules,format,groups,...(format==="round-robin"?{groupedRoundRobin:true}:{plan}),
+    return {seedOrder,rules,format,groups,...(scoring?{scoring}:{}),...(format==="round-robin"?{groupedRoundRobin:true}:{plan}),
       fixtures:fourPoolNames.flatMap(pool=>roundRobin(groups[pool],pool,pool,"Pool "+pool+" · ",rules))};
   }
   const groups={A:seedOrder.filter((_,i)=>i%4===0||i%4===3),B:seedOrder.filter((_,i)=>i%4===1||i%4===2)};
   if(format==="round-robin"&&count===2){
     if(seedOrder.length<4)throw Error("Two pools need at least four teams.");
-    return {seedOrder,rules,format,groups,groupedRoundRobin:true,fixtures:poolNames.flatMap(pool=>roundRobin(groups[pool],pool,pool,"Pool "+pool+" · ",rules))};
+    return {seedOrder,rules,format,groups,groupedRoundRobin:true,...(scoring?{scoring}:{}),fixtures:poolNames.flatMap(pool=>roundRobin(groups[pool],pool,pool,"Pool "+pool+" · ",rules))};
   }
   // Preserve match IDs, order and correction semantics for the original pilot preset.
   if(seedOrder.length===6&&seedOrder.every((team,i)=>team.name===defaultTeamNames[i])){
     const preset={A:[seedOrder[0],seedOrder[3],seedOrder[4]],B:[seedOrder[1],seedOrder[2],seedOrder[5]]};
-    return newTournament(preset,rules,format);
+    return {...newTournament(preset,rules,format),...(scoring?{scoring}:{})};
   }
-  const t:Tournament={seedOrder,groups,rules,format,fixtures:[]};
+  const t:Tournament={seedOrder,groups,rules,format,...(scoring?{scoring}:{}),fixtures:[]};
   if(format==="single-elimination"){
     t.plan=makeBracket(seedOrder.length);
     return addBracketStage(t,t.plan.filter(n=>n.stage===t.plan![0].stage));
@@ -188,17 +190,30 @@ export function fixtureWinner(state:FixtureState):FixtureSide|undefined {
 
 export function standings(t:Tournament,pool:Pool) {
   const rows=(t.format==="round-robin"&&!t.groupedRoundRobin?pool==="A"?t.seedOrder??seeded(t.groups):[]:t.groups[pool]??[]).map((team,index)=>({team,seed:t.seedOrder?t.seedOrder.findIndex(candidate=>candidate.name===team.name)+1:index+1,played:0,wins:0,points:0,matchDiff:0,pointDiff:0}));
-  for(const {state} of t.fixtures.filter(f=>f.pool===pool)){
+  const fixtures=t.fixtures.filter(f=>f.pool===pool);
+  const matches=[];
+  for(const {state} of fixtures){
     const winner=fixtureWinner(state);
     if(!winner)continue;
     const a=rows.find(row=>row.team.name===state.sides.a.name)!,b=rows.find(row=>row.team.name===state.sides.b.name)!;
     const wins=fixtureResult(state).wins;
     a.played++;b.played++;
     const row=winner.name===a.team.name?a:b;
-    row.wins++;row.points+=pointsPerPoolWin;
+    row.wins++;
     a.matchDiff+=wins.a-wins.b;b.matchDiff+=wins.b-wins.a;
-    const margin=Object.values(state.scores).reduce((sum,score)=>{const [x,y]=outcomePoints(score);return sum+x-y;},0);
+    const scores=Object.values(state.scores);
+    if(t.scoring?.countback&&state.decider)scores.push(state.decider);
+    const [pointsA,pointsB]=scores.reduce(([x,y],score)=>{const [a,b]=outcomePoints(score);return [x+a,y+b];},[0,0]);
+    const margin=pointsA-pointsB;
     a.pointDiff+=margin;b.pointDiff-=margin;
+    matches.push({a:a.team.name,b:b.team.name,winner:winner.name,pointsA,pointsB});
+  }
+  for(const row of rows)row.points=t.scoring?poolPoints({...row,losses:row.played-row.wins},t.scoring):row.wins*pointsPerPoolWin;
+  if(t.scoring?.countback){
+    const entries=rows.map(row=>({...row,id:row.team.name}));
+    const seed=JSON.stringify((t.seedOrder??seeded(t.groups)).map(team=>team?.name));
+    return leagueStandings(entries,matches,{scoring:t.scoring,complete:fixtures.length>0&&matches.length===fixtures.length,
+      lot:lotOrder(entries.map(e=>e.id),seed+":"+pool)}).map(({entry,place,reason})=>({...entry,place,reason}));
   }
   return rows.sort((a,b)=>b.points-a.points||b.matchDiff-a.matchDiff||b.pointDiff-a.pointDiff||a.seed-b.seed);
 }

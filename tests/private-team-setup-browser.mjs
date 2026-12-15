@@ -54,10 +54,18 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
       await setup.getByRole("textbox",{name:"Seed "+i,exact:true}).fill("Fictional Team "+i);
     }
     await setup.getByLabel("Number of pools").selectOption("4");
+    await setup.getByLabel("Points for a win").selectOption("4");
+    await setup.getByLabel("Points for a loss").selectOption("1");
+    await setup.getByLabel("When pool points are tied").selectOption("head-to-head");
+    await setup.getByText("9 pool points",{exact:true}).waitFor();
+    await setup.getByText("A places first on head-to-head.",{exact:true}).waitFor();
+    await setup.getByLabel("When pool points are tied").selectOption("overall-points");
+    await setup.getByText("B places first on overall point difference.",{exact:true}).waitFor();
     await setup.getByRole("button",{name:"Save private team rules",exact:true}).click();
     await setup.getByText(/4 pools of 4, 3, 3, 3/).waitFor();
     await page.reload();
     await setup.getByText(/4 pools of 4, 3, 3, 3/).waitFor();
+    await setup.getByText("Overall point difference first",{exact:true}).waitFor();
     await setup.getByRole("button",{name:"Rehearse these rules",exact:true}).click();
     const practice=page.getByRole("region",{name:"Team tournament rehearsal"});
     await practice.getByRole("button",{name:"Open tournament draw",exact:true}).click();
