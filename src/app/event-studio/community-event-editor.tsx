@@ -43,7 +43,6 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
   const label=communityTypes[kind];
   const destinationName=destination==="registration"?"Registration":destination==="programme"?"Programme":"Event page";
 
-  useEffect(()=>{setOrigin(window.location.origin);},[]);
   useEffect(()=>{
     if(!published||step!=="Share"||!url)return;
     let active=true;
@@ -62,6 +61,13 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
     }).catch(()=>{if(!abort.signal.aborted)setError("Couldn’t load the latest registration and attendance.");});
     return ()=>abort.abort();
   },[published,saved,step]);
+
+  function openStep(value:Step) {
+    setError("");
+    setNotice("");
+    if(value==="Share")setOrigin(window.location.origin);
+    setStep(value);
+  }
 
   function field<K extends keyof EventDraft>(key:K,value:EventDraft[K]) {
     setDraft(current=>({...current,[key]:value}));
@@ -132,7 +138,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
     <h1>{draft.title||"Set up a "+label.toLowerCase()}</h1>
     <p role="status">{notice||(published?(dirty?"Page published · unsaved edits":saved?.publishedRevision!==saved?.revision?"Page published · draft changes":"Page published"):"Private draft")}</p>
     {error&&<p className="es-error" role="alert">{error}</p>}
-    <nav aria-label="Event setup" className="es-actions">{steps.map(value=><button className="es-secondary" type="button" aria-current={step===value?"step":undefined} key={value} disabled={busy||!saved&&value!=="Details"} onClick={()=>{setError("");setNotice("");setStep(value);}}>{value}</button>)}</nav>
+    <nav aria-label="Event setup" className="es-actions">{steps.map(value=><button className="es-secondary" type="button" aria-current={step===value?"step":undefined} key={value} disabled={busy||!saved&&value!=="Details"} onClick={()=>openStep(value)}>{value}</button>)}</nav>
     {step==="Details"&&<form className="es-fields" onSubmit={event=>{event.preventDefault();void save("Programme");}}>
       <h2>Event details</h2>
       <label>Event name<input required maxLength={100} value={draft.title} onChange={event=>field("title",event.target.value)}/></label>
