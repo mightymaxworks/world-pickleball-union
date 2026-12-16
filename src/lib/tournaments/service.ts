@@ -165,7 +165,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
   }
   const basis=plan&&workspace&&rows.length&&rows.every(r=>Number(r.event_revision)===workspace.eventRevision)?
     courtPlanBasis(account,event,workspace.eventRevision,workspace.revision,rows):undefined;
-  return {matches,basis,harbourRole,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
+  return {matches,basis,harbourRole,publication:workspace?.book.publication?.stage,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
 }
 
 /** Organiser-only snapshot. Identity keys stay on the server and are used only for conflict checks. */
@@ -1250,14 +1250,17 @@ export async function publicResultIds(slug:string) {
 export async function playerCourtUpdates(account:string,entryIds:readonly string[]){
   const updates=new Map<string,{recordedAt:string;before:EventCourtChange["after"];after:EventCourtChange["after"]}[]>();
   if(!entryIds.length||!await tournamentRunReady())return updates;
+  const withPlan=await scheduleReady();
   const rows=await queryD1(`SELECT t.id,u.recorded_at,json_extract(n.value,'$.before') AS previous,json_extract(n.value,'$.after') AS current
     FROM wpu_accounts a JOIN wpu_event_entries t ON (t.lead_id=a.person_id OR t.partner_id=a.person_id)
     JOIN wpu_tournament_run_audit u ON u.event_id=t.event_id AND u.division_id=t.division_id AND u.action='schedule'
     JOIN wpu_studio_events e ON e.id=t.event_id JOIN wpu_organisations o ON o.id=e.organisation_id
     JOIN json_each(u.detail_json,'$.notices') n
+    ${withPlan?"LEFT JOIN wpu_event_schedule_drafts p ON p.event_id=e.id":""}
     WHERE a.id=? AND a.status='active' AND t.status='confirmed' AND e.published_json IS NOT NULL AND o.status='verified'
       AND t.id IN (SELECT value FROM json_each(?))
       AND t.id IN (SELECT value FROM json_each(n.value,'$.entries'))
+      ${withPlan?`AND coalesce(json_extract(p.plan_json,'$.publication.stage'),'fixtures')='fixtures'`:""}
     ORDER BY u.recorded_at DESC,u.revision DESC LIMIT 80`,[account,JSON.stringify(entryIds)]);
   for(const row of rows){
     const id=String(row.id),list=updates.get(id)??[];
@@ -1279,7 +1282,8 @@ export async function playerMatchAssignments(account:string,entryIds:readonly st
     JOIN wpu_studio_events e ON e.id=t.event_id JOIN wpu_organisations o ON o.id=e.organisation_id
     ${withPlan?"LEFT JOIN wpu_event_schedule_drafts p ON p.event_id=e.id":""}
     WHERE a.id=? AND a.status='active' AND t.status='confirmed' AND e.published_json IS NOT NULL AND o.status='verified'
-    AND t.id IN (SELECT value FROM json_each(?))`,[account,JSON.stringify(entryIds)]);
+    AND t.id IN (SELECT value FROM json_each(?))
+    ${withPlan?`AND coalesce(json_extract(p.plan_json,'$.publication.stage'),'fixtures')='fixtures'`:""}`,[account,JSON.stringify(entryIds)]);
   for(const row of rows){
     const day=String(row.event_date),timezone=String(row.time_zone);
     try{

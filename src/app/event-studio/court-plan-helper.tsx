@@ -9,8 +9,8 @@ import WorkspacePanel from "./workspace-panel";
 type Booking=Awaited<ReturnType<typeof eventScheduleBoard>>["matches"][number];
 type Proposal={moves:EventCourtMove[];basis:string;preview:EventCourtReview;remaining:number};
 
-export default function CourtPlanHelper({event,day,booking,close,manual,saved}:{
-  event:string;day:string;booking?:Booking;close:()=>void;manual:()=>void;saved:(count:number)=>void;
+export default function CourtPlanHelper({event,day,booking,close,manual,saved,publicFixtures=true}:{
+  event:string;day:string;booking?:Booking;publicFixtures?:boolean;close:()=>void;manual:()=>void;saved:(count:number)=>void;
 }){
   const [proposal,setProposal]=useState<Proposal>();
   const [error,setError]=useState("");
@@ -65,7 +65,7 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved}:{
           <p>Checked against venue hours, match order, player rest and other court bookings.</p>
           {proposal.remaining>0&&<p>{proposal.remaining} matches still need a court. You can review them after applying these bookings.</p>}
         </section>
-        <p>Confirming updates the live court board and the public schedule where it’s shown.</p>
+        <p>{publicFixtures?"Confirming updates the public fixtures.":"Confirming saves the bookings in Event Studio. Publish detailed fixtures when they’re ready to share."}</p>
       </>}
       <div className="es-reg-actions es-court-plan-actions">
         {proposal&&<button type="button" className="es-primary" disabled={saving} onClick={()=>void confirm()}>

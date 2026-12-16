@@ -58,20 +58,23 @@ Start a new fictional event in [My Event Studio](https://worldpickleball.world/e
 4. Set a lineup deadline and use separate Captain Desk sessions. Test that one side cannot see the other lineup before locking. Nominate a reserve, request a substitution, and have the organiser approve it. Schedule the ties. Assign a non-playing referee to a team line using their WPU Passport ID. Open My matches, score points, undo one, release the scoring device from the desk and resume on another device. Submit and verify the referee’s report, then verify each tie and publish team results. Check the unlisted spectator schedule and results, export the CSV and sign off. If there are standard divisions in the same event, sign-off should wait for them as well.
 5. For each case, leave the event off the public calendar and confirm no official sporting record or ranking points were issued. Existing events, including Harbour and Manshi Cup, are not test fixtures.
 
-## Guided court scheduling
+## Schedule workspace
 
-Use a fresh unlisted organiser test event with singles and doubles. Enter the same verified Passport in both divisions. Save two courts and their opening hours under **Prepare → Courts**, set a minimum rest time, check players in, and lock both draws.
+Use a fresh unlisted organiser tournament with singles and doubles. Enter the same verified Passport in both divisions.
 
-1. Open [My Event Studio](https://worldpickleball.world/event-studio?workspace=mine), select the test event, then go to **Live → Courts**. Choose the event day.
-2. Choose **Find a court** to review one recommendation. Read the proposed court and time, and check **Entries across divisions** for a shared player. Choose **Other times** to use the manual court and time controls. Close the panel and confirm the booking has yet to appear.
-3. Choose **Suggest a schedule** to review waiting matches. Confirm that each court is open at the proposed time and there is enough rest between matches for any shared player. Select **Confirm schedule** and open **View full court board**. Confirm the saved times and court names.
-4. Open the unlisted event link in a signed-out window and check **Match-day schedule → Open venue court board**. Verify the same bookings. Repeat the review on a phone and check that the suggested action is visible and legible.
+1. In [Event Studio](https://worldpickleball.world/event-studio?workspace=mine), open **Schedule → Set up courts**. Save two courts, their opening hours, match duration and minimum rest. Publish the event page. Confirm its signed-out **Match-day schedule** shows that times are pending.
+2. Open **Schedule → Publish the schedule → Preview provisional programme**. Confirm that this preview displays approximate playing windows only. Publish it and check the signed-out public page.
+3. Check in players and lock both draws. Open **Schedule → Build the schedule**. Alternatively, follow **Open schedule** from Draw. Choose **Suggest a schedule**, then confirm. Check both divisions, overlap, shared-player rest and the saved court names. The spectator page should still show the provisional programme, and player Passports should have no fixture times.
+4. Choose **Move match** for a scheduled match. Check the suggested court and time. Open **Other times** to choose manually, or close the panel to keep the existing booking.
+5. Open **Publish the schedule → Preview detailed fixtures**. Confirm publication. Check the same times on the signed-out event page, venue court board and in both divisions in Player Passport. Move a future match and check the published times update. Check **Event day → Schedule** for **Now**, **Up next** and **Running late?**. Repeat on a phone without coaching.
+
+Older tournaments that already have visible fixtures retain their existing public schedule. The new publication flow keeps a fresh managed event’s venue plan and fixture times private until the appropriate publication step.
 
 ## Recover an unavailable court
 
 Use a new managed, unlisted tournament with free singles and doubles, a player entered in both divisions, and two courts with saved opening hours. Give Court 1 an in-play match and upcoming matches in both divisions. Leave enough space on Court 2 to take the later matches. Record the court and time shown in [Player Passport](https://worldpickleball.world/passport/entries), in the affected referee’s [My matches](https://worldpickleball.world/event-studio/official), and on the signed-out court board from the organiser’s event link.
 
-1. In [Event Studio](https://worldpickleball.world/event-studio), open **Live → Courts → All divisions**. On Court 1 choose **Running late? → Court unavailable? Move matches → Find another court**.
+1. In [Event Studio](https://worldpickleball.world/event-studio), open **Event day → Schedule → View full court board**. On Court 1 choose **Running late? → Court unavailable? Move matches → Find another court**.
 2. Read the before and after list. It should propose Court 2 and preserve start times where possible. Refresh the player, referee and spectator views before applying. They should still show the original bookings. On a phone, check that the review fits the screen. With a keyboard, check that focus moves to the review.
 3. Choose **Apply to live schedule**. Refresh the three views. Verify the moved matches show their new court and the in-play match is still on Court 1. In another organiser tab, try confirming a preview taken before the move. It should ask for a fresh preview.
 4. Try a manual move that would put the shared player on two courts at once. The desk should reject it. Move the match to a free slot with enough rest, review, and apply. If another court cannot take the whole group, use **Rehearse across divisions** to review smaller moves. Upcoming team matches on the affected court need to be addressed in the team desk first.

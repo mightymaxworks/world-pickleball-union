@@ -52,7 +52,15 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
     const plan={id:"live",name:"Fictional guided schedule",days:[date],courts,
       windows:courts.map(c=>({date,court:c.id,start:480,end:1200})),bookings:[],rules:[],placements:[],timing:{minutes:20,rest:15}};
     const command=(action,fields={},status=200)=>request(runApi,{cookie,status,body:{event:event.id,action,...fields}});
-    await request(studio+"/schedule",{cookie,body:{event:event.id,eventRevision:event.revision,revision:0,book:{plans:[plan]}}});
+    const schedule=(fields,status=200)=>request(studio+"/schedule",{cookie,status,body:{event:event.id,...fields}});
+    const spectator=async()=>(await request("/events/"+event.slug+"?view=courts")).data;
+    const {data:venue}=await schedule({eventRevision:event.revision,revision:0,privateFixtures:true,book:{plans:[plan]}});
+    assert.equal(venue.book.publication.stage,"private");
+    assert.match(await spectator(),/Confirmed match times will appear here/);
+    await schedule({action:"publish-programme",revision:0},409);
+    const {data:programme}=await schedule({action:"publish-programme",revision:venue.revision});
+    assert.match(await spectator(),/Provisional programme/);
+    assert.doesNotMatch(await spectator(),/wpu-match-times/);
     const before=await get({view:"schedule"});
     const target=before.matches.find(m=>m.division===singles.id&&m.entries?.some(e=>e.divisions.length===2));
     assert.ok(target,"The organizer sees shared players and their divisions.");
@@ -85,8 +93,13 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         page.setDefaultTimeout(12000);
         const split=cookie.indexOf("=");
         await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
-        await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"}));
+        await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id}));
         await page.getByLabel("View",{exact:true}).selectOption("courts");
+        const steps=page.getByRole("navigation",{name:"Schedule steps"});
+        await steps.getByRole("button",{name:"Set up courts",exact:true}).click();
+        await page.getByRole("heading",{name:"Venue & courts",exact:true}).waitFor();
+        await steps.getByRole("button",{name:"Build the schedule",exact:true}).click();
+        await page.getByRole("group",{name:"Tournament stage"}).getByRole("button",{name:"Get ready",pressed:true}).waitFor();
         const next=page.getByRole("region",{name:"Next scheduling job"});
         await next.getByRole("button",{name:"Find a court",exact:true}).press("Enter");
         await page.getByRole("region",{name:"Recommended move",exact:true}).waitFor();
@@ -97,11 +110,28 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         await page.getByRole("region",{name:"Recommended bookings",exact:true}).waitFor();
         await page.getByRole("button",{name:"Confirm schedule",exact:true}).click();
         await page.getByText(/Saved [0-9]+ court bookings/).waitFor();
+        assert.match(await spectator(),/Provisional programme/);
+        assert.doesNotMatch(await spectator(),/wpu-match-times/);
+        const privatePassport=(await request("/passport/entries",{cookie:players[0].cookie})).data;
+        assert.doesNotMatch(privatePassport,/aria-label="Match schedule"/);
+        await steps.getByRole("button",{name:"Publish the schedule",exact:true}).click();
+        await page.getByRole("button",{name:"Preview detailed fixtures",exact:true}).click();
+        await page.getByRole("region",{name:"Spectator schedule preview"}).waitFor();
+        assert.doesNotMatch(await spectator(),/wpu-match-times/);
+        await page.getByRole("button",{name:"Publish detailed fixtures",exact:true}).click();
+        await page.getByRole("status").filter({hasText:"Detailed fixtures are public."}).waitFor();
       }finally{await browser.close();}
-    }else await command("event-court-plan",apply);
+    }else{
+      await command("event-court-plan",apply);
+      const board=await get({view:"schedule"});
+      await schedule({action:"publish-fixtures",revision:programme.revision,basis:board.basis});
+    }
     await command("event-court-plan",apply,409);
     const publicCourts=(await request("/events/"+event.slug+"?view=courts")).data;
+    assert.match(publicCourts,/wpu-match-times/);
     assert.ok(publicCourts.includes(batch.moves[0].time));
+    const publicPassport=(await request("/passport/entries",{cookie:players[0].cookie})).data;
+    assert.match(publicPassport,/aria-label="Match schedule"/);
     console.log("Guided court planner checked both divisions, shared-player rest, review before writes, stale confirmation, and public court times.");
     return;
   }
