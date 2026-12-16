@@ -1,3 +1,4 @@
+import { communityPilotOrganisations, communityReady } from "./community-service.ts";
 import { managedPilotPublishIssues } from "./managed-pilot.ts";
 import {isAcceptanceEvent,isManagedPilotEvent,pilotEventId,pilotOrganiserPrefix} from "./tournament-test-event.ts";
 import { createHash, randomUUID } from "node:crypto";
@@ -54,6 +55,7 @@ export async function getEvent(account: string, id: string) {
 }
 
 export async function createEvent(account: string, organisation: string, draft: EventDraft) {
+  if(draft.community&&(!organisation.startsWith(pilotOrganiserPrefix)||!communityPilotOrganisations().includes(organisation)||!await communityReady()))return null;
   const uuid=randomUUID(),id=organisation.startsWith(pilotOrganiserPrefix)?pilotEventId(uuid):uuid;
   const rows=await queryD1(`INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id)
     SELECT ?,o.id,?,?,? FROM wpu_organisations o WHERE o.id=? AND ${eligible("o.id")}
@@ -98,7 +100,10 @@ async function registeredPublishDraft(current:EventRecord){
 export async function changeEvent(account: string, id: string, revision: number, action: "save" | "publish" | "unpublish", draft?: EventDraft, recoveryToken?:string) {
   const current=await getEvent(account,id);
   if (!current) return { status:"missing" as const };
+  if(current.draft.community&&!await communityReady())return {status:"missing" as const};
   if (current.revision!==revision) return { status:"stale" as const };
+  if (action==="save" && draft?.community?.kind!==current.draft.community?.kind)
+    return { status:"invalid" as const, issues:["Create a new event to change the event type."] };
   if (action==="save" && !draft) return { status:"invalid" as const, issues:["Draft is missing."] };
   const restored=action==="publish"?await registeredPublishDraft(current):undefined;
   if(action==="publish"&&restored&&!recoveryToken)
@@ -109,7 +114,7 @@ export async function changeEvent(account: string, id: string, revision: number,
   if (action==="publish") {
     const programme=recover?restored!.draft:current.draft;
     const issues=publishIssues(programme);
-    if(isManagedPilotEvent(id)){
+    if(isManagedPilotEvent(id)&&!programme.community){
       issues.push(...managedPilotPublishIssues(programme.divisions));
       const team=programme.divisions.find(d=>d.kind==="team");
       if(current.publishedRevision!==null||team){
@@ -143,6 +148,8 @@ export async function changeEvent(account: string, id: string, revision: number,
     ${rosterCheck?`AND ${externalRosterReceiptSQL("wpu_studio_events")}=?`:""} RETURNING id`,
     [...params,account,id,revision,current.publishedRevision,account,...(rosterCheck?[rosterCheck.version]:[])]).catch((error:unknown)=>{
       if(error instanceof Error){
+        if(error.message.includes("community attendance locks published event settings"))
+          return {issue:"Keep the registered event’s date, venue, time zone and entry mode, and retain enough places for current attendees."};
         if(error.message.includes("archived event cannot be published"))return {issue:"This event is archived. Restore the event from Deleted before publishing."};
         if(error.message.includes("imported roster locks published division rules"))return {issue:"This event has an imported roster. The existing public page was not changed."};
         if(error.message.includes("locks published division rules"))return {issue:action==="unpublish"?

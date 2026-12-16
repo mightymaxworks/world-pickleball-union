@@ -23,6 +23,18 @@ Each phase closes with a linked test plan, test data and roles, expected outcome
 
 Phases 2, 3 and the first broadcast prototype can progress in parallel after the baseline is established. Enable each separately. Public video graphics depend on the confirmed score feed and fixture handoff. An official paid team launch depends on both commerce reconciliation and team roster acceptance. Larger fields and official rankings have separate release decisions.
 
+## Approved WPU design implementation order
+
+This is the design implementation sequence for the WPU instance. It fits within the competitive development gates above.
+
+| Phase | Build | Acceptance |
+| --- | --- | --- |
+| 1 | [Clinics, socials and festivals](../engineering/WPU-COMMUNITY-EVENTS-PILOT.md) | Publish three fictional events. Complete capacity, walk-in, attendance and programme update tests. |
+| 2 | Branded public event page, identities and sharing | A spectator finds a player, follows a venue change, and scans a printed QR to the correct destination. |
+| 3 | Tournament setup, venue operations and team flow | A fresh mixed-format event runs through pools, knockout, shared courts, captain lineups and a delay. |
+| 4 | Referee tools and results | Verify toss, conduct, scoring, sync, publication, correction and sign-off under the adopted rulebook. |
+| 5 | Organiser People, paid registration and broadcast | Prove cross-organisation privacy, fee reconciliation and stream handoffs under separate release gates. |
+
 ## Shared platform delivery
 
 Run these gates alongside the competitive feature pipeline. Run human acceptance on the live WPU site using fresh, unlisted test events. When a second live platform is available, run the same acceptance there with its own data bindings and test identities. A second platform earns release approval through the shared platform gates plus the product gates for the capabilities it enables. The current application and [shared product policy](WPU-TOURNAMENT-MANAGEMENT-BLUEPRINT.md#13-one-shared-tournament-product) are the baseline for both.

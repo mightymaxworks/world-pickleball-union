@@ -1,3 +1,4 @@
+import { communityPilotOrganisations, communityReady } from "@/lib/events/community-service";
 import { pilotOrganiserPrefix, tournamentTestEventId } from "@/lib/events/tournament-test-event";
 import type { Metadata } from "next";
 import SiteHeader from "@/components/SiteHeader";
@@ -25,7 +26,7 @@ async function loadStudio() {
     if (!await eventStudioReady()) return {status:"pending" as const};
     const [organisations,events]=await Promise.all([listOrganisations(account),listEvents(account)]);
     const onboarding=organisations.length===0&&await hostOnboardingReady().catch(()=>false)&&await hostStartAllowed(account).catch(()=>false);
-    return {status:"ready" as const,organisations,events,onboarding,draft:onboarding?await hostDraft(account):null};
+    return {status:"ready" as const,organisations,events,onboarding,communityPilot:await communityReady().catch(()=>false),communityOrganisations:communityPilotOrganisations(),draft:onboarding?await hostDraft(account):null};
   } catch { return {status:"unavailable" as const}; }
 }
 export default async function EventStudioPage({searchParams}:PageProps<"/event-studio">) {
@@ -37,7 +38,7 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
     <Link className="es-primary" href="/join?mode=login&from=event-studio">Sign in to WPU</Link></section>
     : state.status==="pending" ? <section className="es-gate"><h1>Event Studio is not available yet.</h1><p>Please check back shortly.</p></section>
     : state.status==="unavailable" ? <section className="es-gate"><h1>Event Studio is temporarily unavailable.</h1><p>Reload the page to try again.</p></section>
-    : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} initialOrganisationId={query.workspace==="mine"?state.organisations.find(o=>o.id.startsWith(pilotOrganiserPrefix))?.id:undefined} initialEventId={typeof query.event==="string"?query.event:undefined} initialLive={query.step==="live"} connected guided privateTeamCourts={sharedCourtsEnabled()} privateTeamSetup={privateTeamPilotEnabled()} tournamentTestEvent={tournamentTestEventId()}/>
+    : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} initialOrganisationId={query.workspace==="mine"?state.organisations.find(o=>o.id.startsWith(pilotOrganiserPrefix))?.id:undefined} initialEventId={typeof query.event==="string"?query.event:undefined} initialLive={query.step==="live"} communityPilot={state.communityPilot} communityOrganisations={state.communityOrganisations} connected guided privateTeamCourts={sharedCourtsEnabled()} privateTeamSetup={privateTeamPilotEnabled()} tournamentTestEvent={tournamentTestEventId()}/>
     : state.onboarding ? <HostSetup initial={state.draft}/>
     : <section className="es-gate"><p className="es-kicker">Organiser access</p><h1>No workspace assigned.</h1>
       <p>Apply once to become a WPU tournament organiser. If you’ve already applied, use the same page to check your status.</p>
