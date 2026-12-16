@@ -6,7 +6,7 @@ import PlayerLabel from "./player-label";
 
 export type MatchScoreException={format:ScoreFormat;reason:string};
 
-export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCancel,onSave,reportOnly=false,completedResult=false,confirmCompletedResult=false,allowException=false,recordedException=false}:{names:[string,string];previous?:Outcome;format?:MatchFormat;gameRules?:GameRules;busy:boolean;reportOnly?:boolean;completedResult?:boolean;confirmCompletedResult?:boolean;allowException?:boolean;recordedException?:boolean;onCancel:()=>void;onSave:(outcome:Outcome,reason:string,confirmed?:boolean,exception?:MatchScoreException)=>void}) {
+export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCancel,onSave,reportOnly=false,completedResult=false,confirmCompletedResult=false,allowException=false,recordedException=false,finalResult=false}:{names:[string,string];previous?:Outcome;format?:MatchFormat;gameRules?:GameRules;busy:boolean;reportOnly?:boolean;completedResult?:boolean;confirmCompletedResult?:boolean;allowException?:boolean;recordedException?:boolean;finalResult?:boolean;onCancel:()=>void;onSave:(outcome:Outcome,reason:string,confirmed?:boolean,exception?:MatchScoreException)=>void}) {
   const [kind,setKind]=useState<"games"|"walkover">(previous?.kind==="walkover"?"walkover":"games");
   const [rows,setRows]=useState<[string,string][]>(()=>previous&&previous.kind!=="walkover"?outcomeGames(previous).map(([a,b])=>[String(a),String(b)]):[["",""]]);
   const [winner,setWinner]=useState<"a"|"b"| "">(previous?.kind==="walkover"?previous.winner:"");
@@ -14,10 +14,11 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
   const [error,setError]=useState("");
   const [confirmed,setConfirmed]=useState(false);
   const [override,setOverride]=useState(false);
-  const [actual,setActual]=useState<ScoreFormat>(()=>({bestOf:format,settings:{
+  const scheduled:ScoreFormat={bestOf:format,settings:{
     mode:gameRules?.mode??defaultGameSettings.mode,target:gameRules?.target??defaultGameSettings.target,
     margin:gameRules?.margin??defaultGameSettings.margin,cap:gameRules?.cap,
-  }}));
+  }};
+  const [actual,setActual]=useState<ScoreFormat>(scheduled);
   const [exceptionReason,setExceptionReason]=useState("");
   const bestOf=override?actual.bestOf:format;
   const effectiveRules=override?{...actual.settings,start:gameRules?.start??[0,0] as [number,number]}:gameRules;
@@ -29,7 +30,7 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
   function addGame(){
     if(rows.length>=bestOf||wins.includes(required)){
       setOverride(true);
-      setActual({...actual,bestOf:rows.length<3?3:5});
+      setActual({...(override?actual:scheduled),bestOf:rows.length<3?3:5});
     }
     setRows([...rows,["",""]]);setError("");
   }
@@ -49,7 +50,7 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
     onSave(outcome,reason.trim(),confirmed,override&&kind==="games"?{format:actual,reason:exceptionReason.trim()}:undefined);
   }}>
     <fieldset className="es-fields es-setup-fields" disabled={busy}>
-      <legend>{seriesLabel(format)+" · "+gameRuleLabel(gameRules)}</legend>
+      <legend>{seriesLabel(bestOf)+" · "+gameRuleLabel(effectiveRules)}</legend>
       {recordedException&&<p>Scored using rules confirmed for this match.</p>}
       {gameRules?.start.some(Boolean)&&<p>Each game starts {gameRules.start.join("–")}.</p>}
       {!reportOnly&&!completedResult&&<label>Outcome<select value={kind} onChange={e=>{setKind(e.target.value==="walkover"?"walkover":"games");setError("");}}><option value="games">Played match</option><option value="walkover">Walkover</option></select></label>}
@@ -64,7 +65,7 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
         {bestOf>1&&<p className="es-score-tally" role="status"><strong>Games won {wins.join("–")}</strong> · First to {required}</p>}
         <div className="es-reg-actions">{canAdd&&<button className="es-secondary" type="button" onClick={addGame}>Add game {rows.length+1}</button>}
           {rows.length>1&&<button className="es-secondary" type="button" onClick={()=>{setRows(rows.slice(0,-1));setError("");}}>Remove last game</button>}</div>
-        {allowException&&(!override?<button className="es-secondary" type="button" onClick={()=>{setOverride(true);setError("");}}>Use different rules for this match</button>:
+        {allowException&&(!override?<button className="es-secondary" type="button" onClick={()=>{setActual(scheduled);setOverride(true);setError("");}}>Use different rules for this match</button>:
           <fieldset className="es-fields es-score-exception">
             <legend>Rules actually played</legend>
             <p>These rules apply to this result only. Division rules stay the same.</p>
@@ -87,6 +88,10 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
       {previous&&<label>Correction reason<input required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
     </fieldset>
     {outcome&&<MatchWinner name={names[outcomeWinner(outcome)==="a"?0:1]} detail={outcomeText(outcome)} preview/>}
+    {finalResult&&<p className="es-score-tally"><strong>{previous?"Official correction":"Official result"}</strong>
+      {override&&kind==="games"?" · Saving confirms this score as played, even though it differs from the scheduled rules.":" · Saving confirms the final result."}
+      {" It counts in standings or advancement. Later changes need a correction reason."}
+    </p>}
     {error&&<p className="es-error" role="alert">{error}</p>}
     <div className="es-reg-actions"><button className="es-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button>
       <button className="es-primary" type="submit" disabled={busy}>{override&&kind==="games"?"Save score as played":previous?"Save correction":reportOnly?"Submit result":"Save score"}</button></div>

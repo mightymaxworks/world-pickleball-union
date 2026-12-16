@@ -28,6 +28,7 @@ import type { CourtRehearsalProposal, CourtRehearsalSnapshot } from "@/lib/tourn
 import { draftFixture, MAX_EXPECTED_ENTRIES, type DraftSource } from "@/lib/rehearsal/draft";
 import type { Fixture } from "@/lib/rehearsal/fixture";
 import type { ScheduleWorkspace } from "@/lib/scheduling/service";
+import type { MatchFormats } from "@/lib/tournaments/round-robin";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import ConnectedWorkspace from "./connected-workspace";
 import type { Rules as TeamRules } from "@/lib/team-events/fixture";
@@ -232,7 +233,13 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     if (draft.activities.length>=MAX_ACTIVITIES) return;
     const a=activity(kind);change("activities",[...draft.activities,a]);setOpenActivity(a.id);
   }
-  async function save(action:"create"|"save"|"publish"|"unpublish",background=false,starting?:EventDraft,keepRegistered?:string) {
+  function saveDivisionScoring(id:string,matchFormats:MatchFormats){
+    if(mutation.current||!current)return;
+    const next={...draft,divisions:draft.divisions.map(d=>d.id===id?{...d,matchFormats}:d)};
+    setDraft(next);
+    void save("save",false,next,undefined,id);
+  }
+  async function save(action:"create"|"save"|"publish"|"unpublish",background=false,starting?:EventDraft,keepRegistered?:string,scoringDivision?:string) {
     if (mutation.current) return;
     const isDraft=action==="save"||action==="create";
     const parsed=starting?parseDraft(starting):cleanDraft;
@@ -241,7 +248,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     if(background)setSavingDraft(true);else{setBusy(true);setMessage("");setError("");setConfirmation(null);}
     if(isDraft)setDraftSaveError("");
     try {
-      const request=action==="create" ? {action,organisation,draft:parsed} : {action,id:current?.id,revision:current?.revision,...(action==="save"?{draft:cleanDraft}:{}),...(keepRegistered?{keepRegistered}:{})};
+      const request=action==="create" ? {action,organisation,draft:parsed} : {action,id:current?.id,revision:current?.revision,...(action==="save"?{draft:parsed}:{}),...(keepRegistered?{keepRegistered}:{}),...(scoringDivision?{scoringDivision}:{})};
       const response=await fetch("/api/event-studio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request)});
       const json=await response.json();
       if (!response.ok){
@@ -266,7 +273,11 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
           if(multiDivision){setDivision(event.draft.divisions[0]?.id??"");setWorkspaceView("courts");setSettings(false);}
         }
       }
-      if(background)return;
+      if(scoringDivision&&json.scoring?.status==="pending")
+        setMessage("Setup rules saved. Upcoming matches still use their current rules. "+json.scoring.error+" Use Save match rules again or apply the saved rules from the scorer.");
+      else if(scoringDivision)setMessage(json.scoring?.status==="applied"?
+        "Match rules saved for upcoming matches. Started and scored matches keep their rules.":"Match rules saved for this division’s setup.");
+      if(background||scoringDivision)return;
       if(connected&&action==="publish"){
         setReview(false);setView("edit");setMode("prepare");setSettings(false);
         setWorkspaceView(workspaceView==="entries"?"entries":"home");
@@ -598,7 +609,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       </section> : section==="competition" ? <fieldset className="es-comp-shell" disabled={busy}><Competition key={useConnected?divisionId:undefined} draft={draft} change={change} isPublic={current?.publishedRevision!=null} preview={preview}
         event={current} ready={!!current && !dirty && !issues.length} workspace={sanction?.workspace}
         updateSanction={workspace=>setSanctions({key:sanctionKey,workspace})} refreshSanction={()=>setSanctionReload(n=>n+1)}
-        sanctionError={sanction?.error??""} openTeamFormat={integrated?openTeam:undefined} selectedDivision={readinessDivision} onSelectDivision={setReadinessDivision}/></fieldset> : section==="registration" ?
+        sanctionError={sanction?.error??""} saveScoring={current?saveDivisionScoring:undefined} scoringBusy={busy||savingDraft} openTeamFormat={integrated?openTeam:undefined} selectedDivision={readinessDivision} onSelectDivision={setReadinessDivision}/></fieldset> : section==="registration" ?
       <fieldset className="es-comp-shell" disabled={busy}><Entries key={current?.id??"new"} event={current} dirty={dirty}
         saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")} reviewEvent={openReview}/></fieldset> : section==="run" ?
       <fieldset className="es-comp-shell" disabled={busy}><RunTournament key={current?.id??"new"} event={current}/></fieldset> :
@@ -709,7 +720,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       <EventShare event={current.id} slug={current.slug} workspace={entryWorkspace} inPanel/>
     </WorkspacePanel>}
     {editor}
-    {settings&&section==="competition"&&view==="edit"&&<p className="es-format-save" role="status">{draftFeedback}</p>}
+    {settings&&section==="competition"&&view==="edit"&&<p className="es-format-save" role="status">{message||draftFeedback}</p>}
     {drawEditorVisible&&<section className="es-draw-format es-division-formats" aria-label="Division draw formats">
       <h2>Division formats</h2>
       <div className="es-division-format-grid">{(integrated?draft.divisions.filter(d=>d.id===divisionId):draft.divisions).map(d=>{
@@ -721,13 +732,13 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
           {!editing&&managedPilot&&d.kind!=="team"&&<DivisionRuleSummary division={d}/>}
           {editing&&<div className="es-fields">
             <DivisionDrawFormat division={d} standalone={managedPilot} onChange={format=>change("divisions",draft.divisions.map(item=>item.id===d.id?{...item,...divisionFormatPatch(item,format)}:item))}/>
-            {d.kind!=="team"&&<DivisionRules division={d} change={patch=>change("divisions",draft.divisions.map(item=>item.id===d.id?{...item,...patch}:item))}/>}
+            {d.kind!=="team"&&<DivisionRules division={d} saveScoring={current?formats=>saveDivisionScoring(d.id,formats):undefined} scoringBusy={busy||savingDraft} change={patch=>change("divisions",draft.divisions.map(item=>item.id===d.id?{...item,...patch}:item))}/>}
             <p>Changes are private. If a rehearsal is already running, rerun it to see the new format.</p>
-            <p className="es-format-save" role="status">{draftFeedback}</p>
+            <p className="es-format-save" role="status">{message||draftFeedback}</p>
           </div>}
         </article>;
       })}</div>
-      {!editingDrawFormat&&(dirty||savingDraft||draftSaveError)&&<p className="es-format-save" role="status">{draftFeedback}</p>}
+      {!editingDrawFormat&&(dirty||savingDraft||draftSaveError)&&<p className="es-format-save" role="status">{message||draftFeedback}</p>}
     </section>}
     {confirmDelete&&<WorkspacePanel title="Delete event?" onClose={()=>{if(!busy)setConfirmDelete(false);}}>
       <p><strong>{current.draft.title||"Untitled event"}</strong> will go offline, including any public results. It will move to Deleted, where you can restore it as a private draft.</p>

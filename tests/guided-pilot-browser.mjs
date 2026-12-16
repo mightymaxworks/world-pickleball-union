@@ -149,13 +149,6 @@ export async function verifyFlexibleScoringBrowser({base,host,event,stage}){
     await context.addCookies([{name,value:value.join("="),url:"https://localhost",secure:true,httpOnly:true}]);
     const page=await context.newPage();
     await page.goto(base+"/event-studio?event="+event.id+"&step=live");
-    if(stage==="series"){
-      await page.getByLabel("View",{exact:true}).selectOption("draw");
-      await page.getByText("Match scoring rules",{exact:true}).click();
-      await page.getByRole("button",{name:"Apply setup rules to upcoming matches"}).click();
-      await page.getByRole("status").filter({hasText:"Tournament changes saved."}).waitFor();
-      await page.getByLabel("View",{exact:true}).selectOption("home");
-    }
     const matches=page.getByRole("region",{name:"Matches",exact:true});
     const standings=page.locator("#es-score-standings");
     await matches.waitFor();
@@ -178,23 +171,24 @@ export async function verifyFlexibleScoringBrowser({base,host,event,stage}){
       await rules.getByLabel("Scoring method").selectOption("rally");
       await rules.getByLabel("Play to").fill("21");
       await rules.getByLabel("Why did this match use different rules?").fill("The desk agreed to rally to 21.");
+      await editor.getByText(/Saving confirms this score as played/).waitFor();
       await editor.getByRole("button",{name:"Save score as played"}).click();
     }else{
-      await editor.getByText("Best of three · Rally to 15 · win by 2",{exact:true}).waitFor();
-      await fill(1,15,8);
+      await editor.getByText("Best of three · Rally to 21 · win by 2",{exact:true}).waitFor();
+      await fill(1,21,8);
       await editor.getByRole("button",{name:"Add game 2",exact:true}).click();
-      await fill(2,12,15);
+      await fill(2,12,21);
       await editor.getByText("Games won 1–1",{exact:true}).waitFor();
       await editor.getByRole("button",{name:"Add game 3",exact:true}).click();
       await editor.getByRole("button",{name:"Remove last game"}).click();
       await editor.getByRole("button",{name:"Add game 3",exact:true}).click();
-      await fill(3,15,9);
+      await fill(3,21,9);
       await editor.getByRole("button",{name:"Save score",exact:true}).click();
     }
     await editor.waitFor({state:"hidden"});
     if(stage==="series")await page.getByRole("group",{name:"Match desk view"}).getByRole("button",{name:"Standings"}).click();
     await standings.getByText("1 of 1 matches scored",{exact:false}).waitFor();
-    await standings.getByText(stage==="exception"?"21–5":"42–32",{exact:true}).waitFor();
+    await standings.getByText(stage==="exception"?"21–5":"54–38",{exact:true}).waitFor();
     if(stage==="series")await page.getByRole("group",{name:"Match desk view"}).getByRole("button",{name:"Matches"}).click();
     assert.equal(await matches.getByLabel("Find a player").inputValue(),"test entrant");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);

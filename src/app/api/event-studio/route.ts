@@ -1,7 +1,29 @@
 import { communityReady } from "@/lib/events/community-service";
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
-import { isEventId, isOrganisationId, parseDraft } from "@/lib/events/model";
+import { isEventId, isOrganisationId, parseDraft, type EventRecord } from "@/lib/events/model";
 import { changeEvent, createEvent, eventStudioReady, listEvents, listOrganisations, setEventArchived } from "@/lib/events/service";
+
+import { changeRun, eventRunChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
+import { approvedHostEvent } from "@/lib/events/host-onboarding";
+import { externalSinglesInUse } from "@/lib/entries/external-roster";
+import { singlesRunEnabled } from "@/lib/tournaments/entrant";
+
+async function syncScoringRules(account:string,event:EventRecord,division:string){
+  if(event.publishedRevision===null)return {status:"setup-only" as const};
+  if(!await tournamentRunReady())return {status:"pending" as const,error:"The scoring desk is temporarily unavailable."};
+  const includeSingles=singlesRunEnabled(event.id)||await approvedHostEvent(event.id)||await externalSinglesInUse(event.id);
+  const live=(await eventRunChoices(account,event.id,includeSingles)).find(d=>d.id===division);
+  if(!live)return {status:"setup-only" as const};
+  const run=await runWorkspace(account,event.id,division,live.entrantKind,!!live.format);
+  if(!run||run.eventRevision!==event.revision||!run.draftMatchFormats)
+    return {status:"pending" as const,error:"The division changed. Reload before applying its scoring rules."};
+  if(!run.state.pairs.length&&!run.state.matchFormatsOverride||JSON.stringify(run.state.matchFormats)===JSON.stringify(run.draftMatchFormats))
+    return {status:"applied" as const};
+  const result=await changeRun(account,event.id,division,{
+    action:"set-match-formats",formats:run.draftMatchFormats,revision:run.revision,eventRevision:event.revision,
+  },live.entrantKind,!!live.format);
+  return result.ok?{status:"applied" as const}:{status:"pending" as const,error:result.error};
+}
 
 export const dynamic="force-dynamic";
 
@@ -44,11 +66,21 @@ export async function POST(request: Request) {
       return controlError(400,"That event change is not valid.");
     const draft=action==="save" ? parseDraft(body.draft) : undefined;
     if (draft===null) return controlError(400,"Check the event fields before saving.");
+    const scoringDivision=body.scoringDivision;
+    if(scoringDivision!==undefined&&(action!=="save"||!isEventId(scoringDivision)||
+      !draft?.divisions.some(d=>d.id===scoringDivision&&d.kind!=="team"&&d.matchFormats)))
+      return controlError(400,"Choose the singles or doubles division whose scoring rules you are saving.");
     const token=body.keepRegistered;
     if(token!==undefined&&(action!=="publish"||typeof token!=="string"||!(/^[a-f0-9]{64}$/).test(token)))
       return controlError(400,"Review the registered settings before publishing.");
     const result=await changeEvent(account,id,revision,action,draft,token as string|undefined);
-    if (result.status==="ok") return controlJson({event:result.event});
+    if (result.status==="ok"){
+      const scoring=typeof scoringDivision!=="string"?undefined:result.event.revision!==revision+1?
+        {status:"pending" as const,error:"The draft changed again. Review the latest rules before applying them."}:
+        await syncScoringRules(account,result.event,scoringDivision)
+          .catch(()=>({status:"pending" as const,error:"The scoring desk could not confirm the update."}));
+      return controlJson({event:result.event,...(scoring?{scoring}:{})});
+    }
     if (result.status==="missing") return controlError(404,"Event not available in your workspace.");
     if (result.status==="stale") return controlError(409,"This event has changed in another session. Reload before applying your update.");
     return controlJson({error:result.issues.join(" "),...("recovery" in result?{recovery:result.recovery}:{})},422);
