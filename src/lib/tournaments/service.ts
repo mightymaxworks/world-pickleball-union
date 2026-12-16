@@ -97,8 +97,19 @@ type TeamCourtSource={fixture:string;match:string;canDelay:boolean};
 export async function eventScheduleBoard(account:string,event:string,includeSingles:boolean,includeTeams=false){
   const [rows,workspace]=await Promise.all([eventCourtRows(account,event,includeSingles),scheduleReady().then(ready=>ready?loadSchedule(account,event):null)]);
   const plan=workspace?.revision?workspace.book.plans[0]:undefined;
-  const matches=rows.flatMap(row=>{
-    const state=JSON.parse(String(row.state_json)) as RunState;
+  const states=rows.map(row=>JSON.parse(String(row.state_json)) as RunState);
+  const identity=isManagedPilotEvent(event)?await eventBookingPlayers(event,states):new Map<string,string[]>();
+  const divisionsByPlayer=new Map<string,Set<string>>();
+  states.forEach((state,i)=>{
+    for(const entry of state.pairs)for(const person of identity.get(entry.id)??[]){
+      if(isSourceMarker(person))continue;
+      const names=divisionsByPlayer.get(person)??new Set<string>();
+      names.add(String(rows[i].division_name));
+      divisionsByPlayer.set(person,names);
+    }
+  });
+  const matches=rows.flatMap((row,i)=>{
+    const state=states[i];
     return state.matches.map(m=>{
       const resource=resolveCourt(plan,m);
       return {
@@ -108,7 +119,11 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
         startedAt:m.startedAt,finishedAt:m.finishedAt,estimatedFinishAt:m.estimatedFinishAt,
         team:undefined as TeamCourtSource|undefined,stream:undefined as {url:string;provider:string}|undefined,
         deskNote:m.officialFlag?officialFlagLabel[m.officialFlag.kind]:m.officialReport?"Score awaiting verification":undefined,
-        title:matchTitle(state,m.a,m.b),movable:!courtMatchLocked(state,m),
+        title:matchTitle(state,m.a,m.b),ready:m.a>=0&&m.b>=0,
+        entries:[m.a,m.b].flatMap(n=>{
+          const entry=state.pairs[n];
+          return entry?[{name:entry.label,divisions:[...new Set((identity.get(entry.id)??[]).flatMap(id=>[...divisionsByPlayer.get(id)??[]]))].sort()}]:[];
+        }),movable:!courtMatchLocked(state,m),
         state:m.outcome?"Finished" as const:m.finishedAt?"Awaiting score" as const:matchInPlay(m)?"In play" as const:"Upcoming" as const,
       };
     });
@@ -141,7 +156,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
           match:slot.id,day:b.date,timezone:String(team.timezone??"UTC"),court:resource?.name??b.court,courtId:resource?.id,
           time:timeText(b.start),minutes:b.minutes??0,revision:Number(team.revision),
           finishedAt:b.finishedAt,startedAt:undefined,estimatedFinishAt:undefined,deskNote:undefined,
-          title:f.state.sides.a.name+" vs "+f.state.sides.b.name+" · "+slotName(slot),movable:false,
+          title:f.state.sides.a.name+" vs "+f.state.sides.b.name+" · "+slotName(slot),ready:true,entries:[],movable:false,
           stream:b.stream,team:{fixture:f.id,match:slot.id,canDelay:b.status==="scheduled"&&f.stage===stage&&!f.state.verified},
           state:b.status==="complete"?"Finished":b.status==="playing"?"In play":"Upcoming",
         });
@@ -421,6 +436,72 @@ export async function updateLiveCourtEstimate(account:string,event:string,comman
   const state=JSON.parse(String(row.state_json)) as RunState;
   return changeRun(account,event,division,{action:"court-estimate",match,minutes,revision},
     state.entrantKind??"doubles",isManagedPilotEvent(event)&&!!state.standaloneKnockout);
+}
+
+/** Recommend checked placements without moving any existing booking in a batch. */
+export async function suggestCourtPlan(account:string,event:string,includeSingles:boolean,date:string,target?:string){
+  const [eligible,live,team]=await Promise.all([
+    eventCourtRows(account,event,includeSingles),liveBookingsForTeams(account,event),teamBookingsForLive(event),
+  ]);
+  const workspace=live.workspace,plan=workspace?.revision?workspace.book.plans[0]:undefined;
+  const windows=plan?.windows.filter(w=>w.date===date).sort((a,b)=>a.start-b.start||a.court.localeCompare(b.court));
+  if(!workspace||!plan||!windows?.length||!eligible.length)return fail(422,"Save venue hours and lock a draw before finding courts.");
+  const byDivision=new Map(eligible.map(row=>[String(row.division_id),row]));
+  if(eligible.some(row=>Number(row.event_revision)!==workspace.eventRevision||
+    !live.rows.some(ref=>ref.division_id===row.division_id&&ref.revision===row.revision)))
+    return fail(409,"The event changed. Refresh the court board and try again.");
+  const runs=live.rows.map(row=>({division:String(row.division_id),name:String(row.division_name),day:String(row.event_date),timezone:String(row.time_zone),state:JSON.parse(String(row.state_json)) as RunState}));
+  const pinned=new Set(plan.placements.filter(p=>p.pinned).map(p=>p.match));
+  const candidates=runs.filter(run=>byDivision.has(run.division)).flatMap(run=>run.state.matches.flatMap(match=>{
+    const id=run.division+":"+match.id;
+    const canMove=!courtMatchLocked(run.state,match)&&!match.finishedAt&&!match.officialReport&&!pinned.has(id)&&!pinned.has(match.id)&&match.a>=0&&match.b>=0;
+    return canMove&&(target?id===target:!match.time&&!match.court)?[{id,run,match}]:[];
+  }));
+  if(!candidates.length)return fail(422,target?"This match is fixed or still waiting for an earlier result.":"No ready matches are waiting for a court.");
+  const basis=courtPlanBasis(account,event,workspace.eventRevision,workspace.revision,eligible);
+  const moves:NonNullable<ReturnType<typeof readEventCourtMoves>>=[];
+  const active=[...live.bookings,...team.bookings].filter(b=>b.date===date&&b.status==="playing");
+  let trials=0;
+  for(const {id,run,match} of candidates){
+    if(moves.length>=MAX_COURT_BATCH||trials>=5000)break;
+    const rule=plan.rules.find(r=>r.division===run.division);
+    const minutes=courtMinutes(run.state,match)??rule?.minutes??plan.timing?.minutes??20;
+    const clock=venueMinute(new Date().toISOString(),run.timezone);
+    if(clock&&date<clock.date)continue;
+    // Keep the proposed start in the future on match day and honour saved division windows.
+    const from=Math.max(rule?.start??0,windows[0].start,clock?.date===date?clock.minute+1:0);
+    const last=Math.min(rule?.end??1440,Math.max(...windows.map(w=>w.end)))-minutes;
+    const peers=runs.filter(p=>p!==run);
+    const otherBookings=peers.flatMap(p=>divisionBookings(p.division,p.day,p.state,live.players,plan));
+    let booked=false;
+    for(let start=Math.ceil(from/5)*5;start<=last&&!booked&&trials<5000;start+=5){
+      for(const window of windows){
+        if(trials>=5000)break;
+        if(start<window.start||start+minutes>window.end)continue;
+        const court=plan.courts.find(c=>c.id===window.court)!;
+        const stage=match.stage==="knockout"?"knockout":"play";
+        const time=timeText(start);
+        trials++;
+        // A later knockout round must have all its feeders booked or completed.
+        if(match.stage==="knockout"&&run.state.matches.some(m=>(m.stage!=="knockout"||m.round<match.round)&&!m.outcome&&!m.finishedAt&&(!m.time||!m.court)))break;
+        const checked=checkCourtBatch(run.state,{slots:[{match:match.id,courtId:court.id,court:court.name,date,time}],minutes:{[stage]:minutes}},
+          {division:run.division,day:run.day,plan,peers,players:live.players});
+        if(!checked.ok)continue;
+        const state={...run.state,matches:checked.matches,courtMinutes:checked.durations};
+        const own=divisionBookings(run.division,run.day,state,live.players,plan);
+        const changed=own.filter(c=>c.id===match.id);
+        if(changed.some(c=>active.some(b=>sameScheduledCourt(plan,c,b)||participantOverlap(c.players,b.players))))continue;
+        if(sharedCourtIssue(changed,team.bookings)||moveRecoveryIssue(changed,[...own,...otherBookings,...team.bookings],run.timezone))continue;
+        moves.push({id,courtId:court.id,date,time});
+        run.state=state;booked=true;break;
+      }
+    }
+  }
+  if(!moves.length)return fail(422,"No available slot meets court hours, player rest and match order on this day. Try another day or review the venue hours.");
+  const checked=await applyEventCourtPlan(account,event,{moves,basis,preview:true},includeSingles);
+  if(!checked.ok)return checked;
+  if(!("preview" in checked)||!checked.preview)return fail(409,"Refresh the court board and try again.");
+  return {ok:true as const,moves,basis,preview:checked.preview,remaining:candidates.length-moves.length};
 }
 
 export async function applyEventCourtPlan(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean,purpose?:"early"|"same-time"){

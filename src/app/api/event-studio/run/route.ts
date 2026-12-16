@@ -12,7 +12,7 @@ import { seedHarbourCourts,takeHarbourTestRole } from "@/lib/tournaments/harbour
 import { privateRankingPreview } from "@/lib/tournaments/ranking-preview-service";
 import { eventCloseoutReady, readEventCloseout, signEventCloseout } from "@/lib/tournaments/event-closeout-service";
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
-import { updateLiveCourtEstimate, reviewLiveCourtRecommendation, applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventCourtRecommendations, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
+import { suggestCourtPlan, updateLiveCourtEstimate, reviewLiveCourtRecommendation, applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventCourtRecommendations, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
 import { isStandaloneFormat } from "@/lib/events/competition";
 
@@ -161,6 +161,14 @@ export async function POST(request:Request) {
     if(body.action==="event-court-estimate"){
       const result=await updateLiveCourtEstimate(ctx.account,ctx.event,body,includeSingles);
       return result.ok?controlJson({saved:true}):controlError(result.status,result.error);
+    }
+    if(body.action==="suggest-court-plan"){
+      if(!isManagedPilotEvent(ctx.event))return controlError(404,"Scheduling suggestions are available for organiser test events.");
+      if(typeof body.date!=="string"||!isCalendarDate(body.date)||body.match!==undefined&&
+        (typeof body.match!=="string"||!/^[-\w]{1,48}:[-\w]{1,80}$/.test(body.match)))
+        return controlError(400,"Choose an event day and an available match.");
+      const result=await suggestCourtPlan(ctx.account,ctx.event,includeSingles,body.date,body.match as string|undefined);
+      return result.ok?controlJson(result):controlError(result.status,result.error);
     }
     if(body.action==="event-court-plan"){
       const result=await applyEventCourtPlan(ctx.account,ctx.event,body,includeSingles);

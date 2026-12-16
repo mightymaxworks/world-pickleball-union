@@ -28,6 +28,7 @@ import OfficialMatchControls,{OfficialScoreReview} from "./official-match-contro
 import { canUpdateMatchRules, configuredMatchFormat, knockoutRuleKey, knockoutRuleLabels, matchBestOf, matchInPlay, officialFlagLabel, outcomeText, outcomeWinner, standings, type Match, seriesLabel, type MatchFormats } from "@/lib/tournaments/round-robin";
 import type { eventScheduleBoard, runWorkspace } from "@/lib/tournaments/service";
 import { displayDate, type EventRecord } from "@/lib/events/model";
+import CourtPlanHelper from "./court-plan-helper";
 import SharedCourtPlacement from "./shared-court-placement";
 import EventCourtRehearsal from "./event-court-rehearsal";
 import DrawLadder from "./draw-ladder";
@@ -875,6 +876,9 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
   const [board,setBoard]=useState<Board>();
   const [rehearsal,setRehearsal]=useState<Board>();
   const [placing,setPlacing]=useState<string>();
+  const [suggesting,setSuggesting]=useState<{day:string;booking?:Slot}>();
+  const [showTimeline,setShowTimeline]=useState(false);
+  const coPilot=isManagedPilotEvent(event);
   const booking=board?.matches.find(m=>m.id===placing);
   const [error,setError]=useState("");
   const [day,setDay]=useState("");
@@ -946,6 +950,11 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
   }
   const days=board?.days??[];
   const unassigned=board?.matches.filter(m=>m.movable&&(!m.time||!m.court))??[];
+  const ready=unassigned.filter(m=>m.ready);
+  function beginPlacement(match:Slot){
+    if(coPilot&&selected)setSuggesting({day:selected,booking:match});
+    else setPlacing(match.id);
+  }
   const canPlace=!!board?.windows.length;
   const selected=days.includes(day)?day:days[0];
   const hasAdvisory=guided&&selected&&board?.windows.some(w=>w.date===selected);
@@ -972,7 +981,31 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
       {days.length>0&&<label htmlFor="es-shared-event-day">Event day</label>}
       {days.length>0&&<select id="es-shared-event-day" value={selected} onChange={e=>{setDay(e.target.value);setNotice("");}}>
         {days.map(d=><option key={d} value={d}>{displayDate(d)}</option>)}</select>}
-      <CourtTimeline advisory={hasAdvisory?<CourtAdvisory event={event} day={selected} reload={reload} onChanged={onChanged} onDelay={(id,minutes)=>{
+      {coPilot&&selected&&<section className="es-schedule-next" aria-label="Next scheduling job">
+        <div><h3>{ready.length?ready.length+(ready.length===1?" match needs a court":" matches need courts"):"Shared court schedule"}</h3>
+          {ready[0]&&<p>{ready[0].divisionName} · {ready[0].title}</p>}</div>
+        <div className="es-reg-actions">
+          {canPlace&&ready[0]&&<button type="button" className="es-primary" onClick={()=>beginPlacement(ready[0])}>Find a court</button>}
+          {canPlace&&ready.length>1&&<button type="button" className="es-secondary" onClick={()=>setSuggesting({day:selected})}>Suggest a schedule</button>}
+          <button type="button" className="es-secondary" aria-expanded={showTimeline} onClick={()=>setShowTimeline(open=>!open)}>{showTimeline?"Hide full court board":"View full court board"}</button>
+        </div>
+      </section>}
+      {coPilot&&selected&&<section className="es-court-queue" aria-label="Match day summary">
+        {(["Now","Up next","Needs a court"] as const).map(label=>{
+          const matches=label==="Needs a court"?ready:board.matches.filter(m=>m.day===selected&&m.time&&
+            m.state===(label==="Now"?"In play":"Upcoming")).sort((a,b)=>a.time!.localeCompare(b.time!));
+          return <div key={label}><h3>{label}</h3>
+            {!matches.length?<p>{label==="Needs a court"?"No ready matches waiting":"No matches"}</p>:
+              <ul className="es-run-matches">{matches.slice(0,label==="Now"?matches.length:3).map(m=><li key={m.id}>
+                <strong>{m.title}</strong><p>{m.divisionName}{m.time?" · "+m.time+" · "+m.court:""}</p>
+                {label==="Needs a court"&&canPlace?<button className="es-secondary" type="button" onClick={()=>beginPlacement(m)}>Find a court for this match</button>:
+                  label==="Up next"&&m.movable&&canPlace?<button className="es-secondary" type="button" onClick={()=>beginPlacement(m)}>Move match</button>:
+                  openMatch?<button className="es-secondary" type="button" onClick={()=>openMatch(m.division,m.match,m.team)}>Open match</button>:null}
+              </li>)}</ul>}
+          </div>;
+        })}
+      </section>}
+      {(!coPilot||showTimeline)&&<CourtTimeline advisory={hasAdvisory?<CourtAdvisory event={event} day={selected} reload={reload} onChanged={onChanged} onDelay={(id,minutes)=>{
         const target=board.matches.find(m=>m.id===id&&m.movable);if(target){setNotice("");setSuggestedDelay(minutes);setDelay(target);}
       }}/>:undefined} items={board.matches.flatMap(s=>s.day===selected&&s.court&&s.time?[{...s,court:s.court,time:s.time,
         division:integrated?s.divisionName:s.division,note:s.deskNote,delay:s.movable||s.team?.canDelay?()=>{setNotice("");setSuggestedDelay(15);setDelay(s);}:undefined,action:<>
@@ -980,14 +1013,14 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
           {s.stream&&<a href={s.stream.url} target="_blank" rel="noreferrer">Watch</a>}
           {s.team?.canDelay&&<button className="es-secondary" type="button" onClick={()=>{setNotice("");setSuggestedDelay(15);setDelay(s);}}>Delay team match</button>}
           {!s.team&&s.state==="In play"&&<button className="es-secondary" type="button" onClick={()=>{setEstimateError("");setEstimateMinutes("10");setEstimate(s);}}>Update finish estimate</button>}
-          {canPlace&&s.movable&&<button className="es-secondary" type="button" onClick={()=>setPlacing(s.id)}>Move match</button>}
+          {canPlace&&s.movable&&<button className="es-secondary" type="button" onClick={()=>beginPlacement(s)}>Move match</button>}
           {openMatch&&s.state!=="Finished"?<button className="es-secondary" type="button" onClick={()=>openMatch(s.division,s.match,s.team)}>
             {s.deskNote==="Score awaiting verification"?"Verify score":"Open match"}
           </button>:<button className="es-secondary" type="button" onClick={()=>openDivision(s.division)}>Open division</button>}
-        </>}]:[])}/>
-      {unassigned.length>0&&<details><summary>{unassigned.length} matches need a court</summary><ul className="es-run-matches">
+        </>}]:[])}/>}
+      {(!coPilot||showTimeline)&&unassigned.length>0&&<details><summary>{unassigned.length} matches need a court</summary><ul className="es-run-matches">
         {unassigned.map(s=><li key={s.id}><div><strong>{s.title}</strong><p>{s.divisionName}</p></div>
-          {canPlace&&<button className="es-secondary" type="button" onClick={()=>setPlacing(s.id)}>Assign court</button>}</li>)}
+          {canPlace&&<button className="es-secondary" type="button" onClick={()=>beginPlacement(s)}>Assign court</button>}</li>)}
       </ul></details>}
     </>}
     {estimate&&<aside className="es-court-recommendation" aria-label="Update finish estimate">
@@ -1004,6 +1037,13 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
     {rehearsal&&<EventCourtRehearsal event={event} board={rehearsal} close={()=>{setRehearsal(undefined);onChanged();}} applied={count=>{
       setRehearsal(undefined);setNotice(count+(count===1?" booking applied to Live.":" bookings applied to Live."));onChanged();
     }}/> }
+    {suggesting&&<CourtPlanHelper event={event} day={suggesting.day} booking={suggesting.booking}
+      close={()=>setSuggesting(undefined)} manual={()=>{setPlacing(suggesting.booking?.id);setSuggesting(undefined);}}
+      saved={count=>{
+        setDay(suggesting.day);setSuggesting(undefined);
+        setNotice(count===1?"Court booking saved.":"Saved "+count+" court bookings.");
+        onChanged();
+      }}/>}
     {booking&&board&&<SharedCourtPlacement key={booking.id} booking={booking} board={board} activeDay={selected}
       close={()=>setPlacing(undefined)} refresh={onChanged} saved={date=>{setPlacing(undefined);setDay(date);setNotice("Booking saved to the shared schedule.");onChanged();}}
       send={async input=>{

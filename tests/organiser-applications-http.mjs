@@ -179,6 +179,11 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   const doubles={...newDivision("mixed",randomUUID(),[]),format:"pools",capacity:8};
   const {data:{event:multi}}=await create({...draft,title:"Multi-format organiser pilot",divisions:[singles,doubles]});
   await verifyManagedFormats({request,signIn,query,host,event:multi,singles,doubles,base});
+  if(process.env.WPU_QA_GUIDED_COURT_PLANNER==="1"){
+    const plannerSingles={...singles,id:randomUUID()}, plannerDoubles={...doubles,id:randomUUID()};
+    const {data:{event:planner}}=await create({...draft,title:"Multi-format organiser pilot · Court planner",divisions:[plannerSingles,plannerDoubles]});
+    await verifyManagedFormats({request,signIn,query,host,event:planner,singles:plannerSingles,doubles:plannerDoubles,base,plannerTrial:true});
+  }
   const bracket={...newDivision("singles",randomUUID(),[]),format:"single-elimination",capacity:8};
   const {data:{event:knockout}}=await create({...draft,title:"Managed Knockout Trial",divisions:[bracket]});
   await verifyManagedBracket({request,signIn,query,host,event:knockout,division:bracket});

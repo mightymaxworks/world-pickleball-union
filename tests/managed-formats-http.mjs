@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function verifyManagedFormats({request,signIn,query,host,event,singles,doubles,base}){
+export async function verifyManagedFormats({request,signIn,query,host,event,singles,doubles,base,plannerTrial=false}){
   const cookie=host.cookie,studio="/api/event-studio";
   await request(studio,{cookie,body:{action:"publish",id:event.id,revision:event.revision}});
   const registration=(division)=>({event:event.id,division:division.id});
@@ -12,7 +12,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
   const publicPage=(await request("/events/"+event.slug)).data;
   assert.match(publicPage,/Multi-format organiser pilot/);
   assert.ok(!(await request("/events")).data.includes(event.draft.title));
-  const players=await Promise.all(Array.from({length:8},(_,i)=>signIn("mixed-pilot-"+i,"Mixed Player"+i,100+i)));
+  const players=await Promise.all(Array.from({length:8},(_,i)=>signIn((plannerTrial?"planner-pilot-":"mixed-pilot-")+i,"Mixed Player"+i,(plannerTrial?190:100)+i)));
   const entry=(division,player,action,extra)=>request("/api/events/entries",{cookie:player.cookie,body:{event:event.slug,division:division.id,action,...extra}});
   // The same WPU identity enters singles and mixed doubles.
   for(const player of players.slice(0,3)){
@@ -45,6 +45,66 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
   for(const x of [s,d]){
     await x.act("check-in",{ids:x.run.candidates.map(c=>c.id)});
     await x.act("lock");
+  }
+  if(plannerTrial){
+    const date=event.draft.date;
+    const courts=["Court 1","Court 2"].map((name,i)=>({id:"court-"+(i+1),name}));
+    const plan={id:"live",name:"Fictional guided schedule",days:[date],courts,
+      windows:courts.map(c=>({date,court:c.id,start:480,end:1200})),bookings:[],rules:[],placements:[],timing:{minutes:20,rest:15}};
+    const command=(action,fields={},status=200)=>request(runApi,{cookie,status,body:{event:event.id,action,...fields}});
+    await request(studio+"/schedule",{cookie,body:{event:event.id,eventRevision:event.revision,revision:0,book:{plans:[plan]}}});
+    const before=await get({view:"schedule"});
+    const target=before.matches.find(m=>m.division===singles.id&&m.entries?.some(e=>e.divisions.length===2));
+    assert.ok(target,"The organizer sees shared players and their divisions.");
+    const {data:single}=await command("suggest-court-plan",{date,match:target.id});
+    assert.equal(single.moves.length,1);
+    assert.equal(single.moves[0].id,target.id);
+    const {data:batch}=await command("suggest-court-plan",{date});
+    assert.deepEqual(new Set(batch.preview.changes.map(c=>c.division)),new Set([singles.id,doubles.id]));
+    const matchById=new Map(before.matches.map(m=>[m.id,m]));
+    const minute=time=>Number(time.slice(0,2))*60+Number(time.slice(3));
+    for(const booking of batch.moves){
+      for(const peer of batch.moves){
+        if(peer.id<=booking.id)continue;
+        const here=matchById.get(booking.id), there=matchById.get(peer.id);
+        const shared=players.some((_,index)=>{
+          const name="Mixed Player"+index;
+          return here.title.includes(name)&&there.title.includes(name);
+        });
+        if(shared||peer.courtId===booking.courtId)assert.ok(Math.abs(minute(peer.time)-minute(booking.time))>=(shared?35:20));
+      }
+    }
+    assert.deepEqual(await get({view:"schedule"}),before);
+    const apply={moves:batch.moves,basis:batch.basis,confirmed:true,receipt:batch.preview.receipt};
+    await command("event-court-plan",{...apply,receipt:"0".repeat(64)},409);
+    if(base){
+      const {chromium}=await import("playwright");
+      const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+      try{
+        const page=await browser.newPage({viewport:{width:320,height:800}});
+        const split=cookie.indexOf("=");
+        await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
+        await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"}));
+        await page.getByLabel("View",{exact:true}).selectOption("courts");
+        const allDivisions=page.getByRole("button",{name:"All divisions",exact:true});
+        if(await allDivisions.count())await allDivisions.click();
+        const next=page.getByRole("region",{name:"Next scheduling job"});
+        await next.getByRole("button",{name:"Find a court",exact:true}).press("Enter");
+        await page.getByRole("region",{name:"Recommended move",exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+        await page.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
+        assert.deepEqual(await get({view:"schedule"}),before);
+        await next.getByRole("button",{name:"Suggest a schedule",exact:true}).click();
+        await page.getByRole("region",{name:"Recommended bookings",exact:true}).waitFor();
+        await page.getByRole("button",{name:"Confirm schedule",exact:true}).click();
+        await page.getByText(/Saved [0-9]+ court bookings/).waitFor();
+      }finally{await browser.close();}
+    }else await command("event-court-plan",apply);
+    await command("event-court-plan",apply,409);
+    const publicCourts=(await request("/events/"+event.slug+"?view=courts")).data;
+    assert.ok(publicCourts.includes(batch.moves[0].time));
+    console.log("Guided court planner checked both divisions, shared-player rest, review before writes, stale confirmation, and public court times.");
+    return;
   }
   await s.act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
   await d.act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]},422);
@@ -107,7 +167,10 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
       await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
       await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"}));
       await page.getByLabel("View",{exact:true}).selectOption("courts");
-      await page.getByRole("button",{name:"All divisions",exact:true}).click();
+      const allDivisions=page.getByRole("button",{name:"All divisions",exact:true});
+      if(await allDivisions.count())await allDivisions.click();
+      const fullBoard=page.getByText("View full court board",{exact:true});
+      if(await fullBoard.count())await fullBoard.click();
       const court=page.getByRole("article",{name:"Court 1",exact:true});
       await court.getByRole("button",{name:"Running late?",exact:true}).click();
       await page.getByRole("button",{name:"Court unavailable? Move matches",exact:true}).press("Enter");

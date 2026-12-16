@@ -949,3 +949,19 @@
   .es-multi-start-art{grid-template-columns:1fr}
   .es-multi-start-art i:not(:nth-child(2)){display:none}
 }
+
+.es-schedule-next,.es-court-plan-result{
+  display:grid;gap:.65rem;padding:1rem;border:1px solid #70866f;border-radius:.75rem;
+  background:#f0f7e9;color:#132b25;margin-block:.75rem
+}
+.es-schedule-next :is(h3,p),.es-court-plan-result :is(h3,p){color:#132b25}
+.es-court-queue{display:grid;gap:.65rem;grid-template-columns:repeat(3,minmax(0,1fr));margin-block:.75rem}
+.es-court-queue>div{min-width:0;border:1px solid #a4b7c2;border-radius:.7rem;padding:.7rem;background:#fff;color:#112b49}
+.es-court-queue :is(p,h3){color:#112b49}
+.es-court-plan-result>div+div{border-top:1px solid #8da58a;padding-top:.65rem}
+.es-scheduling-panel .es-court-plan-actions{position:sticky;bottom:0;padding:.65rem 0;background:#fffefa}
+.es-schedule-next button,.es-court-queue button,.es-scheduling-panel button{min-height:44px}
+@media(max-width:760px){
+  .es-court-queue{grid-template-columns:minmax(0,1fr)}
+  .es-schedule-next button,.es-scheduling-panel .es-court-plan-actions button{width:100%}
+}
