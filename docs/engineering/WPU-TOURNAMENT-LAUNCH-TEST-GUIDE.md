@@ -70,6 +70,12 @@ Use a fresh unlisted organiser tournament with singles and doubles. Enter the sa
 
 Older tournaments that already have visible fixtures retain their existing public schedule. The new publication flow keeps a fresh managed event’s venue plan and fixture times private until the appropriate publication step.
 
+### Manshi Cup
+
+From the published Manshi Cup Overview in [Event Studio](https://worldpickleball.world/event-studio?workspace=mine), choose **Open schedule**. Set up venue courts if needed, then open **Build the schedule** and select the event day. The recorded venue dates remain available for allocating historical fixtures. A proposal writes only after confirmation. Existing bookings and started matches are left out of batch suggestions. Manshi Cup keeps its existing publication behaviour.
+
+For a division’s scoring, open **Draw → Edit format** and save **Match scoring**. On the live Overview, **Apply saved rules** is available if upcoming fixtures still use older settings. Open an unplayed match and confirm its points target and number of games in the score form. Started matches, referee reports and recorded results retain their applied rules.
+
 ## Recover an unavailable court
 
 Use a new managed, unlisted tournament with free singles and doubles, a player entered in both divisions, and two courts with saved opening hours. Give Court 1 an in-play match and upcoming matches in both divisions. Leave enough space on Court 2 to take the later matches. Record the court and time shown in [Player Passport](https://worldpickleball.world/passport/entries), in the affected referee’s [My matches](https://worldpickleball.world/event-studio/official), and on the signed-out court board from the organiser’s event link.

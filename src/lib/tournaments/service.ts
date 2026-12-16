@@ -1,4 +1,4 @@
-import { defaultGameSettings, liveStartingScores, pairKind, startingScoreFor, usesStartingScoreRules } from "../events/starting-score.ts";
+import { defaultGameSettings, liveStartingScores, pairKind, usesStartingScoreRules } from "../events/starting-score.ts";
 import { approvedHostEvent } from "../events/host-onboarding.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { changeRallyLog } from "./rally-command.ts";
@@ -34,9 +34,9 @@ import { calculateProvisionalAwards, markBestTen, pilotDiscipline, PROVISIONAL_P
 import { projectRoundPoints } from "./round-ranking-preview.ts";
 import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
 import { liveDeskFormats } from "./live-availability.ts";
-import { registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
+import { externalRosterEnabled, registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
 import { createStandaloneKnockout, MAX_KNOCKOUT_ENTRANTS, MIN_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
-import { canUpdateMatchRules, configuredMatchFormat, matchBestOf, assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, matchInPlay, officialFlagLabel, officialFlags, type OfficialFlag, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
+import { canUpdateMatchRules, fixtureScoringRules, fixtureUsesScoringRules, matchBestOf, assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, matchInPlay, officialFlagLabel, officialFlags, type OfficialFlag, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
 const poolFormat="json_extract(r.division_json,'$.format')='pools'";
 const rosterType=(kind:EntrantKind)=>kind==="singles"?"r.kind='singles'":"r.kind IN ('doubles','mens-doubles','womens-doubles','mixed')";
@@ -98,7 +98,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
   const [rows,workspace]=await Promise.all([eventCourtRows(account,event,includeSingles),scheduleReady().then(ready=>ready?loadSchedule(account,event):null)]);
   const plan=workspace?.revision?workspace.book.plans[0]:undefined;
   const states=rows.map(row=>JSON.parse(String(row.state_json)) as RunState);
-  const identity=isManagedPilotEvent(event)?await eventBookingPlayers(event,states):new Map<string,string[]>();
+  const identity=isManagedPilotEvent(event)||externalRosterEnabled(event)?await eventBookingPlayers(event,states):new Map<string,string[]>();
   const divisionsByPlayer=new Map<string,Set<string>>();
   states.forEach((state,i)=>{
     for(const entry of state.pairs)for(const person of identity.get(entry.id)??[]){
@@ -319,7 +319,10 @@ export async function runWorkspace(account:string,event:string,division:string,e
     venueMatchMinutes:venue?.rules.find(rule=>rule.division===division)?.minutes??venue?.timing?.minutes,
     entrantKind,...(standalone&&isStandaloneFormat(rules.format)?{format:rules.format}:{}),publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
-    draftMatchFormats,eventRevision:Number(row.event_revision),
+    draftMatchFormats,draftRulesPending:!!draftMatchFormats&&(
+      JSON.stringify(state.matchFormats)!==JSON.stringify(draftMatchFormats)||
+      state.matches.some(m=>canUpdateMatchRules(m)&&!fixtureUsesScoringRules({...state,matchFormats:draftMatchFormats},m))),
+    eventRevision:Number(row.event_revision),
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
     ...(roundPoints?{roundPoints}:{}),externalRoster:isExternal,hasOrganiserRoster:row.has_organiser_roster===1,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key),
       ...(state.startingScore?{pairKind:pairKind(e.players[0]?.details?.gender,e.players[1]?.details?.gender)}:{})})):confirmed.flatMap(p=>{
@@ -471,7 +474,7 @@ export async function suggestCourtPlan(account:string,event:string,includeSingle
     if(rule?.days.length&&!rule.days.includes(date))continue;
     const minutes=courtMinutes(run.state,match)??rule?.minutes??plan.timing?.minutes??20;
     const clock=venueMinute(new Date().toISOString(),run.timezone);
-    if(clock&&date<clock.date)continue;
+    if(clock&&date<clock.date&&!externalRosterEnabled(event))continue;
     // Keep the proposed start in the future on match day and honour saved division windows.
     const from=Math.max(rule?.start??0,windows[0].start,clock?.date===date?clock.minute+1:0);
     const last=Math.min(rule?.end??1440,Math.max(...windows.map(w=>w.end)))-minutes;
@@ -1207,11 +1210,7 @@ export async function changeRun(account:string,event:string,division:string,comm
   if(plan?.gameTo||state.matchFormats||command.action==="set-match-formats"){
     state.matches=state.matches.map(match=>{
       if(!canUpdateMatchRules(match)||command.action!=="set-match-formats"&&(match.bestOf||match.gameRules))return match;
-      const {settings,bestOf}=configuredMatchFormat(state,match);
-      const a=state.pairs[match.a]?.pairKind,b=state.pairs[match.b]?.pairKind;
-      const start=plan?(a&&b?startingScoreFor(plan,a,b):null):[0,0] as [number,number];
-      const target=settings?.target??plan?.gameTo;
-      return {...match,bestOf,gameRules:target&&start?{...settings,target,start}:undefined};
+      return {...match,...fixtureScoringRules(state,match)};
     });
     if(state.matches.some(match=>match.gameRules?.start.some(score=>score>=match.gameRules!.target)))
       return fail(422,"The points target must be greater than the starting score.");

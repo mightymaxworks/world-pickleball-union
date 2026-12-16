@@ -12,10 +12,11 @@ export function registeredEntrant(kind:EntrantKind,row:{id?:unknown;lead?:unknow
 export function entryParticipantIds(lead:unknown,partner:unknown):string[]{
   return [lead,partner].filter((id):id is string=>typeof id==="string"&&id.length>0);
 }
-export function externalRosterEnabled(event:string){
+export function externalRosterEventId(){
   const context=(globalThis as unknown as Record<symbol,{env?:{WPU_EXTERNAL_ROSTER_EVENT_ID?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
-  return event===(context?.env?.WPU_EXTERNAL_ROSTER_EVENT_ID??process.env.WPU_EXTERNAL_ROSTER_EVENT_ID);
+  return context?.env?.WPU_EXTERNAL_ROSTER_EVENT_ID??process.env.WPU_EXTERNAL_ROSTER_EVENT_ID;
 }
+export const externalRosterEnabled=(event:string)=>event===externalRosterEventId();
 export function singlesRunEnabled(event?:string){
   if(isTournamentTestEvent(event))return true;
   const context=(globalThis as unknown as Record<symbol,{env?:{WPU_SINGLES_RUN_ENABLED?:string;WPU_LIVE_SINGLES_EVENT_ID?:string}}|undefined>)[Symbol.for("__cloudflare-context__")];
