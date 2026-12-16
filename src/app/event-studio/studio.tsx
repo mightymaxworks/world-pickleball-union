@@ -34,6 +34,7 @@ import type { Rules as TeamRules } from "@/lib/team-events/fixture";
 import { workspaceGuide } from "@/lib/events/workspace-guide";
 import WorkspacePanel from "./workspace-panel";
 import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
+import MultiDivisionSetup from "./multi-division-setup";
 import Competition, { CompetitionStatus, DivisionDrawFormat, DivisionRules, DivisionRuleSummary, divisionFormatPatch, EventDetails } from "./competition";
 
 type TeamFormat=import("@/lib/team-events/tournament").TeamFormat;
@@ -68,6 +69,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [current,setCurrent]=useState<EventRecord|null>(initialEvent??null);
   const [draft,setDraft]=useState<EventDraft>(()=>initialEvent?.draft??emptyDraft());
   const [view,setView]=useState<"list"|"edit"|"preview">(initialEvent?"edit":"list");
+  const [multiDivision,setMultiDivision]=useState(false);
   const [starterKind,setStarterKind]=useState<DivisionKind>("doubles");
   const [starterFormat,setStarterFormat]=useState<"round-robin"|"pools"|"single-elimination"|"double-elimination">("round-robin");
   const [section,setSection]=useState<"basics"|"overview"|"programme"|"competition"|"registration"|"schedule"|"run">("overview");
@@ -199,9 +201,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     setWorkspaceView(value);setCourtFocus(false);setSettings(false);setEditingDrawFormat(undefined);setError("");
     if(mode==="prepare"&&(value==="groups"||value==="draw"))setPracticeStarted(true);
   }
-  function startTournament(kind:DivisionKind) {
+  function startTournament(kind:DivisionKind,multi=false) {
     resetWorkspace();setScheduleDirty(false);setCurrent(null);setDraft({...emptyDraft(),timezone:initialZone()});
-    setStarterKind(kind);setStarterFormat("round-robin");setSection("basics");
+    setMultiDivision(multi);setStarterKind(kind);setStarterFormat("round-robin");setSection("basics");
     setView("edit");setMessage("");setError("");setDraftSaveError("");setOpenActivity(null);setConfirmation(null);setReview(false);
   }
   function open(event:EventRecord) {
@@ -257,7 +259,13 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       // Unpublishing uses the saved event but must not discard unsaved editor changes.
       setCurrent(event);
       if(keepRegistered){setDraft(event.draft);setPublishRecovery(undefined);}
-      if(action==="create"){setDraft(event.draft);if(starting)setSection("overview");}
+      if(action==="create"){
+        setDraft(event.draft);
+        if(starting){
+          setSection(multiDivision?"schedule":"overview");
+          if(multiDivision){setDivision(event.draft.divisions[0]?.id??"");setWorkspaceView("courts");setSettings(false);}
+        }
+      }
       if(background)return;
       if(connected&&action==="publish"){
         setReview(false);setView("edit");setMode("prepare");setSettings(false);
@@ -369,6 +377,10 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       </header>
       <section className="es-home-create es-home-tournaments" aria-labelledby="es-start-tournament">
         <h2 id="es-start-tournament">{hosted.some(e=>!e.archived&&!e.draft.community)?"Create a tournament":"Create your first tournament"}</h2>
+        <button type="button" className="es-multi-start" onClick={()=>startTournament("singles",true)}>
+          <span className="es-multi-start-copy"><strong>Multi-division tournament</strong><span>Combine singles, doubles and teams in one event.</span></span>
+          <span className="es-multi-start-art" aria-hidden="true"><i/><i/><i/></span>
+        </button>
         <div className="es-templates">{tournamentTypes.map(({kind,label,description})=>
           <button type="button" className="es-template" key={kind} style={{"--es-event-art":`url(/images/event-studio/${kind}.webp)`} as CSSProperties} onClick={()=>startTournament(kind)}>
             <strong>{label}</strong><span>{description}</span>
@@ -402,6 +414,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     </div>;
   }
 
+  if(view==="edit"&&section==="basics"&&multiDivision)return <MultiDivisionSetup
+    draft={draft} onChange={change} busy={busy} error={draftSaveError} managed={pilotWorkspace}
+    onExit={back} onCreate={()=>void save("create",false,draft)}/>;
   if(view==="edit"&&section==="basics")return <section className={"es-comp-shell es-quick-start"+(connected?" es-connected-quick":"")}>
     <button type="button" className="es-back" disabled={busy} onClick={back}>Back to your events</button>
     <p className="es-kicker">Private draft · {organiser.name}</p><h1>Start a tournament</h1>
@@ -614,6 +629,14 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       </fieldset>}
     </>}
     <fieldset className="es-comp-shell" hidden={useConnected?!connectedSchedule:view!=="edit"||section!=="schedule"} disabled={busy}>
+      {multiDivision&&current&&!isPublic&&(useConnected?connectedSchedule:section==="schedule")&&
+        <aside className="es-connected-help">
+          <p><strong>Next, review your event page</strong> after saving the days and courts. You can rehearse the shared schedule below.</p>
+          <button type="button" className="es-secondary" disabled={scheduleDirty} onClick={()=>{
+            if(useConnected)chooseView("home");
+            openReview();
+          }}>Review event page</button>
+        </aside>}
       <SchedulePlanner simpleVenue={managedPilot} key={(current?.id??"new")+"-"+planningRefresh} active={useConnected?connectedSchedule:view==="edit"&&section==="schedule"} eventId={current?.id} published={isPublic} draft={draft} onDirty={setScheduleDirty}
         saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>useConnected?eventSetup("competition"):setSection("competition")} onRehearse={openRehearsal} onPreview={previewSchedule}/>
     </fieldset>

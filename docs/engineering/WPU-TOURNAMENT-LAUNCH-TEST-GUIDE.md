@@ -160,3 +160,12 @@ Use a fresh fictional singles or doubles tournament with two pools, two qualifie
 2. Verify the standings beside Matches on desktop or use **Standings** on a phone. Check the match and game records, points for and against, point difference and pool points. Select a player or pair for place and countback details. Confirm the match search persists after toggling.
 3. Change the pool format in Prepare. In **Live → Draw → Match scoring rules**, choose **Apply setup rules to upcoming matches**. Confirm played fixtures retain their original effective rules. On an unplayed best-of-three fixture, use **Add game** after splitting the first two games. Verify the winner after submitting the third game.
 4. Under **Rules by knockout round**, enable **Play for third place** and set separate formats for the Final and Third-place playoff. Finish the pools and lock qualifiers. After the semifinals, verify that the winners feed the final and the losers feed the playoff. Assign an official and compare the referee’s displayed format with the desk’s. Finish both matches, publish results and inspect the placings and CSV.
+
+
+### Multi-division tournament setup
+
+1. In [Event Studio](https://worldpickleball.world/event-studio?workspace=mine), choose **Multi-division tournament**. Name a fresh fictional event and enter its first day and venue.
+2. Add Open Singles, Women’s Singles 35+, Mixed Doubles and one team division. In the preview, clear the category and age combinations you do not want. Confirm four divisions are selected.
+3. Open **Set shared scoring rules**, set pool matches to rally to 15 and apply it to singles and doubles. Set Mixed Doubles to **Single elimination**. Review the four divisions and choose **Create draft and plan courts**.
+4. Add the second day and one named court. Wait for the venue plan to save, then review and publish. In a signed-out window, open the event link and use the Singles, Doubles and Teams shortcuts. Confirm the four divisions appear and registration remains closed.
+5. Configure and open entries for the divisions you intend to run. Register a fictional player in two divisions, then rehearse both matches, verify the overlap and move one to a different court or time. Confirm the public schedule and venue board reflect the saved plan. Finish scoring and verify the division results and event closeout.

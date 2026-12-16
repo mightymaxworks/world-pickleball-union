@@ -21,16 +21,16 @@ const kinds:readonly DivisionKind[]=[...singlesKinds,...doublesKinds,"team"];
 const label=(kind:DivisionKind)=>isSinglesKind(kind)?singlesCategoryLabel(kind):isDoublesKind(kind)?doublesCategoryLabel(kind):divisionKinds[kind].label;
 const agePresets=[null,35,50,60] as const;
 
-function BulkDivisions({existing,onAdd}:{existing:Division[];onAdd:(divisions:Division[])=>void}) {
+export function BulkDivisions({existing,onAdd,embedded=false,oneTeam=false}:{existing:Division[];onAdd:(divisions:Division[])=>void;embedded?:boolean;oneTeam?:boolean}) {
   const [categories,setCategories]=useState<DivisionKind[]>([]);
   const [ages,setAges]=useState<(number|null)[]>([null]);
   const [skipped,setSkipped]=useState<string[]>([]);
   const rows=planDivisions(categories,ages,existing), selected=rows.filter(d=>!skipped.includes(d.id));
   const available=MAX_DIVISIONS-existing.length;
-  return <details className="es-bulk"><summary>Add multiple divisions</summary>
-    <div className="es-bulk-content">
+  const categoriesAvailable=oneTeam&&existing.some(d=>d.kind==="team")?kinds.filter(kind=>kind!=="team"):kinds;
+  const content=<div className="es-bulk-content">
       <fieldset className="es-choice-set"><legend>Categories</legend><div className="es-choice-grid">
-        {kinds.map(kind=><label key={kind}><input type="checkbox" checked={categories.includes(kind)} onChange={e=>{
+        {categoriesAvailable.map(kind=><label key={kind}><input type="checkbox" checked={categories.includes(kind)} onChange={e=>{
           setCategories(e.target.checked?[...categories,kind]:categories.filter(k=>k!==kind));
           setSkipped(keys=>keys.filter(key=>!key.startsWith(kind+":")));
         }}/>{label(kind)}</label>)}
@@ -49,8 +49,8 @@ function BulkDivisions({existing,onAdd}:{existing:Division[];onAdd:(divisions:Di
       <button type="button" className="es-primary" disabled={!selected.length||selected.length>available} onClick={()=>{
         onAdd(selected.map(d=>({...d,id:crypto.randomUUID()})));setCategories([]);setSkipped([]);
       }}>Add {selected.length||""} {selected.length===1?"division":"divisions"} to draft</button>
-    </div>
-  </details>;
+    </div>;
+  return embedded?content:<details className="es-bulk"><summary>Add multiple divisions</summary>{content}</details>;
 }
 
 export function CompetitionStatus({isPublic,liveCount=0,hasLocal=false}:{isPublic:boolean;liveCount?:number;hasLocal?:boolean}) {
@@ -141,6 +141,25 @@ export function DivisionRules({division:d,change}:{division:Division;change:(pat
   </section>;
 }
 
+export function DivisionEntryRules({division:d,date,change}:{division:Division;date:string;change:(patch:Partial<Division>)=>void}){
+  const {entry}=d,tracks=tracksFor[d.kind];
+  return <>
+    <label>How do players qualify?<select value={entry.mode} onChange={e=>change({entry:e.target.value==="ranking"?{mode:"ranking",track:tracks.length===1?tracks[0]:null,minimum:null,cutoffDate:""}:{mode:"open"}})}>
+      <option value="open">Open entry</option><option value="ranking">WPU ranking points</option>
+    </select></label>
+    {entry.mode==="ranking" && <>
+      <div className="es-comp-edit-row es-comp-ranking-row">
+        <label>WPU leaderboard<select value={entry.track??""} onChange={e=>change({entry:{...entry,track:(e.target.value||null) as RankingTrack|null}})}>
+          <option value="">Choose a leaderboard</option>{tracks.map(track=><option key={track} value={track}>{rankingTracks[track]}</option>)}
+        </select></label>
+        <label>Minimum WPU points<input type="number" inputMode="numeric" min={1} step={1} value={entry.minimum??""} onChange={e=>{const n=e.target.valueAsNumber;change({entry:{...entry,minimum:Number.isSafeInteger(n)&&n>=0?n:null}});}}/></label>
+        <label>Ranking cutoff date<input type="date" max={date||undefined} value={entry.cutoffDate} onChange={e=>change({entry:{...entry,cutoffDate:e.target.value}})}/></label>
+      </div>
+      <p className="es-comp-help">{isDoublesKind(d.kind)?"Both partners must meet the minimum on their own. ":""}This shows the entry rule only. Eligibility checks begin with registration.</p>
+    </>}
+  </>;
+}
+
 export default function Competition({
   draft, change, isPublic, preview, event, ready, workspace, updateSanction, refreshSanction, sanctionError, selectedDivision, onSelectDivision, openTeamFormat,
 }: {draft:EventDraft;change:Update;isPublic:boolean;preview:()=>void;event:EventRecord|null;ready:boolean;workspace:SanctionWorkspace|undefined;
@@ -183,8 +202,7 @@ export default function Competition({
       <div className="es-comp-section-head"><h2 id="es-divisions">Your divisions <span>{draft.divisions.length}</span></h2></div>
       {draft.divisions.map(d=>{
         const meta=divisionKinds[d.kind], isEditing=editing===d.id, title=d.name.trim() || meta.label;
-        const mode=d.entry.mode, entry=d.entry;
-        const tracks=tracksFor[d.kind], requests=workspace?.requests.filter(r=>r.divisionId===d.id)??[];
+        const requests=workspace?.requests.filter(r=>r.divisionId===d.id)??[];
         const latest=ready?requests.find(r=>r.matchesDraft):undefined, liveTier=workspace?.live[d.id];
         const plannedTier=ready?workspace?.preview[d.id]:undefined, participation=!canSanctionDivision(d);
         return <article className="es-comp-division" key={d.id}>
@@ -223,19 +241,7 @@ export default function Competition({
               <input type="number" inputMode="numeric" min={1} max={120} step={1} value={d.minimumAge??""} onChange={e=>{
                 const n=e.target.valueAsNumber;if(e.target.value===""||validMinimumAge(n))update(d,{minimumAge:e.target.value===""?undefined:n});
               }}/></label>}
-            <label>How do players qualify?<select value={mode} onChange={e=>update(d,{entry:e.target.value==="ranking"?{mode:"ranking",track:tracks.length===1?tracks[0]:null,minimum:null,cutoffDate:""}:{mode:"open"}})}>
-              <option value="open">Open entry</option><option value="ranking">WPU ranking points</option>
-            </select></label>
-            {entry.mode==="ranking" && <>
-              <div className="es-comp-edit-row es-comp-ranking-row">
-                <label>WPU leaderboard<select value={entry.track??""} onChange={e=>update(d,{entry:{...entry,track:(e.target.value||null) as RankingTrack|null}})}>
-                  <option value="">Choose a leaderboard</option>{tracks.map(track=><option key={track} value={track}>{rankingTracks[track]}</option>)}
-                </select></label>
-                <label>Minimum WPU points<input type="number" inputMode="numeric" min={1} step={1} value={entry.minimum??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{entry:{...entry,minimum:Number.isSafeInteger(n)&&n>=0?n:null}});}}/></label>
-                <label>Ranking cutoff date<input type="date" max={draft.date||undefined} value={entry.cutoffDate} onChange={e=>update(d,{entry:{...entry,cutoffDate:e.target.value}})}/></label>
-              </div>
-              <p className="es-comp-help">{isDoublesKind(d.kind)?"Both partners must meet the minimum on their own. ":""}This shows the entry rule only. Eligibility checks begin with registration.</p>
-            </>}
+            <DivisionEntryRules division={d} date={draft.date} change={patch=>update(d,patch)}/>
             {d.kind==="doubles" && <StartingScoreSettings plan={d.startingScore} change={startingScore=>update(d,{startingScore,...(startingScore&&d.matchFormats?{matchFormats:{...d.matchFormats,rules:undefined}}:{})})}/>}
             <div className="es-comp-edit-actions">
               <button className="es-secondary" disabled={atLimit} onClick={()=>duplicate(d)}>Duplicate division</button>

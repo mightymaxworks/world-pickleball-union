@@ -200,3 +200,76 @@ export async function verifyFlexibleScoringBrowser({base,host,event,stage}){
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }finally{await browser.close();}
 }
+
+export async function verifyMultiDivisionSetupBrowser({base,host}){
+  assert.ok(["127.0.0.1","localhost"].includes(new URL(base).hostname));
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  const title="Fictional Four-Division Weekend";
+  try{
+    const phone=await browser.newContext({viewport:{width:390,height:850}});
+    const [name,...value]=host.cookie.split("=");
+    await phone.addCookies([{name,value:value.join("="),url:"https://localhost",secure:true,httpOnly:true}]);
+    const page=await phone.newPage();
+    await page.goto(base+"/event-studio?workspace=mine");
+    await page.getByRole("button",{name:/Multi-division tournament/}).click();
+    await page.getByLabel("Tournament name").fill(title);
+    const date=new Date(Date.now()+9*86400000).toISOString().slice(0,10);
+    const dayTwo=new Date(Date.now()+10*86400000).toISOString().slice(0,10);
+    await page.getByLabel("First day").fill(date);
+    await page.getByLabel("Venue",{exact:true}).fill("Fictional Weekend Courts");
+    await page.getByRole("button",{name:"Choose divisions",exact:true}).click();
+    const categories=page.getByRole("group",{name:"Categories",exact:true});
+    for(const label of ["Open Singles","Women’s Singles","Mixed Doubles","Team event"])await categories.getByLabel(label,{exact:true}).check();
+    await page.getByRole("group",{name:"Age brackets"}).getByLabel("35+",{exact:true}).check();
+    const preview=page.getByRole("group",{name:/Preview · /});
+    for(const label of [/^Open singles 35\+/i,/^Women.s Singles(?! 35)/i,/^Open mixed doubles 35\+/i])
+      await preview.locator("label").filter({hasText:label}).getByRole("checkbox").uncheck();
+    await page.getByRole("button",{name:"Add 4 divisions to draft"}).click();
+    await page.getByRole("button",{name:"Set division rules"}).click();
+    await page.getByText("Set shared scoring rules",{exact:true}).click();
+    const poolRules=page.getByRole("group",{name:"Pool matches",exact:true});
+    await poolRules.getByLabel("Scoring",{exact:true}).selectOption("rally15");
+    await page.getByRole("button",{name:"Apply to singles and doubles"}).click();
+    await page.getByRole("status").filter({hasText:"Scoring rules applied"}).waitFor();
+    const mixed=page.locator("details.es-multi-panel").filter({has:page.locator("summary").filter({hasText:/Open mixed doubles/i})});
+    await mixed.locator("summary").first().click();
+    await mixed.getByLabel("Draw format").selectOption("single-elimination");
+    await page.getByRole("button",{name:"Review tournament"}).click();
+    assert.equal(await page.getByRole("button",{name:"Create draft and plan courts"}).isEnabled(),true);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    const created=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/event-studio"&&
+      response.request().method()==="POST"&&response.request().postDataJSON().action==="create");
+    await page.getByRole("button",{name:"Create draft and plan courts"}).click();
+    const {event}=await (await created).json();
+    assert.equal(event.publishedRevision,null);
+    assert.deepEqual(new Set(event.draft.divisions.map(d=>d.kind)),new Set(["singles","womens-singles","mixed","team"]));
+    assert.equal(event.draft.divisions.find(d=>d.kind==="womens-singles").minimumAge,35);
+    assert.equal(event.draft.divisions.find(d=>d.kind==="mixed").format,"single-elimination");
+    assert.ok(event.draft.divisions.filter(d=>d.kind!=="team").every(d=>d.matchFormats.rules.pool.target===15));
+    assert.equal((await phone.request.get(base+"/events/"+event.slug)).status(),404);
+    await page.getByRole("heading",{name:"Venue & courts"}).waitFor();
+    await page.getByLabel("New day").fill(dayTwo);
+    await page.getByRole("button",{name:"Add day",exact:true}).click();
+    await page.getByLabel("New court").fill("Weekend Centre Court");
+    await page.getByRole("button",{name:"Add court",exact:true}).click();
+    await page.getByText("Venue courts saved",{exact:true}).waitFor();
+    const workspace=await (await phone.request.get(base+"/api/event-studio/schedule?event="+event.id)).json();
+    assert.deepEqual(workspace.book.plans[0].days,[date,dayTwo]);
+    assert.ok(workspace.book.plans[0].courts.some(c=>c.name==="Weekend Centre Court"));
+    await page.getByRole("button",{name:"Review event page",exact:true}).click();
+    await page.getByRole("button",{name:"Publish event page",exact:true}).click();
+    await page.getByRole("button",{name:"Publish event",exact:true}).click();
+    await page.getByText("Share the event",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("Division",{exact:true}).locator("option").count(),4);
+    const spectator=await browser.newPage({viewport:{width:1440,height:900}});
+    await spectator.goto(base+"/events/"+event.slug);
+    const categoryLinks=spectator.getByRole("navigation",{name:"Division categories"});
+    await categoryLinks.getByRole("link",{name:"Teams · 1"}).click();
+    await spectator.getByRole("heading",{name:"Teams",exact:true}).waitFor();
+    await categoryLinks.getByRole("link",{name:"Singles · 2"}).click();
+    await spectator.getByRole("heading",{name:/Women.s Singles 35\+/i}).waitFor();
+    await spectator.getByText("Registration not open",{exact:true}).waitFor();
+    assert.equal(await spectator.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    console.log("Multi-division wizard: four divisions, age selection, shared and per-division rules, two venue days, shared courts and signed-out publication verified.");
+  }finally{await browser.close();}
+}
