@@ -711,7 +711,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     canEditPage={mode==="prepare"} onPreview={preview} onReview={openReview}
     onDelete={()=>{setError("");setConfirmDelete(true);}}
     onSettings={()=>{setView("edit");chooseMode("prepare");eventSetup("competition");}}
-    onMode={m=>{if(view==="preview")setView("edit");setReview(false);setConfirmation(null);chooseMode(m);if(managedPilot&&m!=="rehearse")chooseView("home");}}
+    onMode={m=>{if(view==="preview")setView("edit");setReview(false);setConfirmation(null);chooseMode(m);if(managedPilot&&m!=="rehearse"){if(scheduleOpen)setScheduleStep("build");else chooseView("home");}}}
     onView={v=>{setCourtTeamMatch(undefined);if(view==="preview")setView("edit");setReview(false);setConfirmation(null);chooseView(v);}}
     onDivision={id=>{
       setCourtTeamMatch(undefined);
@@ -735,6 +735,10 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       {scheduleStep==="publish"&&<SchedulePublishing event={current.id} url={isPublic?"/events/"+current.slug:undefined}/>}
     </section>}
     {editor}
+    {scheduleOpen&&scheduleStep==="venue"&&<div className="es-reg-actions">
+      {isPublic?<button className="es-primary" type="button" disabled={scheduleDirty} onClick={()=>setScheduleStep("build")}>Continue to schedule</button>:
+        <button className="es-primary" type="button" disabled={scheduleDirty} onClick={()=>{chooseMode("prepare");openReview();}}>Review event page</button>}
+    </div>}
     {settings&&section==="competition"&&view==="edit"&&<p className="es-format-save" role="status">{message||draftFeedback}</p>}
     {drawEditorVisible&&<section className="es-draw-format es-division-formats" aria-label="Division draw formats">
       <h2>Division formats</h2>
