@@ -1,3 +1,4 @@
+import { defaultPlan } from "../src/lib/scheduling/planner.ts";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { clubRules, newFixture, suggestLineup } from "../src/lib/team-events/fixture.ts";
@@ -85,7 +86,23 @@ export async function verifyTeamPhase1(sandbox,id){
   await cmd("set-lineup-deadline",{fixture,deadline:null});
   await cmd("submit-lineup",{fixture,lineup:lineups.b},b);
   await cmd("lock-lineups",{fixture});
+  const publicationTrial=managedEvent&&process.env.WPU_QA_GUIDED_COURT_PLANNER==="1";
+  const schedule=(body,status=200)=>request("/api/event-studio/schedule",{cookie:organiser,status,body:{event:id,...body}});
+  if(publicationTrial){
+    const venue=defaultPlan(managedEvent.draft.date);
+    const saved=await schedule({revision:0,privateFixtures:true,book:{plans:[venue]}});
+    assert.equal(saved.data.book.publication.stage,"private");
+  }
   await cmd("schedule",{fixture});
+  if(publicationTrial){
+    const publicBoard="/events/"+managedEvent.slug+"?view=courts";
+    assert.doesNotMatch((await request(publicBoard)).data,/wpu-match-times/);
+    const {data:board}=await request("/api/event-studio/run?view=schedule&event="+id,{cookie:organiser});
+    assert.equal(board.basis,undefined);
+    assert.ok(board.publicationBasis);
+    await schedule({action:"publish-fixtures",revision:1,basis:board.publicationBasis});
+    assert.match((await request(publicBoard)).data,/wpu-match-times/);
+  }
   const courts=run.fixtures[0].courts;
   const requestBody={fixture,match:"m1",outPlayer:lineups.a.m1[0],reserve,reason:"Test injury"};
   await cmd("request-substitution",requestBody,other.cookie,403);

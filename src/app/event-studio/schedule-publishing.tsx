@@ -38,7 +38,7 @@ export default function SchedulePublishing({event,url}:{event:string;url?:string
     setSaving(true);setError("");setNotice("");
     try{
       const r=await fetch("/api/event-studio/schedule",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({event,action:choice==="programme"?"publish-programme":"publish-fixtures",revision:preview.programme.revision,basis:preview.board.basis})});
+        body:JSON.stringify({event,action:choice==="programme"?"publish-programme":"publish-fixtures",revision:preview.programme.revision,basis:preview.board.publicationBasis})});
       const data=await r.json();
       if(!r.ok){setError(data.error??"Couldn’t publish the schedule.");return;}
       setNotice(choice==="programme"?"Provisional programme published.":"Detailed fixtures are public.");

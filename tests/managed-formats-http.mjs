@@ -142,7 +142,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
     }else{
       await command("event-court-plan",apply);
       const board=await get({view:"schedule"});
-      await schedule({action:"publish-fixtures",revision:programme.revision,basis:board.basis});
+      await schedule({action:"publish-fixtures",revision:programme.revision,basis:board.publicationBasis});
     }
     await command("event-court-plan",apply,409);
     const publicCourts=(await request("/events/"+event.slug+"?view=courts")).data;
@@ -150,7 +150,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
     assert.ok(batch.moves.some(m=>publicCourts.includes(m.time)));
     const publicPassport=(await request("/passport/entries",{cookie:players[0].cookie})).data;
     assert.match(publicPassport,/aria-label="Match schedule"/);
-    console.log("Guided court planner checked both divisions, shared-player rest, review before writes, stale confirmation, and public court times.");
+    console.log("Schedule workspace verified shared-player rest, manual review, moving a fixture, and private → programme → detailed publication for spectators and Passport.");
     return;
   }
   await s.act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
@@ -162,8 +162,9 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
   const courts=["Court 1","Court 2"].map((name,i)=>({id:"court-"+(i+1),name}));
   const plan={id:"live",name:"Fictional court recovery",days:[day],courts,
     windows:courts.map(c=>({date:day,court:c.id,start:480,end:1200})),bookings:[],rules:[],placements:[]};
-  const saveVenue=revision=>request(studio+"/schedule",{cookie,body:{event:event.id,eventRevision:event.revision,revision,book:{plans:[plan]}}});
-  await saveVenue(0);
+  const saveVenue=revision=>request(studio+"/schedule",{cookie,body:{event:event.id,eventRevision:event.revision,revision,privateFixtures:true,book:{plans:[plan]}}});
+  const legacyVenue=await saveVenue(0);
+  assert.equal(legacyVenue.data.book.publication,undefined,"Adding a venue to an already visible schedule preserves its visibility.");
   const {readiness}=await get({view:"launch"});
   await request(runApi,{cookie,body:{event:event.id,action:"save-rehearsal",basis:readiness.basis,steps:["draw","courts","score"]}});
   const saved=(await get({view:"launch"})).readiness;

@@ -61,7 +61,7 @@ export async function POST(request:Request) {
       }else{
         const board=await eventScheduleBoard(account,body.event,true,true);
         if(!board.matches.some(m=>m.court&&m.time))return controlError(422,"Assign at least one match before publishing fixtures.");
-        if(!board.basis||board.basis!==body.basis)return controlError(409,"Court bookings changed. Review the latest fixtures before publishing.");
+        if(!board.publicationBasis||board.publicationBasis!==body.basis)return controlError(409,"Court bookings changed. Review the latest fixtures before publishing.");
       }
       const book={...workspace.book,publication:{stage,windows:stage==="programme"?windows:workspace.book.publication?.windows??[]}};
       const result=await saveSchedule(account,body.event,body.revision,book,event.revision);
@@ -74,8 +74,9 @@ export async function POST(request:Request) {
     // A venue save cannot change an existing publication.
     const previous=await loadSchedule(account,body.event);
     if(!previous)return missing();
-    const publication=previous.book.publication??(isManagedPilotEvent(body.event)&&body.privateFixtures===true&&previous.revision===0?
-      {stage:"private" as const,windows:[]}:undefined);
+    const startPrivate=!previous.book.publication&&isManagedPilotEvent(body.event)&&body.privateFixtures===true&&previous.revision===0&&
+      !(await eventScheduleBoard(account,body.event,true,true)).matches.some(m=>m.court&&m.time);
+    const publication=previous.book.publication??(startPrivate?{stage:"private" as const,windows:[]}:undefined);
     const savedBook={plans:book.plans,...(publication?{publication}:{})};
     const result=await saveSchedule(account,body.event,body.revision,savedBook,typeof body.eventRevision==="number"?body.eventRevision:null);
     if(result.status==="ok")return controlJson({revision:result.revision,book:savedBook});
