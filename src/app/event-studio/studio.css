@@ -99,7 +99,7 @@
 .es-preview-heading h2{font-size:clamp(1.6rem,3vw,2.5rem)}
 .es-public-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.65rem}
 .es-public-cards section{border-radius:.65rem;padding:.95rem;overflow-wrap:anywhere}
-.es-public-cards h3{font-size:1.1rem;margin:.3rem 0}
+.es-public-cards :is(h3,h4){font-size:1.1rem;margin:.3rem 0}
 .es-public-cards p+p{margin-top:.25rem}
 .es-disclaimer{margin-top:1.2rem!important;font-size:.85rem;color:var(--es-soft)}
 @media(max-width:760px){.es-grid,.es-start-top{grid-template-columns:1fr}.es-work{grid-row:2}.es-details{border-left:0;border-bottom:1px solid var(--es-border)}.es-templates{grid-template-columns:repeat(2,minmax(0,1fr))}.es-publish{grid-template-columns:1fr}.es-poster{grid-template-columns:1fr}.es-poster-art{min-height:11.5rem}.es-passport{font-size:.76rem}}
@@ -640,3 +640,8 @@
 .es-group-placement select { width: 100%; min-width: 0; }
 .es-group-save { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 0.65rem; padding: 0.75rem; background: #fff; border: 1px solid #cdd8e6; border-radius: 0.75rem; }
 .es-group-save > button { min-height: 44px; }
+
+.es-division-jumps{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+.es-division-jumps a{display:inline-flex;align-items:center;min-height:44px}
+.es-public-division-group{margin-top:1.1rem}
+.es-public-division-group > h3{margin:0 0 .55rem;scroll-margin-top:1.25rem}

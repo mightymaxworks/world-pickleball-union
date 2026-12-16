@@ -1,0 +1,125 @@
+"use client";
+
+import {useRef,useState} from "react";
+import {describeEntry,divisionKinds,drawFormats,MAX_DIVISION_NAME,type Division,type DrawFormat} from "@/lib/events/competition";
+import {managedPilotPublishIssues} from "@/lib/events/managed-pilot";
+import {displayDate,publishIssues,type EventDraft} from "@/lib/events/model";
+import type {MatchFormats} from "@/lib/tournaments/round-robin";
+import {BulkDivisions,DivisionEntryRules,DivisionRuleSummary,DivisionRules,divisionFormatPatch} from "./competition";
+import MatchFormatSettings from "./match-format-settings";
+
+const steps=["Event details","Choose divisions","Division rules","Review"] as const;
+const standardFormats=["round-robin","pools"] as const;
+const managedFormats=["round-robin","pools","single-elimination","double-elimination"] as const;
+type Props={
+  draft:EventDraft; onChange:<K extends keyof EventDraft>(key:K,value:EventDraft[K])=>void;
+  busy:boolean; error:string; managed:boolean; onExit:()=>void; onCreate:()=>void;
+};
+
+export default function MultiDivisionSetup({draft,onChange,busy,error,managed,onExit,onCreate}:Props){
+  const [step,setStep]=useState(0);
+  const [notice,setNotice]=useState("");
+  const [defaults,setDefaults]=useState<MatchFormats>();
+  const heading=useRef<HTMLHeadingElement>(null);
+  const divisions=draft.divisions;
+  const issues=[
+    ...publishIssues(draft),
+    ...(managed?managedPilotPublishIssues(divisions):[]),
+    ...divisions.filter(d=>d.kind==="team"&&((d.capacity??0)<4||(d.capacity??0)>16))
+      .map(d=>d.name+" needs a capacity from 4 to 16 teams for the starting pools format."),
+  ];
+  const defaultFormats=managed?managedFormats:standardFormats;
+  function go(next:number){
+    setStep(next);setNotice("");
+    requestAnimationFrame(()=>heading.current?.focus());
+  }
+  function update(id:string,patch:Partial<Division>){
+    onChange("divisions",divisions.map(d=>d.id===id?{...d,...patch}:d));
+  }
+  function applyRules(formats:MatchFormats){
+    setDefaults(formats);
+    onChange("divisions",divisions.map(d=>d.kind==="team"?d:{...d,matchFormats:d.format==="round-robin"?{pool:formats.pool,knockout:1,...(formats.rules?.pool?{rules:{pool:formats.rules.pool}}:{})}:formats}));
+    setNotice("Scoring rules applied. You can still change them for an individual division.");
+  }
+
+  return <section className="es-comp-shell es-quick-start es-multi-wizard">
+    <button type="button" className="es-back" disabled={busy} onClick={onExit}>Back to your events</button>
+    <h1>Multi-division tournament</h1>
+    <ol className="es-multi-steps" aria-label="Setup progress">
+      {steps.map((label,i)=><li key={label} aria-current={i===step?"step":undefined}>{i+1}. {label}</li>)}
+    </ol>
+    <h2 tabIndex={-1} ref={heading}>{steps[step]}</h2>
+    {step===0&&<form className="es-fields" onSubmit={e=>{e.preventDefault();if(draft.title.trim()&&draft.venue.trim()&&draft.date)go(1);}}>
+      <label>Tournament name<input required maxLength={100} value={draft.title} onChange={e=>onChange("title",e.target.value)}/></label>
+      <label>First day<input required type="date" min="1900-01-01" max="9999-12-31" value={draft.date} onChange={e=>onChange("date",e.target.value)}/></label>
+      <label>Venue<input required maxLength={160} value={draft.venue} onChange={e=>onChange("venue",e.target.value)}/></label>
+      <p>Add more days and set up shared courts after creating the draft.</p>
+      <button type="submit" className="es-primary">Choose divisions</button>
+    </form>}
+    {step===1&&<div className="es-fields">
+      <p>Choose categories and age brackets. Review the combinations before adding them.</p>
+      <BulkDivisions embedded oneTeam={managed} existing={divisions} onAdd={rows=>onChange("divisions",[
+        ...divisions,...rows.map(d=>d.kind==="team"?{...d,format:"pools" as const}:{...d,...(defaults?{matchFormats:defaults}:{})}),
+      ])}/>
+      {managed&&<p>Approved organiser test events support one team division.</p>}
+      <section aria-labelledby="es-multi-selected">
+        <h3 id="es-multi-selected">Selected divisions ({divisions.length})</h3>
+        {divisions.length>0?<ul className="es-multi-list">{divisions.map(d=><li key={d.id}>
+          <strong>{d.name}</strong><button type="button" className="es-secondary" aria-label={"Remove "+d.name}
+            onClick={()=>onChange("divisions",divisions.filter(row=>row.id!==d.id))}>Remove</button>
+        </li>)}</ul>:<p>Add at least two divisions to continue.</p>}
+      </section>
+      <div className="es-reg-actions">
+        <button type="button" className="es-secondary" onClick={()=>go(0)}>Back</button>
+        <button type="button" className="es-primary" disabled={divisions.length<2} onClick={()=>go(2)}>Set division rules</button>
+      </div>
+    </div>}
+    {step===2&&<div className="es-fields">
+      {divisions.some(d=>d.kind!=="team")&&<details className="es-multi-panel">
+        <summary>Set shared scoring rules</summary>
+        <p>Apply these scoring rules to every singles and doubles division, then edit individual divisions below.</p>
+        <MatchFormatSettings current={defaults} stages={["pool","knockout"]} label="Apply to singles and doubles" onSave={applyRules}/>
+      </details>}
+      {notice&&<p role="status">{notice}</p>}
+      <div className="es-fields">{divisions.map(d=><details className="es-multi-panel" key={d.id}>
+        <summary>{d.name || divisionKinds[d.kind].label}<small>{drawFormats[d.format]} · {d.capacity??"?"} {divisionKinds[d.kind].units}</small></summary>
+        <div className="es-fields">
+          <label>Division name<input maxLength={MAX_DIVISION_NAME} value={d.name} onChange={e=>update(d.id,{name:e.target.value})}/></label>
+          <div className="es-comp-edit-row">
+            {d.kind!=="team"&&<label>Draw format<select value={d.format} onChange={e=>update(d.id,divisionFormatPatch(d,e.target.value as DrawFormat))}>
+              {defaultFormats.map(format=><option key={format} value={format}>{drawFormats[format]}</option>)}
+            </select></label>}
+            <label>Capacity ({divisionKinds[d.kind].units})<input type="number" min={2} max={d.kind==="team"?16:64} value={d.capacity??""}
+              onChange={e=>update(d.id,{capacity:Number.isSafeInteger(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
+          </div>
+          <p>{d.kind==="team"?"Configure team format, rosters and entry in the Team Desk after saving.":describeEntry(d,displayDate)}</p>
+          {d.kind!=="team"&&<DivisionRules division={d} change={patch=>update(d.id,patch)}/>}
+          {managed&&d.kind!=="team"&&<details className="es-group-editor-section">
+            <summary>Entry eligibility</summary>
+            <DivisionEntryRules division={d} date={draft.date} change={patch=>update(d.id,patch)}/>
+          </details>}
+        </div>
+      </details>)}</div>
+      <div className="es-reg-actions">
+        <button type="button" className="es-secondary" onClick={()=>go(1)}>Back</button>
+        <button type="button" className="es-primary" onClick={()=>go(3)}>Review tournament</button>
+      </div>
+    </div>}
+    {step===3&&<div className="es-fields">
+      <p><strong>{draft.title}</strong> · {displayDate(draft.date)} · {draft.venue}</p>
+      {issues.length>0&&<div className="es-connected-help"><p><strong>Fix these division settings before creating the draft.</strong></p>
+        <ul>{issues.map((issue,i)=><li key={i}>{issue}</li>)}</ul></div>}
+      {divisions.map(d=><details className="es-multi-panel" key={d.id}>
+        <summary>{d.name}<small>{drawFormats[d.format]} · {d.capacity??"?"} {divisionKinds[d.kind].units}</small></summary>
+        <p>{describeEntry(d,displayDate)}</p>
+        {d.kind!=="team"&&<DivisionRuleSummary division={d}/>}
+      </details>)}
+      <p>The draft is private with registration closed. Next, confirm days and courts, rehearse the schedule and review the page before publishing.</p>
+      {error&&<p className="es-error" role="alert">{error}</p>}
+      <div className="es-reg-actions">
+        <button type="button" className="es-secondary" disabled={busy} onClick={()=>go(2)}>Back</button>
+        <button type="button" className="es-primary" disabled={busy||issues.length>0} onClick={onCreate}>{busy?"Creating draft…":"Create draft and plan courts"}</button>
+      </div>
+    </div>}
+  </section>;
+}

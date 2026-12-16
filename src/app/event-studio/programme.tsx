@@ -4,12 +4,36 @@ import { feeUnit, formatFee, type Registration } from "@/lib/entries/model";
 import { displayDate, kinds, publicProgramme, type PublicEvent } from "@/lib/events/model";
 
 import { canSanctionDivision, tierLabel } from "@/lib/events/sanction";
-import { describeEntry, divisionKinds, drawFormats } from "@/lib/events/competition";
+import { describeEntry, divisionKinds, drawFormats, isSinglesKind, type Division } from "@/lib/events/competition";
 import { StartingScoreSummary } from "./starting-score";
 
 export default function PublicProgramme({event, spectator=false, preview=false, registrations=[], resultIds=[], slug, artwork, publicActions,hasMatchDay=false,teamFormatLabel}: {event:PublicEvent; spectator?:boolean;preview?:boolean;registrations?:Registration[];resultIds?:string[];slug?:string;artwork?:ReactNode;publicActions?:ReactNode;hasMatchDay?:boolean;teamFormatLabel?:string}) {
   const {programme,organiser,tiers}=event;
   const scheduled=publicProgramme(programme);
+  const categories=[
+    {id:"singles",label:"Singles",divisions:scheduled.divisions.filter(d=>isSinglesKind(d.kind))},
+    {id:"doubles",label:"Doubles",divisions:scheduled.divisions.filter(d=>!isSinglesKind(d.kind)&&d.kind!=="team")},
+    {id:"teams",label:"Teams",divisions:scheduled.divisions.filter(d=>d.kind==="team")},
+  ].filter(group=>group.divisions.length);
+  const grouped=scheduled.divisions.length>=4&&categories.length>1;
+  function divisionCard(division:Division){
+    const registration=registrations.find(r=>r.divisionId===division.id),Title=grouped?"h4":"h3";
+    return <section key={division.id} className="es-kind-tournament">
+      <p className="es-kicker">{divisionKinds[division.kind].label}</p>
+      <Title>{division.name || "Unnamed division"}</Title>
+      <p className="es-public-entry">{describeEntry(division,displayDate)}</p>
+      <p className="es-division-sanction">{tiers?.[division.id] ?
+        (preview?"On publish · ":"WPU-sanctioned · ")+tierLabel(tiers[division.id]) : "Not WPU-sanctioned"}</p>
+      {division.kind==="team"&&teamFormatLabel?<p>{teamFormatLabel}</p>:
+        <p>{drawFormats[division.format]}{division.capacity===null?"":" · "+division.capacity+" "+divisionKinds[division.kind].units}</p>}
+      {division.kind==="doubles" && <StartingScoreSummary plan={division.startingScore}/>}
+      {!canSanctionDivision(division) && <p>Participation only · No WPU ranking points</p>}
+      {registration&&slug&&<div className="es-entry-card"><p><strong>{formatFee(registration.fee)}</strong> · {feeUnit(registration.kind)}</p>
+        <Link className={registration.accepting?"es-primary":"es-secondary"} href={"/events/"+slug+"/enter/"+division.id}>
+          {registration.accepting?"Enter division":"View entry status"}</Link></div>}
+      {slug&&resultIds.includes(division.id)&&<Link className="es-secondary" href={"/events/"+slug+"/results/"+division.id}>View verified results</Link>}
+    </section>;
+  }
   return <article className="es-public-view">
     <div className="es-poster">
       <div className="es-poster-copy"><p className="es-kicker">Hosted by {organiser}</p>
@@ -36,21 +60,12 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
     </div>
     {!!scheduled.divisions.length && <div id="event-divisions" className="es-lineup-preview es-public-divisions">
       <div className="es-preview-heading"><div><p className="es-kicker">Competition</p><h2>Divisions</h2></div>{!preview&&<span>{registrations.some(r=>r.accepting)?"Registration open":"Registration not open"}</span>}</div>
-      <div className="es-public-cards">{scheduled.divisions.map(division=>{const registration=registrations.find(r=>r.divisionId===division.id);return <section key={division.id} className="es-kind-tournament">
-        <p className="es-kicker">{divisionKinds[division.kind].label}</p>
-        <h3>{division.name || "Unnamed division"}</h3>
-        <p className="es-public-entry">{describeEntry(division,displayDate)}</p>
-        <p className="es-division-sanction">{tiers?.[division.id] ?
-          (preview?"On publish · ":"WPU-sanctioned · ")+tierLabel(tiers[division.id]) : "Not WPU-sanctioned"}</p>
-        {division.kind==="team"&&teamFormatLabel?<p>{teamFormatLabel}</p>:
-          <p>{drawFormats[division.format]}{division.capacity===null?"":" · "+division.capacity+" "+divisionKinds[division.kind].units}</p>}
-        {division.kind==="doubles" && <StartingScoreSummary plan={division.startingScore}/>}
-        {!canSanctionDivision(division) && <p>Participation only · No WPU ranking points</p>}
-        {registration&&slug&&<div className="es-entry-card"><p><strong>{formatFee(registration.fee)}</strong> · {feeUnit(registration.kind)}</p>
-          <Link className={registration.accepting?"es-primary":"es-secondary"} href={"/events/"+slug+"/enter/"+division.id}>
-            {registration.accepting?"Enter division":"View entry status"}</Link></div>}
-        {slug&&resultIds.includes(division.id)&&<Link className="es-secondary" href={"/events/"+slug+"/results/"+division.id}>View verified results</Link>}
-      </section>;})}</div>
+      {grouped?<><nav className="es-division-jumps" aria-label="Division categories">
+        {categories.map(group=><a className="es-secondary" key={group.id} href={"#event-divisions-"+group.id}>{group.label} · {group.divisions.length}</a>)}
+      </nav>{categories.map(group=><section key={group.id} className="es-public-division-group" aria-labelledby={"event-divisions-"+group.id}>
+        <h3 id={"event-divisions-"+group.id}>{group.label}</h3>
+        <div className="es-public-cards">{group.divisions.map(divisionCard)}</div>
+      </section>)}</>:<div className="es-public-cards">{scheduled.divisions.map(divisionCard)}</div>}
       <p className="es-disclaimer">{preview?"This is a preview. Publishing does not open registration.":"Only the tiers shown as sanctioned are confirmed."}</p>
     </div>}
     {(!hasMatchDay||!!scheduled.activities.length)&&<div id={programme.community?"event-programme":undefined} className="es-lineup-preview"><div className="es-preview-heading"><div><p className="es-kicker">{spectator ? "Plan your visit" : "One event · Different ways to join"}</p><h2>The lineup</h2></div><span>Local time · {programme.timezone}</span></div>

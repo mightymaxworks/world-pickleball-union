@@ -116,6 +116,10 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
     const {verifyGuidedPilotBrowser}=await import("./guided-pilot-browser.mjs");
     await verifyGuidedPilotBrowser({base,host,staff});
   }
+  if(base&&process.env.WPU_QA_MULTI_DIVISION_BROWSER==="1"){
+    const {verifyMultiDivisionSetupBrowser}=await import("./guided-pilot-browser.mjs");
+    await verifyMultiDivisionSetupBrowser({base,host});
+  }
   assert.match((await request(app,{cookie:alias.cookie})).data,/Organiser approval already exists/);
   await request(admin,{cookie:staff,status:409,body:{id:linked.id,revision:1,decision:"approve",note:"Cannot approve a duplicate."}});
   const [kept]=await query("SELECT state FROM wpu_organiser_application_audit WHERE account_id=? AND revision=1",linked.id);

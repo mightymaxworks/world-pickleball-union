@@ -918,3 +918,34 @@
   .es-score-workspace{display:block}
   .es-score-show-matches .es-score-standings,.es-score-show-standings .es-result-desk{display:none}
 }
+
+.es-multi-start{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(9rem,42%);text-align:left;
+  width:100%;margin:0 0 .7rem;border:1px solid #173b63;border-radius:.95rem;overflow:hidden;padding:0;
+  background:#112b58;color:#fff;min-height:6rem;
+}
+.es-multi-start-copy{display:grid;align-content:center;gap:.35rem;padding:clamp(.8rem,2.2vw,1.45rem)}
+.es-multi-start-copy strong{font-size:clamp(1.3rem,2.6vw,2rem);line-height:1.08}
+.es-multi-start-copy span{color:#e5edfa}
+.es-multi-start-art{display:grid;grid-template-columns:repeat(3,1fr);min-width:0}
+.es-multi-start-art i{display:block;background:center / cover no-repeat}
+.es-multi-start-art i:nth-child(1){background-image:url('/images/event-studio/singles.webp')}
+.es-multi-start-art i:nth-child(2){background-image:url('/images/event-studio/doubles.webp')}
+.es-multi-start-art i:nth-child(3){background-image:url('/images/event-studio/team.webp')}
+.es-multi-start:hover{border-color:#69a68a}
+.es-multi-start:focus-visible{outline:3px solid #275e91;outline-offset:3px}
+.es-multi-wizard{max-width:52rem}
+.es-multi-steps{display:flex;flex-wrap:wrap;gap:.35rem;list-style:none;padding:0;margin:1rem 0}
+.es-multi-steps li{padding:.5rem .7rem;border-radius:.55rem;background:#edf0eb;color:#274034}
+.es-multi-steps [aria-current="step"]{background:#112b58;color:#fff;font-weight:750}
+.es-multi-panel,.es-multi-list li{border:1px solid #cfdbd5;border-radius:.65rem;padding:.7rem .8rem;background:#fffefb;min-width:0}
+.es-multi-panel summary{cursor:pointer;font-weight:750;min-height:44px;align-content:center}
+.es-multi-panel summary small{display:block;color:#40536b;font-weight:500;margin-inline-start:1rem}
+.es-multi-panel[open] summary{margin-bottom:.65rem}
+.es-multi-list{display:grid;gap:.45rem;list-style:none;padding:0;margin:.4rem 0}
+.es-multi-list li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+@media(max-width:640px){
+  .es-multi-start{grid-template-columns:minmax(0,1fr) minmax(4.25rem,25%)}
+  .es-multi-start-art{grid-template-columns:1fr}
+  .es-multi-start-art i:not(:nth-child(2)){display:none}
+}
