@@ -131,9 +131,9 @@ export default function OfficialDesk({account}:{account:string}){
       {editing&&!pending&&(match.status==="playing"||match.status==="court-free")&&<ScoreEditor key={key(match)} names={match.names}
         format={match.format} gameRules={match.gameRules} reportOnly busy={busy} onCancel={()=>setEditing(false)} onSave={outcome=>submit(match,outcome)}/>}
       {match.status!=="verified"&&<details><summary>Report a court issue</summary><div className="es-reg-actions">
-        {(Object.entries(officialFlagLabel) as [OfficialFlag,string][]).filter(([flag])=>!match.finishedAt||flag==="call-desk").map(([flag,label])=>
+        {(Object.entries(officialFlagLabel) as [OfficialFlag,string][]).filter(([flag])=>!match.finishedAt||flag==="call-desk"||flag==="rule-mismatch").map(([flag,label])=>
           <button type="button" className="es-secondary" key={flag} disabled={busy} onClick={()=>void send("official-flag",match,{flag})}>{label}</button>)}</div>
-        <p>A missing player report alerts the desk. It does not record a walkover.</p></details>}
+        <p>If the displayed rules differ from the rules played, choose Scoring rules differ to alert the tournament desk.</p></details>}
     </section>}
   </>;
 }

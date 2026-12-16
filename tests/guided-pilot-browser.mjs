@@ -138,3 +138,65 @@ export async function verifyCompletedResultBrowser({base,host,event}){
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }finally{await browser.close();}
 }
+
+export async function verifyFlexibleScoringBrowser({base,host,event,stage}){
+  assert.ok(["127.0.0.1","localhost"].includes(new URL(base).hostname));
+  assert.equal(event.draft.title,"Flexible Scoring Trial");
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const context=await browser.newContext({viewport:{width:stage==="exception"?1440:390,height:900}});
+    const [name,...value]=host.cookie.split("=");
+    await context.addCookies([{name,value:value.join("="),url:"https://localhost",secure:true,httpOnly:true}]);
+    const page=await context.newPage();
+    await page.goto(base+"/event-studio?event="+event.id+"&step=live");
+    if(stage==="series"){
+      await page.getByLabel("View",{exact:true}).selectOption("draw");
+      await page.getByText("Match scoring rules",{exact:true}).click();
+      await page.getByRole("button",{name:"Apply setup rules to upcoming matches"}).click();
+      await page.getByRole("status").filter({hasText:"Tournament changes saved."}).waitFor();
+      await page.getByLabel("View",{exact:true}).selectOption("home");
+    }
+    const matches=page.getByRole("region",{name:"Matches",exact:true});
+    const standings=page.locator("#es-score-standings");
+    await matches.waitFor();
+    if(stage==="exception")await standings.waitFor();
+    await matches.getByLabel("Find a player").fill("test entrant");
+    await matches.getByRole("button",{name:"Record result",exact:true}).first().click();
+    const editor=page.getByRole("dialog",{name:"Enter score"});
+    const fill=async(game,a,b)=>{
+      const inputs=editor.getByRole("spinbutton",{name:new RegExp("^Game "+game+" score for ")});
+      await inputs.nth(0).fill(String(a));
+      await inputs.nth(1).fill(String(b));
+    };
+    if(stage==="exception"){
+      await fill(1,5,21);
+      await editor.getByRole("checkbox").check();
+      await editor.getByRole("button",{name:"Save score",exact:true}).click();
+      await editor.getByRole("alert").filter({hasText:"Use different rules for this match"}).waitFor();
+      await editor.getByRole("button",{name:"Use different rules for this match"}).click();
+      const rules=editor.getByRole("group",{name:"Rules actually played"});
+      await rules.getByLabel("Scoring method").selectOption("rally");
+      await rules.getByLabel("Play to").fill("21");
+      await rules.getByLabel("Why did this match use different rules?").fill("The desk agreed to rally to 21.");
+      await editor.getByRole("button",{name:"Save score as played"}).click();
+    }else{
+      await editor.getByText("Best of three · Rally to 15 · win by 2",{exact:true}).waitFor();
+      await fill(1,15,8);
+      await editor.getByRole("button",{name:"Add game 2",exact:true}).click();
+      await fill(2,12,15);
+      await editor.getByText("Games won 1–1",{exact:true}).waitFor();
+      await editor.getByRole("button",{name:"Add game 3",exact:true}).click();
+      await editor.getByRole("button",{name:"Remove last game"}).click();
+      await editor.getByRole("button",{name:"Add game 3",exact:true}).click();
+      await fill(3,15,9);
+      await editor.getByRole("button",{name:"Save score",exact:true}).click();
+    }
+    await editor.waitFor({state:"hidden"});
+    if(stage==="series")await page.getByRole("group",{name:"Match desk view"}).getByRole("button",{name:"Standings"}).click();
+    await standings.getByText("1 of 1 matches scored",{exact:false}).waitFor();
+    await standings.getByText(stage==="exception"?"21–5":"42–32",{exact:true}).waitFor();
+    if(stage==="series")await page.getByRole("group",{name:"Match desk view"}).getByRole("button",{name:"Matches"}).click();
+    assert.equal(await matches.getByLabel("Find a player").inputValue(),"test entrant");
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  }finally{await browser.close();}
+}

@@ -3,18 +3,19 @@ import { Fragment, useState, type ReactNode } from "react";
 import { poolPointsRule, tieReason, type LeagueRow, type LeagueScoring } from "@/lib/tournaments/league";
 
 type Entry={id:string;name:string};
-export default function LeagueTable<T extends Entry>({rows,scoring,title="Pool standings",complete,advances,ineligible,projection,action,drag}:{
-  rows:LeagueRow<T>[];scoring?:LeagueScoring;title?:string;complete:boolean;advances?:Set<string>;ineligible?:string;
+export default function LeagueTable<T extends Entry>({rows,scoring,title="Pool standings",complete,advances,ineligible,projection,action,drag,compactGames}:{
+  rows:(LeagueRow<T>&{gameRecord?:[number,number]})[];compactGames?:boolean;scoring?:LeagueScoring;title?:string;complete:boolean;advances?:Set<string>;ineligible?:string;
   projection?:(row:LeagueRow<T>)=>ReactNode;action?:(row:LeagueRow<T>)=>ReactNode;drag?:(row:LeagueRow<T>)=>React.ComponentPropsWithoutRef<"th">;
 }){
   const [expanded,setExpanded]=useState<string>();
-  const detailColumns=7+(scoring?1:0)+(action?1:0);
+  const detailColumns=(compactGames?7:8)+(scoring?1:0)+(action?1:0);
   return <>
-    <div className="es-league-table">
+    <div className={"es-league-table"+(compactGames?" es-league-full":"")}>
       <table><caption className="es-sr-only">{title}</caption><thead><tr>
-        <th scope="col">Entry</th>{scoring&&<th scope="col" className="es-pool-points"><abbr title="Pool points">Pts</abbr></th>}<th scope="col" className="es-league-extra">Played</th><th scope="col" className="es-league-wide">Won</th><th scope="col" className="es-league-wide">Lost</th>
+        <th scope="col">Entry</th>{compactGames&&<th scope="col">Rank</th>}{scoring&&<th scope="col" className="es-pool-points"><abbr title="Pool points">Pts</abbr></th>}<th scope="col" className="es-league-extra">Played</th>{!compactGames&&<><th scope="col" className="es-league-wide">Won</th><th scope="col" className="es-league-wide">Lost</th></>}
         <th scope="col" className="es-league-narrow"><abbr title="Wins and losses">W–L</abbr></th>
-        <th scope="col" className="es-league-extra">For</th><th scope="col" className="es-league-extra">Against</th><th scope="col"><abbr title="Total point difference">+/−</abbr></th>
+        {compactGames?<><th scope="col"><abbr title="Games won and lost">Games</abbr></th><th scope="col"><abbr title="Points for and against">For–against</abbr></th></>:
+          <><th scope="col" className="es-league-extra">For</th><th scope="col" className="es-league-extra">Against</th></>}<th scope="col"><abbr title="Total point difference">+/−</abbr></th>
         {action&&<th scope="col">Move</th>}
       </tr></thead>
       <tbody>{rows.map(r=>{
@@ -26,11 +27,11 @@ export default function LeagueTable<T extends Entry>({rows,scoring,title="Pool s
             {status&&<span className="es-league-tag">{status}</span>}
             {projection?.(r)}
           </th>
-          {scoring&&<td className="es-pool-points">{r.leaguePoints}</td>}<td className="es-league-extra">{r.played}</td><td className="es-league-wide">{r.wins}</td><td className="es-league-wide">{r.losses}</td>
+          {compactGames&&<td>{r.place}</td>}{scoring&&<td className="es-pool-points">{r.leaguePoints}</td>}<td className="es-league-extra">{r.played}</td>{!compactGames&&<><td className="es-league-wide">{r.wins}</td><td className="es-league-wide">{r.losses}</td></>}
           <td className="es-league-narrow">{r.wins}–{r.losses}</td>
-          <td className="es-league-extra">{r.pointsFor}</td><td className="es-league-extra">{r.pointsAgainst}</td><td>{r.difference>0?"+":""}{r.difference}</td>
+          {compactGames?<><td>{r.gameRecord?.join("–")??"–"}</td><td>{r.pointsFor}–{r.pointsAgainst}</td></>:<><td className="es-league-extra">{r.pointsFor}</td><td className="es-league-extra">{r.pointsAgainst}</td></>}<td>{r.difference>0?"+":""}{r.difference}</td>
           {action&&<td>{action(r)}</td>}
-        </tr>{open&&<tr><td className="es-league-detail" colSpan={detailColumns+1}>
+        </tr>{open&&<tr><td className="es-league-detail" colSpan={detailColumns}>
           {complete?"Place "+r.place+" · ":"Current place "+r.place+" · "}{r.pointsFor} scored · {r.pointsAgainst} conceded
           {r.reason&&<> · {tieReason[r.reason]}</>}
         </td></tr>}</Fragment>;

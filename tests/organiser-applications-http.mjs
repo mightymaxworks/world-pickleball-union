@@ -156,6 +156,11 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   const pooledFields={...fields,title:"Pools Only Singles Trial"};
   const {data:{event:pooled}}=await create({...draft,...pooledFields});
   await verifyOrganiserDay({request,signIn,query,host,event:pooled,fields:pooledFields,managed:true,poolCount:2,base});
+  if(base&&process.env.WPU_QA_FLEXIBLE_SCORING_BROWSER==="1"){
+    const scoringFields={...fields,title:"Flexible Scoring Trial"};
+    const {data:{event:scoring}}=await create({...draft,...scoringFields});
+    await verifyOrganiserDay({request,signIn,query,host,event:scoring,fields:scoringFields,managed:true,poolCount:2,base,scoringTrial:true});
+  }
   if(base&&process.env.WPU_QA_COMPLETED_RESULTS_BROWSER==="1"){
     const resultFields={...fields,title:"Completed Results Trial"};
     const {data:{event:trial}}=await create({...draft,...resultFields});

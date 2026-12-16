@@ -8,7 +8,7 @@ import { deserializePrivateRun } from "../team-events/private-run.ts";
 import { teamRallyConfig } from "../team-events/team-officiating.ts";
 import { slotName } from "../team-events/fixture.ts";
 import { queryD1 } from "../supporters-db.ts";
-import type { RunState } from "./round-robin.ts";
+import { matchBestOf, type RunState } from "./round-robin.ts";
 
 export type MatchDayRow = {
   key:string; date:string; time:string; court:string; division:string; detail?:string;
@@ -56,8 +56,10 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
       const fixture=fixtures.get(b.id);
       if(fixture?.bracketPhase)entry.detail=fixture.bracketPhase==="Final reset"&&fixture.a<0?
         "Final reset · If needed":fixture.bracketPhase;
+      if(fixture?.placement)entry.detail="Third-place playoff";
       if(b.status==="playing"&&rallyPilotEnabled(String(row.id))){
-        const bestOf=(fixture?.stage==="knockout"?run.matchFormats?.knockout:run.matchFormats?.pool)??1;
+        const bestOf=fixture?matchBestOf(run,fixture):1;
+        
         const board=fixture?.rally&&replayRallies({doubles:run.entrantKind!=="singles",bestOf,rules:fixture.gameRules},fixture.rally.events.map(e=>e.value));
         if(board&&(board.current||board.complete))entry.liveScore=board.score.join("–");
       }

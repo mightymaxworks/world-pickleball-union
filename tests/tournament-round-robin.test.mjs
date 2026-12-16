@@ -292,7 +292,7 @@ test("tied pool places use total point difference, not head-to-head or games won
  assert.equal(table.rows[0].reason,"total-point-difference");
 });
 
-test("Live stores the stage formats, rejects an incomplete series and locks the format at first score",async t=>{
+test("Live stores the stage formats, rejects an incomplete series and preserves the format of a scored match when updating unplayed matches",async t=>{
  const {db,event,division}=await fixture(t,"pools");
  const get=()=>runWorkspace("a1",event.id,division.id);
  const act=(action,revision,fields={})=>changeRun("a1",event.id,division.id,{action,revision,...fields});
@@ -309,7 +309,10 @@ test("Live stores the stage formats, rejects an incomplete series and locks the 
  const outcome={kind:"series",games:[[11,0],[9,11],[9,11]]};
  run=(await act("score",run.revision,{match,outcome})).run;
  assert.deepEqual((await get()).state.matches[0].outcome,outcome);
- assert.equal((await act("set-match-formats",run.revision,{formats:{pool:1,knockout:1}})).status,409);
+ const scored=run.state.matches.find(m=>m.id===match);
+ run=(await act("set-match-formats",run.revision,{formats:{pool:1,knockout:1}})).run;
+ assert.deepEqual(run.state.matches.find(m=>m.id===match),scored);
+ assert.ok(run.state.matches.filter(m=>m.id!==match).every(m=>m.bestOf===1));
 });
 
 test("default live pool points award nine for three match wins and drive the saved qualifier order",async()=>{

@@ -903,3 +903,18 @@
  .es-result-match-main button{width:100%}
  .es-result-tabs button{padding-inline:.55rem;min-height:44px}
 }
+
+.es-score-mobile-tabs{display:none}
+.es-score-with-standings{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:1rem}
+.es-score-with-standings .es-result-matches{grid-template-columns:1fr}
+.es-score-standings{min-width:0;background:#fff}
+.es-score-standings label{display:grid;gap:.35rem;margin-block:.65rem}
+.es-score-standings .es-league-full{overflow-x:auto}
+.es-league-full :is(th,td){padding:.45rem .35rem}
+.es-league-full .es-league-narrow,.es-league-full .es-league-extra{display:table-cell}
+.es-score-tally,.es-score-exception{background:#eef4ee;border-radius:.55rem;padding:.65rem}
+@media(max-width:1050px){
+  .es-score-mobile-tabs{display:flex;margin-block:.75rem}
+  .es-score-workspace{display:block}
+  .es-score-show-matches .es-score-standings,.es-score-show-standings .es-result-desk{display:none}
+}

@@ -10,7 +10,7 @@ export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Recor
   const byes=openingByes(draw.seats);
   const seeds=new Map(Object.entries(draw.entries).flatMap(([key,pair])=>(key.endsWith(":1")||key.startsWith("seed-"))&&draw.seedRanks?.[key]?[[pair,draw.seedRanks[key]] as const]:[]));
   const ladder=fixtures.map((m):LadderMatch=>{
-    const position=Number(m.id.split("-").at(-1));
+    const position=m.placement?0:Number(m.id.split("-").at(-1));
     const field=draw.seats.length/2**(m.round-1);
     const side=(index:0|1):LadderSide=>{
       const pair=index===0?m.a:m.b;
@@ -19,9 +19,9 @@ export function buildMatchLadder(pairs:string[],draw:{seats:Seat[];entries:Recor
       const won=result&&outcomeWinner(result)===(index===0?"a":"b");
       const bye=m.round===2?byes.find(b=>b.index===position*2+index):undefined;
       return {name:pairs[pair]??"To be decided",seed:seeds.get(pair),from:prior?from:bye?"opening-bye-"+bye.index:undefined,
-        source:prior?"Winner of "+prior:bye?"Advanced by bye":qualifierLabels.get(pair)?(m.round>1?"Bye · ":"")+qualifierLabels.get(pair):undefined,score,won,projection:pair>=0?projection?.(m,pair):undefined};
+        source:prior?(m.placement?"Loser of ":"Winner of ")+prior:bye?"Advanced by bye":qualifierLabels.get(pair)?(m.round>1?"Bye · ":"")+qualifierLabels.get(pair):undefined,score,won,projection:pair>=0?projection?.(m,pair):undefined};
     };
-    return {id:m.id,position:m.round===1?position:undefined,label:labels.get(m.id)!,round:field===2?"Final":field===4?"Semifinals":field===8?"Quarterfinals":"Round of "+field,
+    return {id:m.id,position:m.round===1?position:undefined,label:labels.get(m.id)!,round:m.placement?"Third-place playoff":field===2?"Final":field===4?"Semifinals":field===8?"Quarterfinals":"Round of "+field,
       sides:[side(0),side(1)],status:m.outcome?m.outcome.kind==="walkover"?"Walkover":"Complete":m.startedAt?"In play":!official?"Preview":m.court?"Scheduled":"Not scheduled",
       timing:timing?ladderTiming({...m,date:m.date??timing.date},timing.timezone):undefined,
       meta:[!timing&&m.court&&m.time?m.time+" · "+m.court:undefined,m.outcome?.kind==="series"?outcomeText(m.outcome).split(" · ")[0]:undefined].filter(Boolean).join(" · ")||undefined,

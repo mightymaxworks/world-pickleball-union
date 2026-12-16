@@ -10,7 +10,7 @@ import { isEventId } from "../events/model.ts";
 import { externalSinglesInUse } from "../entries/external-roster.ts";
 import { singlesRunEnabled } from "./entrant.ts";
 import { changeRun } from "./service.ts";
-import { parseOutcome, type RunState } from "./round-robin.ts";
+import { matchBestOf, parseOutcome, type RunState } from "./round-robin.ts";
 
 const commands=["start-match","official-finish","official-report","official-flag","rally-claim","rally-edit","rally-submit"] as const;
 type CourtCommand=typeof commands[number];
@@ -41,7 +41,7 @@ async function assignments(account:string, target?:{event:string;division:string
   });
 }
 type Assignment=Awaited<ReturnType<typeof assignments>>[number];
-const gameFormat=({state,match}:Assignment)=>((match.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool)??1);
+const gameFormat=({state,match}:Assignment)=>matchBestOf(state,match);
 function serialise(row:Assignment){
   const {match,state,event,division,revision,title,day,timezone,divisionName}=row;
   const status:"verified"|"reported"|"court-free"|"playing"|"upcoming"=match.outcome?"verified":match.officialReport?"reported":match.finishedAt?"court-free":match.startedAt?"playing":"upcoming";
