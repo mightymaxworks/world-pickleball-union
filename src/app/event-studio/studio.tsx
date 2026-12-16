@@ -622,7 +622,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const dayOverview=guided&&connectedRun&&view==="edit"&&!review&&workspaceView==="home";
   const launchRefreshKey=[current.revision,planningRefresh,entryRefresh,launchRefresh,scheduleDirty,liveProgress?.scheduled,liveProgress?.scored].join(":");
   const scoreReady=scoringStatus?.event===current.id&&scoringStatus.refresh===launchRefreshKey?scoringStatus.ready:undefined;
-  const needsCourts=!!liveProgress&&liveProgress.scheduled<liveProgress.matches;
+  const needsCourts=!!liveProgress&&(liveProgress.unscheduled??liveProgress.matches-liveProgress.scheduled)>0;
   const readyForChecklist=dayOverview&&!teamSelected&&!!liveProgress?.matches&&!needsCourts&&scoreReady===false&&!liveProgress.awaitingKnockout;
   const showNextScore=dayOverview&&scoreReady===true&&!!liveProgress?.matches&&!needsCourts&&liveProgress.scored<liveProgress.matches&&!liveProgress.awaitingKnockout&&!liveProgress.correction;
   const showGuide=(dayOverview?!teamSelected&&!teamOnly&&!readyForChecklist&&!showNextScore&&!liveProgress?.awaitingKnockout:guided&&(!managedPilot||mode==="rehearse"&&rehearsalNeedsSetup))&&
@@ -654,7 +654,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     eventDay={dayOverview?{
       page:isPublic?isCurrent?"Page published":"Page published · draft changes":"Page private",
       registration:entryWorkspace?entryWorkspace.registered.some(r=>r.accepting&&!r.ended&&!r.external)?"Online registration open":"Online registration closed":undefined,
-      scoring:teamSelected||teamOnly?undefined:scoreReady===true?"Scoring enabled":scoreReady===false?"Scoring locked":scoreReady===null?"Scoring status unavailable":"Checking scoring status…",
+      scoring:teamSelected||teamOnly?undefined:scoreReady===true?"Court scoring enabled":scoreReady===false?"Court scoring locked":scoreReady===null?"Scoring status unavailable":"Checking scoring status…",
       scoringReady:scoreReady===true,counts:progressCounts,onShare:isPublic?()=>setDayShare(true):undefined,
     }:undefined}
     launch={readiness}

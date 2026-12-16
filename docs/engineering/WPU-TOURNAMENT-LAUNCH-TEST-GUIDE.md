@@ -81,6 +81,9 @@ Use a fresh, free, unlisted managed test event with one team division. Keep exis
 
 ## Get ready and Event day
 
+For a completed singles or doubles match, use **Event day → Overview → Record result** even when the court is unassigned. Confirm the first completed result in the division. Check that it changes the standings without creating a court booking or enabling court starts. Schedule a remaining match and complete **Go Live** for court play, then verify and publish both results. Use **Needs score / Scored** and player search to find the test matches again. Walkovers use the scheduled match controls.
+
+
 On the fictional event’s overview, check that publication, online registration and scoring have separate statuses. With matches still unassigned, the next action should open Courts and the scoring checklist should be available below it. The **Share event** control opens sharing over the current workspace. After completing the checklist and confirming **Go Live**, the overview should show **Scoring enabled**. Repeat on a phone.
 
 Use a fresh unlisted managed event. Leave Manshi Cup and Harbour out of the test.

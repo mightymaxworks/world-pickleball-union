@@ -88,7 +88,7 @@ export async function verifyEventDayOverview({base,host,event,ready}){
       const status=page.getByLabel("Event status");
       await status.getByText("Page published",{exact:true}).waitFor();
       await status.getByText("Online registration closed",{exact:true}).waitFor();
-      await status.getByText(ready?"Scoring enabled":"Scoring locked",{exact:true}).waitFor();
+      await status.getByText(ready?"Court scoring enabled":"Court scoring locked",{exact:true}).waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       if(!ready){
         const action=page.getByRole("complementary",{name:"Assign courts"});
@@ -108,5 +108,33 @@ export async function verifyEventDayOverview({base,host,event,ready}){
       await context.close();
     }
     console.log("Event day overview passed on phone and desktop with scoring "+(ready?"enabled":"locked"));
+  }finally{await browser.close();}
+}
+
+export async function verifyCompletedResultBrowser({base,host,event}){
+  assert.ok(["127.0.0.1","localhost"].includes(new URL(base).hostname));
+  assert.equal(event.draft.title,"Completed Results Trial");
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const context=await browser.newContext({viewport:{width:390,height:850}});
+    const [name,...value]=host.cookie.split("=");
+    await context.addCookies([{name,value:value.join("="),url:"https://localhost",secure:true,httpOnly:true}]);
+    const page=await context.newPage();
+    await page.goto(base+"/event-studio?event="+event.id+"&step=live");
+    const matches=page.getByRole("region",{name:"Matches",exact:true});
+    await matches.getByText("Court unassigned",{exact:true}).first().waitFor();
+    await matches.getByLabel("Find a player").fill("test entrant");
+    await matches.getByRole("button",{name:"Record result",exact:true}).first().click();
+    const editor=page.getByRole("dialog",{name:"Enter score"});
+    await editor.getByRole("spinbutton").nth(0).fill("11");
+    await editor.getByRole("spinbutton").nth(1).fill("7");
+    await editor.getByRole("checkbox").check();
+    await editor.getByRole("button",{name:"Save score",exact:true}).click();
+    await editor.waitFor({state:"hidden"});
+    await matches.getByRole("button",{name:"Scored",exact:true}).click();
+    await matches.getByRole("button",{name:"Correct score",exact:true}).waitFor();
+    await matches.getByText("Court unassigned",{exact:true}).waitFor();
+    assert.equal(await matches.getByLabel("Find a player").inputValue(),"test entrant");
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }finally{await browser.close();}
 }

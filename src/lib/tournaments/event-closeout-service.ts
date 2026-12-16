@@ -27,7 +27,7 @@ return `WITH event AS (
       "(SELECT count(*) FROM json_each(s.state_json,'$.tournament.fixtures') f WHERE json_extract(f.value,'$.state.verified') IS NOT 1)",
       "(SELECT count(*) FROM json_each(x.state_json,'$.matches') m WHERE json_extract(m.value,'$.outcome') IS NULL)")},
     'missingCourts',(SELECT count(*) FROM json_each(x.state_json,'$.matches') m
-      WHERE json_extract(m.value,'$.court') IS NULL),
+      WHERE json_extract(m.value,'$.court') IS NULL AND json_extract(m.value,'$.completedResult') IS NOT 1),
     'drawLocked',${teamValue("p.revision IS NOT NULL","coalesce(json_type(x.state_json,'$.pools.knockout')='object',0)")})
     ${standalone?`, CASE WHEN ${team} THEN '$.__unused' ELSE '$.teamPilot' END,
       CASE WHEN json_extract(d.value,'$.format') IN ('single-elimination','double-elimination') AND json_extract(d.value,'$.kind')<>'team'

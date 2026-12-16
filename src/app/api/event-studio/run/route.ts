@@ -143,7 +143,7 @@ export async function POST(request:Request) {
       const saved=await saveLaunchReadiness(ctx.account,ctx.event,body);
       return "status" in saved?controlError(saved.status??503,saved.error??"Launch readiness is temporarily unavailable."):controlJson(saved);
     }
-    if(body.action==="start-match"||body.action==="score"){
+    if(body.action==="start-match"||body.action==="score"&&body.completedResult!==true){
       const launch=await readLaunchReadiness(ctx.account,ctx.event);
       if(launch&&!launch.active&&(!launch.confirmed||launch.blockers.length))
         return controlError(409,"Complete the rehearsal checklist in Event Studio, then confirm Go Live before starting or scoring a real match.");
