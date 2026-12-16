@@ -624,7 +624,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const scoreReady=scoringStatus?.event===current.id&&scoringStatus.refresh===launchRefreshKey?scoringStatus.ready:undefined;
   const needsCourts=!!liveProgress&&liveProgress.scheduled<liveProgress.matches;
   const readyForChecklist=dayOverview&&!teamSelected&&!!liveProgress?.matches&&!needsCourts&&scoreReady===false&&!liveProgress.awaitingKnockout;
-  const showGuide=(dayOverview?!teamSelected&&!teamOnly&&!readyForChecklist:guided&&(!managedPilot||mode==="rehearse"&&rehearsalNeedsSetup))&&
+  const showNextScore=dayOverview&&scoreReady===true&&!!liveProgress?.matches&&!needsCourts&&liveProgress.scored<liveProgress.matches&&!liveProgress.awaitingKnockout&&!liveProgress.correction;
+  const showGuide=(dayOverview?!teamSelected&&!teamOnly&&!readyForChecklist&&!showNextScore&&!liveProgress?.awaitingKnockout:guided&&(!managedPilot||mode==="rehearse"&&rehearsalNeedsSetup))&&
     !(teamSelected&&mode==="live")&&view==="edit"&&!settings&&!review&&(mode!=="prepare"||workspaceView!=="entries"&&!(hasTeamSetup&&workspaceView==="home"))&&
     !teamPractice&&!rehearsalCopyOpen&&!courtFocus&&(mode!=="rehearse"||rehearsalNeedsSetup||!draft.divisions.some(d=>d.kind!=="team"));
   const progressCounts:{label:string;value:string;view:View}[]=liveProgress?[
@@ -788,7 +789,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {privateTeamCourts&&!integrated&&connectedRun&&workspaceView==="courts"&&
       <PrivateTeamCourts key={current.id} event={current.id} divisionNames={new Map(draft.divisions.map(d=>[d.id,d.name]))}/>}
     <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current}
-      active={connectedRun} overviewInHeader={dayOverview} onEditVenue={()=>{chooseMode("prepare");chooseView("courts");}} harbourTools={testEvent} integratedCourts={integrated} teamSelected={teamSelected} teamRefresh={teamRefresh} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={integrated?divisionId:liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{if(integrated)setDivision(id);else setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
+      active={connectedRun} overviewInHeader={dayOverview} suppressOverviewPrompt={dayOverview&&(showGuide||readyForChecklist)} overviewScoringLocked={dayOverview&&scoreReady===false} onEditVenue={()=>{chooseMode("prepare");chooseView("courts");}} harbourTools={testEvent} integratedCourts={integrated} teamSelected={teamSelected} teamRefresh={teamRefresh} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={integrated?divisionId:liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{if(integrated)setDivision(id);else setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
       onOpenTeamMatch={(id,fixture,line)=>{setDivision(id);setCourtTeamMatch({fixture,line});chooseView("draw");}}
       onRehearse={snapshot=>{
         setLiveCourtCopy(previous=>({number:(previous?.number??0)+1,snapshot}));

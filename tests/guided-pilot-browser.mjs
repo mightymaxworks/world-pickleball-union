@@ -93,10 +93,12 @@ export async function verifyEventDayOverview({base,host,event,ready}){
       if(!ready){
         const action=page.getByRole("complementary",{name:"Assign courts"});
         await action.getByText("2 matches need courts and start times.",{exact:true}).waitFor();
+        assert.equal(await page.getByRole("button",{name:/^open courts$/i}).count(),1);
         await page.getByText(/^Scoring checklist ·/).waitFor();
         assert.equal(await page.getByRole("button",{name:"Continue rehearsal",exact:true}).isVisible(),false);
         await action.getByRole("button",{name:"Open Courts",exact:true}).click();
       }else{
+        await page.getByRole("heading",{name:"Next score",exact:true}).waitFor();
         await page.getByRole("button",{name:"Share event",exact:true}).click();
         const panel=page.getByRole("dialog",{name:"Share event"});
         await panel.getByRole("link",{name:"Open public page",exact:true}).waitFor();
