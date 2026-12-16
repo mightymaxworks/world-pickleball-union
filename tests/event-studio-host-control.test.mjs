@@ -1,3 +1,4 @@
+import * as communityEvent from "../src/lib/events/community-event.ts";
 import * as testEvent from "../src/lib/events/tournament-test-event.ts";
 import * as managedPilot from "../src/lib/events/managed-pilot.ts";
 import * as rehearsalDraft from "../src/lib/rehearsal/draft.ts";
@@ -22,6 +23,7 @@ const exports={};
 vm.runInNewContext(outputText,{
  exports,
  require(id){
+   if(id==="@/lib/events/community-event")return communityEvent;
    if(id==="@/lib/events/tournament-test-event")return testEvent;
    if(id==="@/lib/events/managed-pilot")return managedPilot;
    if(id==="@/lib/events/model") return model;
@@ -32,7 +34,7 @@ vm.runInNewContext(outputText,{
    if(id==="@/lib/events/sanction") return sanction;
    if(id==="next/dynamic") return {default:()=>()=>null};
    if(id==="../workspace-ui/workspace") return { WorkspaceStatus:({children})=>children, WorkspaceNext:({action})=>action };
-   if(id==="./first-tournament-guide" || id==="./other-format-guides" || id==="./event-share" || id==="./event-launch" || id==="./launch-readiness" || id==="./connected-workspace" || id==="./workspace-panel" || id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./run-tournament" || id==="./live-court-rehearsal" || id==="./schedule-planner" || id==="./time-select") return {default:()=>null};
+   if(id==="./community-event-editor" || id==="./first-tournament-guide" || id==="./other-format-guides" || id==="./event-share" || id==="./event-launch" || id==="./launch-readiness" || id==="./connected-workspace" || id==="./workspace-panel" || id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./run-tournament" || id==="./live-court-rehearsal" || id==="./schedule-planner" || id==="./time-select") return {default:()=>null};
    return require(id);
  },
 },{filename:"studio.tsx"});

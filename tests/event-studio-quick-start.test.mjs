@@ -1,3 +1,4 @@
+import * as communityEvent from "../src/lib/events/community-event.ts";
 import * as testEvent from "../src/lib/events/tournament-test-event.ts";
 import * as managedPilot from "../src/lib/events/managed-pilot.ts";
 import * as rehearsalDraft from "../src/lib/rehearsal/draft.ts";
@@ -41,6 +42,7 @@ test("beginner flow requests only a private draft, then shows the event overview
   },
   require(id){
    if(id==="react")return mockReact;
+   if(id==="@/lib/events/community-event")return communityEvent;
    if(id==="@/lib/events/tournament-test-event")return testEvent;
    if(id==="@/lib/events/managed-pilot")return managedPilot;
    if(id==="@/lib/events/model")return model;
