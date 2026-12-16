@@ -156,7 +156,8 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   assert.deepEqual(current.state.matches.find(m=>m.id===frozenMatch.id),frozenMatch);
   assert.ok(current.state.matches.filter(m=>!m.outcome).every(m=>m.bestOf===3&&m.gameRules.target===21));
   await saveScoring({pool:1,knockout:1});
-  await post(studio,{action:"publish",id:event.id,revision:savedEvent.revision});
+  const {data:{recovery}}=await post(studio,{action:"publish",id:event.id,revision:savedEvent.revision},422);
+  await post(studio,{action:"publish",id:event.id,revision:savedEvent.revision,keepRegistered:recovery.token});
 
   await reopen();
   for(const d of [singles,doubles]){
