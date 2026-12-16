@@ -98,7 +98,7 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   const studioHome=(await request("/event-studio?workspace=mine",{cookie:host.cookie})).data;
   assert.match(studioHome,/Your events/);
   assert.match(studioHome,/Create your first tournament/);
-  assert.doesNotMatch(studioHome,/Other event types/);
+  assert.doesNotMatch(studioHome,/Community events/);
   const needsReview=(await request(page+"?view=review",{cookie:staff})).data;
   assert.match(needsReview,/No organiser applications waiting/);
   assert.doesNotMatch(needsReview,/Event Studio access active|Unrelated private enquiry|Duplicate linked organiser request/);

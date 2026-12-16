@@ -7,7 +7,7 @@ import OtherFormatGuides from "./other-format-guides";
 import type { PilotGuideAction } from "@/lib/events/pilot-guide";
 import TimeSelect from "./time-select";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, type Activity, type ActivityKind, type PublishRecovery, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
@@ -49,9 +49,9 @@ const tournamentTypes=[
   {kind:"team",label:"Teams",description:"A roster plays several matches per tie"},
 ] as const;
 const communityDescriptions:Record<CommunityKind,string>={
-  clinic:"Coached sessions and skill levels",
-  social:"Open play, RSVP and walk-ins",
-  festival:"Activities across times and locations",
+  clinic:"Coach-led sessions",
+  social:"Open play and meetups",
+  festival:"Multiple activities in one programme",
 };
 const kindEntries=Object.entries(kinds) as [ActivityKind,typeof kinds[ActivityKind]][];
 function activity(kind: ActivityKind):Activity {
@@ -353,32 +353,34 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       eventFilter==="past"&&e.publishedRevision!==null&&!!e.draft.date&&e.draft.date<localDate)&&
       (e.draft.title||"Untitled event").toLowerCase().includes(eventSearch.trim().toLowerCase()));
     return <div className={"es-start es-workspace-home"+(connected?" es-connected-lobby":"")+(guided?" es-new-entrance":"")}>
-      <header className="es-start-top"><div><p className="es-kicker">Event Studio · <strong>{organiser.name}</strong></p>
+      <header className="es-start-top es-home-heading"><div><p className="es-kicker"><strong>{organiser.name}</strong></p>
         <h1>Your events</h1>
-        <p>Create a tournament or community event, or continue where you left off.</p>
         {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
         </div>
+        <div className="es-home-shortcuts">
         {organisations.length>1&&<div className="es-org-switch"><label htmlFor="es-organisation">Hosting organisation</label>
           <select id="es-organisation" value={organisation} onChange={e=>setOrganisation(e.target.value)}>
             {organisations.map(o=><option value={o.id} key={o.id}>{o.name}</option>)}
           </select></div>}
+        <a className="es-secondary" href="#es-saved-events">Saved events ↓</a>
+        </div>
       </header>
-      <section className="es-home-create es-connected-surface" aria-labelledby="es-start-tournament">
+      <section className="es-home-create es-home-tournaments" aria-labelledby="es-start-tournament">
         <h2 id="es-start-tournament">{hosted.some(e=>!e.archived&&!e.draft.community)?"Create a tournament":"Create your first tournament"}</h2>
         <div className="es-templates">{tournamentTypes.map(({kind,label,description})=>
-          <button type="button" className="es-template" key={kind} onClick={()=>startTournament(kind)}>
+          <button type="button" className="es-template" key={kind} style={{"--es-event-art":`url(/images/event-studio/${kind}.webp)`} as CSSProperties} onClick={()=>startTournament(kind)}>
             <strong>{label}</strong><span>{description}</span>
           </button>)}</div>
       </section>
-      {communityAvailable&&<section className="es-home-create es-connected-surface" aria-labelledby="other-event-types">
-        <h2 id="other-event-types">Other event types</h2>
+      {communityAvailable&&<section className="es-home-create es-home-community" aria-labelledby="es-start-community">
+        <h2 id="es-start-community">Community events</h2>
         <div className="es-templates">{(Object.keys(communityTypes) as CommunityKind[]).map(kind=>
-          <button type="button" className="es-template" key={kind} onClick={()=>setCommunityKind(kind)}>
+          <button type="button" className="es-template" key={kind} style={{"--es-event-art":`url(/images/event-studio/${kind}.webp)`} as CSSProperties} onClick={()=>setCommunityKind(kind)}>
             <strong>{communityTypes[kind]}</strong><span>{communityDescriptions[kind]}</span>
           </button>)}</div>
       </section>}
       <section className="es-saved" aria-labelledby="es-saved-events">
-        <h2 id="es-saved-events">Saved events</h2>
+        <h2 id="es-saved-events" tabIndex={-1}>Saved events</h2>
         <div className="es-home-filters"><nav className="es-studio-sections" aria-label="Filter events">
           {([["all","All events"],["draft","Drafts"],["public","Published"],["past","Past"],["archived","Deleted"]] as const).map(([key,label])=><button key={key} type="button" className="es-section-tab" aria-pressed={eventFilter===key} onClick={()=>setEventFilter(key)}>{label}</button>)}
         </nav><label>Find an event<input type="search" value={eventSearch} onChange={e=>setEventSearch(e.target.value)} placeholder="Event name"/></label></div>
