@@ -58,6 +58,15 @@ Start a new fictional event in [My Event Studio](https://worldpickleball.world/e
 4. Set a lineup deadline and use separate Captain Desk sessions. Test that one side cannot see the other lineup before locking. Nominate a reserve, request a substitution, and have the organiser approve it. Schedule the ties. Assign a non-playing referee to a team line using their WPU Passport ID. Open My matches, score points, undo one, release the scoring device from the desk and resume on another device. Submit and verify the referee’s report, then verify each tie and publish team results. Check the unlisted spectator schedule and results, export the CSV and sign off. If there are standard divisions in the same event, sign-off should wait for them as well.
 5. For each case, leave the event off the public calendar and confirm no official sporting record or ranking points were issued. Existing events, including Harbour and Manshi Cup, are not test fixtures.
 
+## Guided court scheduling
+
+Use a fresh unlisted organiser test event with singles and doubles. Enter the same verified Passport in both divisions. Save two courts and their opening hours under **Prepare → Courts**, set a minimum rest time, check players in, and lock both draws.
+
+1. Open [My Event Studio](https://worldpickleball.world/event-studio?workspace=mine), select the test event, then go to **Live → Courts**. Choose the event day.
+2. Choose **Find a court** to review one recommendation. Read the proposed court and time, and check **Entries across divisions** for a shared player. Choose **Other times** to use the manual court and time controls. Close the panel and confirm the booking has yet to appear.
+3. Choose **Suggest a schedule** to review waiting matches. Confirm that each court is open at the proposed time and there is enough rest between matches for any shared player. Select **Confirm schedule** and open **View full court board**. Confirm the saved times and court names.
+4. Open the unlisted event link in a signed-out window and check **Match-day schedule → Open venue court board**. Verify the same bookings. Repeat the review on a phone and check that the suggested action is visible and legible.
+
 ## Recover an unavailable court
 
 Use a new managed, unlisted tournament with free singles and doubles, a player entered in both divisions, and two courts with saved opening hours. Give Court 1 an in-play match and upcoming matches in both divisions. Leave enough space on Court 2 to take the later matches. Record the court and time shown in [Player Passport](https://worldpickleball.world/passport/entries), in the affected referee’s [My matches](https://worldpickleball.world/event-studio/official), and on the signed-out court board from the organiser’s event link.

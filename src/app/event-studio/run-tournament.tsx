@@ -28,6 +28,7 @@ import OfficialMatchControls,{OfficialScoreReview} from "./official-match-contro
 import { canUpdateMatchRules, configuredMatchFormat, knockoutRuleKey, knockoutRuleLabels, matchBestOf, matchInPlay, officialFlagLabel, outcomeText, outcomeWinner, standings, type Match, seriesLabel, type MatchFormats } from "@/lib/tournaments/round-robin";
 import type { eventScheduleBoard, runWorkspace } from "@/lib/tournaments/service";
 import { displayDate, type EventRecord } from "@/lib/events/model";
+import CourtPlanHelper from "./court-plan-helper";
 import SharedCourtPlacement from "./shared-court-placement";
 import EventCourtRehearsal from "./event-court-rehearsal";
 import DrawLadder from "./draw-ladder";
@@ -686,7 +687,8 @@ function RunSchedule({busy,scheduled,send,stage,run,check,editVenue,initialDay,i
 
 export default function RunTournament({event,active=true,division,view,onView,onProgress,proposal,onProposal,onDivisions,onCourtImpact,onReviewCourtImpact,courtFocus=false,onCourtFocus,onSelectDivision,onRehearse,rehearsalProposal,onRehearsalDismiss,onRehearsalApplied,onManagePlayers,onMilestone,onLaunchChange,unavailable,allCourts=false,onAllCourts,integratedCourts=false,harbourTools=false,teamSelected=false,teamRefresh=0,onOpenTeamMatch,onEditVenue,overviewInHeader=false,suppressOverviewPrompt,overviewScoringLocked}:{overviewInHeader?:boolean;suppressOverviewPrompt?:boolean;overviewScoringLocked?:boolean;onEditVenue?:()=>void;onOpenTeamMatch?:(division:string,fixture:string,line:string)=>void;integratedCourts?:boolean;harbourTools?:boolean;teamSelected?:boolean;teamRefresh?:number;onMilestone?:()=>void;onLaunchChange?:()=>void;unavailable?:React.ReactNode;allCourts?:boolean;onAllCourts?:(enabled:boolean)=>void;onManagePlayers?:()=>void;onRehearse?:(snapshot:CourtRehearsalSnapshot)=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;onRehearsalApplied?:()=>void;courtFocus?:boolean;onCourtFocus?:(open:boolean)=>void;event:EventRecord|null;active?:boolean;division?:string;view?:LiveView;onView?:(v:LiveView)=>void;onProgress?:(p:LiveProgress|undefined)=>void;proposal?:CourtProposal;onProposal?:()=>void;onDivisions?:(d:WorkspaceDivision[])=>void;onSelectDivision?:(id:string)=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void}) {
   const connected=view!==undefined;
-  const sharedTimeline=integratedCourts&&view==="courts";
+  const managedShared=isManagedPilotEvent(event?.id??"")&&(event?.draft.divisions.filter(d=>d.kind!=="team").length??0)>1;
+  const sharedTimeline=(integratedCourts||managedShared)&&view==="courts";
   const [fromCourt,setFromCourt]=useState<{division:string;match:string}>();
   const [divisions,setDivisions]=useState<Choice[]>();
   const [ownSelected,setSelected]=useState("");
@@ -837,7 +839,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
         onSelectDivision?.(division);onView?.(destination);
         if(destination==="results"&&run?.divisionId===division)document.getElementById("es-selected-division-results")?.focus();
       }}/>}
-    {(teamSelected||integratedCourts&&view==="courts")?null:!id||published==null?unavailable??<p>Publish the event and open registration for an eligible division first.</p>:
+    {(teamSelected||sharedTimeline)?null:!id||published==null?unavailable??<p>Publish the event and open registration for an eligible division first.</p>:
       !divisions&&!error?<p role="status">Loading divisions…</p>:
       (!divisions?.length||integratedCourts&&!divisions.some(d=>d.id===selected))&&!error?unavailable??<p>No eligible divisions yet. Open registration for a supported division. Doubles supports round robin and pools into knockout. Singles appears when enabled for Live.</p>:
       !connected&&!!divisions?.length&&<div className="es-run-card"><div className="es-run-section-head">
@@ -848,15 +850,15 @@ export default function RunTournament({event,active=true,division,view,onView,on
     {run&&(!connected||view==="players"&&!run.state.pairs.length||view==="pools"||view==="knockout")&&<LiveMatchFormat key={selected+":"+run.state.matchFormats?.pool+":"+run.state.matchFormats?.knockout}
       run={run} busy={busy} send={send}/>}
     {view==="players"&&run&&onManagePlayers&&<button type="button" className="es-secondary" onClick={onManagePlayers}>Manage registration in Prepare</button>}
-    {!integratedCourts&&connected&&view==="courts"&&id&&hasSharedBoard&&<div className="es-court-board-control" role="group" aria-label="Court board scope">
+    {!sharedTimeline&&connected&&view==="courts"&&id&&hasSharedBoard&&<div className="es-court-board-control" role="group" aria-label="Court board scope">
       <button className="es-secondary" type="button" aria-pressed={!allCourts} onClick={()=>onAllCourts?.(false)}>Selected division</button>
       <button className="es-secondary" type="button" aria-pressed={allCourts} onClick={()=>onAllCourts?.(true)}>All divisions</button>
     </div>}
-    {connected&&view==="courts"&&id&&(integratedCourts||allCourts&&hasSharedBoard)?
+    {connected&&view==="courts"&&id&&(sharedTimeline||allCourts&&hasSharedBoard)?
       <EventCourtBoard key={id} integrated={integratedCourts} openMatch={isManagedPilotEvent(id)?(division,match,team)=>{
         if(team){onOpenTeamMatch?.(division,team.fixture,team.match);return;}
         setFromCourt({division,match});onSelectDivision?.(division);onView?.("matches");
-      }:undefined} canSeed={harbourTools&&published!=null} event={id} reload={reload} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(integratedCourts)onView?.(divisions?.find(d=>d.id===division)?.format?"knockout":"pools");else onAllCourts?.(false);}}/>:
+      }:undefined} canSeed={harbourTools&&published!=null} event={id} reload={reload} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(sharedTimeline)onView?.(divisions?.find(d=>d.id===division)?.format?"knockout":"pools");else onAllCourts?.(false);}}/>:
       run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
       <WorkspaceNext title="Check-in complete" detail={run.state.pairs.length+(kind==="singles"?" players":" pairs")+" are locked in this division."}
         action={<button type="button" className="es-primary" onClick={()=>onView?.("pools")}>Open draw</button>}/>
@@ -875,6 +877,9 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
   const [board,setBoard]=useState<Board>();
   const [rehearsal,setRehearsal]=useState<Board>();
   const [placing,setPlacing]=useState<string>();
+  const [suggesting,setSuggesting]=useState<{day:string;booking?:Slot}>();
+  const [showTimeline,setShowTimeline]=useState(false);
+  const coPilot=isManagedPilotEvent(event);
   const booking=board?.matches.find(m=>m.id===placing);
   const [error,setError]=useState("");
   const [day,setDay]=useState("");
@@ -946,6 +951,11 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
   }
   const days=board?.days??[];
   const unassigned=board?.matches.filter(m=>m.movable&&(!m.time||!m.court))??[];
+  const ready=unassigned.filter(m=>m.ready);
+  function beginPlacement(match:Slot){
+    if(coPilot&&selected)setSuggesting({day:selected,booking:match});
+    else setPlacing(match.id);
+  }
   const canPlace=!!board?.windows.length;
   const selected=days.includes(day)?day:days[0];
   const hasAdvisory=guided&&selected&&board?.windows.some(w=>w.date===selected);
@@ -972,7 +982,31 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
       {days.length>0&&<label htmlFor="es-shared-event-day">Event day</label>}
       {days.length>0&&<select id="es-shared-event-day" value={selected} onChange={e=>{setDay(e.target.value);setNotice("");}}>
         {days.map(d=><option key={d} value={d}>{displayDate(d)}</option>)}</select>}
-      <CourtTimeline advisory={hasAdvisory?<CourtAdvisory event={event} day={selected} reload={reload} onChanged={onChanged} onDelay={(id,minutes)=>{
+      {coPilot&&selected&&<section className="es-schedule-next" aria-label="Next scheduling job">
+        <div><h3>{ready.length?ready.length+(ready.length===1?" match needs a court":" matches need courts"):"Shared court schedule"}</h3>
+          {ready[0]&&<p>{ready[0].divisionName} · {ready[0].title}</p>}</div>
+        <div className="es-reg-actions">
+          {canPlace&&ready[0]&&<button type="button" className="es-primary" onClick={()=>beginPlacement(ready[0])}>Find a court</button>}
+          {canPlace&&ready.length>1&&<button type="button" className="es-secondary" onClick={()=>setSuggesting({day:selected})}>Suggest a schedule</button>}
+          <button type="button" className="es-secondary" aria-expanded={showTimeline} onClick={()=>setShowTimeline(open=>!open)}>{showTimeline?"Hide full court board":"View full court board"}</button>
+        </div>
+      </section>}
+      {coPilot&&selected&&<section className="es-court-queue" aria-label="Match day summary">
+        {(["Now","Up next","Needs a court"] as const).map(label=>{
+          const matches=label==="Needs a court"?ready:board.matches.filter(m=>m.day===selected&&m.time&&
+            m.state===(label==="Now"?"In play":"Upcoming")).sort((a,b)=>a.time!.localeCompare(b.time!));
+          return <div key={label}><h3>{label}</h3>
+            {!matches.length?<p>{label==="Needs a court"?"No ready matches waiting":"No matches"}</p>:
+              <ul className="es-run-matches">{matches.slice(0,label==="Now"?matches.length:3).map(m=><li key={m.id}>
+                <strong>{m.title}</strong><p>{m.divisionName}{m.time?" · "+m.time+" · "+m.court:""}</p>
+                {label==="Needs a court"&&canPlace?<button className="es-secondary" type="button" onClick={()=>beginPlacement(m)}>Find a court for this match</button>:
+                  label==="Up next"&&m.movable&&canPlace?<button className="es-secondary" type="button" onClick={()=>beginPlacement(m)}>Move match</button>:
+                  openMatch?<button className="es-secondary" type="button" onClick={()=>openMatch(m.division,m.match,m.team)}>Open match</button>:null}
+              </li>)}</ul>}
+          </div>;
+        })}
+      </section>}
+      {(!coPilot||showTimeline)&&<CourtTimeline advisory={hasAdvisory?<CourtAdvisory event={event} day={selected} reload={reload} onChanged={onChanged} onDelay={(id,minutes)=>{
         const target=board.matches.find(m=>m.id===id&&m.movable);if(target){setNotice("");setSuggestedDelay(minutes);setDelay(target);}
       }}/>:undefined} items={board.matches.flatMap(s=>s.day===selected&&s.court&&s.time?[{...s,court:s.court,time:s.time,
         division:integrated?s.divisionName:s.division,note:s.deskNote,delay:s.movable||s.team?.canDelay?()=>{setNotice("");setSuggestedDelay(15);setDelay(s);}:undefined,action:<>
@@ -980,14 +1014,14 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
           {s.stream&&<a href={s.stream.url} target="_blank" rel="noreferrer">Watch</a>}
           {s.team?.canDelay&&<button className="es-secondary" type="button" onClick={()=>{setNotice("");setSuggestedDelay(15);setDelay(s);}}>Delay team match</button>}
           {!s.team&&s.state==="In play"&&<button className="es-secondary" type="button" onClick={()=>{setEstimateError("");setEstimateMinutes("10");setEstimate(s);}}>Update finish estimate</button>}
-          {canPlace&&s.movable&&<button className="es-secondary" type="button" onClick={()=>setPlacing(s.id)}>Move match</button>}
+          {canPlace&&s.movable&&<button className="es-secondary" type="button" onClick={()=>beginPlacement(s)}>Move match</button>}
           {openMatch&&s.state!=="Finished"?<button className="es-secondary" type="button" onClick={()=>openMatch(s.division,s.match,s.team)}>
             {s.deskNote==="Score awaiting verification"?"Verify score":"Open match"}
           </button>:<button className="es-secondary" type="button" onClick={()=>openDivision(s.division)}>Open division</button>}
-        </>}]:[])}/>
-      {unassigned.length>0&&<details><summary>{unassigned.length} matches need a court</summary><ul className="es-run-matches">
+        </>}]:[])}/>}
+      {(!coPilot||showTimeline)&&unassigned.length>0&&<details><summary>{unassigned.length} matches need a court</summary><ul className="es-run-matches">
         {unassigned.map(s=><li key={s.id}><div><strong>{s.title}</strong><p>{s.divisionName}</p></div>
-          {canPlace&&<button className="es-secondary" type="button" onClick={()=>setPlacing(s.id)}>Assign court</button>}</li>)}
+          {canPlace&&<button className="es-secondary" type="button" onClick={()=>beginPlacement(s)}>Assign court</button>}</li>)}
       </ul></details>}
     </>}
     {estimate&&<aside className="es-court-recommendation" aria-label="Update finish estimate">
@@ -1004,6 +1038,13 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
     {rehearsal&&<EventCourtRehearsal event={event} board={rehearsal} close={()=>{setRehearsal(undefined);onChanged();}} applied={count=>{
       setRehearsal(undefined);setNotice(count+(count===1?" booking applied to Live.":" bookings applied to Live."));onChanged();
     }}/> }
+    {suggesting&&<CourtPlanHelper event={event} day={suggesting.day} booking={suggesting.booking}
+      close={()=>setSuggesting(undefined)} manual={()=>{setPlacing(suggesting.booking?.id);setSuggesting(undefined);}}
+      saved={count=>{
+        setDay(suggesting.day);setSuggesting(undefined);
+        setNotice(count===1?"Court booking saved.":"Saved "+count+" court bookings.");
+        onChanged();
+      }}/>}
     {booking&&board&&<SharedCourtPlacement key={booking.id} booking={booking} board={board} activeDay={selected}
       close={()=>setPlacing(undefined)} refresh={onChanged} saved={date=>{setPlacing(undefined);setDay(date);setNotice("Booking saved to the shared schedule.");onChanged();}}
       send={async input=>{
