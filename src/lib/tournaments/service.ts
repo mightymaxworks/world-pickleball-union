@@ -894,7 +894,8 @@ export async function changeRun(account:string,event:string,division:string,comm
     const {guard,workspace,check}=await liveCourtContext(account,event,division,state,run.eventDate);
     const day=typeof command.date==="string"?command.date:run.eventDate;
     if(day!==run.eventDate&&!check.plan?.days.includes(day))return fail(422,"Choose an event day in the saved venue plan.");
-    if(target.some(m=>m.date&&m.date!==day))return fail(422,"This stage has bookings on another day. Use the shared schedule to move them individually.");
+    const remaining=target.filter(m=>!m.completedResult);
+    if(target.some(m=>m.date&&m.date!==day&&!m.completedResult))return fail(422,"This stage has bookings on another day. Use the shared schedule to move them individually.");
     const rest=check.plan?.rules.find(r=>r.division===division)?.rest??check.plan?.timing?.rest??0;
     let courtNames=command.courts;
     const usingVenueIds=command.courtIds!==undefined;
@@ -908,7 +909,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       if(names.some(name=>!name))return fail(422,"A selected court is closed or no longer in the venue plan. Reload the division and choose from the saved courts.");
       courtNames=names;
     }
-    const matches=assignCourts(target,command.start,command.minutes,courtNames,rest,usingVenueIds?16:8);
+    const matches=assignCourts(remaining,command.start,command.minutes,courtNames,rest,usingVenueIds?16:8);
     if(!matches)return fail(422,"Choose distinct courts and valid match slots that fit on the event day. Bulk scheduling is locked once a match starts or a result is recorded.");
     const duration=Number(command.minutes);
     const checked=checkGeneratedCourtSchedule(state,matches.map(m=>({...m,...(command.date?{date:day}:{})})),duration,check);
@@ -1014,11 +1015,19 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else if(action==="score"){
     const match=state.matches.find(m=>m.id===command.match);
     const reported=match?.officialReport;
+    const completedResult=command.completedResult===true;
+    if(completedResult&&(reported||match?.official||match?.startedAt||match?.rally||match?.outcome&&!match.completedResult))
+      return fail(409,"Use the assigned official or live score controls for this match.");
+    if(completedResult&&!state.completedResultsConfirmed&&command.confirmCompletedResult!==true)
+      return fail(409,"Confirm that you’re recording an official result for a match that has already been played.");
     if(match?.rally?.device&&!reported&&!match.outcome)return fail(409,"Point scoring is active. Release the scorer device before entering a desk result.");
     if(reported&&command.officialReceipt!==reported.id)return fail(409,"Review or return the official’s report before entering a different score.");
     if(command.officialReceipt!==undefined&&reported?.id!==command.officialReceipt)return fail(409,"This score report changed before verification.");
     const outcome=parseOutcome(reported?.outcome??command.outcome,match?.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool,match?.gameRules);
-    if(!match?.court||!outcome||match.a<0||match.b<0)return fail(422,"Choose a scheduled match with both entries assigned, and enter a valid completed score or walkover.");
+    if(!match||!outcome||match.a<0||match.b<0||!state.pairs[match.a]||!state.pairs[match.b])
+      return fail(422,"Choose a drawn match with both entries assigned and enter a valid result.");
+    if(!completedResult&&!match.court)return fail(422,"Use completed-result entry to record a score without a court booking.");
+    if(completedResult&&outcome.kind==="walkover")return fail(422,"Award a walkover from the scheduled match so its original start time can be checked.");
     if(JSON.stringify(match.outcome)===JSON.stringify(outcome))return {ok:true as const,run};
     if(state.pools?.knockout&&match.stage!=="knockout")return fail(409,"Pool results are locked because the knockout draw is official.");
     if(outcome.kind==="walkover"&&walkoverTooEarly(match.walkoverNotBefore,new Date().toISOString(),run.timezone))
@@ -1037,6 +1046,11 @@ export async function changeRun(account:string,event:string,division:string,comm
     delete match.officialReport;delete match.officialNote;delete match.officialFlag;
     match.estimatedFinishAt=undefined;
     match.outcome=outcome;
+    if(completedResult){
+      match.completedResult=true;
+      state.completedResultsConfirmed=true;
+      detail={...detail,source:"completed-result"};
+    }
     if(match.stage==="knockout"){
       const next=knockoutMatches(state);
       if(previous&&state.standaloneKnockout?.doubleElimination){
@@ -1050,7 +1064,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       state.matches=[...state.matches.filter(m=>m.stage!=="knockout"),...next];
     }
   }else if(action==="publish"){
-    if(!state.matches.length||state.pools&&!state.pools.poolOnly&&!state.pools.knockout||state.matches.some(m=>!m.court||!m.outcome))return fail(422,"Record an outcome for every scheduled match before publishing.");
+    if(!state.matches.length||state.pools&&!state.pools.poolOnly&&!state.pools.knockout||state.matches.some(m=>!m.outcome||!m.court&&!m.completedResult))return fail(422,"Record a result for every match before publishing.");
     if(run.revision===run.publishedRevision)return {ok:true as const,run};
     if(command.confirmed!==true)return fail(422,"Confirm that the organiser has verified the results.");
     const pools:PublicPool[]|undefined=state.pools?livePoolTables(state).map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...r})=>({pair:entry.pair,...r}))})):undefined;

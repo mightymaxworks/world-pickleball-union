@@ -12,7 +12,7 @@ import { rehearsalSteps, type Readiness, type RehearsalStep } from "./launch-rea
 
 const digest=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const absent=(name:string)=>queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name=?",[name]).then(rows=>!rows.length);
-type Match={id:string;a:number;b:number;court?:string;courtId?:string;time?:string;date?:string;outcome?:unknown;startedAt?:string};
+type Match={id:string;a:number;b:number;court?:string;courtId?:string;time?:string;date?:string;outcome?:unknown;completedResult?:true;startedAt?:string};
 
 export async function readLaunchReadiness(account:string,event:string):Promise<Readiness|null>{
   if(await absent("wpu_event_launch_readiness"))return null;
@@ -27,7 +27,7 @@ export async function readLaunchReadiness(account:string,event:string):Promise<R
   ]);
   const saved=runs.map(r=>({id:String(r.division_id),state:JSON.parse(String(r.state_json)) as {matches:Match[];matchFormats?:unknown}}));
   const fixtures=saved.flatMap(r=>r.state.matches);
-  const active=fixtures.some(m=>m.outcome||m.startedAt);
+  const active=fixtures.some(m=>m.startedAt||m.outcome&&!m.completedResult);
   const draft=parseDraft(JSON.parse(String(row.draft_json)));
   if(!draft)throw Error("Invalid event draft");
   const divisions=draft.divisions.map(({name,...rules})=>rules);
@@ -40,7 +40,7 @@ export async function readLaunchReadiness(account:string,event:string):Promise<R
   const checks={draw:row.draw_check===basis.draw,courts:row.courts_check===basis.courts,score:row.score_check===basis.score};
   const fees=new Map(registrations.map(r=>[String(r.division_id),Number(r.fee_minor)]));
   const desk=draft.divisions.map(d=>({name:d.name,availability:divisionLiveAvailability(d,{singlesLive,fee:fees.get(d.id),standalone:isManagedPilotEvent(event)})}));
-  const openingMatch=fixtures.some(m=>m.court&&m.time&&m.a>=0&&m.b>=0);
+  const openingMatch=fixtures.some(m=>m.court&&m.time&&m.a>=0&&m.b>=0&&!m.completedResult);
   const blockers=[
     ...(!row.published_json?["Publish the event page before opening live play."]:[]),
     ...(!openingMatch?(desk.length&&!desk.some(d=>d.availability.status==="supported")?

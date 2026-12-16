@@ -392,7 +392,7 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     await page.getByRole("button",{name:new RegExp(title)}).click();
     await mode("Event day").click();
     await page.getByLabel("View",{exact:true}).selectOption("home");
-    await page.getByText("Scoring locked",{exact:true}).waitFor();
+    await page.getByText("Court scoring locked",{exact:true}).waitFor();
     const showChecklist=page.getByText(/^Scoring checklist ·/);
     if(await showChecklist.isVisible())await showChecklist.click();
     await page.getByRole("button",{name:"Continue rehearsal",exact:true}).click();
@@ -414,8 +414,8 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     assert.equal(await review.getByRole("button",{name:"Go Live",exact:true}).isEnabled(),false);
     await review.getByRole("checkbox").check();
     await review.getByRole("button",{name:"Go Live",exact:true}).click();
-    await page.getByText("Scoring enabled",{exact:true}).waitFor();
-    assert.equal(await page.getByText("Scoring locked",{exact:true}).count(),0);
+    await page.getByText("Court scoring enabled",{exact:true}).waitFor();
+    assert.equal(await page.getByText("Court scoring locked",{exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     console.log("Mobile checklist: draw, courts, manual score, persisted progress and explicit Go Live confirmed.");
   }finally{await browser.close();}

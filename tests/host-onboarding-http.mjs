@@ -104,7 +104,7 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:false});
 }
 
-export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1,base,inlineTrial=false}){
+export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1,base,inlineTrial=false,resultTrial=false}){
   const division={...newDivision(category,randomUUID(),[]),format:inlineTrial?"pools":"round-robin",capacity:inlineTrial?13:8,
     ...(inlineTrial?{poolAdvance:1,matchFormats:{pool:1,knockout:5,rules:{pool:{mode:"rally",target:15,margin:2},knockout:{mode:"rally",target:21,margin:2}}}}:{})};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
@@ -262,6 +262,38 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     await act("edit-groups",{basis:run.revision,groups:[["0","2"],["1","3"]]});
     assert.deepEqual(run.state.pools.groups,[[0,2],[1,3]]);
     assert.equal(run.state.matches.length,2);
+  }
+  if(resultTrial){
+    const first=run.state.matches[0];
+    const score={...runArgs,action:"score",revision:run.revision,match:first.id,outcome:{kind:"score",a:11,b:7}};
+    await request(runApi,{cookie:host.cookie,body:score,status:409});
+    await request(runApi,{cookie:host.cookie,body:{...score,completedResult:true},status:409});
+    const {verifyCompletedResultBrowser}=await import("./guided-pilot-browser.mjs");
+    await verifyCompletedResultBrowser({base,host,event});
+    run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
+    const recorded=run.state.matches.find(m=>m.id===first.id);
+    assert.equal(recorded.completedResult,true);
+    assert.equal(recorded.court,undefined);
+    assert.equal(recorded.startedAt,undefined);
+    const launch=async()=>(await request(runApi+"?"+new URLSearchParams({event:event.id,view:"launch"}),{cookie:host.cookie})).data.readiness;
+    assert.equal((await launch()).active,false);
+    await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
+    assert.equal(run.state.matches.find(m=>m.id===first.id).court,undefined);
+    const scheduled=run.state.matches.find(m=>m.id!==first.id);
+    assert.equal(scheduled.court,"Court 1");
+    await request(runApi,{cookie:host.cookie,status:409,body:{...runArgs,revision:run.revision,action:"start-match",match:scheduled.id}});
+    const {basis}=await launch();
+    await request(runApi,{cookie:host.cookie,body:{action:"save-rehearsal",event:event.id,basis,steps:["draw","courts","score"]}});
+    const review=await launch();
+    await request(runApi,{cookie:host.cookie,body:{action:"confirm-launch",event:event.id,basis:review.basis,launchBasis:review.launchBasis,confirmed:true}});
+    await act("start-match",{match:scheduled.id});
+    await act("score",{match:scheduled.id,outcome:{kind:"score",a:11,b:6}});
+    await act("publish",{confirmed:true});
+    assert.equal(run.publishedRevision,run.revision);
+    const {data:{closeout}}=await request(runApi+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:host.cookie});
+    assert.equal(closeout.status,"ready");
+    console.log("A completed result kept its empty court, then a scheduled match ran through Go Live and both were published.");
+    return;
   }
   const eventDayBrowser=base&&managed&&!inlineTrial&&process.env.WPU_QA_EVENT_DAY_BROWSER==="1"?(await import("./guided-pilot-browser.mjs")).verifyEventDayOverview:undefined;
   await eventDayBrowser?.({base,host,event,ready:false});
