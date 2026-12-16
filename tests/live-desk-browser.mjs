@@ -12,7 +12,7 @@ export async function verifyLiveDesk({cookie}){
    await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
    await page.goto(base+"/event-studio");
    await page.getByRole("button",{name:/Private Teams QA/}).click();
-   await page.getByRole("button",{name:"Live",exact:true}).click();
+   await page.getByRole("button",{name:"Event day",exact:true}).click();
    await page.getByLabel("View",{exact:true}).selectOption("courts");
    await page.getByRole("button",{name:"All divisions",exact:true}).click();
    const board=page.getByRole("region",{name:"All division courts"});

@@ -10,7 +10,7 @@ const observeOrigin=()=>()=>{};
 const browserOrigin=()=>window.location.origin;
 const serverOrigin=()=>"";
 
-export default function EventShare({event,slug,workspace}:{event:string;slug:string;workspace?:EntryWorkspace}) {
+export default function EventShare({event,slug,workspace,inPanel=false}:{event:string;slug:string;workspace?:EntryWorkspace;inPanel?:boolean}) {
   const origin=useSyncExternalStore(observeOrigin,browserOrigin,serverOrigin);
   const [kitOpen,setKitOpen]=useState(false);
   const [notice,setNotice]=useState("");
@@ -27,8 +27,8 @@ export default function EventShare({event,slug,workspace}:{event:string;slug:str
     try{await navigator.clipboard.writeText(value);setNotice(label+" copied.");}
     catch{setManual({label,value});setNotice("Select and copy the text below.");}
   }
-  return <section className="es-connected-surface es-event-share" aria-labelledby="es-event-share-heading">
-    <div className="es-launch-heading"><h2 id="es-event-share-heading">Share event</h2><span className="es-pill">Page public</span></div>
+  return <section className="es-connected-surface es-event-share" aria-labelledby={inPanel?undefined:"es-event-share-heading"}>
+    {!inPanel&&<div className="es-launch-heading"><h2 id="es-event-share-heading">Share event</h2><span className="es-pill">Page public</span></div>}
     <p>{open.length?"Registration open for "+open.length+(open.length===1?" division.":" divisions."):published?"Registration is not open. You can still share the event page.":"The public page is ready to share."}</p>
     <div className="es-launch-actions">
       <a className="es-secondary" href={"/events/"+slug} target="_blank" rel="noopener">Open public page</a>

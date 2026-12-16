@@ -42,6 +42,9 @@ export function workspaceGuide(input:Input):GuideStep {
   if(!live.matches)return g("Check in players and confirm the draw","This division doesn’t have a match list yet. Start by checking its confirmed entries.","Open Players",{view:"entries"});
   if(live.awaitingKnockout)return g("Review knockout qualifiers","Pool play is complete. Check who advances before locking the knockout draw.","Open Draw",{view:"draw"});
   if(live.published || (live.scored>0&&live.scored===live.matches))return g("Review scores and closeout","Results shows what is ready to verify or publish, and what’s still blocking event closeout.","Open Results",{view:"results"});
-  if(live.scheduled<live.matches)return g("Assign courts to upcoming matches","Review unassigned matches and check court availability, clashes and player rest.","Open Courts",{view:"courts"});
+  if(live.scheduled<live.matches){
+    const missing=live.matches-live.scheduled;
+    return g("Assign courts",missing===1?"1 match needs a court and start time.":missing+" matches need courts and start times.","Open Courts",{view:"courts"});
+  }
   return g("Run the live courts","See which matches are in play and what’s next. Scores and live schedule updates stay explicit.","Open Courts",{view:"courts"});
 }

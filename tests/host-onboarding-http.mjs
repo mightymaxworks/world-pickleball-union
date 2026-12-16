@@ -263,6 +263,8 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     assert.deepEqual(run.state.pools.groups,[[0,2],[1,3]]);
     assert.equal(run.state.matches.length,2);
   }
+  const eventDayBrowser=base&&managed&&!inlineTrial&&process.env.WPU_QA_EVENT_DAY_BROWSER==="1"?(await import("./guided-pilot-browser.mjs")).verifyEventDayOverview:undefined;
+  await eventDayBrowser?.({base,host,event,ready:false});
   if(!inlineTrial)await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
   if(managed){
     assert.equal((await guidance()).rehearsal,"pending");
@@ -274,6 +276,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     assert.equal((await guidance()).rehearsal,"complete");
     await request(runApi,{cookie:host.cookie,body:{action:"confirm-launch",event:event.id,basis:review.basis,launchBasis:review.launchBasis,confirmed:true}});
     assert.equal((await guidance()).live,true);
+    await eventDayBrowser?.({base,host,event,ready:true});
   }
 
   const [fixture]=run.state.matches;

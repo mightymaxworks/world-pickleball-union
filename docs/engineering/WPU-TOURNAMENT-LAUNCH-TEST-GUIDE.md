@@ -79,15 +79,17 @@ Use a fresh, free, unlisted managed test event with one team division. Keep exis
 5. For a standard singles or doubles **Pools + knockout** division, use **Draw → Check-in → Number of pools** before **Generate pools**. Check the size preview and choose how many entrants advance from each pool. With 13 entries, the suggested three pools can be overridden with four.
 6. For pools-only play, choose **Round robin**, then choose the group count in the same check-in or team setup control. One pool is the default. Complete every pool, publish the pool standings and sign off. Check that the flow offers no knockout round and that public results show separate standings.
 
-## Get ready and Match day
+## Get ready and Event day
+
+On the fictional event’s overview, check that publication, online registration and scoring have separate statuses. With matches still unassigned, the next action should open Courts and the scoring checklist should be available below it. The **Share event** control opens sharing over the current workspace. After completing the checklist and confirming **Go Live**, the overview should show **Scoring enabled**. Repeat on a phone.
 
 Use a fresh unlisted managed event. Leave Manshi Cup and Harbour out of the test.
 
 1. Open **Get ready** and follow the next task to **Venue & courts**. Name two courts and set their opening hours. Check that the venue plan is saved. Add another event day with one court closed.
 2. Review the division’s rules on Draw. Preview and publish the event page, open registration, check in the entries, and generate the draw. Confirm the tournament opens to a clear next task after returning to Overview.
-3. In **Match day**, open the division’s assignment controls and select the saved courts for a date. Use **Preview court assignments** to check the match times and court names. Confirm only after the preview is right. A court closed on the selected day must be unavailable.
-4. Rename a booked court in **Get ready → Courts**. Return to **Match day** and check that the new name appears on the same bookings. Review the shared schedule with a second division before making another booking.
-5. Use **Practise the schedule** from venue planning to test a delay without changing court bookings. Confirm Go Live from Match day, open a scheduled match and hand it to a referee. The referee should see their next assignment and the point scorer. Completed-score entry and releasing the court are under the alternate score controls.
+3. In **Event day**, open the division’s assignment controls and select the saved courts for a date. Use **Preview court assignments** to check the match times and court names. Confirm only after the preview is right. A court closed on the selected day must be unavailable.
+4. Rename a booked court in **Get ready → Courts**. Return to **Event day** and check that the new name appears on the same bookings. Review the shared schedule with a second division before making another booking.
+5. Use **Practise the schedule** from venue planning to test a delay without changing court bookings. Confirm Go Live from Event day, open a scheduled match and hand it to a referee. The referee should see their next assignment and the point scorer. Completed-score entry and releasing the court are under the alternate score controls.
 6. Repeat with phone width and enlarged text. Give a new organiser and referee only the goal. Record any step where either needs coaching, searches for a duplicate control, or is unsure whether a change was saved.
 
 ## Guided setup and match day

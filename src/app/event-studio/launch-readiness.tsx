@@ -6,9 +6,9 @@ import type { Mode, PracticeProgress, View } from "@/lib/events/workspace";
 import WorkspacePanel from "./workspace-panel";
 
 const endpoint="/api/event-studio/run";
-export default function LaunchReadiness({event,mode,view,busy,refresh,practice,openView,openPracticeMatch,startRehearsal,reviewLive,guided,onLaunched}:{
+export default function LaunchReadiness({event,mode,view,busy,refresh,practice,openView,openPracticeMatch,startRehearsal,reviewLive,guided,onLaunched,secondary=false,onScoring}:{
   event:string;mode:Mode;view:View;busy:boolean;refresh:string;practice?:PracticeProgress;
-  openView:(view:View)=>void;openPracticeMatch:()=>boolean;startRehearsal:(target:View)=>void;reviewLive:()=>void;guided:boolean;onLaunched?:()=>void;
+  openView:(view:View)=>void;openPracticeMatch:()=>boolean;startRehearsal:(target:View)=>void;reviewLive:()=>void;guided:boolean;onLaunched?:()=>void;secondary?:boolean;onScoring?:(value:{event:string;ready:boolean|null;refresh:string})=>void;
 }){
   const [status,setStatus]=useState<Readiness|null>();
   const [problem,setProblem]=useState("");
@@ -23,10 +23,15 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
     const abort=new AbortController();
     fetch(endpoint+"?event="+event+"&view=launch",{signal:abort.signal,cache:"no-store"})
       .then(async r=>{if(!r.ok)throw Error();return r.json();})
-      .then(body=>{setStatus(body.readiness);setLoaded(refresh);})
+      .then(body=>{if(!abort.signal.aborted){setStatus(body.readiness??null);setLoaded(refresh);}})
       .catch(()=>{if(!abort.signal.aborted)setProblem("Couldn’t load launch readiness. Try again.");});
     return ()=>abort.abort();
   },[active,mode,view,event,refresh,retry]);
+  useEffect(()=>{
+    if(mode!=="live"||!onScoring)return;
+    if(loaded===refresh&&status)onScoring({event,refresh,ready:status.active||status.confirmed&&!status.blockers.length});
+    else if(problem||status===null)onScoring({event,refresh,ready:null});
+  },[event,loaded,mode,onScoring,problem,refresh,status]);
   if(!active||status?.active)return null;
   if(!status)return problem?<p role="alert">{problem} <button type="button" className="es-secondary" onClick={()=>{setProblem("");setRetry(n=>n+1);}}>Try again</button></p>:null;
   const incomplete=rehearsalSteps.filter(k=>!status.checks[k]);
@@ -55,6 +60,7 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
     if(next!=="score"){openView(target);return;}
     if(!openPracticeMatch())setProblem("No practice match is ready to score. Check the draw or choose another division.");
   }
+  if(status.confirmed&&!status.blockers.length&&onScoring)return null;
   if(status.confirmed&&onLaunched&&view!=="home")return null;
   if(status.confirmed)return <p role="status" className="es-launch-ready"><strong>Live play authorised.</strong> No rehearsal scores were carried over.</p>;
   if(rehearsal&&!practice)return <p className="es-rehearsal-check-preview">
@@ -63,7 +69,7 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
       <>You can go straight to review. <button type="button" className="es-secondary" onClick={reviewLive}>Open Live readiness</button></>}
     {!guided&&next&&<> <a href="#es-rehearsal-setup">Set up rehearsal</a></>}
   </p>;
-  return <section className="es-launch-checklist" aria-label={rehearsal?"Rehearsal checklist":"Live launch readiness"}>
+  const checklist=<section className="es-launch-checklist" aria-label={rehearsal?"Rehearsal checklist":"Live launch readiness"}>
     <header><div><h2>{rehearsal?"Rehearsal checklist":"Before live play"}</h2>
       <p>{rehearsal?"Private practice only. Complete the three checks to unlock Go Live review.":"You can check in players and prepare the real draw and courts. Starting or scoring a real match requires Go Live confirmation."}</p></div>
       <span aria-live="polite">{3-incomplete.length} of 3 complete</span></header>
@@ -91,4 +97,5 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
       <button className="es-primary" type="button" disabled={controlsDisabled||!confirmed||incomplete.length>0||status.blockers.length>0} onClick={()=>void save("confirm-launch")}>Go Live</button>
     </WorkspacePanel>}
   </section>;
+  return secondary&&!rehearsal?<details className="es-day-readiness"><summary>Scoring checklist · {3-incomplete.length} of 3 rehearsal checks</summary>{checklist}</details>:checklist;
 }
