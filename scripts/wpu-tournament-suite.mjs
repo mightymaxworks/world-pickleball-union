@@ -24,6 +24,7 @@ const browsers = [
     WPU_QA_ORGANISER_APPLICATIONS: "1",
     WPU_QA_ORGANISER_SIGNIN_BROWSER: "1",
     WPU_QA_TEAM_PHASE1_BROWSER: "1",
+    WPU_QA_GUIDED_COURT_PLANNER: "1",
   }],
   ["Public events, registration and officiating", "--verify-public-rollout", { WPU_QA_ART_AI: "1" }],
   ["External roster, import and Passport claims", "--verify-external", { WPU_QA_EXTERNAL_BROWSER: "1" }],

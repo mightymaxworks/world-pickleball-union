@@ -687,7 +687,7 @@ function RunSchedule({busy,scheduled,send,stage,run,check,editVenue,initialDay,i
 
 export default function RunTournament({event,active=true,division,view,onView,onProgress,proposal,onProposal,onDivisions,onCourtImpact,onReviewCourtImpact,courtFocus=false,onCourtFocus,onSelectDivision,onRehearse,rehearsalProposal,onRehearsalDismiss,onRehearsalApplied,onManagePlayers,onMilestone,onLaunchChange,unavailable,allCourts=false,onAllCourts,integratedCourts=false,harbourTools=false,teamSelected=false,teamRefresh=0,onOpenTeamMatch,onEditVenue,overviewInHeader=false,suppressOverviewPrompt,overviewScoringLocked}:{overviewInHeader?:boolean;suppressOverviewPrompt?:boolean;overviewScoringLocked?:boolean;onEditVenue?:()=>void;onOpenTeamMatch?:(division:string,fixture:string,line:string)=>void;integratedCourts?:boolean;harbourTools?:boolean;teamSelected?:boolean;teamRefresh?:number;onMilestone?:()=>void;onLaunchChange?:()=>void;unavailable?:React.ReactNode;allCourts?:boolean;onAllCourts?:(enabled:boolean)=>void;onManagePlayers?:()=>void;onRehearse?:(snapshot:CourtRehearsalSnapshot)=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;onRehearsalApplied?:()=>void;courtFocus?:boolean;onCourtFocus?:(open:boolean)=>void;event:EventRecord|null;active?:boolean;division?:string;view?:LiveView;onView?:(v:LiveView)=>void;onProgress?:(p:LiveProgress|undefined)=>void;proposal?:CourtProposal;onProposal?:()=>void;onDivisions?:(d:WorkspaceDivision[])=>void;onSelectDivision?:(id:string)=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void}) {
   const connected=view!==undefined;
-  const sharedTimeline=integratedCourts&&view==="courts";
+  const sharedTimeline=(integratedCourts||isManagedPilotEvent(event?.id??""))&&view==="courts";
   const [fromCourt,setFromCourt]=useState<{division:string;match:string}>();
   const [divisions,setDivisions]=useState<Choice[]>();
   const [ownSelected,setSelected]=useState("");
@@ -838,7 +838,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
         onSelectDivision?.(division);onView?.(destination);
         if(destination==="results"&&run?.divisionId===division)document.getElementById("es-selected-division-results")?.focus();
       }}/>}
-    {(teamSelected||integratedCourts&&view==="courts")?null:!id||published==null?unavailable??<p>Publish the event and open registration for an eligible division first.</p>:
+    {(teamSelected||sharedTimeline)?null:!id||published==null?unavailable??<p>Publish the event and open registration for an eligible division first.</p>:
       !divisions&&!error?<p role="status">Loading divisions…</p>:
       (!divisions?.length||integratedCourts&&!divisions.some(d=>d.id===selected))&&!error?unavailable??<p>No eligible divisions yet. Open registration for a supported division. Doubles supports round robin and pools into knockout. Singles appears when enabled for Live.</p>:
       !connected&&!!divisions?.length&&<div className="es-run-card"><div className="es-run-section-head">
@@ -849,15 +849,15 @@ export default function RunTournament({event,active=true,division,view,onView,on
     {run&&(!connected||view==="players"&&!run.state.pairs.length||view==="pools"||view==="knockout")&&<LiveMatchFormat key={selected+":"+run.state.matchFormats?.pool+":"+run.state.matchFormats?.knockout}
       run={run} busy={busy} send={send}/>}
     {view==="players"&&run&&onManagePlayers&&<button type="button" className="es-secondary" onClick={onManagePlayers}>Manage registration in Prepare</button>}
-    {!integratedCourts&&connected&&view==="courts"&&id&&hasSharedBoard&&<div className="es-court-board-control" role="group" aria-label="Court board scope">
+    {!sharedTimeline&&connected&&view==="courts"&&id&&hasSharedBoard&&<div className="es-court-board-control" role="group" aria-label="Court board scope">
       <button className="es-secondary" type="button" aria-pressed={!allCourts} onClick={()=>onAllCourts?.(false)}>Selected division</button>
       <button className="es-secondary" type="button" aria-pressed={allCourts} onClick={()=>onAllCourts?.(true)}>All divisions</button>
     </div>}
-    {connected&&view==="courts"&&id&&(integratedCourts||allCourts&&hasSharedBoard)?
+    {connected&&view==="courts"&&id&&(sharedTimeline||allCourts&&hasSharedBoard)?
       <EventCourtBoard key={id} integrated={integratedCourts} openMatch={isManagedPilotEvent(id)?(division,match,team)=>{
         if(team){onOpenTeamMatch?.(division,team.fixture,team.match);return;}
         setFromCourt({division,match});onSelectDivision?.(division);onView?.("matches");
-      }:undefined} canSeed={harbourTools&&published!=null} event={id} reload={reload} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(integratedCourts)onView?.(divisions?.find(d=>d.id===division)?.format?"knockout":"pools");else onAllCourts?.(false);}}/>:
+      }:undefined} canSeed={harbourTools&&published!=null} event={id} reload={reload} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(sharedTimeline)onView?.(divisions?.find(d=>d.id===division)?.format?"knockout":"pools");else onAllCourts?.(false);}}/>:
       run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
       <WorkspaceNext title="Check-in complete" detail={run.state.pairs.length+(kind==="singles"?" players":" pairs")+" are locked in this division."}
         action={<button type="button" className="es-primary" onClick={()=>onView?.("pools")}>Open draw</button>}/>

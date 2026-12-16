@@ -82,12 +82,11 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
       const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
       try{
         const page=await browser.newPage({viewport:{width:320,height:800}});
+        page.setDefaultTimeout(12000);
         const split=cookie.indexOf("=");
         await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
         await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"}));
         await page.getByLabel("View",{exact:true}).selectOption("courts");
-        const allDivisions=page.getByRole("button",{name:"All divisions",exact:true});
-        if(await allDivisions.count())await allDivisions.click();
         const next=page.getByRole("region",{name:"Next scheduling job"});
         await next.getByRole("button",{name:"Find a court",exact:true}).press("Enter");
         await page.getByRole("region",{name:"Recommended move",exact:true}).waitFor();
@@ -169,8 +168,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
       await page.getByLabel("View",{exact:true}).selectOption("courts");
       const allDivisions=page.getByRole("button",{name:"All divisions",exact:true});
       if(await allDivisions.count())await allDivisions.click();
-      const fullBoard=page.getByText("View full court board",{exact:true});
-      if(await fullBoard.count())await fullBoard.click();
+      await page.getByRole("button",{name:"View full court board",exact:true}).click();
       const court=page.getByRole("article",{name:"Court 1",exact:true});
       await court.getByRole("button",{name:"Running late?",exact:true}).click();
       await page.getByRole("button",{name:"Court unavailable? Move matches",exact:true}).press("Enter");
