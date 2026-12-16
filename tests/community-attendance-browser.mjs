@@ -28,10 +28,21 @@ export async function verifyCommunityBrowser({base,signIn,query}){
   const exact=(page,role,name)=>page.getByRole(role,{name,exact:true});
   const btn=name=>exact(organiser,"button",name);
   try{
+    await organiser.goto(base+"/event-studio");
+    const tournamentHeading=exact(organiser,"heading","Create your first tournament");
+    assert.ok(await tournamentHeading.evaluate(heading=>parseFloat(getComputedStyle(heading).fontSize)<=26));
+    const savedEvents=exact(organiser,"link","Saved events ↓");
+    await savedEvents.click();
+    assert.equal(new URL(organiser.url()).hash,"#es-saved-events");
+    for(const kind of ["singles","doubles","team","clinic","social","festival"]){
+      const art=await organiser.request.get(base+"/images/event-studio/"+kind+".webp");
+      assert.equal(art.status(),200);
+      assert.match(art.headers()["content-type"],/^image\/webp\b/);
+    }
     for(const [kind,mode] of [["Clinic","Advance registration"],["Social","Walk-in"],["Festival","Free RSVP"]]){
       await organiser.goto(base+"/event-studio");
       await exact(organiser,"heading","Your events").waitFor();
-      await exact(organiser,"heading","Other event types").waitFor();
+      await exact(organiser,"heading","Community events").waitFor();
       assert.equal(await organiser.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       await organiser.getByRole("button",{name:new RegExp("^"+kind+" ")}).click();
       await organiser.getByLabel("Event name").fill("Example "+kind);
