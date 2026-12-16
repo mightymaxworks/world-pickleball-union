@@ -7,11 +7,11 @@ Approved WPU mockup coverage in this slice includes type selection, details, pro
 1. Run `npm ci` and `npm run build` with Node.js 24.
 2. Run `node --test tests/community-attendance.test.mjs tests/event-studio.test.mjs`.
 3. Install Chromium with `npx playwright install chromium`. Run `WPU_QA_COMMUNITY_EVENTS=1 npm run solo:tournament -- --verify-public-rollout`. Use `WPU_QA_NATIVE_D1=1` to run the same fixture on local D1. The launcher uses disposable data and fictional accounts.
-4. Check that only the selected pilot organisation can create the three additional event types. The option is controlled by `WPU_COMMUNITY_EVENTS_PILOT_ENABLED=true` and an explicit comma-separated list in `WPU_COMMUNITY_EVENTS_PILOT_ORGANISATIONS`.
+4. Check that verified organisers can create the three community event types in their existing organisation from the same Event Studio home they use for tournaments. The environment switch is `WPU_COMMUNITY_EVENTS_PILOT_ENABLED=true`. Each organisation’s events and attendance stay scoped to its authorised organisers.
 
 ## Deployment and live tests
 
-Use the existing production Worker and its verified D1 binding. Apply the additive migration by dispatching the WPU community events pilot workflow on main, then enable the feature for designated pilot organisation IDs. Verify the running commit and configuration before testing. Keep the feature off during a rollback of the application revision. Retain the additive tables and attendance records.
+Use the existing production Worker and its verified D1 binding. Apply the additive migration by dispatching the WPU community events pilot workflow on main, then enable the community event switch. Verify the running commit and configuration before testing. Keep the feature off during a rollback of the application revision. Retain the additive tables and attendance records.
 
 Run acceptance only on three new unlisted fictional events. Leave Manshi Cup and Harbour out of the pilot.
 

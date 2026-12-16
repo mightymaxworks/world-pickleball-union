@@ -29,7 +29,7 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
   const event=await eventFor(slug);
   if (!event) return {title:"Event not found",robots:{index:false,follow:false}};
   return {title:event.programme.title,description:event.programme.description || "Hosted by "+event.organiser,
-    alternates:{canonical:"/events/"+slug},...(event.testEvent?{robots:{index:false,follow:false}}:{})};
+    alternates:{canonical:"/events/"+slug},...(event.testEvent||event.programme.community?{robots:{index:false,follow:false}}:{})};
 }
 export default async function EventPage({params,searchParams}:{params:Promise<{slug:string}>;searchParams:Promise<{view?:string}>}) {
   const {slug}=await params;

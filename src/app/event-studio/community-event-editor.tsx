@@ -134,7 +134,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
 
   return <section className="es-event-overview es-connected-surface">
     <a href="/event-studio?workspace=mine" className="es-back">Your events</a>
-    <p className="es-kicker">{label} · Pilot event</p>
+    <p className="es-kicker">{label}</p>
     <h1>{draft.title||"Set up a "+label.toLowerCase()}</h1>
     <p role="status">{notice||(published?(dirty?"Page published · unsaved edits":saved?.publishedRevision!==saved?.revision?"Page published · draft changes":"Page published"):"Private draft")}</p>
     {error&&<p className="es-error" role="alert">{error}</p>}
@@ -172,6 +172,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
           onClick={()=>void updateDesk(desk.accepting?"close":"open")}>{desk.accepting?"Close registration":"Open registration"}</button>}</div>
     </form>}
     {step==="Publish"&&<section className="es-fields"><h2>Review the public page</h2>
+      <p>Once published, anyone with the link can view this event. Registration opens separately.</p>
       {publishIssues(draft).map(issue=><p key={issue}>{issue}</p>)}
       <PublicProgramme event={{organiser:saved?.organisation.name??"",programme:publicProgramme(draft)}} preview/>
       {dirty?<button className="es-primary" disabled={busy} onClick={()=>void save()}>Save draft</button>:

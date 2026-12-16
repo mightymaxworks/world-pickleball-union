@@ -57,8 +57,7 @@ test("beginner flow requests only a private draft, then shows the event overview
   },
  },{filename:"studio.tsx"});
  const render=(connected=false)=>{cursor=0;return exports.default({organisations:[org],initialEvents:[],connected});};
- const click=(tree,label)=>element(tree,n=>n.type==="button"&&n.props.children===label).props.onClick();
- click(render(),"Create a tournament");
+ element(render(),n=>n.type==="button"&&Array.isArray(n.props.children)&&n.props.children[0]?.props?.children==="Doubles").props.onClick();
  let tree=render();
  assert.ok(flatten(tree).some(x=>x.type==="h1"&&x.props.children==="Start a tournament"));
  assert.ok(!flatten(tree).some(x=>x.type==="button"&&x.props.children==="Review & publish"));

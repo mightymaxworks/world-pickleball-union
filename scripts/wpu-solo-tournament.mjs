@@ -66,7 +66,7 @@ function staffAssertion(email){
 }
 globalThis[Symbol.for("__cloudflare-context__")]={env:{
   AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam&&!tournamentDay?"true":"false",WPU_SHARED_COURTS_ENABLED:shared&&!tournamentDay?"true":"false",WPU_SINGLES_RUN_ENABLED:(singles||shared&&!tournamentDay)?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
-  ...(communityQa?{WPU_COMMUNITY_EVENTS_PILOT_ENABLED:"true",WPU_COMMUNITY_EVENTS_PILOT_ORGANISATIONS:"organiser-pilot:community-test"}:{}),
+  ...(communityQa?{WPU_COMMUNITY_EVENTS_PILOT_ENABLED:"true"}:{}),
   ...(hostQa?{WPU_SELF_SERVE_HOSTING_ENABLED:"true"}:{}),
   ...(publicRollout?{WPU_AFFILIATION_PILOT_ENABLED:"true",WPU_CONTROL_ACCESS_ISSUER:staffIssuer,WPU_CONTROL_ACCESS_AUDIENCE:staffAudience,
     WPU_CONTROL_ACCESS_JWKS:JSON.stringify({keys:[staffJwk]})}:{}),

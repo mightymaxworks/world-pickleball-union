@@ -96,9 +96,8 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   assert.deepEqual(events,[]);
   assert.match((await request(app,{cookie:host.cookie})).data,/Your workspace is ready/);
   const studioHome=(await request("/event-studio?workspace=mine",{cookie:host.cookie})).data;
-  assert.match(studioHome,/Your organiser dashboard/);
+  assert.match(studioHome,/Your events/);
   assert.match(studioHome,/Create your first tournament/);
-  assert.match(studioHome,/From first draft to final results/);
   assert.doesNotMatch(studioHome,/Other event types/);
   const needsReview=(await request(page+"?view=review",{cookie:staff})).data;
   assert.match(needsReview,/No organiser applications waiting/);
