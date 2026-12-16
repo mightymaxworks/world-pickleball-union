@@ -6,6 +6,7 @@ import { changeEvent, createEvent, eventStudioReady, listEvents, listOrganisatio
 import { changeRun, eventRunChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 import { approvedHostEvent } from "@/lib/events/host-onboarding";
 import { externalSinglesInUse } from "@/lib/entries/external-roster";
+import { canUpdateMatchRules } from "@/lib/tournaments/round-robin";
 import { singlesRunEnabled } from "@/lib/tournaments/entrant";
 
 async function syncScoringRules(account:string,event:EventRecord,division:string){
@@ -17,12 +18,13 @@ async function syncScoringRules(account:string,event:EventRecord,division:string
   const run=await runWorkspace(account,event.id,division,live.entrantKind,!!live.format);
   if(!run||run.eventRevision!==event.revision||!run.draftMatchFormats)
     return {status:"pending" as const,error:"The division changed. Reload before applying its scoring rules."};
-  if(!run.state.pairs.length&&!run.state.matchFormatsOverride||JSON.stringify(run.state.matchFormats)===JSON.stringify(run.draftMatchFormats))
+  if(!run.state.pairs.length&&!run.state.matchFormatsOverride||!run.draftRulesPending)
     return {status:"applied" as const};
   const result=await changeRun(account,event.id,division,{
     action:"set-match-formats",formats:run.draftMatchFormats,revision:run.revision,eventRevision:event.revision,
   },live.entrantKind,!!live.format);
-  return result.ok?{status:"applied" as const}:{status:"pending" as const,error:result.error};
+  return result.ok?{status:"applied" as const,upcoming:result.run?.state.matches.filter(canUpdateMatchRules).length??0}:
+    {status:"pending" as const,error:result.error};
 }
 
 export const dynamic="force-dynamic";

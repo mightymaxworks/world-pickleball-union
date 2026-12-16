@@ -6,7 +6,7 @@ import { isCalendarDate } from "@/lib/events/competition";
 import { isEventId } from "@/lib/events/model";
 import { readLaunchReadiness, saveLaunchReadiness } from "@/lib/events/launch-service";
 import { getEvent } from "@/lib/events/service";
-import { singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
+import { externalRosterEnabled, singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
 import { externalSinglesInUse } from "@/lib/entries/external-roster";
 import { seedHarbourCourts,takeHarbourTestRole } from "@/lib/tournaments/harbour-court-fixtures";
 import { privateRankingPreview } from "@/lib/tournaments/ranking-preview-service";
@@ -163,7 +163,7 @@ export async function POST(request:Request) {
       return result.ok?controlJson({saved:true}):controlError(result.status,result.error);
     }
     if(body.action==="suggest-court-plan"){
-      if(!isManagedPilotEvent(ctx.event))return controlError(404,"Scheduling suggestions are available for organiser test events.");
+      if(!isManagedPilotEvent(ctx.event)&&!externalRosterEnabled(ctx.event))return controlError(404,"Scheduling suggestions are unavailable for this event.");
       if(typeof body.date!=="string"||!isCalendarDate(body.date)||body.match!==undefined&&
         (typeof body.match!=="string"||!/^[-\w]{1,48}:[-\w]{1,80}$/.test(body.match)))
         return controlError(400,"Choose an event day and an available match.");

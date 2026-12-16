@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {newDivision} from "../src/lib/events/competition.ts";
+import {defaultPlan} from "../src/lib/scheduling/planner.ts";
 import {emptyDraft} from "../src/lib/events/model.ts";
 
 export async function verifyExternal({request,signIn,organiser,organisation,query,reopen,base}){
@@ -110,12 +111,60 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
     }
     await act(d,"schedule",{start:d===singles?"09:00":"12:00",minutes:15,courts:["Court 1","Court 2"]});
   }
+  const historicDay=new Date(Date.now()-7*86400000).toISOString().slice(0,10);
+  const venue=defaultPlan(date);
+  venue.days.push(historicDay);
+  venue.windows=venue.days.flatMap(date=>venue.courts.map(c=>({date,court:c.id,start:480,end:1200})));
+  await post(studio+"/schedule",{event:event.id,revision:0,book:{plans:[venue]}});
+  await load(singles);
+  const original=current.state.matches[0];
+  const {data:proposal}=await post(run,{event:event.id,action:"suggest-court-plan",date:historicDay,match:singles.id+":missing-match"},422);
+  assert.match(proposal.error,/fixed|waiting/);
+  const {data:historical}=await post(run,{event:event.id,action:"suggest-court-plan",date:historicDay,match:singles.id+":"+original.id});
+  assert.equal(historical.preview.changes[0].after.date,historicDay);
+  assert.equal(historical.preview.changes[0].before.date,date);
+  await load(singles);
+  assert.deepEqual(current.state.matches[0],original);
+  if(process.env.WPU_QA_EXTERNAL_BROWSER==="1"){
+    const {verifyImportedScheduleBrowser}=await import("./external-roster-browser.mjs");
+    await verifyImportedScheduleBrowser({base,organiser,event:event.id});
+  }
+
+  let savedEvent=event;
+  async function saveScoring(formats){
+    const draft={...savedEvent.draft,divisions:savedEvent.draft.divisions.map(d=>d.id===singles.id?{...d,matchFormats:formats}:d)};
+    const {data}=await post(studio,{action:"save",id:event.id,revision:savedEvent.revision,scoringDivision:singles.id,draft});
+    savedEvent=data.event;
+    assert.equal(data.scoring.status,"applied");
+    await load(singles);
+    return data.scoring;
+  }
+  const first=await act(singles,"score",{match:original.id,outcome:{kind:"score",a:11,b:5}});
+  const frozenMatch=first.run.state.matches.find(m=>m.id===original.id);
+  const rally={pool:3,knockout:1,rules:{pool:{mode:"rally",target:21,margin:2}}};
+  await saveScoring(rally);
+  const legacy=structuredClone(current.state);
+  const second=legacy.matches.find(m=>!m.outcome);
+  second.bestOf=1;
+  second.gameRules={mode:"side-out",target:11,margin:2,start:[0,0]};
+  await query("UPDATE wpu_tournament_runs SET revision=revision+1,state_json=? WHERE event_id=? AND division_id=?",JSON.stringify(legacy),event.id,singles.id);
+  await load(singles);
+  assert.equal(current.draftRulesPending,true);
+  const repaired=await saveScoring(rally);
+  assert.equal(repaired.upcoming,current.state.matches.length-1);
+  assert.equal(current.draftRulesPending,false);
+  assert.deepEqual(current.state.matches.find(m=>m.id===frozenMatch.id),frozenMatch);
+  assert.ok(current.state.matches.filter(m=>!m.outcome).every(m=>m.bestOf===3&&m.gameRules.target===21));
+  await saveScoring({pool:1,knockout:1});
+  const {data:{recovery}}=await post(studio,{action:"publish",id:event.id,revision:savedEvent.revision},422);
+  await post(studio,{action:"publish",id:event.id,revision:savedEvent.revision,keepRegistered:recovery.token});
+
   await reopen();
   for(const d of [singles,doubles]){
     await load(d);
     if(d===doubles)assert.equal(current.roundPoints.entries[0].now.points,8);
     else assert.equal(current.roundPoints,undefined);
-    for(const m of [...current.state.matches])await act(d,"score",{match:m.id,outcome:{kind:"score",a:11,b:5}});
+    for(const m of current.state.matches.filter(m=>!m.outcome))await act(d,"score",{match:m.id,outcome:{kind:"score",a:11,b:5}});
     await act(d,"lock-knockout",{confirmed:true,mode:"random"});
     await act(d,"schedule",{stage:"knockout",start:d===singles?"15:00":"17:00",minutes:15,courts:["Court 1","Court 2"]});
     for(const m of current.state.matches.filter(m=>m.stage==="knockout")){

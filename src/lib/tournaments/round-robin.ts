@@ -1,5 +1,5 @@
 import type { DoubleEliminationGame } from "./double-elimination.ts";
-import { gameWon, type GameRules, type GameSettings, type StartingScorePlan } from "../events/starting-score.ts";
+import { defaultGameSettings, gameWon, startingScoreFor, type GameRules, type GameSettings, type StartingScorePlan } from "../events/starting-score.ts";
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueScoring, type LeagueRow } from "./league.ts";
 import { lotOrder } from "../rehearsal/pool-draw.ts";
 import type { RallyLog } from "./rally-score.ts";
@@ -123,6 +123,22 @@ export function configuredMatchFormat(state:RunState,match:Match){
   const stage=match.stage==="knockout"?"knockout":"pool",key=knockoutRuleKey(state,match);
   const override=key?state.matchFormats?.rounds?.[key]:undefined;
   return {bestOf:override?.bestOf??state.matchFormats?.[stage]??1,settings:override?.settings??state.matchFormats?.rules?.[stage]};
+}
+export function fixtureScoringRules(state:RunState,match:Match){
+  const {settings,bestOf}=configuredMatchFormat(state,match);
+  const plan=state.startingScore;
+  const a=state.pairs[match.a]?.pairKind,b=state.pairs[match.b]?.pairKind;
+  const start=plan?(a&&b?startingScoreFor(plan,a,b):null):[0,0] as [number,number];
+  const target=settings?.target??plan?.gameTo;
+  return {bestOf,gameRules:target&&start?{...settings,target,start}:undefined};
+}
+
+export function fixtureUsesScoringRules(state:RunState,match:Match){
+  const expected=fixtureScoringRules(state,match);
+  const current={...defaultGameSettings,start:[0,0],...match.gameRules};
+  const rules={...defaultGameSettings,start:[0,0],...expected.gameRules};
+  return matchBestOf(state,match)===expected.bestOf&&current.mode===rules.mode&&current.target===rules.target&&
+    current.margin===rules.margin&&current.cap===rules.cap&&current.start[0]===rules.start[0]&&current.start[1]===rules.start[1];
 }
 export function matchBestOf(state:RunState,match:Match){
   return match.scoreException?.bestOf??match.bestOf??configuredMatchFormat(state,match).bestOf;

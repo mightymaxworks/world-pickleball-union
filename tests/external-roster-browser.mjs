@@ -178,3 +178,24 @@ export async function verifyMixedEntriesBrowser({base,organiser,title,code}){
     console.log("Phone: both entry methods visible on one event and a shared player explicitly linked.");
   }finally{await browser.close();}
 }
+
+
+export async function verifyImportedScheduleBrowser({base,organiser,event}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const eq=organiser.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,eq),value:organiser.slice(eq+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio?event="+event);
+    await page.getByRole("button",{name:"Open schedule",exact:true}).click();
+    const steps=page.getByRole("navigation",{name:"Schedule steps"});
+    await steps.getByRole("button",{name:"Build the schedule",exact:true}).waitFor();
+    await page.getByRole("region",{name:"All division courts"}).waitFor();
+    await steps.getByRole("button",{name:"Set up courts",exact:true}).click();
+    await page.getByRole("heading",{name:"Venue & courts",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Continue to schedule",exact:true}).click();
+    await page.getByRole("region",{name:"All division courts"}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+    console.log("Imported event phone: Overview opens the same court assignment and venue setup workspace.");
+  }finally{await browser.close();}
+}
