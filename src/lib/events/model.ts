@@ -1,3 +1,4 @@
+import { parseCommunitySetup, type CommunitySetup } from "./community-event.ts";
 import type { TiersByDivision } from "./sanction.ts";
 import { divisionIssues, isCalendarDate, parseDivisions, publicDivisions, type Division } from "./competition.ts";
 
@@ -10,7 +11,7 @@ export const kinds = {
 
 export type ActivityKind = keyof typeof kinds;
 export type Activity = { id: string; kind: ActivityKind; title: string; time: string; location: string; description: string };
-export type EventDraft = { title: string; date: string; timezone: string; venue: string; description: string; showPublicTeamNames?:boolean; activities: Activity[]; divisions: Division[] };
+export type EventDraft = { title: string; date: string; timezone: string; venue: string; description: string; showPublicTeamNames?:boolean; community?: CommunitySetup; activities: Activity[]; divisions: Division[] };
 export type Organisation = { id: string; name: string };
 export type EventRecord = {
   id: string; organisation: Organisation; slug: string; revision: number; publishedRevision: number | null;
@@ -49,7 +50,9 @@ export function parseDraft(input: unknown): EventDraft | null {
   }
   if(input.showPublicTeamNames!==undefined&&typeof input.showPublicTeamNames!=="boolean")return null;
   const divisions=parseDivisions(input.divisions,isEventId);
-  return divisions ? {title:title!,date:date!,timezone,venue:venue!,description:description!,...(input.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}),activities,divisions} : null;
+  const community=input.community===undefined?undefined:parseCommunitySetup(input.community);
+  if(community===null||community&&divisions?.length)return null;
+  return divisions ? {title:title!,date:date!,timezone,venue:venue!,description:description!,...(community?{community}:{}),...(input.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}),activities,divisions} : null;
 }
 
 export function publishIssues(draft: EventDraft) {
@@ -59,13 +62,15 @@ export function publishIssues(draft: EventDraft) {
   if (!draft.venue.trim()) issues.push("Add a venue.");
   if (!draft.divisions.length && !draft.activities.some(activity => activity.time && activity.title)) issues.push("Add a division or schedule at least one named activity.");
   if (draft.activities.some(activity => activity.time && !activity.title)) issues.push("Name each scheduled activity.");
+  if(draft.community&&draft.activities.some(item=>!item.time||!item.title||!item.location))
+    issues.push("Add a time, name and location for every programme activity.");
   return [...issues,...divisionIssues(draft.divisions,draft.date)];
 }
 
 export function publicProgramme(draft: EventDraft): EventDraft {
   // Copy an explicit set of public fields, not the editor record and its metadata.
   return { title:draft.title, date:draft.date, timezone:draft.timezone, venue:draft.venue,
-    description:draft.description,...(draft.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}), activities:draft.activities.filter(a=>a.title && a.time)
+    description:draft.description,...(draft.community?{community:draft.community}:{}),...(draft.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}), activities:draft.activities.filter(a=>a.title && a.time)
       .map(a=>({id:a.id,kind:a.kind,title:a.title,time:a.time,location:a.location,description:a.description}))
       .sort((a,b)=>a.time.localeCompare(b.time)), divisions:publicDivisions(draft.divisions) };
 }

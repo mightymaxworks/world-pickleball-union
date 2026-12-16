@@ -16,6 +16,7 @@ const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
 const publicRollout=process.argv.includes("--verify-public-rollout");
 const phase1Demo=process.argv.includes("--team-phase1");
+const communityQa=publicRollout&&process.env.WPU_QA_COMMUNITY_EVENTS==="1";
 const organiserQa=publicRollout&&process.env.WPU_QA_ORGANISER_APPLICATIONS==="1";
 const hostQa=publicRollout&&process.env.WPU_QA_HOST_ONBOARDING==="1";
 const gateB=process.env.WPU_QA_GATE_B==="1";
@@ -45,7 +46,7 @@ async function openDatabase(){
 }
 await openDatabase();
 for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3",
-  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","event-closeout-v1","private-team-tournament-v1",...(organiserQa||process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(hostQa||organiserQa?["inquiries","control-affiliations-v1","control-affiliations-v2","federation-portal-v1","organisation-intake-v1","federation-activation-v1","tournament-hosts-v1"]:[]),...(organiserQa?["organiser-applications-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[])]){
+  "organisation-foundation-v2","event-studio-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","event-closeout-v1","private-team-tournament-v1",...(organiserQa||process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(hostQa||organiserQa?["inquiries","control-affiliations-v1","control-affiliations-v2","federation-portal-v1","organisation-intake-v1","federation-activation-v1","tournament-hosts-v1"]:[]),...(organiserQa?["organiser-applications-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[]),...(communityQa?["community-attendance-v1"]:[])]){
   const sql=readFileSync(new URL("../database/"+(name==="inquiries"?name:"wpu-"+name)+".sql",import.meta.url),"utf8");
   if(nativeD1){
     const {unstable_splitSqlQuery}=await import("wrangler");
@@ -65,6 +66,7 @@ function staffAssertion(email){
 }
 globalThis[Symbol.for("__cloudflare-context__")]={env:{
   AUTH_PILOT_ENABLED:"true",AUTH_CODE_PEPPER:pepper,WPU_PRIVATE_TEAM_PILOT_ENABLED:privateTeam&&!tournamentDay?"true":"false",WPU_SHARED_COURTS_ENABLED:shared&&!tournamentDay?"true":"false",WPU_SINGLES_RUN_ENABLED:(singles||shared&&!tournamentDay)?"true":"false",WPU_STANDALONE_KNOCKOUT_ENABLED:singles?"true":"false",
+  ...(communityQa?{WPU_COMMUNITY_EVENTS_PILOT_ENABLED:"true",WPU_COMMUNITY_EVENTS_PILOT_ORGANISATIONS:"organiser-pilot:community-test"}:{}),
   ...(hostQa?{WPU_SELF_SERVE_HOSTING_ENABLED:"true"}:{}),
   ...(publicRollout?{WPU_AFFILIATION_PILOT_ENABLED:"true",WPU_CONTROL_ACCESS_ISSUER:staffIssuer,WPU_CONTROL_ACCESS_AUDIENCE:staffAudience,
     WPU_CONTROL_ACCESS_JWKS:JSON.stringify({keys:[staffJwk]})}:{}),
@@ -238,7 +240,10 @@ try{
     if(publicRollout){
       const {cookie:staff}=await signIn("reviewer","Test Reviewer",4);
       await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'wpu_admin','global',NULL FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),mail("reviewer"));
-      if(organiserQa){
+      if(communityQa){
+        const {verifyCommunityBrowser}=await import("../tests/community-attendance-browser.mjs");
+        await verifyCommunityBrowser({...sandbox,base});
+      }else if(organiserQa){
         const {verifyOrganiserApplications}=await import("../tests/organiser-applications-http.mjs");
         const fixture = await verifyOrganiserApplications({...sandbox,base,staff,seedSignInCode});
         if (process.env.WAYPOINT_QA_INSTANCE_PROOF === "1" && process.send) {

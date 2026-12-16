@@ -1,0 +1,54 @@
+name: WPU community events pilot
+on:
+  pull_request:
+    paths:
+      - .github/workflows/wpu-community-events.yml
+      - database/wpu-community-attendance-v1.sql
+      - src/lib/events/**
+      - src/app/api/event-studio/**
+      - src/app/event-studio/**
+      - src/app/events/**
+      - src/app/join/**
+      - scripts/wpu-community-attendance-release.sh
+      - scripts/wpu-solo-tournament.mjs
+      - tests/community-attendance*.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wpu-community-events-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: bash -n scripts/wpu-community-attendance-release.sh
+      - run: node --test tests/community-attendance.test.mjs tests/event-studio.test.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: WPU_QA_COMMUNITY_EVENTS=1 WPU_QA_NATIVE_D1=1 npm run solo:tournament -- --verify-public-rollout
+  migrate-production:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    concurrency:
+      group: wpu-production-d1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash scripts/wpu-community-attendance-release.sh

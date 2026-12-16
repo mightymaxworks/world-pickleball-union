@@ -1,3 +1,5 @@
+import { communityPilotOrganisations, communityReady } from "@/lib/events/community-service";
+import { pilotOrganiserPrefix } from "@/lib/events/tournament-test-event";
 import { controlBody, controlError, controlJson, isSameOrigin, signedInAccount } from "@/lib/control/http";
 import { isEventId, isOrganisationId, parseDraft } from "@/lib/events/model";
 import { changeEvent, createEvent, eventStudioReady, listEvents, listOrganisations, setEventArchived } from "@/lib/events/service";
@@ -25,6 +27,8 @@ export async function POST(request: Request) {
     if (body.action==="create") {
       const draft=parseDraft(body.draft);
       if (!draft || !isOrganisationId(body.organisation)) return controlError(400,"Choose an organisation and check the event fields.");
+      if(draft.community&&(!body.organisation.startsWith(pilotOrganiserPrefix)||!communityPilotOrganisations().includes(body.organisation)||!await communityReady()))
+        return controlError(403,"This event type is available in approved pilot workspaces.");
       const event=await createEvent(account,body.organisation,draft);
       return event ? controlJson({event},201) : controlError(404,"Organisation not available in your workspace.");
     }

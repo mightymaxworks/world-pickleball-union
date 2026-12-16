@@ -1,3 +1,7 @@
+import { communityReady, publicCommunity } from "@/lib/events/community-service";
+import { signedInAccount } from "@/lib/control/http";
+import { communityTypes } from "@/lib/events/community-event";
+import CommunityRegistration from "./community-registration";
 import { teamFormats } from "@/lib/team-events/tournament";
 import { publicTeamResult } from "@/lib/team-events/public-results-service";
 import type { Metadata } from "next";
@@ -31,6 +35,23 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
   const {slug}=await params;
   const event=await eventFor(slug);
   if (!event) notFound();
+  if(event.programme.community){
+    if(!await communityReady().catch(()=>false))notFound();
+    const account=await signedInAccount().catch(()=>null);
+    const registration=await publicCommunity(slug,account);
+    if(!registration)notFound();
+    const setup=event.programme.community;
+    const presentation=await publicPresentation(slug).catch(()=>null);
+    return <PublicShell><div className="wpe-programme">
+      <p>{communityTypes[setup.kind]} · {event.organiser}</p>
+      <PublicProgramme event={event} slug={slug} artwork={<figure className="wpe-public-art">
+        <EventImage src={presentation?.has_cover===1?"/events/"+slug+"/cover":null} variant="banner"/>
+      </figure>} publicActions={<nav className="wpe-actions"><a className="wpe-button wpe-primary" href="#community-registration">Attend this event</a></nav>}/>
+      {(setup.detail||setup.arrival)&&<section className="es-connected-surface"><h2>Plan your visit</h2>
+        {setup.detail&&<p>{setup.detail}</p>}{setup.arrival&&<p>{setup.arrival}</p>}</section>}
+      <CommunityRegistration slug={slug} state={registration} signedIn={!!account}/>
+    </div></PublicShell>;
+  }
   const host=await publicHostSchedule(slug).catch(()=>false);
   const supportsSchedule=event.testEvent||host;
   const display=supportsSchedule&&(await searchParams).view==="courts";

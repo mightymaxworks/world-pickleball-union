@@ -53,7 +53,7 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
       </section>;})}</div>
       <p className="es-disclaimer">{preview?"This is a preview. Publishing does not open registration.":"Only the tiers shown as sanctioned are confirmed."}</p>
     </div>}
-    {(!hasMatchDay||!!scheduled.activities.length)&&<div className="es-lineup-preview"><div className="es-preview-heading"><div><p className="es-kicker">{spectator ? "Plan your visit" : "One event · Different ways to join"}</p><h2>The lineup</h2></div><span>Local time · {programme.timezone}</span></div>
+    {(!hasMatchDay||!!scheduled.activities.length)&&<div id={programme.community?"event-programme":undefined} className="es-lineup-preview"><div className="es-preview-heading"><div><p className="es-kicker">{spectator ? "Plan your visit" : "One event · Different ways to join"}</p><h2>The lineup</h2></div><span>Local time · {programme.timezone}</span></div>
       {!scheduled.activities.length && !hasMatchDay && <p>{scheduled.divisions.length?"The schedule has not been announced.":"Scheduled activities will appear here."}</p>}
       <div className="es-public-cards">{scheduled.activities.map(activity=><section key={activity.id} className={"es-kind-"+activity.kind}>
         <p className="es-kicker">{activity.time} · {kinds[activity.kind].label}</p>
