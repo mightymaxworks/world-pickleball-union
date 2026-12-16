@@ -227,8 +227,8 @@ export async function verifyMultiDivisionSetupBrowser({base,host}){
     await page.getByRole("button",{name:"Add 4 divisions to draft"}).click();
     await page.getByRole("button",{name:"Set division rules"}).click();
     await page.getByText("Set shared scoring rules",{exact:true}).click();
-    const poolRules=page.getByRole("group",{name:"Pool matches",exact:true});
-    await poolRules.getByLabel("Scoring",{exact:true}).selectOption("rally15");
+    const poolRules=page.locator("fieldset.es-rules-stage").filter({has:page.getByText("Pool matches",{exact:true})});
+    await poolRules.getByRole("combobox").filter({has:page.locator('option[value="rally15"]')}).selectOption("rally15");
     await page.getByRole("button",{name:"Apply to singles and doubles"}).click();
     await page.getByRole("status").filter({hasText:"Scoring rules applied"}).waitFor();
     const mixed=page.locator("details.es-multi-panel").filter({has:page.locator("summary").filter({hasText:/Open mixed doubles/i})});
