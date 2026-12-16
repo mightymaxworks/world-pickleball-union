@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { communityTypes, type CommunityKind, type CommunitySetup } from "@/lib/events/community-event";
 import { displayDate, emptyDraft, MAX_ACTIVITIES, publishIssues, publicProgramme, type Activity, type EventDraft, type EventRecord } from "@/lib/events/model";
 import PublicProgramme from "./programme";
+import Image from "next/image";
 
 type Desk={accepting:boolean;attendees:{id:string;name:string;present:boolean}[]};
 type Step="Details"|"Programme"|"Registration"|"Publish"|"Attendance"|"Share";
@@ -31,6 +32,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
   const [guest,setGuest]=useState("");
   const pendingGuest=useRef<{id:string; name:string}|undefined>(undefined);
   const [qr,setQr]=useState("");
+  const [paper,setPaper]=useState<"A4"|"A3">("A4");
   const [destination,setDestination]=useState<"event"|"registration"|"programme">("event");
   const [origin,setOrigin]=useState("");
   const setup=draft.community!;
@@ -39,6 +41,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
   const path=saved?"/events/"+saved.slug:"";
   const url=origin&&path?origin+path+(destination==="registration"?"#community-registration":destination==="programme"?"#event-programme":""):"";
   const label=communityTypes[kind];
+  const destinationName=destination==="registration"?"Registration":destination==="programme"?"Programme":"Event page";
 
   useEffect(()=>{setOrigin(window.location.origin);},[]);
   useEffect(()=>{
@@ -101,6 +104,17 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
       const data=await send("/api/event-studio/community",{action,event:saved?.id,...values});
       if(action==="guest"){pendingGuest.current=undefined;setGuest("");}
       setDesk(data);setNotice("Attendance settings updated.");
+    });
+  }
+  async function exportSign(){
+    await work(async()=>{
+      if(!saved||!url)return;
+      const {communitySignPDF}=await import("./community-sign");
+      const blob=await communitySignPDF({title:saved.draft.title,detail:displayDate(saved.draft.date)+" · "+saved.draft.venue,
+        destination:destinationName,url,size:paper});
+      const href=URL.createObjectURL(blob);
+      const anchor=document.createElement("a");anchor.href=href;anchor.download=kind+"-"+paper+"-sign.pdf";anchor.click();
+      window.setTimeout(()=>URL.revokeObjectURL(href),1000);
     });
   }
   function exportAttendance() {
@@ -179,11 +193,15 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
         <option value="event">Event page</option><option value="registration">Registration</option><option value="programme">Programme</option></select></label>
         <label>Public link<input readOnly value={url} onFocus={event=>event.target.select()}/></label>
         <a className="es-secondary" href={url}>Open destination</a>
-        {qr&&<figure className="es-connected-surface"><strong>{draft.title}</strong><p>{displayDate(draft.date)} · {draft.venue}</p>
+        <label>Print size<select value={paper} onChange={event=>setPaper(event.target.value as typeof paper)}><option>A4</option><option>A3</option></select></label>
+        {qr&&<figure className="es-connected-surface es-community-sign" aria-label="QR sign preview">
+          <header><Image width={126} height={42} alt="World Pickleball Union" src="/brand/wpu-logo-approved.png" unoptimized/><h3>{saved?.draft.title}</h3></header>
+          <strong>{destinationName}</strong><p>{saved&&displayDate(saved.draft.date)} · {saved?.draft.venue}</p>
           {/* The QR is generated locally from the selected public URL. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qr} width={180} height={180} alt="QR code for the selected public link"/><figcaption>{url}</figcaption>
-          <a href={qr} download={kind+"-qr.png"}>Download QR PNG</a></figure>}
+          <div className="es-actions"><a href={qr} download={kind+"-qr.png"}>Download QR PNG</a>
+            <button type="button" className="es-secondary" disabled={busy} onClick={()=>void exportSign()}>Download {paper} sign PDF</button></div></figure>}
       </>:<p>Publish the event page before sharing it.</p>}
     </section>}
   </section>;

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 export async function verifyCommunityBrowser({base,signIn,query}){
@@ -69,6 +70,12 @@ export async function verifyCommunityBrowser({base,signIn,query}){
       await organiser.getByLabel("Link destination").selectOption({label:"Programme"});
       assert.ok((await organiser.getByLabel("Public link").inputValue()).endsWith("#event-programme"));
       await organiser.getByRole("img",{name:"QR code for the selected public link"}).waitFor();
+      const sign=organiser.waitForEvent("download");
+      await btn("Download A4 sign PDF").click();
+      const download=await sign;
+      assert.equal(download.suggestedFilename(),kind.toLowerCase()+"-A4-sign.pdf");
+      const pdf=await readFile(await download.path());
+      assert.ok(pdf.subarray(0,8).equals(Buffer.from("%PDF-1.4")));
       assert.equal(await organiser.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     }
   } finally {

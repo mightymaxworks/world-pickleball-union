@@ -800,3 +800,8 @@
 .es-rule-summary dt { color:#374f47; font-size:.85rem; font-weight:700; }
 .es-rule-summary dd { margin:.15rem 0 0; }
 .es-official-secondary summary { cursor:pointer; min-height:44px; align-content:center; }
+
+.es-community-sign{overflow:hidden;overflow-wrap:anywhere;display:grid;gap:.75rem;max-width:34rem}
+.es-community-sign header{background:#0b2a66;color:#fff;border-bottom:3px solid #c6ff3d;padding:1rem}
+.es-community-sign header h3{color:inherit}
+.es-community-sign>img{width:min(180px,100%);height:auto;image-rendering:pixelated}

@@ -1,6 +1,6 @@
 # Phase 1 · Clinics, socials and festivals
 
-Approved WPU mockup coverage in this slice includes type selection, details, programme activities, event-level capacity, free registration or walk-in, public preview and publication, attendance CSV, and public link and QR destinations. Reservations use a verified Passport and store the account ID and supplied attendance name. The initial share export is a QR PNG. The branded print PDF and public-page editor belong to the sharing release. Festival reservations cover the event. Per-activity bookings can be added separately.
+Approved WPU mockup coverage in this slice includes type selection, details, programme activities, event-level capacity, free registration or walk-in, public preview and publication, attendance CSV, and public link and QR destinations. Reservations use a verified Passport and store the account ID and supplied attendance name. Share provides QR PNG and branded A4 or A3 PDF downloads. The public-page design editor belongs to the next phase. Festival reservations cover the event. Per-activity bookings can be added separately.
 
 ## Build and local acceptance
 
