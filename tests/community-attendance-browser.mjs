@@ -29,6 +29,8 @@ export async function verifyCommunityBrowser({base,signIn,query}){
   const btn=name=>exact(organiser,"button",name);
   try{
     await organiser.goto(base+"/event-studio");
+    const tournamentHeading=exact(organiser,"heading","Create your first tournament");
+    assert.ok(await tournamentHeading.evaluate(heading=>parseFloat(getComputedStyle(heading).fontSize)<=26));
     const savedEvents=exact(organiser,"link","Saved events ↓");
     await savedEvents.click();
     assert.equal(new URL(organiser.url()).hash,"#es-saved-events");

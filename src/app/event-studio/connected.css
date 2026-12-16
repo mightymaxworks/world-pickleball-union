@@ -643,7 +643,10 @@
 @media(max-width:640px){
   .es-workspace-home .es-home-heading{align-items:end}
   .es-workspace-home .es-start-top.es-home-heading h1{font-size:2.05rem}
-  .es-home-create h2{font-size:1.35rem}
+  /* The public site's mobile section headings use important declarations. */
+  .es-new-entrance :is(.es-home-create,.es-saved) > h2{
+    font-size:1.35rem!important;line-height:1.15!important;letter-spacing:-.025em!important;
+  }
   .es-home-create .es-templates{grid-template-columns:1fr;gap:.45rem}
   .es-home-create .es-template{min-height:4.2rem;grid-template-columns:4.45rem minmax(0,1fr) auto;grid-template-rows:1fr auto 1fr}
   .es-home-create .es-template::before{grid-column:1;grid-row:1/-1;height:auto}
