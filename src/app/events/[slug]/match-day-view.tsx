@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { timeText } from "@/lib/scheduling/planner";
 import { displayDate } from "@/lib/events/model";
 import type { matchDay } from "@/lib/tournaments/match-day";
 import MatchDayTimes from "../../event-studio/match-day-times";
@@ -14,7 +15,12 @@ export default function MatchDayView({schedule,display=false}:{schedule:Awaited<
       {display?<Link className="wpe-button" href={"/events/"+schedule.slug+"#match-day"}>Back to event</Link>:
         <Link className="wpe-button" href={"/events/"+schedule.slug+"?view=courts"}>Open venue court board</Link>}</div>
     {display&&<p>Updates every 20 seconds while this display is open.</p>}
-    {!days.length&&<p>Confirmed match times will appear here.</p>}
+    {schedule.programmeWindows.length>0&&<div>
+      <h3>Provisional programme</h3>
+      <p>Playing windows are approximate. Individual match times will be published here.</p>
+      <ul>{schedule.programmeWindows.map(w=><li key={w.division+":"+w.date}><strong>{w.name}</strong> · {displayDate(w.date)} · {timeText(w.start)}–{timeText(w.end)}</li>)}</ul>
+    </div>}
+    {!days.length&&!schedule.programmeWindows.length&&<p>Confirmed match times will appear here.</p>}
     {days.map(day=><section key={day}><h3>{displayDate(day)}</h3>
       <MatchDayTimes rows={schedule.rows.filter(r=>r.date===day)}/></section>)}
   </section>;

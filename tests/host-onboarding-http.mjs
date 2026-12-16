@@ -198,18 +198,15 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
       await pool("B").getByRole("button",{name:swapped,exact:true}).waitFor();
       assert.equal(await board.getByRole("listitem").count(),13);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-      await page.getByRole("button",{name:"Assign court times",exact:true}).click();
-      await page.getByText("Assign courts",{exact:true}).first().click();
-      const venue=page.getByRole("group",{name:"Courts to use"});
-      await venue.getByRole("checkbox",{name:/Centre Show Court/}).waitFor();
-      assert.equal(await venue.getByRole("checkbox").count(),1);
-      await page.getByRole("button",{name:"Preview court assignments",exact:true}).click();
-      const review=page.getByRole("region",{name:"Schedule preview"});
+      await page.getByRole("button",{name:"Open schedule",exact:true}).click();
+      await page.getByRole("button",{name:"Suggest a schedule",exact:true}).click();
+      const review=page.getByRole("region",{name:"Recommended bookings"});
       await review.getByText(/Centre Show Court/).first().waitFor();
+      assert.ok(!(await review.innerText()).includes("Riverside East"));
       const inspected=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
       assert.ok(inspected.state.matches.every(match=>!match.court));
-      await page.getByRole("button",{name:"Save court assignments",exact:true}).click();
-      await page.getByRole("status").filter({hasText:"Court times saved."}).waitFor();
+      await page.getByRole("button",{name:"Confirm schedule",exact:true}).click();
+      await page.getByRole("status").filter({hasText:/Saved [0-9]+ court bookings/}).waitFor();
       assert.ok((await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run.state.matches.every(match=>match.courtId==="court-1"));
       console.log("Live Draw: all 13 entries visible, moved and swapped. Saved venue court assigned from preview, with closed court excluded.");
     }finally{await browser.close();}

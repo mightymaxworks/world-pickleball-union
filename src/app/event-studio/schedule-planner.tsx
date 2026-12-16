@@ -23,7 +23,7 @@ function nextDay(day:string) {
 }
 type BoardItem={kind:"match";at:Placement;match:DrawMatch|undefined}|{kind:"booking";at:Booking};
 
-export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty,simpleVenue=false}:{active:boolean;simpleVenue?:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
+export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty,simpleVenue=false,guidedVenue=false}:{active:boolean;simpleVenue?:boolean;guidedVenue?:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
   const [remembered,setRemembered]=useState<RehearsalPreferences>();
   const [workspace,setWorkspace]=useState<ScheduleWorkspace>();
   const [book,setBook]=useState<ScheduleBook>();
@@ -54,11 +54,11 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
       if(!controller.signal.aborted){
         const saved=readRehearsalPreferences(eventId);
         setRemembered(saved);setWorkspace(data);setBook(data.book);
-        setPlanId(data.book.plans.find((p:Plan)=>p.id===saved.plan)?.id??data.book.plans[0].id);setLoadError("");
+        setPlanId((!guidedVenue&&data.book.plans.find((p:Plan)=>p.id===saved.plan)?.id)||data.book.plans[0].id);setLoadError("");
       }
     }).catch((err:unknown)=>{if(!controller.signal.aborted)setLoadError(err instanceof Error?err.message:"Couldn’t load the schedule.");});
     return ()=>controller.abort();
-  },[active,eventId,loadAttempt,workspace]);
+  },[active,eventId,guidedVenue,loadAttempt,workspace]);
 
   const plan=book?.plans.find(p=>p.id===planId)??book?.plans[0];
   const dirty=!!workspace&&JSON.stringify(workspace.book)!==JSON.stringify(book);
@@ -85,9 +85,10 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
     const clean=parseScheduleBook(book);
     if(!clean){setSaveError("Check the court hours and division windows before saving.");return;}
     const snapshot=book;
+    if(guidedVenue&&!clean.plans[0].timing)clean.plans[0].timing={minutes:20,rest:15};
     savingRef.current=true;setSaving(true);setSaveError("");
     try {
-      const response=await fetch("/api/event-studio/schedule",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:eventId,revision:workspace.revision,book:clean})});
+      const response=await fetch("/api/event-studio/schedule",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:eventId,revision:workspace.revision,book:clean,privateFixtures:guidedVenue})});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||"Couldn’t save the schedule.");
       setBook(latest=>latest===snapshot?result.book:latest);
@@ -156,7 +157,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
   function duplicate() {
     if(!book||!plan||book.plans.length>=MAX_SCENARIOS)return;
     const copy={...structuredClone(plan),id:crypto.randomUUID(),name:(plan.name.slice(0,53)+" copy").trim()};
-    setBook({plans:[...book.plans,copy]});setPlanId(copy.id);setRenaming(true);setRemoving(false);setMessage("");setError("");
+    setBook({...book,plans:[...book.plans,copy]});setPlanId(copy.id);setRenaming(true);setRemoving(false);setMessage("");setError("");
   }
 
   return <fieldset className="es-schedule">
@@ -173,6 +174,13 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
     !plan||!draw||!book?loadError?<div className="es-schedule-panel"><p role="alert">{loadError}</p><button type="button" className="es-secondary" onClick={()=>{setLoadError("");setLoadAttempt(n=>n+1);}}>Try again</button></div>:<p role="status">Loading private schedule…</p>:<>
       {simpleVenue&&<p>{plan.id===book.plans[0].id?"This venue plan supplies the courts used on match day.":"This is a practice plan. Only the first plan supplies match-day courts."}</p>}
       {simpleVenue&&view==="courts"&&<CourtSetup compact key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
+      {guidedVenue&&plan.id===book.plans[0].id&&<fieldset className="es-fields">
+        <legend>Match timing</legend>
+        <label>Minutes per match<input type="number" min="5" max="120" defaultValue={plan.timing?.minutes??20}
+          onBlur={e=>{const minutes=e.currentTarget.valueAsNumber;if(Number.isInteger(minutes)&&minutes>=5&&minutes<=120&&minutes!==(plan.timing?.minutes??20))update(p=>({...p,timing:{minutes,rest:p.timing?.rest??15}}));}}/></label>
+        <label>Minimum rest between matches (minutes)<input type="number" min="0" max="240" defaultValue={plan.timing?.rest??15}
+          onBlur={e=>{const rest=e.currentTarget.valueAsNumber;if(Number.isInteger(rest)&&rest>=0&&rest<=240&&rest!==(plan.timing?.rest??15))update(p=>({...p,timing:{minutes:p.timing?.minutes??20,rest}}));}}/></label>
+      </fieldset>}
       {simpleVenue&&plan.id===book.plans[0].id&&!workspace?.revision&&
         <button className="es-primary" type="button" disabled={saving||!plan.windows.length} onClick={()=>void save()}>Save venue courts</button>}
       <details className="es-schedule-scenario"><summary>{simpleVenue?"Practice plans":"Schedule plans"} · {plan.name}</summary>
@@ -183,7 +191,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
           {book.plans.length>1&&<button type="button" className="es-back" onClick={()=>setComparing(v=>!v)} aria-expanded={comparing}>Compare</button>}
           {book.plans.length>1&&<button type="button" className="es-back" onClick={()=>setRemoving(v=>!v)} aria-expanded={removing}>Remove scenario</button>}
         </div>
-        {removing&&<div className="es-schedule-actions"><p>Remove <strong>{plan.name}</strong> from this workspace?</p><button type="button" className="es-secondary" onClick={()=>{const remaining=book.plans.filter(p=>p.id!==plan.id);setBook({plans:remaining});setPlanId(remaining[0].id);setRemoving(false);setMove(null);setRenaming(false);setError("");setMessage("");}}>Remove</button><button type="button" className="es-back" onClick={()=>setRemoving(false)}>Cancel</button></div>}
+        {removing&&<div className="es-schedule-actions"><p>Remove <strong>{plan.name}</strong> from this workspace?</p><button type="button" className="es-secondary" onClick={()=>{const remaining=book.plans.filter(p=>p.id!==plan.id);setBook({...book,plans:remaining});setPlanId(remaining[0].id);setRemoving(false);setMove(null);setRenaming(false);setError("");setMessage("");}}>Remove</button><button type="button" className="es-back" onClick={()=>setRemoving(false)}>Cancel</button></div>}
         {renaming&&<form className="es-schedule-actions" onSubmit={e=>{e.preventDefault();const value=String(new FormData(e.currentTarget).get("name")??"").trim();if(!value)return;update(p=>({...p,name:value}));setRenaming(false);}}>
           <label>Scenario name<input required name="name" maxLength={60} defaultValue={plan.name} key={plan.id}/></label><button type="submit" className="es-secondary">Apply name</button>
         </form>}

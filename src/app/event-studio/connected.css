@@ -965,3 +965,13 @@
   .es-court-queue{grid-template-columns:minmax(0,1fr)}
   .es-schedule-next button,.es-scheduling-panel .es-court-plan-actions button{width:100%}
 }
+
+.es-schedule-workflow{
+  margin-block:1rem;padding:1rem;background:#fffef8;color:#112b58;border:1px solid #b7c7d2;border-radius:.8rem
+}
+.es-schedule-workflow nav button,.es-schedule-publication button{min-height:44px}
+.es-schedule-publication{margin-block:1rem}
+.es-schedule-publication li+li{margin-top:.4rem}
+@media(max-width:620px){
+  .es-schedule-workflow nav button,.es-schedule-publication .es-reg-actions button{width:100%}
+}

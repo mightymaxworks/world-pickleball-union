@@ -128,7 +128,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
       };
     });
   });
-  let harbourRole=false;
+  let harbourRole=false,teamRevision=0;
   if(includeTeams&&isTeamAcceptanceEvent(event)){
     const [team]=await queryD1(`SELECT s.revision,s.state_json,json_extract(d.value,'$.id') division_id,
       json_extract(d.value,'$.name') division_name,json_extract(e.published_json,'$.programme.timezone') timezone
@@ -138,6 +138,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
       WHERE e.id=? AND json_extract(d.value,'$.kind')='team' AND ${organiserPredicate("e.organisation_id")}
       AND (SELECT COUNT(*) FROM json_each(e.published_json,'$.programme.divisions') WHERE json_extract(value,'$.kind')='team')=1`,[event,account]);
     if(team){
+      teamRevision=Number(team.revision);
       const state=deserializePrivateRun(String(team.state_json)) as ReturnType<typeof deserializePrivateRun>&{harbourSeed?:string;harbourRole?:string};
       harbourRole=!!state.harbourSeed&&!state.harbourRole;
       const stage=state.tournament&&currentStage(state.tournament);
@@ -163,9 +164,11 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
       }
     }
   }
-  const basis=plan&&workspace&&rows.length&&rows.every(r=>Number(r.event_revision)===workspace.eventRevision)?
+  const current=plan&&workspace&&rows.every(r=>Number(r.event_revision)===workspace.eventRevision)?
     courtPlanBasis(account,event,workspace.eventRevision,workspace.revision,rows):undefined;
-  return {matches,basis,harbourRole,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
+  const basis=rows.length?current:undefined;
+  const publicationBasis=current?courtDigest([current,teamRevision]):undefined;
+  return {matches,basis,publicationBasis,harbourRole,publication:workspace?.book.publication?.stage,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
 }
 
 /** Organiser-only snapshot. Identity keys stay on the server and are used only for conflict checks. */
@@ -465,6 +468,7 @@ export async function suggestCourtPlan(account:string,event:string,includeSingle
   for(const {id,run,match} of candidates){
     if(moves.length>=MAX_COURT_BATCH||trials>=5000)break;
     const rule=plan.rules.find(r=>r.division===run.division);
+    if(rule?.days.length&&!rule.days.includes(date))continue;
     const minutes=courtMinutes(run.state,match)??rule?.minutes??plan.timing?.minutes??20;
     const clock=venueMinute(new Date().toISOString(),run.timezone);
     if(clock&&date<clock.date)continue;
@@ -474,11 +478,21 @@ export async function suggestCourtPlan(account:string,event:string,includeSingle
     const peers=runs.filter(p=>p!==run);
     const otherBookings=peers.flatMap(p=>divisionBookings(p.division,p.day,p.state,live.players,plan));
     let booked=false;
-    for(let start=Math.ceil(from/5)*5;start<=last&&!booked&&trials<5000;start+=5){
+    const first=Math.ceil(from/5)*5;
+    const starts=Array.from({length:Math.max(0,Math.floor((last-first)/5)+1)},(_,i)=>first+i*5);
+    const sameDay=!!target&&date===(match.date??run.day);
+    const current=match.time&&sameDay?timeMinutes(match.time):undefined;
+    if(current!==undefined){
+      if(current>=from&&current<=last&&!starts.includes(current))starts.push(current);
+      starts.sort((a,b)=>Math.abs(a-current)-Math.abs(b-current)||b-a);
+    }
+    for(const start of starts){
+      if(booked||trials>=5000)break;
       for(const window of windows){
         if(trials>=5000)break;
         if(start<window.start||start+minutes>window.end)continue;
         const court=plan.courts.find(c=>c.id===window.court)!;
+        if(start===current&&sameScheduledCourt(plan,match,{courtId:court.id,court:court.name}))continue;
         const stage=match.stage==="knockout"?"knockout":"play";
         const time=timeText(start);
         trials++;
@@ -1250,14 +1264,17 @@ export async function publicResultIds(slug:string) {
 export async function playerCourtUpdates(account:string,entryIds:readonly string[]){
   const updates=new Map<string,{recordedAt:string;before:EventCourtChange["after"];after:EventCourtChange["after"]}[]>();
   if(!entryIds.length||!await tournamentRunReady())return updates;
+  const withPlan=await scheduleReady();
   const rows=await queryD1(`SELECT t.id,u.recorded_at,json_extract(n.value,'$.before') AS previous,json_extract(n.value,'$.after') AS current
     FROM wpu_accounts a JOIN wpu_event_entries t ON (t.lead_id=a.person_id OR t.partner_id=a.person_id)
     JOIN wpu_tournament_run_audit u ON u.event_id=t.event_id AND u.division_id=t.division_id AND u.action='schedule'
     JOIN wpu_studio_events e ON e.id=t.event_id JOIN wpu_organisations o ON o.id=e.organisation_id
     JOIN json_each(u.detail_json,'$.notices') n
+    ${withPlan?"LEFT JOIN wpu_event_schedule_drafts p ON p.event_id=e.id":""}
     WHERE a.id=? AND a.status='active' AND t.status='confirmed' AND e.published_json IS NOT NULL AND o.status='verified'
       AND t.id IN (SELECT value FROM json_each(?))
       AND t.id IN (SELECT value FROM json_each(n.value,'$.entries'))
+      ${withPlan?`AND coalesce(json_extract(p.plan_json,'$.publication.stage'),'fixtures')='fixtures'`:""}
     ORDER BY u.recorded_at DESC,u.revision DESC LIMIT 80`,[account,JSON.stringify(entryIds)]);
   for(const row of rows){
     const id=String(row.id),list=updates.get(id)??[];
@@ -1279,7 +1296,8 @@ export async function playerMatchAssignments(account:string,entryIds:readonly st
     JOIN wpu_studio_events e ON e.id=t.event_id JOIN wpu_organisations o ON o.id=e.organisation_id
     ${withPlan?"LEFT JOIN wpu_event_schedule_drafts p ON p.event_id=e.id":""}
     WHERE a.id=? AND a.status='active' AND t.status='confirmed' AND e.published_json IS NOT NULL AND o.status='verified'
-    AND t.id IN (SELECT value FROM json_each(?))`,[account,JSON.stringify(entryIds)]);
+    AND t.id IN (SELECT value FROM json_each(?))
+    ${withPlan?`AND coalesce(json_extract(p.plan_json,'$.publication.stage'),'fixtures')='fixtures'`:""}`,[account,JSON.stringify(entryIds)]);
   for(const row of rows){
     const day=String(row.event_date),timezone=String(row.time_zone);
     try{

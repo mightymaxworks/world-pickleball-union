@@ -45,7 +45,15 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
   if(!row)return null;
   const {programme}=JSON.parse(String(row.published_json)) as {programme:{title:string;date:string;timezone:string;showPublicTeamNames?:unknown;divisions:{id:string;name:string;kind:string}[]}};
   const rows:MatchDayRow[]=[];
-  const plan=row.plan_json?parseScheduleBook(JSON.parse(String(row.plan_json)))?.plans[0]:undefined;
+  const book=row.plan_json?parseScheduleBook(JSON.parse(String(row.plan_json))):null;
+  const plan=book?.plans[0];
+  const publication=spectator?book?.publication:undefined;
+  const programmeWindows=publication?.stage==="programme"?publication.windows.flatMap(w=>{
+    const division=programme.divisions.find(d=>d.id===w.division);
+    return division?[{...w,name:division.name}]:[];
+  }):[];
+  if(publication&&publication.stage!=="fixtures")
+    return {slug:String(row.slug),title:programme.title,timezone:programme.timezone,rows,programmeWindows};
   if(spectator)for(const {division,state} of JSON.parse(String(row.runs)) as {division:string;state:string}[]){
     const d=programme.divisions.find(d=>d.id===division&&d.kind!=="team");
     if(!d)continue;
@@ -97,5 +105,5 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
       rows.push(output);
     }
   }
-  return {slug:String(row.slug),title:programme.title,timezone:programme.timezone,rows:rows.sort(byStart)};
+  return {slug:String(row.slug),title:programme.title,timezone:programme.timezone,rows:rows.sort(byStart),programmeWindows};
 }

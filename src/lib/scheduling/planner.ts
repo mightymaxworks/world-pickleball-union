@@ -10,7 +10,23 @@ export type Rule={division:string;size:number;minutes:number;rest:number;days:st
 export type Placement={match:string;date:string;court:string;start:number;pinned:boolean};
 export type RehearsalTiming={minutes:number;rest:number};
 export type Plan={id:string;name:string;days:string[];courts:Court[];windows:DayCourt[];bookings:Booking[];rules:Rule[];placements:Placement[];timing?:RehearsalTiming};
-export type ScheduleBook={plans:Plan[]};
+export type ProgrammeWindow={division:string;date:string;start:number;end:number};
+export type SchedulePublication={stage:"private"|"programme"|"fixtures";windows:ProgrammeWindow[]};
+export type ScheduleBook={plans:Plan[];publication?:SchedulePublication};
+
+export function programmeWindows(plan:Plan,divisions:readonly {id:string}[]):ProgrammeWindow[]{
+  return divisions.flatMap(d=>{
+    const rule=plan.rules.find(r=>r.division===d.id);
+    const days=rule?.days.length?rule.days:plan.days;
+    return days.flatMap(date=>{
+      const windows=plan.windows.filter(w=>w.date===date&&w.end>(rule?.start??0)&&w.start<(rule?.end??1440));
+      if(!windows.length)return [];
+      const start=Math.max(rule?.start??0,Math.min(...windows.map(w=>w.start)));
+      const end=Math.min(rule?.end??1440,Math.max(...windows.map(w=>w.end)));
+      return [{division:d.id,date,start,end}];
+    });
+  });
+}
 export type DrawMatch={id:string;division:string;name:string;round:number;a:number;b:number;minutes:number;rule:Rule};
 type ScheduleDivision=Pick<Division,"id"|"name"|"capacity"|"format"|"kind">;
 const number=(x:unknown,min:number,max:number):x is number=>typeof x==="number"&&Number.isInteger(x)&&x>=min&&x<=max;
@@ -78,7 +94,18 @@ export function parseScheduleBook(input:unknown):ScheduleBook|null {
     }
     plans.push({id:p.id,name:p.name.trim(),days:[...days].sort(),courts,windows,bookings,rules,placements,...(timing?{timing}:{})});
   }
-  return unique(plans.map(p=>p.id))?{plans}:null;
+  if(!unique(plans.map(p=>p.id)))return null;
+  const publication=input.publication;
+  if(publication===undefined)return {plans};
+  if(!record(publication)||(publication.stage!=="private"&&publication.stage!=="programme"&&publication.stage!=="fixtures")||
+    !list(publication.windows,MAX_DAYS*64))return null;
+  const windows:ProgrammeWindow[]=[];
+  for(const w of publication.windows){
+    if(!record(w)||!id(w.division)||!date(w.date)||!time(w.start)||!time(w.end)||w.end<=w.start)return null;
+    windows.push({division:w.division,date:w.date,start:w.start,end:w.end});
+  }
+  if(!unique(windows.map(w=>w.division+":"+w.date)))return null;
+  return {plans,publication:{stage:publication.stage,windows}};
 }
 
 export function drawForPlan(plan:Plan,divisions:readonly ScheduleDivision[]) {
