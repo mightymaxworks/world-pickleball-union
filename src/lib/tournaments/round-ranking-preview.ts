@@ -24,6 +24,15 @@ export function projectRoundPoints(state:RunState,tier:Tier):RoundPoints|undefin
   if(!draw)return {entries};
   const placeLine=(place:number,label:string):RoundPointsLine=>({label,points:provisionalPlacementAward(tier,size,{stage:place<=2?"final":"knockout",place}).points});
   for(const match of knockoutMatches(state)){
+    if(match.placement){
+      if(match.outcome){
+        const winner=outcomeWinner(match.outcome);
+        entries[match[winner]]={match:match.id,now:placeLine(3,"Third place")};
+        entries[match[winner==="a"?"b":"a"]]={match:match.id,now:placeLine(4,"Fourth place")};
+      }else for(const pair of [match.a,match.b])if(pair>=0)
+        entries[pair]={match:match.id,now:placeLine(4,"If fourth"),nextWin:placeLine(3,"If third")};
+      continue;
+    }
     const place=draw.seats.length/2**match.round+1;
     if(match.outcome){
       const winner=outcomeWinner(match.outcome),loser=winner==="a"?"b":"a";

@@ -1,4 +1,4 @@
-import { liveStartingScores, pairKind, startingScoreFor, usesStartingScoreRules } from "../events/starting-score.ts";
+import { defaultGameSettings, liveStartingScores, pairKind, startingScoreFor, usesStartingScoreRules } from "../events/starting-score.ts";
 import { approvedHostEvent } from "../events/host-onboarding.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { changeRallyLog } from "./rally-command.ts";
@@ -17,7 +17,7 @@ import { readEventCourtMoves, type EventCourtChange } from "./event-court-plan.t
 import { timeMinutes, timeText, parseScheduleBook } from "../scheduling/planner.ts";
 import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
 import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
-import { isStandaloneFormat, parseMatchFormats } from "../events/competition.ts";
+import { isStandaloneFormat, parseMatchFormats, parseScoreFormat } from "../events/competition.ts";
 import { knockoutMatches, checkLiveKnockout, groupScoresLocked, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, reviseLiveGroups, startLivePools } from "./live-pools.ts";
 import { readGroupEdit, sameGroups } from "./group-edits.ts";
 import { parseLeagueScoring } from "./league.ts";
@@ -36,7 +36,7 @@ import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
 import { liveDeskFormats } from "./live-availability.ts";
 import { registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
 import { createStandaloneKnockout, MAX_KNOCKOUT_ENTRANTS, MIN_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
-import { assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, matchInPlay, officialFlagLabel, officialFlags, type OfficialFlag, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
+import { canUpdateMatchRules, configuredMatchFormat, matchBestOf, assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, matchInPlay, officialFlagLabel, officialFlags, type OfficialFlag, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
 const poolFormat="json_extract(r.division_json,'$.format')='pools'";
 const rosterType=(kind:EntrantKind)=>kind==="singles"?"r.kind='singles'":"r.kind IN ('doubles','mens-doubles','womens-doubles','mixed')";
@@ -231,7 +231,9 @@ export async function runWorkspace(account:string,event:string,division:string,e
   const [row]=await queryD1(`SELECT r.division_name,r.closes_at,r.event_date,r.time_zone,${activeOffers} AS offers,
     EXISTS(SELECT 1 FROM wpu_event_registration peer WHERE peer.event_id=r.event_id AND peer.closes_at=0) AS has_organiser_roster,
     json_array_length(e.published_json,\'$.programme.divisions\') AS event_division_count,e.slug,x.revision,x.state_json,x.public_revision,x.public_json, r.division_json,(SELECT d.value FROM json_each(e.published_json,'$.programme.divisions') d
-      WHERE json_extract(d.value,'$.id')=r.division_id LIMIT 1) AS published_division, (${poolFormat}) AS pools_format
+      WHERE json_extract(d.value,'$.id')=r.division_id LIMIT 1) AS published_division,
+    (SELECT json_extract(d.value,'$.matchFormats') FROM json_each(e.draft_json,'$.divisions') d
+      WHERE json_extract(d.value,'$.id')=r.division_id LIMIT 1) AS draft_match_formats, (${poolFormat}) AS pools_format
     ${fromRegistration} LEFT JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE ${scoped} AND r.division_id=?`,[event,account,division]);
   if(!row)return null;
@@ -298,6 +300,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
     venueMatchMinutes:venue?.rules.find(rule=>rule.division===division)?.minutes??venue?.timing?.minutes,
     entrantKind,...(standalone&&isStandaloneFormat(rules.format)?{format:rules.format}:{}),publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
+    draftMatchFormats:row.draft_match_formats?parseMatchFormats(JSON.parse(String(row.draft_match_formats))):undefined,
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
     ...(roundPoints?{roundPoints}:{}),externalRoster:isExternal,hasOrganiserRoster:row.has_organiser_roster===1,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key),
       ...(state.startingScore?{pairKind:pairKind(e.players[0]?.details?.gender,e.players[1]?.details?.gender)}:{})})):confirmed.flatMap(p=>{
@@ -756,7 +759,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       return fail(409,"Point scoring is not available for this match.");
     const release=action==="rally-release";
     if(!release&&!officialActor)return fail(422,"Open point scoring on the official’s device.");
-    const config={doubles:entrantKind==="doubles",bestOf:(match.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool)??1,rules:match.gameRules};
+    const config={doubles:entrantKind==="doubles",bestOf:matchBestOf(state,match),rules:match.gameRules};
     const result=changeRallyLog(match.rally,config,command,release);
     if(!result.ok)return result;
     if(!result.changed)return {ok:true as const,run};
@@ -776,13 +779,13 @@ export async function changeRun(account:string,event:string,division:string,comm
     const at=new Date().toISOString();
     if(action==="official-flag"){
       if(!officialFlags.includes(command.flag as OfficialFlag))return fail(422,"Choose a court update to report.");
-      if(match.finishedAt&&command.flag!=="call-desk")return fail(409,"This court has already been released.");
+      if(match.finishedAt&&command.flag!=="call-desk"&&command.flag!=="rule-mismatch")return fail(409,"This court has already been released.");
       match.officialFlag={kind:command.flag as OfficialFlag,at};
     }else{
       if(!match.startedAt)return fail(409,"Start the match before marking the court free or reporting scores.");
       if(action==="official-finish"&&match.finishedAt)return {ok:true as const,run};
       if(action==="official-report"){
-        const outcome=parseOutcome(command.outcome,match.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool,match.gameRules);
+        const outcome=parseOutcome(command.outcome,matchBestOf(state,match),match.gameRules);
         if(!outcome||outcome.kind==="walkover"||typeof command.receipt!=="string"||!/^[a-f0-9-]{36}$/.test(command.receipt))
           return fail(422,"Enter the scores of the completed games. Ask the desk to record a walkover.");
         if(match.officialReport)return fail(409,"A report is already waiting for the desk.");
@@ -808,11 +811,19 @@ export async function changeRun(account:string,event:string,division:string,comm
     }
     action="schedule";
   }else if(action==="set-match-formats"){
-    if(state.matches.some(m=>m.startedAt||m.outcome)||state.pools?.knockout)return fail(409,"Match formats are locked once play starts.");
     const formats=parseMatchFormats(command.formats);
-    if(!formats||!standalone&&!run.poolFormat&&(formats.knockout!==1||formats.rules?.knockout!==undefined))return fail(422,"Choose valid game rules for each available stage.");
+    if(!formats||!standalone&&!run.poolFormat&&(formats.knockout!==1||formats.rules?.knockout!==undefined||formats.rounds||formats.thirdPlace)||
+      state.standaloneKnockout?.doubleElimination&&(formats.rounds||formats.thirdPlace))
+      return fail(422,"Choose valid game rules for each available stage.");
     const previous=state.matchFormats??{pool:1,knockout:1};
+    const placementChanged=!!previous.thirdPlace!==!!formats.thirdPlace;
+    if(placementChanged&&state.matches.some(m=>m.stage==="knockout"&&(!canUpdateMatchRules(m)||m.placement&&m.court)))
+      return fail(409,"Choose whether to play for third place before knockout play starts or that playoff is scheduled.");
+    state.matches=state.matches.map(match=>canUpdateMatchRules(match)?match:{...match,bestOf:matchBestOf(state,match)});
     state.matchFormats=formats;state.matchFormatsOverride=true;
+    if(placementChanged&&lockedKnockout(state)){
+      state.matches=[...state.matches.filter(m=>m.stage!=="knockout"),...knockoutMatches(state)];
+    }
     action="schedule";detail={kind:"match-format",previous,formats};
   }else if(action==="check-in"){
     if(state.pairs.length)return fail(409,"The roster is already locked.");
@@ -1023,12 +1034,23 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(match?.rally?.device&&!reported&&!match.outcome)return fail(409,"Point scoring is active. Release the scorer device before entering a desk result.");
     if(reported&&command.officialReceipt!==reported.id)return fail(409,"Review or return the official’s report before entering a different score.");
     if(command.officialReceipt!==undefined&&reported?.id!==command.officialReceipt)return fail(409,"This score report changed before verification.");
-    const outcome=parseOutcome(reported?.outcome??command.outcome,match?.stage==="knockout"?state.matchFormats?.knockout:state.matchFormats?.pool,match?.gameRules);
-    if(!match||!outcome||match.a<0||match.b<0||!state.pairs[match.a]||!state.pairs[match.b])
-      return fail(422,"Choose a drawn match with both entries assigned and enter a valid result.");
+    if(!match||match.a<0||match.b<0||!state.pairs[match.a]||!state.pairs[match.b])
+      return fail(422,"Choose a drawn match with both entries assigned.");
+    const exception=parseScoreFormat(command.scoreException);
+    const exceptionReason=typeof command.exceptionReason==="string"?command.exceptionReason.trim():"";
+    if(command.scoreException!==undefined&&(!exception||!exceptionReason||exceptionReason.length>300))
+      return fail(422,"Choose the format actually played and give a reason of up to 300 characters.");
+    if(exception&&(reported||match.rally||match.acceptedOfficialReceipt))
+      return fail(409,"Match rules are fixed for the assigned official or active scorer. Review this result with the tournament desk.");
+    const priorRules=match.gameRules;
+    const priorBestOf=matchBestOf(state,match);
+    const effectiveRules=exception?{...exception.settings,start:priorRules?.start??[0,0] as [number,number]}:priorRules;
+    const outcome=parseOutcome(reported?.outcome??command.outcome,exception?.bestOf??priorBestOf,effectiveRules);
+    if(!outcome||exception&&outcome.kind==="walkover")
+      return fail(422,"Enter valid completed games and a match winner under the rules used.");
     if(!completedResult&&!match.court)return fail(422,"Use completed-result entry to record a score without a court booking.");
     if(completedResult&&outcome.kind==="walkover")return fail(422,"Award a walkover from the scheduled match so its original start time can be checked.");
-    if(JSON.stringify(match.outcome)===JSON.stringify(outcome))return {ok:true as const,run};
+    if(!exception&&JSON.stringify(match.outcome)===JSON.stringify(outcome))return {ok:true as const,run};
     if(state.pools?.knockout&&match.stage!=="knockout")return fail(409,"Pool results are locked because the knockout draw is official.");
     if(outcome.kind==="walkover"&&walkoverTooEarly(match.walkoverNotBefore,new Date().toISOString(),run.timezone))
       return fail(422,"A walkover cannot be recorded before this match’s original booked start.");
@@ -1041,6 +1063,13 @@ export async function changeRun(account:string,event:string,division:string,comm
       action="correct";
       detail={match:match.id,previous,outcome,reason};
     }else detail={match:match.id,outcome,...(reported?{kind:"official-score-verified",report:reported}: {})};
+    if(exception){
+      detail={...detail,scoreException:{previous:{bestOf:priorBestOf,rules:priorRules??{...defaultGameSettings,start:[0,0]}},
+        effective:{bestOf:exception.bestOf,rules:effectiveRules},reason:exceptionReason}};
+      match.scoreException=exception;
+      match.bestOf=exception.bestOf;
+      match.gameRules=effectiveRules;
+    }
     if(!previous&&match.startedAt)match.finishedAt??=new Date().toISOString();
     if(reported)match.acceptedOfficialReceipt=reported.id;
     delete match.officialReport;delete match.officialNote;delete match.officialFlag;
@@ -1076,16 +1105,14 @@ export async function changeRun(account:string,event:string,division:string,comm
   }else return fail(400,"Unknown tournament action.");
 
   const plan=state.startingScore;
-  if(plan?.gameTo||state.matchFormats?.rules||command.action==="set-match-formats"){
+  if(plan?.gameTo||state.matchFormats||command.action==="set-match-formats"){
     state.matches=state.matches.map(match=>{
-      if(match.gameRules&&command.action!=="set-match-formats")return match;
-      const stage=match.stage==="knockout"?"knockout":"pool";
-      const settings=state.matchFormats?.rules?.[stage];
+      if(!canUpdateMatchRules(match)||command.action!=="set-match-formats"&&(match.bestOf||match.gameRules))return match;
+      const {settings,bestOf}=configuredMatchFormat(state,match);
       const a=state.pairs[match.a]?.pairKind,b=state.pairs[match.b]?.pairKind;
       const start=plan?(a&&b?startingScoreFor(plan,a,b):null):[0,0] as [number,number];
       const target=settings?.target??plan?.gameTo;
-      if(!target||!start)return match.gameRules?{...match,gameRules:undefined}:match;
-      return {...match,gameRules:settings?{...settings,start}:{target,start}};
+      return {...match,bestOf,gameRules:target&&start?{...settings,target,start}:undefined};
     });
     if(state.matches.some(match=>match.gameRules?.start.some(score=>score>=match.gameRules!.target)))
       return fail(422,"The points target must be greater than the starting score.");

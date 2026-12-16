@@ -104,8 +104,8 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:false});
 }
 
-export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1,base,inlineTrial=false,resultTrial=false}){
-  const division={...newDivision(category,randomUUID(),[]),format:inlineTrial?"pools":"round-robin",capacity:inlineTrial?13:8,
+export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1,base,inlineTrial=false,resultTrial=false,scoringTrial=false}){
+  const division={...newDivision(category,randomUUID(),[]),format:inlineTrial||scoringTrial?"pools":"round-robin",capacity:inlineTrial?13:8,
     ...(inlineTrial?{poolAdvance:1,matchFormats:{pool:1,knockout:5,rules:{pool:{mode:"rally",target:15,margin:2},knockout:{mode:"rally",target:21,margin:2}}}}:{})};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
   if(!managed)globalThis[Symbol.for("__cloudflare-context__")].env.WPU_HOST_ACCEPTANCE_EVENT_ID=event.id;
@@ -218,7 +218,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     assert.equal(run.state.matches[0].gameRules.target,15);
   }
   if(managed&&!inlineTrial)assert.equal((await guidance()).missingCourts,poolCount===2?2:3);
-  if(poolCount===2){
+  if(poolCount===2&&!scoringTrial){
     assert.deepEqual(run.state.pools.groups.map(pool=>pool.length),[2,2]);
     if(base&&process.env.WPU_QA_ORGANISER_SIGNIN_BROWSER==="1"){
       const {chromium}=await import("playwright");
@@ -262,6 +262,66 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     await act("edit-groups",{basis:run.revision,groups:[["0","2"],["1","3"]]});
     assert.deepEqual(run.state.pools.groups,[[0,2],[1,3]]);
     assert.equal(run.state.matches.length,2);
+  }
+  if(scoringTrial){
+    assert.ok(["127.0.0.1","localhost"].includes(new URL(base).hostname));
+    assert.equal(event.draft.title,"Flexible Scoring Trial");
+    const refresh=async()=>{run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;};
+    const [first,second]=run.state.matches;
+    const {verifyFlexibleScoringBrowser}=await import("./guided-pilot-browser.mjs");
+    await verifyFlexibleScoringBrowser({base,host,event,stage:"exception"});
+    await refresh();
+    const played=run.state.matches.find(m=>m.id===first.id);
+    assert.deepEqual(played.outcome,{kind:"score",a:5,b:21});
+    assert.equal(played.gameRules.target,21);
+    assert.equal(run.state.matches.find(m=>m.id===second.id).gameRules,undefined);
+    const audit=await query("SELECT actor_account_id,detail_json FROM wpu_tournament_run_audit WHERE event_id=? AND division_id=? AND action='score'",event.id,division.id);
+    assert.ok(audit[0].actor_account_id);
+    const saved=JSON.parse(audit[0].detail_json).scoreException;
+    assert.equal(saved.previous.rules.target,11);
+    assert.equal(saved.effective.rules.target,21);
+    assert.equal(saved.reason,"The desk agreed to rally to 21.");
+    const formats={pool:3,knockout:1,thirdPlace:true,rules:{pool:{mode:"rally",target:15,margin:2}},rounds:{
+      "2":{bestOf:3,settings:{mode:"rally",target:21,margin:2}},
+      "third-place":{bestOf:1,settings:{mode:"side-out",target:15,margin:2}},
+    }};
+    await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:updated.revision,draft:{...updated.draft,divisions:[{...division,matchFormats:formats}]}}});
+    await refresh();
+    assert.deepEqual(run.draftMatchFormats,formats);
+    assert.equal(run.state.matches.find(m=>m.id===second.id).bestOf,1);
+    await verifyFlexibleScoringBrowser({base,host,event,stage:"series"});
+    await refresh();
+    assert.deepEqual(run.state.matches.find(m=>m.id===first.id),played);
+    assert.deepEqual(run.state.matches.find(m=>m.id===second.id).outcome,{kind:"series",games:[[15,8],[12,15],[15,9]]});
+    await act("lock-knockout",{confirmed:true,mode:"random"});
+    await act("schedule",{stage:"knockout",start:"09:00",minutes:25,courts:["Court 1"]});
+    for(const match of run.state.matches.filter(m=>m.stage==="knockout"&&m.round===1))
+      await act("score",{match:match.id,outcome:{kind:"score",a:11,b:6},completedResult:true});
+    const bronze=run.state.matches.find(m=>m.placement==="third-place");
+    const final=run.state.matches.find(m=>m.stage==="knockout"&&!m.placement&&m.round===2);
+    const semis=run.state.matches.filter(m=>m.stage==="knockout"&&m.round===1);
+    assert.deepEqual([bronze.a,bronze.b],semis.map(m=>m.b));
+    assert.deepEqual([final.a,final.b],semis.map(m=>m.a));
+    assert.equal(bronze.gameRules.target,15);
+    assert.equal(final.gameRules.target,21);
+    assert.equal(final.bestOf,3);
+    const {cookie:referee}=await signIn("flex-referee","Scoring Trial Referee",97);
+    const [official]=await query("SELECT p.public_player_code AS code FROM wpu_player_profiles p JOIN wpu_accounts a ON a.person_id=p.person_id JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized=?","flex-referee@solo.wpu.test");
+    await act("official-assign",{match:final.id,playerCode:official.code});
+    const officialMatch=(await request("/api/event-studio/official",{cookie:referee})).data.fixtures.find(m=>m.event===event.id&&m.id===final.id);
+    assert.equal(officialMatch.format,3);
+    assert.equal(officialMatch.gameRules.target,21);
+    await act("official-assign",{match:final.id,playerCode:""});
+    await act("score",{match:bronze.id,outcome:{kind:"score",a:15,b:4},completedResult:true});
+    await act("score",{match:final.id,outcome:{kind:"series",games:[[21,4],[21,6]]},completedResult:true});
+    assert.ok(run.state.matches.every(m=>m.completedResult));
+    await act("publish",{confirmed:true});
+    const results=(await request("/events/"+event.slug+"/results/"+division.id)).data;
+    assert.match(results,/Third-place playoff/);
+    const exported=(await request(runApi+"?"+new URLSearchParams({...runArgs,view:"export",file:"csv"}),{cookie:host.cookie})).data;
+    assert.match(exported,/Third-place playoff/);
+    console.log("Flexible scoring: match-only 5–21, frozen rules, live standings, three-game series, bronze, final, referee format and published export verified.");
+    return;
   }
   if(resultTrial){
     const first=run.state.matches[0];

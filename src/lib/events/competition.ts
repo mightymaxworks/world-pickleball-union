@@ -1,5 +1,5 @@
 import { parseGameSettings } from "./starting-score.ts";
-import type { MatchFormats } from "../tournaments/round-robin.ts";
+import { knockoutRuleLabels, type MatchFormats, type KnockoutRule, type ScoreFormat } from "../tournaments/round-robin.ts";
 import { parseLeagueScoring, type LeagueScoring } from "../tournaments/league.ts";
 import { parseStartingScores, startingScoreIssues, type StartingScorePlan } from "./starting-score.ts";
 
@@ -218,13 +218,31 @@ export function publicDivisions(divisions:readonly Division[]) {
   }));
 }
 
+export function parseScoreFormat(value:unknown):ScoreFormat|undefined{
+  if(!object(value)||!hasOnly(value,["bestOf","settings"]))return undefined;
+  const {bestOf}=value,settings=parseGameSettings(value.settings);
+  if((bestOf!==1&&bestOf!==3&&bestOf!==5)||!settings)return undefined;
+  return {bestOf,settings};
+}
+
 export function parseMatchFormats(value:unknown):MatchFormats|undefined{
-  if(!object(value)||!hasOnly(value,["pool","knockout","rules"]))return undefined;
-  const {pool,knockout,rules}=value;
+  if(!object(value)||!hasOnly(value,["pool","knockout","rules","rounds","thirdPlace"]))return undefined;
+  const {pool,knockout,rules,rounds,thirdPlace}=value;
   if((pool!==1&&pool!==3&&pool!==5)||(knockout!==1&&knockout!==3&&knockout!==5))return undefined;
-  if(rules===undefined)return {pool,knockout};
+  if(thirdPlace!==undefined&&thirdPlace!==true)return undefined;
+  const result:MatchFormats={pool,knockout,...(thirdPlace?{thirdPlace:true}:{})};
+  if(rounds!==undefined){
+    if(!object(rounds)||!hasOnly(rounds,Object.keys(knockoutRuleLabels)))return undefined;
+    result.rounds={};
+    for(const [key,value] of Object.entries(rounds)){
+      const parsed=parseScoreFormat(value);
+      if(!parsed)return undefined;
+      result.rounds[key as KnockoutRule]=parsed;
+    }
+  }
+  if(rules===undefined)return result;
   if(!object(rules)||!hasOnly(rules,["pool","knockout"]))return undefined;
   const poolRules=parseGameSettings(rules.pool),knockoutRules=parseGameSettings(rules.knockout);
   if(rules.pool!==undefined&&!poolRules||rules.knockout!==undefined&&!knockoutRules)return undefined;
-  return {pool,knockout,rules:{...(poolRules?{pool:poolRules}:{}),...(knockoutRules?{knockout:knockoutRules}:{})}};
+  return {...result,rules:{...(poolRules?{pool:poolRules}:{}),...(knockoutRules?{knockout:knockoutRules}:{})}};
 }

@@ -10,15 +10,21 @@ export const standingsRule="Match wins, then point difference from played games.
 export type Pair=Entrant; // Compatibility name used by the existing Event Studio.
 export type MatchFormat=1|3|5;
 export const seriesLabel=(games:MatchFormat)=>games===1?"One game":games===3?"Best of three":"Best of five";
-export type MatchFormats={pool:MatchFormat;knockout:MatchFormat;rules?:Partial<Record<"pool"|"knockout",GameSettings>>};
+export const knockoutRuleLabels={
+  "64":"Round of 64","32":"Round of 32","16":"Round of 16","8":"Quarterfinals","4":"Semifinals","2":"Final","third-place":"Third-place playoff",
+} as const;
+export type KnockoutRule=keyof typeof knockoutRuleLabels;
+export type ScoreFormat={bestOf:MatchFormat;settings:GameSettings};
+export type MatchFormats={pool:MatchFormat;knockout:MatchFormat;rules?:Partial<Record<"pool"|"knockout",GameSettings>>;rounds?:Partial<Record<KnockoutRule,ScoreFormat>>;thirdPlace?:true};
 export type GameScore=[number,number];
 export type Outcome={kind:"series";games:GameScore[]}|{kind:"score";a:number;b:number}|{kind:"walkover";winner:"a"|"b"};
 export type OfficialAssignment={account:string;assignedBy:string;name:string};
 export type OfficialReport={id:string;outcome:Outcome;name:string;at:string};
-export const officialFlags=["running-late","player-missing","call-desk"] as const;
+export const officialFlags=["running-late","player-missing","call-desk","rule-mismatch"] as const;
 export type OfficialFlag=typeof officialFlags[number];
-export const officialFlagLabel={"running-late":"Running late","player-missing":"Player missing","call-desk":"Help requested"} as const;
-export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;official?:OfficialAssignment;rally?:RallyLog;officialReport?:OfficialReport;acceptedOfficialReceipt?:string;returnedOfficialReceipt?:string;officialNote?:string;officialFlag?:{kind:OfficialFlag;at:string};estimatedFinishAt?:string;walkoverNotBefore?:{date:string;time:string};outcome?:Outcome;completedResult?:true;pool?:number;stage?:"knockout";bracketPhase?:DoubleEliminationGame["phase"];bracketNumber?:number;gameRules?:GameRules};
+export const officialFlagLabel={"running-late":"Running late","player-missing":"Player missing","call-desk":"Help requested","rule-mismatch":"Scoring rules differ"} as const;
+export type Match={id:string;round:number;a:number;b:number;court?:string;courtId?:string;date?:string;time?:string;startedAt?:string;finishedAt?:string;official?:OfficialAssignment;rally?:RallyLog;officialReport?:OfficialReport;acceptedOfficialReceipt?:string;returnedOfficialReceipt?:string;officialNote?:string;officialFlag?:{kind:OfficialFlag;at:string};estimatedFinishAt?:string;walkoverNotBefore?:{date:string;time:string};outcome?:Outcome;completedResult?:true;pool?:number;stage?:"knockout";bracketPhase?:DoubleEliminationGame["phase"];bracketNumber?:number;gameRules?:GameRules;bestOf?:MatchFormat;scoreException?:ScoreFormat;placement?:"third-place"};
+export const canUpdateMatchRules=(match:Match)=>!match.startedAt&&!match.finishedAt&&!match.outcome&&!match.rally&&!match.officialReport&&!match.acceptedOfficialReceipt&&!match.returnedOfficialReceipt;
 export const matchInPlay=(match:Match)=>!!match.startedAt&&!match.finishedAt&&!match.outcome;
 export type RunState={completedResultsConfirmed?:true;startingScore?:StartingScorePlan;checkedIn:string[];pairs:Entrant[];entrantKind?:EntrantKind;matches:Match[];scoring?:LeagueScoring;scoringSeed?:string;matchFormats?:MatchFormats;matchFormatsOverride?:boolean;poolAdvance?:1|2;knockoutSeeding?:"seeded"|"random";pools?:LivePools;standaloneKnockout?:LiveKnockout;courtMinutes?:{play?:number;knockout?:number}};
 export const emptyRun=():RunState=>({checkedIn:[],pairs:[],matches:[]});
@@ -105,12 +111,28 @@ export function standings(pairCount:number,matches:Match[],scoring?:LeagueScorin
 
 export type PublicPool={name:string;advances:number;rows:Standing[]};
 export const lockedKnockout=(state:RunState)=>state.standaloneKnockout??state.pools?.knockout;
+export function knockoutRuleKey(state:RunState,match:Match):KnockoutRule|undefined {
+  if(match.stage!=="knockout"||match.bracketPhase)return undefined;
+  if(match.placement)return match.placement;
+  const draw=lockedKnockout(state);
+  if(!draw)return undefined;
+  const size=String(draw.seats.length/2**(match.round-1));
+  return Object.hasOwn(knockoutRuleLabels,size)?size as KnockoutRule:undefined;
+}
+export function configuredMatchFormat(state:RunState,match:Match){
+  const stage=match.stage==="knockout"?"knockout":"pool",key=knockoutRuleKey(state,match);
+  const override=key?state.matchFormats?.rounds?.[key]:undefined;
+  return {bestOf:override?.bestOf??state.matchFormats?.[stage]??1,settings:override?.settings??state.matchFormats?.rules?.[stage]};
+}
+export function matchBestOf(state:RunState,match:Match){
+  return match.scoreException?.bestOf??match.bestOf??configuredMatchFormat(state,match).bestOf;
+}
 export function publicRun(state:RunState,pools?:PublicPool[]) {
   const draw=lockedKnockout(state);
-  const final=draw?state.matches.filter(m=>m.stage==="knockout").at(-1):undefined;
+  const final=draw?state.matches.filter(m=>m.stage==="knockout"&&!m.placement).at(-1):undefined;
   const winner=final?.outcome&&final[outcomeWinner(final.outcome)];
   const scoring=state.scoring??(pools?DEFAULT_POOL_SCORING:undefined);
-  return {pairs:state.pairs.map(p=>p.label),...(state.entrantKind==="singles"?{entrantKind:state.entrantKind}:{}),matches:state.matches.map(m=>({id:m.id,round:m.round,a:m.a,b:m.b,court:m.court,date:m.date,time:m.time,startedAt:m.startedAt,outcome:m.outcome,pool:m.pool,stage:m.stage,...(m.gameRules?{gameRules:m.gameRules}:{}),...(m.bracketPhase?{bracketPhase:m.bracketPhase,bracketNumber:m.bracketNumber}:{})})),standings:pools||state.standaloneKnockout?[]:standings(state.pairs.length,state.matches,state.scoring,state.scoringSeed),
+  return {pairs:state.pairs.map(p=>p.label),...(state.entrantKind==="singles"?{entrantKind:state.entrantKind}:{}),matches:state.matches.map(m=>({id:m.id,round:m.round,a:m.a,b:m.b,court:m.court,date:m.date,time:m.time,startedAt:m.startedAt,outcome:m.outcome,pool:m.pool,stage:m.stage,...(m.placement?{placement:m.placement}:{}),...(m.gameRules?{gameRules:m.gameRules}:{}),...(m.bracketPhase?{bracketPhase:m.bracketPhase,bracketNumber:m.bracketNumber}:{})})),standings:pools||state.standaloneKnockout?[]:standings(state.pairs.length,state.matches,state.scoring,state.scoringSeed),
     ...(scoring?{scoring}:{}),...(state.matchFormats?{totalPointTieBreak:true}:{}),...(draw?.doubleElimination?{format:"double-elimination" as const}:{}),...(draw?{bracket:{seats:draw.seats,entries:draw.entries,...(draw.seedRanks?{seedRanks:draw.seedRanks}:{})}}:{}),...(pools?{pools}:{}),
     ...(winner!==undefined&&final?{final:{winner,runnerUp:winner===final.a?final.b:final.a}}:{})};
 }

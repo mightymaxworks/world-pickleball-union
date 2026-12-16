@@ -28,7 +28,7 @@ export function verifiedMatchesCsv(closeout:DivisionCloseout){
   const {division,eventDate,timezone,verifiedRevision,verifiedResults}=closeout;
   const includesStartingScores=verifiedResults.matches.some(match=>match.gameRules);
   const rows=verifiedResults.matches.map(match=>[
-    division,verifiedRevision,match.id,match.bracketPhase??(match.stage==="knockout"?"Knockout":match.pool!==undefined?"Pool":"Round robin"),
+    division,verifiedRevision,match.id,(match.placement?"Third-place playoff":match.bracketPhase)??(match.stage==="knockout"?"Knockout":match.pool!==undefined?"Pool":"Round robin"),
     match.pool===undefined?"":match.pool+1,match.round,match.date??eventDate,match.time??"",timezone,match.court??"",
     match.startedAt??"",verifiedResults.pairs[match.a]??"",verifiedResults.pairs[match.b]??"",
     match.outcome?outcomeText(match.outcome):"",match.outcome?verifiedResults.pairs[match[outcomeWinner(match.outcome)]]??"":"",

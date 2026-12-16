@@ -22,9 +22,15 @@ export function verifiedPlacements(result:PublicRun):Map<number,Placement>{
   for(const pool of result.pools??[])for(const row of pool.rows)placements.set(row.pair,{place:row.place,stage:"pools",pool:pool.name});
   if(result.bracket&&result.final){
     for(const match of result.matches){
-      if(match.stage!=="knockout"||!match.outcome)continue;
+      if(match.stage!=="knockout"||match.placement||!match.outcome)continue;
       const loser=outcomeWinner(match.outcome)==="a"?match.b:match.a;
       placements.set(loser,{place:result.bracket.seats.length/2**match.round+1,stage:"knockout"});
+    }
+    const playoff=result.matches.find(match=>match.placement==="third-place");
+    if(playoff?.outcome){
+      const winner=outcomeWinner(playoff.outcome);
+      placements.set(playoff[winner],{place:3,stage:"knockout"});
+      placements.set(playoff[winner==="a"?"b":"a"],{place:4,stage:"knockout"});
     }
     placements.set(result.final.winner,{place:1,stage:"final"});
     placements.set(result.final.runnerUp,{place:2,stage:"final"});

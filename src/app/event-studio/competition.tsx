@@ -126,7 +126,7 @@ export function DivisionRules({division:d,change}:{division:Division;change:(pat
       (stage==="pool"?"Pools":"Knockout")+" · "+seriesLabel(d.matchFormats?.[stage]??1)+" · "+gameRuleLabel(d.matchFormats?.rules?.[stage]??{target:d.startingScore?.gameTo??11})
     ).join(" / ")}</small></summary>
       <MatchFormatSettings key={d.id+":"+d.format+":"+JSON.stringify(d.matchFormats)} current={d.matchFormats}
-        handicapTarget={d.startingScore?.gameTo} stages={stages} onSave={matchFormats=>change({matchFormats})}/>
+        handicapTarget={d.startingScore?.gameTo} allowKnockoutRounds={d.format==="pools"||d.format==="single-elimination"} stages={stages} onSave={matchFormats=>change({matchFormats})}/>
     </details>
     {(d.format==="round-robin"||d.format==="pools")&&<details className="es-group-editor-section"><summary>Pool standings and ties</summary>
       {d.format==="round-robin"&&<label>Rank by<select value={d.leagueScoring?"league":"wins"}
