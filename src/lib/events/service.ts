@@ -1,4 +1,4 @@
-import { communityPilotOrganisations, communityReady } from "./community-service.ts";
+import { communityReady } from "./community-service.ts";
 import { managedPilotPublishIssues } from "./managed-pilot.ts";
 import {isAcceptanceEvent,isManagedPilotEvent,pilotEventId,pilotOrganiserPrefix} from "./tournament-test-event.ts";
 import { createHash, randomUUID } from "node:crypto";
@@ -55,7 +55,7 @@ export async function getEvent(account: string, id: string) {
 }
 
 export async function createEvent(account: string, organisation: string, draft: EventDraft) {
-  if(draft.community&&(!organisation.startsWith(pilotOrganiserPrefix)||!communityPilotOrganisations().includes(organisation)||!await communityReady()))return null;
+  if(draft.community&&!await communityReady())return null;
   const uuid=randomUUID(),id=organisation.startsWith(pilotOrganiserPrefix)?pilotEventId(uuid):uuid;
   const rows=await queryD1(`INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id)
     SELECT ?,o.id,?,?,? FROM wpu_organisations o WHERE o.id=? AND ${eligible("o.id")}

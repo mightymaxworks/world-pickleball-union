@@ -56,7 +56,14 @@ test("multiple eligible hosting workspaces show a labelled picker",()=>{
 test("the selected approved workspace shows its own guided home without a preselected event",()=>{
  const pilot={id:testEvent.pilotOrganiserPrefix+"club",name:"New Pilot Club"};
  const html=renderToStaticMarkup(createElement(exports.default,{organisations:[WPU,pilot],initialOrganisationId:pilot.id,initialEvents:[]}));
- assert.match(html,/<h1>Your organiser dashboard<\/h1>/);
+ assert.match(html,/<h1>Your events<\/h1>/);
  assert.match(html,/Create your first tournament/);
  assert.doesNotMatch(html,/Other event types/);
+ for(const organisation of [WPU,pilot]){
+  const available=renderToStaticMarkup(createElement(exports.default,{organisations:[organisation],initialEvents:[],communityAvailable:true}));
+  assert.match(available,/Other event types/);
+  assert.match(available,/>Clinic</);
+  assert.match(available,/>Social</);
+  assert.match(available,/>Festival</);
+ }
 });

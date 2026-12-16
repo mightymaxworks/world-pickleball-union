@@ -597,6 +597,18 @@
 .es-new-entrance .es-start-top h1 span{color:#d6f476}
 .es-new-entrance .es-saved{border:1px solid #ccd8cc;background:#fffef8;border-radius:1rem;padding:clamp(.8rem,2vw,1.4rem)}
 .es-new-entrance .es-saved h2{margin:0 0 .7rem}
+.es-home-create{margin-block:0 1rem}
+.es-home-create h2{margin:0 0 .7rem}
+.es-home-create .es-templates{grid-template-columns:repeat(3,minmax(0,1fr))}
+.es-home-create .es-template{min-height:5.5rem;background:#f0f5eb;border-color:#bdcfc1}
+.es-home-create .es-template:hover{background:#e2eddf}
+.es-home-create .es-template:focus-visible{outline:2px solid #24583e;outline-offset:3px}
+.es-home-create + .es-home-create .es-template{background:#fffef8}
+.es-home-create + .es-home-create .es-template:hover{background:#eef2e6}
+@media(max-width:560px){
+  .es-home-create .es-templates{grid-template-columns:1fr;gap:.45rem}
+  .es-home-create .es-template{min-height:3.5rem;padding:.65rem .8rem;gap:.15rem}
+}
 .es-new-entrance .es-existing{background:white;border-color:#d4e0d3}
 .es-connected[data-guided] .es-connected-head{
   display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:.75rem 1.1rem;background:#142c25;

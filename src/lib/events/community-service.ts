@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "./organiser-scope.ts";
-import { pilotEventSQL } from "./tournament-test-event.ts";
 
 function communityEnv(key:string) {
   const context=(globalThis as unknown as Record<symbol,{env?:Record<string,string>}|undefined>)[Symbol.for("__cloudflare-context__")];
@@ -12,10 +11,6 @@ export function communityPilotEnabled() {
   return communityEnv("WPU_COMMUNITY_EVENTS_PILOT_ENABLED")==="true";
 }
 
-export function communityPilotOrganisations() {
-  return (communityEnv("WPU_COMMUNITY_EVENTS_PILOT_ORGANISATIONS")??"").split(",").map(id=>id.trim()).filter(Boolean);
-}
-
 export async function communityReady() {
   if(!communityPilotEnabled())return false;
   const [row]=await queryD1("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_community_registration','wpu_community_attendance')");
@@ -24,7 +19,6 @@ export async function communityReady() {
 
 const programme=(field:string)=>`json_extract(e.published_json,'$.programme.${field}')`;
 const scope=`e.published_json IS NOT NULL AND ${programme("community.kind")} IN ('clinic','social','festival')
-  AND ${pilotEventSQL("e.id")}
   AND EXISTS (SELECT 1 FROM wpu_organisations o WHERE o.id=e.organisation_id AND o.status='verified')
   AND NOT EXISTS(SELECT 1 FROM wpu_studio_event_archives a WHERE a.event_id=e.id)`;
 const count="(SELECT COUNT(*) FROM wpu_community_attendance a WHERE a.event_id=e.id)";

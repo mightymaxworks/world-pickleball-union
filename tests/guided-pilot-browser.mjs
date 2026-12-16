@@ -14,16 +14,16 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     const page=await context.newPage();
     await page.goto(base+"/workspaces/organiser-application");
     await page.getByRole("link",{name:"Open my Event Studio"}).click();
-    await page.getByRole("heading",{name:"Your organiser dashboard"}).waitFor();
+    await page.getByRole("heading",{name:"Your events"}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-    await page.getByText(/No tournaments yet/).waitFor();
+    await page.getByText(/Your drafts and published events will appear here/).waitFor();
     assert.equal(await page.getByRole("button",{name:"Open sample rehearsal"}).count(),0);
     await page.getByText("Learn how doubles and team events work",{exact:true}).click();
     await page.getByText("How to set up doubles",{exact:true}).click();
     await page.getByText(/partner confirms through WPU Passport/).waitFor();
     await page.getByText("How to set up a team event",{exact:true}).click();
     await page.getByText(/Captains submit lineups in the separate Captain Desk/).waitFor();
-    await page.getByRole("button",{name:"Create your first tournament"}).click();
+    await page.getByRole("button",{name:"Singles One player per entry",exact:true}).click();
     assert.deepEqual(await page.getByLabel("First division").locator("option").evaluateAll(options=>options.map(o=>o.value)),
       ["singles","mens-singles","womens-singles","doubles","mens-doubles","womens-doubles","mixed","team"]);
     assert.equal(await page.getByLabel("First division").inputValue(),"singles");

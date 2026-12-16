@@ -7,7 +7,7 @@ export async function verifyCommunityBrowser({base,signIn,query}){
     signIn("clinic-owner","Community Host",80),
     signIn("clinic-guest","Community Guest",81),
   ]);
-  const organisation="organiser-pilot:community-test";
+  const organisation="community-test";
   await query("INSERT INTO wpu_organisations(id,name,status) VALUES(?,?,'verified')",organisation,"Community Test Club");
   await query(`INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id)
     SELECT ? , account_id,'organiser','organisation',? FROM wpu_auth_emails WHERE email_normalized=?`,
@@ -29,7 +29,10 @@ export async function verifyCommunityBrowser({base,signIn,query}){
   const btn=name=>exact(organiser,"button",name);
   try{
     for(const [kind,mode] of [["Clinic","Advance registration"],["Social","Walk-in"],["Festival","Free RSVP"]]){
-      await organiser.goto(base+"/event-studio?workspace=mine");
+      await organiser.goto(base+"/event-studio");
+      await exact(organiser,"heading","Your events").waitFor();
+      await exact(organiser,"heading","Other event types").waitFor();
+      assert.equal(await organiser.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       await organiser.getByRole("button",{name:new RegExp("^"+kind+" ")}).click();
       await organiser.getByLabel("Event name").fill("Example "+kind);
       await organiser.getByLabel("Event date").fill("2027-04-20");
