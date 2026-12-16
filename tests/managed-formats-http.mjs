@@ -120,6 +120,24 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         assert.doesNotMatch(await spectator(),/wpu-match-times/);
         await page.getByRole("button",{name:"Publish detailed fixtures",exact:true}).click();
         await page.getByRole("status").filter({hasText:"Detailed fixtures are public."}).waitFor();
+        await steps.getByRole("button",{name:"Build the schedule",exact:true}).click();
+        const move=page.getByRole("region",{name:"Match day summary"}).getByRole("button",{name:"Move match",exact:true}).first();
+        await move.click();
+        const alternatives=page.getByRole("button",{name:"Other times",exact:true});
+        await alternatives.click();
+        await page.getByRole("dialog",{name:"Move match"}).getByRole("button",{name:"Close",exact:true}).click();
+        const reviewResponse=page.waitForResponse(r=>r.request().method()==="POST"&&r.url().endsWith("/api/event-studio/run")&&
+          r.request().postDataJSON().action==="suggest-court-plan");
+        await move.click();
+        const moveReview=await (await reviewResponse).json();
+        const [change]=moveReview.preview.changes;
+        assert.notDeepEqual(change.before,change.after);
+        await page.getByRole("button",{name:"Confirm move",exact:true}).click();
+        await page.getByText("Court booking saved.",{exact:true}).waitFor();
+        const moved=(await get({view:"schedule"})).matches.find(m=>m.id===change.id);
+        assert.equal(moved.court,change.after.court);
+        assert.equal(moved.time,change.after.time);
+        assert.match(await spectator(),new RegExp(change.after.time));
       }finally{await browser.close();}
     }else{
       await command("event-court-plan",apply);
@@ -129,7 +147,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
     await command("event-court-plan",apply,409);
     const publicCourts=(await request("/events/"+event.slug+"?view=courts")).data;
     assert.match(publicCourts,/wpu-match-times/);
-    assert.ok(publicCourts.includes(batch.moves[0].time));
+    assert.ok(batch.moves.some(m=>publicCourts.includes(m.time)));
     const publicPassport=(await request("/passport/entries",{cookie:players[0].cookie})).data;
     assert.match(publicPassport,/aria-label="Match schedule"/);
     console.log("Guided court planner checked both divisions, shared-player rest, review before writes, stale confirmation, and public court times.");

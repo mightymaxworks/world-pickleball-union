@@ -465,6 +465,7 @@ export async function suggestCourtPlan(account:string,event:string,includeSingle
   for(const {id,run,match} of candidates){
     if(moves.length>=MAX_COURT_BATCH||trials>=5000)break;
     const rule=plan.rules.find(r=>r.division===run.division);
+    if(rule?.days.length&&!rule.days.includes(date))continue;
     const minutes=courtMinutes(run.state,match)??rule?.minutes??plan.timing?.minutes??20;
     const clock=venueMinute(new Date().toISOString(),run.timezone);
     if(clock&&date<clock.date)continue;
@@ -474,11 +475,21 @@ export async function suggestCourtPlan(account:string,event:string,includeSingle
     const peers=runs.filter(p=>p!==run);
     const otherBookings=peers.flatMap(p=>divisionBookings(p.division,p.day,p.state,live.players,plan));
     let booked=false;
-    for(let start=Math.ceil(from/5)*5;start<=last&&!booked&&trials<5000;start+=5){
+    const first=Math.ceil(from/5)*5;
+    const starts=Array.from({length:Math.max(0,Math.floor((last-first)/5)+1)},(_,i)=>first+i*5);
+    const sameDay=!!target&&date===(match.date??run.day);
+    const current=match.time&&sameDay?timeMinutes(match.time):undefined;
+    if(current!==undefined){
+      if(current>=from&&current<=last&&!starts.includes(current))starts.push(current);
+      starts.sort((a,b)=>Math.abs(a-current)-Math.abs(b-current)||b-a);
+    }
+    for(const start of starts){
+      if(booked||trials>=5000)break;
       for(const window of windows){
         if(trials>=5000)break;
         if(start<window.start||start+minutes>window.end)continue;
         const court=plan.courts.find(c=>c.id===window.court)!;
+        if(start===current&&sameScheduledCourt(plan,match,{courtId:court.id,court:court.name}))continue;
         const stage=match.stage==="knockout"?"knockout":"play";
         const time=timeText(start);
         trials++;
