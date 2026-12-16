@@ -7,9 +7,9 @@ import { workspaceModes, workspaceNavigation, displayedWorkspaceView, type Mode,
 
 export const GuidedStudioContext=createContext(false);
 
-export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,publication,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,guided=false,guidedJourney=false,guide,onGuide,saveStatus,children}:{
+export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,publication,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,guided=false,guidedJourney=false,guide,onGuide,saveStatus,eventDay,launch,children}:{
   title:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;rehearsalNeedsSetup?:boolean;progress:string;visibility:string;publication?:{label:string;href?:string};busy:boolean;
-  onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;guided?:boolean;guidedJourney?:boolean;guide?:GuideStep;onGuide?:(target:GuideDestination)=>void;saveStatus?:string;children:ReactNode;
+  onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;guided?:boolean;guidedJourney?:boolean;guide?:GuideStep;onGuide?:(target:GuideDestination)=>void;saveStatus?:string;eventDay?:{page:string;registration?:string;scoring?:string;scoringReady?:boolean;onShare?:()=>void;counts:{label:string;value:string;view:View}[]};launch?:ReactNode;children:ReactNode;
 }){
   const options=useRef<HTMLDetailsElement>(null);
   const shownView=displayedWorkspaceView(view);
@@ -17,16 +17,16 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
     label:guidedJourney&&item.view==="entries"?(mode==="prepare"?"Entries":mode==="live"?"Check-in":"Players"):item.label,
     detail:milestones.find(m=>m.view===(item.view==="draw"?"groups":item.view))?.detail}));
   function select(action:()=>void){if(options.current)options.current.open=false;action();}
-  return <GuidedStudioContext.Provider value={guided}><div className="es-connected" data-mode={mode} data-guided={guided?"true":undefined} data-journey={guidedJourney?"true":undefined}>
+  return <GuidedStudioContext.Provider value={guided}><div className="es-connected" data-mode={mode} data-event-day={eventDay?"true":undefined} data-guided={guided?"true":undefined} data-journey={guidedJourney?"true":undefined}>
     <header className="es-connected-head">
       {guided&&<div className="es-studio-brand"><span aria-hidden="true">WPU</span><span>Event Studio</span></div>}
       <div className="es-connected-main">
         <button className="es-connected-back" type="button" onClick={onBack} disabled={busy}>All events</button>
-        <strong className="es-connected-title">{title}</strong>
+        {eventDay?<h1 className="es-connected-title">{title}</h1>:<strong className="es-connected-title">{title}</strong>}
 
       </div>
       {!guidedJourney&&<div className="es-connected-modes" role="group" aria-label="Event mode">
-        {workspaceModes.map(m=><button type="button" key={m.id} aria-pressed={mode===m.id} disabled={busy} onClick={()=>onMode(m.id)}>{m.label}</button>)}
+        {workspaceModes.map(m=><button type="button" key={m.id} aria-pressed={mode===m.id} disabled={busy} onClick={()=>onMode(m.id)}>{m.id==="live"?"Event day":m.label}</button>)}
       </div>}
       <details ref={options} className="es-connected-options">
         <summary>Event options</summary>
@@ -47,12 +47,12 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
     <div className="es-connected-nav">
       {guidedJourney&&<div className="es-event-stages" role="group" aria-label="Tournament stage">
         <button type="button" disabled={busy} aria-pressed={mode==="prepare"} onClick={()=>onMode("prepare")}>Get ready</button>
-        <button type="button" disabled={busy} aria-pressed={mode==="live"} onClick={()=>onMode("live")}>Match day</button>
+        <button type="button" disabled={busy} aria-pressed={mode==="live"} onClick={()=>onMode("live")}>Event day</button>
         {mode==="rehearse"&&<span>Private practice</span>}
       </div>}
       <nav className="es-event-progress" aria-label="Tournament progress">{boardViews.map(m=><button type="button" key={m.view} aria-current={!rehearsalNeedsSetup&&shownView===m.view?"page":undefined}
         disabled={busy} onClick={()=>onView(m.view)}>
-        <strong>{m.label}</strong>{!guidedJourney&&<small aria-hidden={!m.detail}>{m.detail??" "}</small>}
+        <strong>{m.label}</strong>{!guidedJourney&&!eventDay&&<small aria-hidden={!m.detail}>{m.detail??" "}</small>}
       </button>)}</nav>
       <label className="es-connected-mobile-view"><span>View</span>
         <select aria-label="View" value={rehearsalNeedsSetup?"rehearsal-setup":shownView} disabled={busy} onChange={e=>{const next=workspaceNavigation.find(v=>v.view===e.target.value);if(next)onView(next.view);}}>
@@ -65,25 +65,37 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
           onChange={e=>onDivision(e.target.value)}>{divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>:
           divisions.length===1&&<span className="es-connected-single">{divisions[0].name}</span>}
       </div>}
-      {(!guidedJourney||mode==="rehearse")&&<span className="es-connected-state">{mode==="rehearse"?"Practice only":mode==="live"?"Real event":visibility}</span>}
+      {(!guidedJourney||mode==="rehearse")&&!eventDay&&<span className="es-connected-state">{mode==="rehearse"?"Practice only":mode==="live"?"Real event":visibility}</span>}
     </div>
     <div className="es-connected-body">
-      {publication&&!guidedJourney&&<div className="es-publication-status" aria-label="Public event page status">
+      {eventDay&&<div className="es-day-status" aria-label="Event status">
+        <span>{eventDay.page}</span>
+        {eventDay.registration&&<span>{eventDay.registration}</span>}
+        {eventDay.scoring&&<span data-ready={eventDay.scoringReady||undefined}>{eventDay.scoring}</span>}
+        {eventDay.onShare&&<button className="es-secondary" type="button" onClick={eventDay.onShare}>Share event</button>}
+      </div>}
+      {publication&&!guidedJourney&&!eventDay&&<div className="es-publication-status" aria-label="Public event page status">
         <strong>{publication.label}</strong>
         {publication.href?<Link href={publication.href} target="_blank" rel="noopener">View public event page</Link>:
           <button className="es-back" type="button" onClick={onReview} disabled={busy}>Review event publication</button>}
         <small>Registration and Go Live are separate.</small>
       </div>}
       <div className={guided?"es-studio-status-row":undefined} hidden={guidedJourney&&(!saveStatus||saveStatus==="Draft saved")}>
-        <div className="es-connected-context es-board-status" role="status" aria-atomic="true">{!guidedJourney&&view!=="groups"?progress:null}</div>
+        <div className="es-connected-context es-board-status" role="status" aria-atomic="true">{!guidedJourney&&!eventDay&&view!=="groups"?progress:null}</div>
         {saveStatus&&<p className="es-guide-save" role="status" data-attention={saveStatus==="Draft not saved"||saveStatus==="Draft needs attention"}>{saveStatus}</p>}
       </div>
       {guide&&<aside className="es-connected-guide" aria-labelledby="es-guide-heading">
-        <div>{!guidedJourney&&<p className="es-guide-kicker">Workspace guide · {workspaceModes.find(m=>m.id===mode)?.label}</p>}
+        <div>{eventDay?<p className="es-guide-kicker">Next up</p>:!guidedJourney&&<p className="es-guide-kicker">Workspace guide · {workspaceModes.find(m=>m.id===mode)?.label}</p>}
           <h2 id="es-guide-heading" tabIndex={-1}>{guide.title}</h2><p>{guide.detail}</p></div>
         {guide.action&&guide.to&&<button className={guide.to.setup?"es-primary":"es-secondary"} type="button" disabled={busy} onClick={()=>onGuide?.(guide.to!)}>{guide.action}</button>}
       </aside>}
-      {guided&&!guidedJourney&&!rehearsalNeedsSetup&&view==="home"&&milestones.some(m=>m.detail&&(mode!=="rehearse"||m.view!=="results"))&&<section className="es-studio-milestones" aria-label="Event at a glance">
+      {launch}
+      {!!eventDay?.counts.length&&<section className="es-studio-milestones es-day-counts" aria-label="Division progress">
+        {eventDay.counts.map(item=><button key={item.label} type="button" disabled={busy} onClick={()=>onView(item.view)}>
+          <span>{item.label}</span><strong>{item.value}</strong>
+        </button>)}
+      </section>}
+      {guided&&!guidedJourney&&!eventDay&&!rehearsalNeedsSetup&&view==="home"&&milestones.some(m=>m.detail&&(mode!=="rehearse"||m.view!=="results"))&&<section className="es-studio-milestones" aria-label="Event at a glance">
         {boardViews.filter(m=>m.view!=="home"&&m.detail&&(mode!=="rehearse"||m.view!=="results")).map(m=><button key={m.view} type="button" disabled={busy} onClick={()=>onView(m.view)}>
           <span>{m.label}</span><strong>{m.detail}</strong>
         </button>)}

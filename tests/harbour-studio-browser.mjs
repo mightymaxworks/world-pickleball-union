@@ -21,7 +21,7 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     await division.selectOption(doubles.id);
     await page.getByRole("region",{name:"Teams and check-in"}).waitFor({state:"detached"});
     await division.selectOption(team.id);
-    await page.getByRole("button",{name:"Live",exact:true}).click();
+    await page.getByRole("button",{name:"Event day",exact:true}).click();
     await view.selectOption("draw");
     await page.getByRole("region",{name:"Private team tournament desk"}).waitFor();
     assert.equal(await division.inputValue(),team.id);

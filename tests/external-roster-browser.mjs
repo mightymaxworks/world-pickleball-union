@@ -129,7 +129,7 @@ export async function verifyRankingBrowser({base,organiser,title,division}){
     await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,eq),value:organiser.slice(eq+1),secure:true,httpOnly:true}]);
     await page.goto(base+"/event-studio");
     await page.getByRole("button",{name:new RegExp(title)}).click();
-    await page.getByRole("button",{name:"Live",exact:true}).click();
+    await page.getByRole("button",{name:"Event day",exact:true}).click();
     await page.getByLabel("View",{exact:true}).selectOption("results");
     await page.getByLabel("Division",{exact:true}).selectOption(division);
     await page.getByLabel("View",{exact:true}).selectOption("draw");

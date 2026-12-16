@@ -73,3 +73,38 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
   }finally{await browser.close();}
   console.log("Mobile guided pilot created and published Women’s Singles, opened Players, and separated admin tabs including an old bookmarked link.");
 }
+
+export async function verifyEventDayOverview({base,host,event,ready}){
+  assert.ok(["127.0.0.1","localhost"].includes(new URL(base).hostname));
+  assert.equal(event.draft.title,"Pools Only Singles Trial");
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    for(const width of [390,1440]){
+      const context=await browser.newContext({viewport:{width,height:900}});
+      const [name,...value]=host.cookie.split("=");
+      await context.addCookies([{name,value:value.join("="),url:"https://localhost",secure:true,httpOnly:true}]);
+      const page=await context.newPage();
+      await page.goto(base+"/event-studio?event="+event.id+"&step=live");
+      const status=page.getByLabel("Event status");
+      await status.getByText("Page published",{exact:true}).waitFor();
+      await status.getByText("Online registration closed",{exact:true}).waitFor();
+      await status.getByText(ready?"Scoring enabled":"Scoring locked",{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      if(!ready){
+        const action=page.getByRole("complementary",{name:"Assign courts"});
+        await action.getByText("2 matches need courts and start times.",{exact:true}).waitFor();
+        await page.getByText(/^Scoring checklist ·/).waitFor();
+        assert.equal(await page.getByRole("button",{name:"Continue rehearsal",exact:true}).isVisible(),false);
+        await action.getByRole("button",{name:"Open Courts",exact:true}).click();
+      }else{
+        await page.getByRole("button",{name:"Share event",exact:true}).click();
+        const panel=page.getByRole("dialog",{name:"Share event"});
+        await panel.getByRole("link",{name:"Open public page",exact:true}).waitFor();
+        await page.keyboard.press("Escape");
+        await panel.waitFor({state:"hidden"});
+      }
+      await context.close();
+    }
+    console.log("Event day overview passed on phone and desktop with scoring "+(ready?"enabled":"locked"));
+  }finally{await browser.close();}
+}

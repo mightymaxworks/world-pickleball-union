@@ -13,7 +13,7 @@ export async function verifyManshiBrowser({base,organiser,title,expectAlternativ
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
       await page.goto(base+studioRoute);
       await page.getByRole("button",{name:new RegExp(title)}).click();
-      await page.getByRole("button",{name:"Live",exact:true}).click();
+      await page.getByRole("button",{name:"Event day",exact:true}).click();
       const navigate=(view,label)=>width===390?page.getByLabel("View",{exact:true}).selectOption(view):
         page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:new RegExp("^"+label)}).click();
       await navigate("courts","Courts");
@@ -77,7 +77,7 @@ export async function verifyManshiScheduleBrowser({base,organiser,title,nextDay,
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
       await page.goto(base+studioRoute);
       await page.getByRole("button",{name:new RegExp(title)}).click();
-      await page.getByRole("button",{name:"Live",exact:true}).click();
+      await page.getByRole("button",{name:"Event day",exact:true}).click();
       if(width===390)await page.getByLabel("View",{exact:true}).selectOption("courts");
       else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Courts/}).click();
       await page.getByRole("button",{name:"All divisions",exact:true}).click();
@@ -194,7 +194,7 @@ export async function verifyKnockoutTiming({base,organiser,title,match,timezone}
     await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
     await page.goto(base+studioRoute);
     await page.getByRole("button",{name:new RegExp(title)}).click();
-    await page.getByRole("button",{name:"Live",exact:true}).click();
+    await page.getByRole("button",{name:"Event day",exact:true}).click();
     await page.getByLabel("View",{exact:true}).selectOption("draw");
     await page.getByRole("combobox",{name:"Division",exact:true}).selectOption({label:"Men’s Singles"});
     const nav=page.getByRole("navigation",{name:"Draw stage"});
@@ -226,7 +226,7 @@ export async function verifyEventCourtHandoff({base,organiser,title,moves}){
     await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
     await page.goto(base+studioRoute);
     await page.getByRole("button",{name:new RegExp(title)}).click();
-    await page.getByRole("button",{name:"Live",exact:true}).click();
+    await page.getByRole("button",{name:"Event day",exact:true}).click();
     await page.getByLabel("View",{exact:true}).selectOption("courts");
     await page.getByRole("button",{name:"All divisions",exact:true}).click();
     await page.getByRole("button",{name:"Rehearse across divisions",exact:true}).click();
@@ -260,7 +260,7 @@ export async function verifyManshiCloseout({base,organiser,title}){
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
       await page.goto(base+studioRoute);
       await page.getByRole("button",{name:new RegExp(title)}).click();
-      await page.getByRole("button",{name:"Live",exact:true}).click();
+      await page.getByRole("button",{name:"Event day",exact:true}).click();
       if(width===390)await page.getByLabel("View",{exact:true}).selectOption("results");
       else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Results/}).click();
       await page.getByRole("combobox",{name:"Division",exact:true}).selectOption({label:"Men’s Singles"});
@@ -344,7 +344,7 @@ export async function verifyGuidedWorkspace({base,organiser,title,unsupportedTit
       await guide.getByRole("heading",{name:"Review the draw format",exact:true}).waitFor();
       await guide.getByRole("button",{name:"Plan court time",exact:true}).click();
       await guide.getByRole("heading",{name:"Set court and rest times"}).waitFor();
-      await page.getByRole("button",{name:"Live",exact:true}).click();
+      await page.getByRole("button",{name:"Event day",exact:true}).click();
       await guide.getByRole("heading",{name:"Run the live courts"}).waitFor();
       assert.equal(await page.evaluate(()=>performance.getEntriesByType("navigation").length),navCount);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -390,7 +390,11 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     await checklist.getByText("1 of 3 complete",{exact:true}).waitFor();
     await page.reload();
     await page.getByRole("button",{name:new RegExp(title)}).click();
-    await mode("Live").click();
+    await mode("Event day").click();
+    await page.getByLabel("View",{exact:true}).selectOption("home");
+    await page.getByText("Scoring locked",{exact:true}).waitFor();
+    const showChecklist=page.getByText(/^Scoring checklist ·/);
+    if(await showChecklist.isVisible())await showChecklist.click();
     await page.getByRole("button",{name:"Continue rehearsal",exact:true}).click();
     await page.getByText(/You’ll go straight there after setup/).filter({hasText:"Courts"}).waitFor();
     await page.getByRole("button",{name:"Start rehearsal",exact:true}).click();
@@ -410,7 +414,8 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     assert.equal(await review.getByRole("button",{name:"Go Live",exact:true}).isEnabled(),false);
     await review.getByRole("checkbox").check();
     await review.getByRole("button",{name:"Go Live",exact:true}).click();
-    await page.getByText("Live play authorised.",{exact:true}).waitFor();
+    await page.getByText("Scoring enabled",{exact:true}).waitFor();
+    assert.equal(await page.getByText("Scoring locked",{exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     console.log("Mobile checklist: draw, courts, manual score, persisted progress and explicit Go Live confirmed.");
   }finally{await browser.close();}
