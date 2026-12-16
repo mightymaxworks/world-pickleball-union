@@ -281,18 +281,26 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     assert.equal(saved.previous.rules.target,11);
     assert.equal(saved.effective.rules.target,21);
     assert.equal(saved.reason,"The desk agreed to rally to 21.");
-    const formats={pool:3,knockout:1,thirdPlace:true,rules:{pool:{mode:"rally",target:15,margin:2}},rounds:{
+    const formats={pool:3,knockout:1,thirdPlace:true,rules:{pool:{mode:"rally",target:21,margin:2}},rounds:{
       "2":{bestOf:3,settings:{mode:"rally",target:21,margin:2}},
       "third-place":{bestOf:1,settings:{mode:"side-out",target:15,margin:2}},
     }};
-    await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:updated.revision,draft:{...updated.draft,divisions:[{...division,matchFormats:formats}]}}});
+    const deskPath="/api/event-studio";
+    const draft={...updated.draft,divisions:[{...division,matchFormats:formats}]};
+    const {data:{event:pending}}=await request(deskPath,{cookie:host.cookie,body:{action:"save",id:event.id,revision:updated.revision,draft}});
     await refresh();
     assert.deepEqual(run.draftMatchFormats,formats);
     assert.equal(run.state.matches.find(m=>m.id===second.id).bestOf,1);
+    const {data:{scoring}}=await request(deskPath,{cookie:host.cookie,body:{action:"save",id:event.id,revision:pending.revision,draft,scoringDivision:division.id}});
+    assert.equal(scoring.status,"applied");
+    await refresh();
+    assert.deepEqual(run.state.matches.find(m=>m.id===first.id),played);
+    assert.equal(run.state.matches.find(m=>m.id===second.id).bestOf,3);
+    assert.equal(run.state.matches.find(m=>m.id===second.id).gameRules.target,21);
     await verifyFlexibleScoringBrowser({base,host,event,stage:"series"});
     await refresh();
     assert.deepEqual(run.state.matches.find(m=>m.id===first.id),played);
-    assert.deepEqual(run.state.matches.find(m=>m.id===second.id).outcome,{kind:"series",games:[[15,8],[12,15],[15,9]]});
+    assert.deepEqual(run.state.matches.find(m=>m.id===second.id).outcome,{kind:"series",games:[[21,8],[12,21],[21,9]]});
     await act("lock-knockout",{confirmed:true,mode:"random"});
     await act("schedule",{stage:"knockout",start:"09:00",minutes:25,courts:["Court 1"]});
     for(const match of run.state.matches.filter(m=>m.stage==="knockout"&&m.round===1))

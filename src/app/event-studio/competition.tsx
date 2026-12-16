@@ -1,5 +1,5 @@
 import {gameRuleLabel} from "@/lib/events/starting-score";
-import {seriesLabel} from "@/lib/tournaments/round-robin";
+import {seriesLabel,type MatchFormats} from "@/lib/tournaments/round-robin";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { useState } from "react";
 import {
@@ -110,7 +110,7 @@ export function DivisionRuleSummary({division}:{division:Division}){
   </dl>;
 }
 
-export function DivisionRules({division:d,change}:{division:Division;change:(patch:Partial<Division>)=>void}){
+export function DivisionRules({division:d,change,saveScoring,scoringBusy=false}:{division:Division;change:(patch:Partial<Division>)=>void;saveScoring?:(formats:MatchFormats)=>void;scoringBusy?:boolean}){
   const stages=d.format==="pools"?["pool","knockout"] as const:d.format==="round-robin"?["pool"] as const:["knockout"] as const;
   return <section className="es-fields es-division-rules" aria-label="Division rules">
     <h3>Division rules</h3>
@@ -126,7 +126,7 @@ export function DivisionRules({division:d,change}:{division:Division;change:(pat
       (stage==="pool"?"Pools":"Knockout")+" · "+seriesLabel(d.matchFormats?.[stage]??1)+" · "+gameRuleLabel(d.matchFormats?.rules?.[stage]??{target:d.startingScore?.gameTo??11})
     ).join(" / ")}</small></summary>
       <MatchFormatSettings key={d.id+":"+d.format+":"+JSON.stringify(d.matchFormats)} current={d.matchFormats}
-        handicapTarget={d.startingScore?.gameTo} allowKnockoutRounds={d.format==="pools"||d.format==="single-elimination"} stages={stages} onSave={matchFormats=>change({matchFormats})}/>
+        handicapTarget={d.startingScore?.gameTo} allowKnockoutRounds={d.format==="pools"||d.format==="single-elimination"} stages={stages} busy={scoringBusy} onSave={saveScoring??(matchFormats=>change({matchFormats}))}/>
     </details>
     {(d.format==="round-robin"||d.format==="pools")&&<details className="es-group-editor-section"><summary>Pool standings and ties</summary>
       {d.format==="round-robin"&&<label>Rank by<select value={d.leagueScoring?"league":"wins"}
@@ -137,7 +137,7 @@ export function DivisionRules({division:d,change}:{division:Division;change:(pat
       {(d.format==="pools"||d.leagueScoring)&&<PoolScoringSettings scoring={d.leagueScoring??DEFAULT_POOL_SCORING}
         onChange={leagueScoring=>change({leagueScoring})} legacyRule="Point difference, then the recorded draw for a pool tie."/>}
     </details>}
-    <p>Publish the saved rules before locking the live roster.</p>
+    <p>{saveScoring?"Saving match rules applies them to upcoming matches when this division has a scoring desk. Started and scored matches keep their rules.":"The event draft holds these scoring rules."}</p>
   </section>;
 }
 
@@ -161,9 +161,9 @@ export function DivisionEntryRules({division:d,date,change}:{division:Division;d
 }
 
 export default function Competition({
-  draft, change, isPublic, preview, event, ready, workspace, updateSanction, refreshSanction, sanctionError, selectedDivision, onSelectDivision, openTeamFormat,
+  draft, change, isPublic, preview, event, ready, workspace, updateSanction, refreshSanction, sanctionError, selectedDivision, onSelectDivision, openTeamFormat, saveScoring, scoringBusy,
 }: {draft:EventDraft;change:Update;isPublic:boolean;preview:()=>void;event:EventRecord|null;ready:boolean;workspace:SanctionWorkspace|undefined;
-    updateSanction:(value:SanctionWorkspace)=>void;refreshSanction:()=>void;sanctionError:string;selectedDivision?:string;openTeamFormat?:(id:string)=>void;onSelectDivision?:(id:string)=>void}) {
+    updateSanction:(value:SanctionWorkspace)=>void;refreshSanction:()=>void;sanctionError:string;selectedDivision?:string;openTeamFormat?:(id:string)=>void;saveScoring?:(id:string,formats:MatchFormats)=>void;scoringBusy?:boolean;onSelectDivision?:(id:string)=>void}) {
   const [localEditor,setEditing]=useState<string|null>(null);
   const [closedDivision,setClosedDivision]=useState<string>();
   const editing=selectedDivision===undefined?localEditor:selectedDivision!==closedDivision?selectedDivision:null;
@@ -236,7 +236,7 @@ export default function Competition({
               {d.kind==="team"&&openTeamFormat?<div><p>Team competition format is managed in the team desk.</p><button type="button" className="es-secondary" onClick={()=>openTeamFormat(d.id)}>Manage team format</button></div>:<DivisionDrawFormat division={d} standalone={!!event&&isManagedPilotEvent(event.id)} onChange={format=>update(d,divisionFormatPatch(d,format))}/>}
               <label>Capacity ({meta.units})<input type="number" inputMode="numeric" min={2} max={MAX_DIVISION_CAPACITY} step={1} value={d.capacity??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{capacity:Number.isSafeInteger(n)&&n>=0?n:null});}}/></label>
             </div>
-            {d.kind!=="team"&&<DivisionRules division={d} change={patch=>update(d,patch)}/>}
+            {d.kind!=="team"&&<DivisionRules division={d} scoringBusy={scoringBusy} saveScoring={saveScoring?formats=>saveScoring(d.id,formats):undefined} change={patch=>update(d,patch)}/>}
             {d.kind!=="team"&&<label>Minimum age <small>Optional · measured on the event date</small>
               <input type="number" inputMode="numeric" min={1} max={120} step={1} value={d.minimumAge??""} onChange={e=>{
                 const n=e.target.valueAsNumber;if(e.target.value===""||validMinimumAge(n))update(d,{minimumAge:e.target.value===""?undefined:n});

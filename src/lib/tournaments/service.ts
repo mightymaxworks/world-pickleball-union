@@ -228,7 +228,7 @@ export async function placeEventMatch(account:string,event:string,command:Record
 
 export async function runWorkspace(account:string,event:string,division:string,entrantKind:EntrantKind="doubles",standalone=false) {
   const scoped=runScope(entrantKind,standalone);
-  const [row]=await queryD1(`SELECT r.division_name,r.closes_at,r.event_date,r.time_zone,${activeOffers} AS offers,
+  const [row]=await queryD1(`SELECT r.division_name,r.closes_at,r.event_date,r.time_zone,e.revision AS event_revision,${activeOffers} AS offers,
     EXISTS(SELECT 1 FROM wpu_event_registration peer WHERE peer.event_id=r.event_id AND peer.closes_at=0) AS has_organiser_roster,
     json_array_length(e.published_json,\'$.programme.divisions\') AS event_division_count,e.slug,x.revision,x.state_json,x.public_revision,x.public_json, r.division_json,(SELECT d.value FROM json_each(e.published_json,'$.programme.divisions') d
       WHERE json_extract(d.value,'$.id')=r.division_id LIMIT 1) AS published_division,
@@ -242,6 +242,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
   if(entrantKind==="singles")state.entrantKind="singles";
   const poolFormatEnabled=row.pools_format===1;
   const rules=JSON.parse(String(row.division_json));
+  const draftMatchFormats=row.draft_match_formats?parseMatchFormats(JSON.parse(String(row.draft_match_formats))):undefined;
   if(!state.pairs.length){
     const publishedRules=row.published_division?JSON.parse(String(row.published_division)):rules;
     if(poolFormatEnabled){
@@ -251,7 +252,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
     if(isManagedPilotEvent(event)&&usesStartingScoreRules(rules.startingScore)&&liveStartingScores(rules.startingScore))
       state.startingScore=rules.startingScore;
     state.scoring=parseLeagueScoring(rules.leagueScoring)??undefined;
-    if(!state.matchFormatsOverride)state.matchFormats=parseMatchFormats(publishedRules.matchFormats)??state.matchFormats;
+    if(!state.matchFormatsOverride)state.matchFormats=draftMatchFormats??parseMatchFormats(publishedRules.matchFormats)??state.matchFormats;
     state.matchFormats??={pool:1,knockout:1};
   }
   const maxPairs=standalone?MAX_KNOCKOUT_ENTRANTS:poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,
@@ -300,7 +301,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
     venueMatchMinutes:venue?.rules.find(rule=>rule.division===division)?.minutes??venue?.timing?.minutes,
     entrantKind,...(standalone&&isStandaloneFormat(rules.format)?{format:rules.format}:{}),publicFinal,eventDivisionCount:Number(row.event_division_count),poolFormat:poolFormatEnabled,maxPairs,minPairs,divisionId:division,name:String(row.division_name),eventDate:String(row.event_date),timezone:String(row.time_zone),slug:String(row.slug),
     closesAt:Number(row.closes_at),registrationClosed:Number(row.closes_at)<=Math.floor(Date.now()/1000),activeOffers:row.offers===1,
-    draftMatchFormats:row.draft_match_formats?parseMatchFormats(JSON.parse(String(row.draft_match_formats))):undefined,
+    draftMatchFormats,eventRevision:Number(row.event_revision),
     revision:Number(row.revision??0),publishedRevision:row.public_revision==null?null:Number(row.public_revision),state,
     ...(roundPoints?{roundPoints}:{}),externalRoster:isExternal,hasOrganiserRoster:row.has_organiser_roster===1,candidates:isExternal?(external[0]?.entries??[]).map(e=>({id:e.id,label:e.label,externalPlayers:e.players.map(p=>p.key),
       ...(state.startingScore?{pairKind:pairKind(e.players[0]?.details?.gender,e.players[1]?.details?.gender)}:{})})):confirmed.flatMap(p=>{
@@ -699,6 +700,9 @@ export async function changeRun(account:string,event:string,division:string,comm
   if(command.revision!==run.revision)return fail(409,"This division changed. Reload before saving.");
   const officialMatch=officialActor?run.state.matches.find(m=>m.id===command.match&&m.official?.account===officialActor&&m.official.assignedBy===account):undefined;
   if(officialActor&&!officialMatch)return fail(404,"This match is not assigned to you.");
+  const scoringEventRevision=command.action==="set-match-formats"?command.eventRevision:undefined;
+  if(scoringEventRevision!==undefined&&scoringEventRevision!==run.eventRevision)
+    return fail(409,"Scoring settings changed in Prepare. Reload and review the latest rules.");
   const actor=officialActor??account;
   let state=run.state;
   const nextRevision=run.revision+1;
@@ -1122,6 +1126,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(issue)return fail(422,issue);
   }
   const activeOfficial=officialActor?"AND EXISTS(SELECT 1 FROM wpu_accounts official JOIN wpu_auth_emails email ON email.account_id=official.id AND email.verified_at IS NOT NULL WHERE official.id=? AND official.status='active')":"";
+  const currentScoringDraft=scoringEventRevision!==undefined?"AND e.revision=?":"";
   const currentTeams=teamGuard!==null?`AND ${teamCourtRevisionGuard("e.id")}=?`:"";
   const currentPlan=planGuard?`AND e.revision=? AND coalesce((SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=e.id),0)=?
     ${planGuard.single?`AND json_array_length(e.published_json,'$.programme.divisions')=1 AND
@@ -1139,7 +1144,7 @@ export async function changeRun(account:string,event:string,division:string,comm
        AND t.status='confirmed' AND ${entryShape(entrantKind)} AND t.id IN (SELECT value FROM json_each(?))`;
   const rows=await queryD1(`INSERT INTO wpu_tournament_runs(event_id,division_id,revision,state_json,public_json,public_revision,actor_account_id,action,detail_json)
     SELECT r.event_id,r.division_id,?,?,?,?,?,?,? ${fromRegistration}
-    WHERE ${scoped} AND r.division_id=? ${currentPlan} ${currentPeers} ${currentTeams} ${activeOfficial} AND
+    WHERE ${scoped} AND r.division_id=? ${currentPlan} ${currentPeers} ${currentTeams} ${activeOfficial} ${currentScoringDraft} AND
       (? IS NULL OR (r.closes_at<=unixepoch() AND NOT ${activeOffers} AND
         (${lockedEntries})=?
         ${run.externalRoster?"AND (? IS NULL OR (SELECT receipt FROM wpu_event_external_rosters WHERE event_id=r.event_id AND division_id=r.division_id)=?)":""}))
@@ -1148,7 +1153,7 @@ export async function changeRun(account:string,event:string,division:string,comm
       public_revision=coalesce(excluded.public_revision,wpu_tournament_runs.public_revision),
       actor_account_id=excluded.actor_account_id,action=excluded.action,detail_json=excluded.detail_json
     WHERE wpu_tournament_runs.revision=? RETURNING revision`,
-    [nextRevision,JSON.stringify(state),publish,publish?nextRevision:null,actor,action,JSON.stringify(detail),event,account,division,...(planGuard?[planGuard.event,planGuard.schedule]:[]),...(peerGuard!==null?[peerGuard]:[]),...(teamGuard!==null?[teamGuard]:[]),...(officialActor?[officialActor]:[]),
+    [nextRevision,JSON.stringify(state),publish,publish?nextRevision:null,actor,action,JSON.stringify(detail),event,account,division,...(planGuard?[planGuard.event,planGuard.schedule]:[]),...(peerGuard!==null?[peerGuard]:[]),...(teamGuard!==null?[teamGuard]:[]),...(officialActor?[officialActor]:[]),...(typeof scoringEventRevision==="number"?[scoringEventRevision]:[]),
       lockIds?1:null,JSON.stringify(lockIds??[]),lockIds?.length??0,...(run.externalRoster?[externalReceipt?.receipt??null,externalReceipt?.receipt??null]:[]),run.revision]);
   if(!rows.length)return fail(409,"The roster or workspace changed. Reload before saving.");
   return {ok:true as const,run:await runWorkspace(account,event,division,entrantKind,standalone)};
