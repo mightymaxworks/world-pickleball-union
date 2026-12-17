@@ -22,6 +22,13 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     await page.getByRole("region",{name:"Teams and check-in"}).waitFor({state:"detached"});
     await division.selectOption(team.id);
     await page.getByRole("button",{name:"Event day",exact:true}).click();
+    await view.selectOption("home");
+    const teamDesk=page.getByRole("region",{name:"Private team tournament desk"});
+    await teamDesk.getByRole("button",{name:"Open "+teams.join(" vs "),exact:true}).click();
+    await teamDesk.getByRole("heading",{name:teams.join(" vs "),exact:true}).waitFor();
+    assert.equal(await view.inputValue(),"home","The organiser can open a team tie without leaving Overview");
+    assert.ok(await teamDesk.getByRole("button",{name:"Start match",exact:true}).count()>0);
+    await teamDesk.getByRole("button",{name:"Back to team ties",exact:true}).click();
     await view.selectOption("draw");
     await page.getByRole("region",{name:"Private team tournament desk"}).waitFor();
     assert.equal(await division.inputValue(),team.id);
