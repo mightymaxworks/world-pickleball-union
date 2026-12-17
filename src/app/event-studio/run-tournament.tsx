@@ -963,7 +963,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
         if(team){onOpenTeamMatch?.(division,team.fixture,team.match);return;}
         if(beforePlay){setFromCourt({division,match,direct:false});onSelectDivision?.(division);onView?.("matches");return;}
         setLoaded(undefined);setError("");setMessage("");setFromCourt({division,match,direct:true});
-      }} canSeed={harbourTools&&published!=null} event={id} reload={reload+boardRefresh} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(sharedTimeline)onView?.(divisions?.find(d=>d.id===division)?.format?"knockout":"pools");else onAllCourts?.(false);}}/>}
+      }} canSeed={harbourTools&&published!=null} event={id} reload={reload+boardRefresh+teamRefresh} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(sharedTimeline)onView?.(divisions?.find(d=>d.id===division)?.format?"knockout":"pools");else onAllCourts?.(false);}}/>}
     {courtPanelOpen&&!run&&<WorkspacePanel title="Open match" onClose={()=>setFromCourt(undefined)}>{error?<><p role="alert">{error}</p><button type="button" className="es-secondary" onClick={()=>{setError("");setReload(n=>n+1);}}>Try again</button></>:<p role="status">Loading match…</p>}</WorkspacePanel>}
     {(!(active&&connected&&view==="courts"&&id&&(sharedTimeline||allCourts&&hasSharedBoard))||courtPanelOpen)&&run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
       <WorkspaceNext title="Check-in complete" detail={run.state.pairs.length+(kind==="singles"?" players":" pairs")+" are locked in this division."}
@@ -1074,7 +1074,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
     onDelay={match=>{setNotice("");setSuggestedDelay(15);setDelay(match);}}
     onEstimate={match=>{setEstimateError("");setEstimateMinutes("10");setEstimate(match);}}
     onOpenMatch={openMatch?match=>openMatch(match.division,match.match,match.team):undefined}/>:<section className="es-run-card" aria-label="All division courts">
-    <h2>{onVenue?"Court board":"All division courts"}</h2><p>{onVenue?"Assign ready matches across the event’s shared courts.":integrated?"Teams, singles and doubles share this timeline. Open a division to start or score a match.":"Assign and move matches across divisions and event days. Open a division to start or score a match."}</p>
+    <h2>{onVenue?"Court board":"All division courts"}</h2><p>{onVenue?"Assign ready matches across the event’s shared courts.":integrated?"Teams, singles and doubles share this timeline. Open a match to start, score or review it here.":"Assign and move matches across divisions and event days. Open a division to start or score a match."}</p>
     {notice&&<p className="es-message" role="status">{notice}</p>}
     {error?<p className="es-error" role="alert">{error}</p>:!board?<p role="status">Loading court bookings…</p>:<>
       {canSeed&&!board.matches.length&&<div className="es-fields">
@@ -1158,8 +1158,8 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
           {openMatch&&!s.team&&s.ready&&<button className="es-secondary" type="button" onClick={()=>openMatch(s.division,s.match)}>
             {s.deskNote==="Score awaiting verification"?"Verify score":"Open match"}
           </button>}
-          {openMatch&&s.team&&coPilot&&s.state!=="Finished"?<button className="es-secondary" type="button" onClick={()=>openMatch(s.division,s.match,s.team)}>Open match</button>:
-            <button className="es-secondary" type="button" onClick={()=>openDivision(s.division)}>Open division</button>}
+          {openMatch&&s.team&&(integrated||coPilot&&s.state!=="Finished")&&<button className="es-secondary" type="button" onClick={()=>openMatch(s.division,s.match,s.team)}>{s.state==="Finished"?"Review match":"Open match"}</button>}
+          <button className="es-secondary" type="button" onClick={()=>openDivision(s.division)}>Open division</button>
         </>}]:[])}/>}
       {(!coPilot||showTimeline)&&unassigned.length>0&&<details><summary>{unassigned.length} matches need a court</summary><ul className="es-run-matches">
         {unassigned.map(s=><li key={s.id}><div><strong>{s.title}</strong><p>{s.divisionName}</p></div>
