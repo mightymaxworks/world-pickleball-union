@@ -324,6 +324,15 @@ try{
  await playerMatch.getByRole("heading",{name:"Next match"}).waitFor();
  await playerPage.close();
  await view("Overview","home");
+ const matchCard=page.locator(".es-result-matches > li").filter({has:page.getByRole("button",{name:"Change court",exact:true})}).first();
+ await matchCard.getByRole("button",{name:"Change court",exact:true}).click();
+ const moveDesk=page.getByRole("dialog",{name:"Move match",exact:true});
+ await moveDesk.getByRole("button",{name:"Check court change",exact:true}).waitFor();
+ await moveDesk.getByRole("button",{name:"Score",exact:true}).click();
+ const sameDesk=page.getByRole("dialog",{name:"Enter score",exact:true});
+ await sameDesk.getByRole("button",{name:"Change court",exact:true}).waitFor();
+ await sameDesk.getByRole("button",{name:"Close",exact:true}).click();
+ assert.equal(await page.getByRole("dialog").count(),0,"One match panel closes without changing page");
  const scoreNext=async n=>{
    for(let i=0;i<n;i++){
      const score=page.getByRole("button",{name:"Enter score",exact:true}).first();
@@ -400,10 +409,16 @@ try{
  await page.getByText("Court times saved. The match list is up to date.",{exact:true}).waitFor();
  await view("Overview","home");
  await scoreNext(5);
- await button("Open Results").click();
+ // Final scores and explicit publication must stay on the same Event Day view.
+ const finishView=()=>width>640?nav.locator("[aria-current=page]").innerText():page.getByLabel("View",{exact:true}).inputValue();
+ const beforeFinishView=await finishView();
+ await page.getByRole("heading",{name:"Review final results",exact:true}).waitFor();
+ const publish=button("Publish verified results");
+ assert.equal(await publish.isEnabled(),false,"Publication needs explicit verification");
  await page.getByRole("checkbox",{name:/checked the match outcomes/}).check();
- await button("Publish verified results").click();
+ await publish.click();
  await page.getByRole("link",{name:"View public results"}).waitFor();
+ assert.equal(await finishView(),beforeFinishView,"No trip to Results is required");
  await view("Draw","draw");
  const ladder=page.getByRole("region",{name:"Knockout ladder"});
  await ladder.getByRole("button",{name:"Final",exact:true}).click();
@@ -433,3 +448,4 @@ try{
  console.log("Solo roles, private previews, confirmed live court changes, tournament UI, corrections and Passport discovery passed at",width);
 }catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(-5500)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}
+
