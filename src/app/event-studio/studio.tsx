@@ -699,7 +699,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     view={workspaceView} rehearsalNeedsSetup={rehearsalNeedsSetup} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
     publication={{label:status,href:isPublic?"/events/"+current.slug:undefined}}
     milestones={summary} showNewton={!teamPractice}
-    guided={guided} guidedJourney={managedPilot} scheduleNavigation={scheduleWorkspace}
+    guided={guided} guidedJourney={managedPilot} scheduleNavigation={scheduleWorkspace} venueSetupOpen={scheduleOpen&&scheduleStep==="venue"}
     guide={showGuide&&!scheduleOpen&&!(realSchedule&&isPublic&&workspaceView==="home"&&mode!=="rehearse"&&(!liveProgress||(liveProgress.unscheduled??liveProgress.matches-liveProgress.scheduled)>0))?workspaceGuide({
       mode,view:workspaceView,hasDivisions:!!draft.divisions.length,published:isPublic,practiceReady:!rehearsalNeedsSetup,practice:practiceProgress,live:liveProgress,
     }):undefined}
@@ -719,7 +719,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       }
       if(target.mode==="rehearse"&&scheduleDirty&&!liveCourtCopy){chooseMode("rehearse");return;}
       if(target.mode&&target.mode!==mode)chooseMode(target.mode);
-      chooseView(target.view);
+      if(scheduleWorkspace&&target.view==="courts"&&(target.mode??mode)!=="rehearse")openCourtBoard();
+      else chooseView(target.view);
       requestAnimationFrame(()=>document.querySelector<HTMLElement>(".es-connected-guide h2, .es-event-progress [aria-current=page], .es-connected-mobile-view select")?.focus({preventScroll:true}));
     }}
     saveStatus={guided?(draftSaveError?"Draft not saved":!cleanDraft?"Draft needs attention":savingDraft?"Saving draft…":dirty?"Draft changes pending":scheduleDirty?"Court plan changes pending":mode==="prepare"?"Draft saved":undefined):undefined}

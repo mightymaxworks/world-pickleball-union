@@ -1,3 +1,4 @@
+import { matchReference } from "./match-reference.ts";
 import { changeTeamOfficialFixture, teamOfficialFixtures, teamOfficialKey } from "../team-events/team-official-service.ts";
 import { isManagedPilotEvent } from "../events/tournament-test-event.ts";
 import { approvedHostEvent } from "../events/host-onboarding.ts";
@@ -18,7 +19,7 @@ const matchKey=/^[a-zA-Z0-9_-]{1,80}$/;
 const requestKey=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 async function assignments(account:string, target?:{event:string;division:string;match:string}){
-  const rows=await queryD1(`SELECT e.id AS event,x.division_id,x.revision,x.state_json,
+  const rows=await queryD1(`SELECT e.id AS event,e.slug,x.division_id,x.revision,x.state_json,
     json_extract(m.value,'$.id') AS match_id,r.event_date,r.time_zone,r.division_name,
     json_extract(e.published_json,'$.programme.title') AS title
     FROM wpu_tournament_runs x JOIN wpu_studio_events e ON e.id=x.event_id
@@ -36,7 +37,7 @@ async function assignments(account:string, target?:{event:string;division:string
     const match=state.matches.find(m=>m.id===row.match_id);
     if(!match?.court||!match.time||!match.official||!state.pairs[match.a]||!state.pairs[match.b])return [];
     return [{event:String(row.event),division:String(row.division_id),revision:Number(row.revision),
-      title:String(row.title),day:match.date??String(row.event_date),timezone:String(row.time_zone),divisionName:String(row.division_name),
+      title:String(row.title),slug:String(row.slug),day:match.date??String(row.event_date),timezone:String(row.time_zone),divisionName:String(row.division_name),
       state,match}];
   });
 }
@@ -46,7 +47,7 @@ function serialise(row:Assignment){
   const {match,state,event,division,revision,title,day,timezone,divisionName}=row;
   const status:"verified"|"reported"|"court-free"|"playing"|"upcoming"=match.outcome?"verified":match.officialReport?"reported":match.finishedAt?"court-free":match.startedAt?"playing":"upcoming";
   const board=match.rally&&rallyPilotEnabled(event)?replayRallies({doubles:state.entrantKind!=="singles",bestOf:gameFormat(row),rules:match.gameRules},match.rally.events.map(x=>x.value)):null;
-  return {event,division,revision,title,day,timezone,divisionName,id:match.id,
+  return {event,division,revision,title,day,timezone,divisionName,id:match.id,matchCode:matchReference(row.slug,division,match.id),
     gameRules:match.gameRules,pointScoring:rallyPilotEnabled(event),doubles:state.entrantKind!=="singles",
     rally:board&&match.rally?{board,revision:match.rally.revision,held:!!match.rally.device,canUndo:board.canUndo}:undefined,
     names:[state.pairs[match.a].label,state.pairs[match.b].label] as [string,string],court:match.court!,time:match.time!,

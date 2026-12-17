@@ -3,6 +3,7 @@ import {poolPointsRule} from "@/lib/tournaments/league";
 import { publicTeamResult } from "@/lib/team-events/public-results-service";
 import { stageLabels,teamFormats } from "@/lib/team-events/tournament";
 import { gameRuleLabel } from "@/lib/events/starting-score";
+import { matchReference } from "@/lib/tournaments/match-reference";
 import { outcomeText, outcomeWinner } from "@/lib/tournaments/round-robin";
 import DrawLadder from "../../../../event-studio/draw-ladder";
 import { buildMatchLadder } from "../../../../event-studio/match-ladder";
@@ -44,7 +45,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
       <section className="es-run-card"><h2>Team ties</h2>
         {team.result.ties.map(tie=><details key={tie.id}><summary>{stageLabels[tie.stage]} · {tie.teams.join(" vs ")} · {tie.wins.a}–{tie.wins.b}</summary>
           <p>Winner · {tie.teams[tie.winner==="a"?0:1]}</p>
-          <ul>{tie.matches.map(m=><li key={m.id}>{m.label} · {outcomeText(m.outcome)} · {tie.teams[outcomeWinner(m.outcome)==="a"?0:1]}</li>)}</ul>
+          <ul>{tie.matches.map(m=><li key={m.id}>{m.label} · {matchReference(slug,division,tie.id+"/"+m.id)} · {outcomeText(m.outcome)} · {tie.teams[outcomeWinner(m.outcome)==="a"?0:1]}</li>)}</ul>
           {tie.decider&&<p>Deciding game · {outcomeText(tie.decider)}</p>}
         </details>)}
       </section>
@@ -68,6 +69,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
       </details>:!bracket&&<RunStandings rows={standings} pairs={pairs} scoring={scoring}/>}
       <section className="es-run-card"><h2>Match outcomes</h2><ul className="es-run-matches">{matches.map(m=><li key={m.id}>
         <p className="es-kicker">{m.placement?"Third-place playoff":m.bracketPhase?m.bracketPhase+" · Match "+m.bracketNumber:(m.stage==="knockout"?"Knockout · ":m.pool===undefined?"":(pools?.[m.pool]?.name??"Pool")+" · ")+"Round "+m.round}{m.court?" · "+(m.date?displayDate(m.date)+" · ":"")+m.court:""}</p>
+        <p>{matchReference(slug,division,m.id)}</p>
         <strong><PlayerLabel name={pairs[m.a]}/> <span className="es-run-versus">vs</span> <PlayerLabel name={pairs[m.b]}/></strong>
         {m.gameRules&&<p>{gameRuleLabel(m.gameRules)}{m.gameRules.start.some(Boolean)?" · Starts "+m.gameRules.start.join("–"):""}</p>}
         {m.outcome&&<MatchWinner name={pairs[m[outcomeWinner(m.outcome)]]} detail={outcomeText(m.outcome)}/>}

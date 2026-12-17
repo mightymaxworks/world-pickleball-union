@@ -1,3 +1,4 @@
+import { matchReference } from "../tournaments/match-reference.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { pilotEventSQL } from "../events/tournament-test-event.ts";
 import { timeText } from "../scheduling/planner.ts";
@@ -13,7 +14,7 @@ import { teamRallyConfig } from "./team-officiating.ts";
 export const teamOfficialKey=(id:string)=>id.startsWith("team-line-");
 
 async function assignments(account:string,target?:{event:string;division:string;match:string}){
-  const rows=await queryD1(`SELECT e.id AS event, s.revision,s.state_json,
+  const rows=await queryD1(`SELECT e.id AS event,e.slug,s.revision,s.state_json,
     json_extract(e.published_json,'$.programme.title') AS title,json_extract(e.published_json,'$.programme.timezone') AS timezone,
     json_extract(d.value,'$.id') AS division,json_extract(d.value,'$.name') AS division_name,
     json_extract(f.value,'$.id') AS fixture, line.key AS slot,a.person_id
@@ -49,7 +50,7 @@ async function assignments(account:string,target?:{event:string;division:string;
     const outcome=state.scores[slot.id], finishedAt=state.finishedAt?.[slot.id];
     const match:OfficialFixture={event,division:String(row.division),title:String(row.title),revision:Number(row.revision),
       divisionName:String(row.division_name)+" · "+slotName(slot),id:"team-line-"+fixture.id+"_"+slot.id,day:booking.date,
-      timezone:String(row.timezone),court:booking.court,time:timeText(booking.start),names,
+      matchCode:matchReference(String(row.slug),String(row.division),booking.id),timezone:String(row.timezone),court:booking.court,time:timeText(booking.start),names,
       status:outcome?"verified":line.report?"reported":finishedAt?"court-free":state.started.includes(slot.id)?"playing":"upcoming",
       pointScoring:true,gameRules:config.rules,format:config.bestOf,doubles:config.doubles,outcome,finishedAt,startedAt:undefined,
       rally:board&&log?{board,revision:log.revision,held:!!log.device,canUndo:board.canUndo}:undefined,

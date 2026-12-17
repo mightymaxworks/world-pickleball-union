@@ -195,7 +195,9 @@ export async function verifyImportedScheduleBrowser({base,organiser,event}){
     await page.getByRole("heading",{name:"Venue & courts",exact:true}).waitFor();
     await page.getByRole("button",{name:"Back to court board",exact:true}).click();
     await page.getByRole("region",{name:"All division courts"}).waitFor();
-    await page.getByLabel("View",{exact:true}).selectOption("home");
+    await board.getByText("More",{exact:true}).click();
+    await board.getByRole("button",{name:"Venue setup",exact:true}).click();
+    assert.equal(await page.getByLabel("View",{exact:true}).inputValue(),"venue-setup");
     await page.getByLabel("View",{exact:true}).selectOption("courts");
     await board.getByRole("heading",{name:"Court board",exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
