@@ -1,0 +1,56 @@
+name: Podium phone and desktop visual acceptance
+on:
+  pull_request:
+    paths:
+      - 'src/app/event-studio/**'
+      - 'src/app/events/**'
+      - 'src/lib/tournaments/**'
+      - 'src/lib/team-events/**'
+      - 'tests/solo-tournament-browser.mjs'
+      - '.github/workflows/wpu-podium-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: podium-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  podium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [390, 1440]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Complete isolated role and podium journey
+        env:
+          WPU_QA_SHARE_AI: '1'
+          WPU_QA_PODIUM_EVIDENCE: test-artifacts/podium
+        run: |
+          set -euo pipefail
+          node scripts/wpu-solo-tournament.mjs > /tmp/podium-solo.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/podium-solo.log' EXIT
+          for i in $(seq 1 45); do
+            if curl -fsS http://localhost:3100/_solo >/dev/null; then break; fi
+            kill -0 "$pid"
+            sleep 1
+          done
+          node tests/solo-tournament-browser.mjs ${{ matrix.width }}
+      - name: Save synthetic podium screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: podium-${{ matrix.width }}
+          path: test-artifacts/podium
+          if-no-files-found: warn
+          retention-days: 14
