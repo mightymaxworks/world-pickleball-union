@@ -11,7 +11,7 @@ export const kinds = {
 
 export type ActivityKind = keyof typeof kinds;
 export type Activity = { id: string; kind: ActivityKind; title: string; time: string; location: string; description: string };
-export type EventDraft = { title: string; date: string; timezone: string; venue: string; description: string; showPublicTeamNames?:boolean; community?: CommunitySetup; activities: Activity[]; divisions: Division[] };
+export type EventDraft = { title: string; date: string; timezone: string; venue: string; venueId?:string; venueCourtIds?:string[]; description: string; showPublicTeamNames?:boolean; community?: CommunitySetup; activities: Activity[]; divisions: Division[] };
 export type Organisation = { id: string; name: string };
 export type EventRecord = {
   id: string; organisation: Organisation; slug: string; revision: number; publishedRevision: number | null;
@@ -39,6 +39,10 @@ export function parseDraft(input: unknown): EventDraft | null {
   if ([title,date,venue,description].includes(null) || !timezone || !/^[a-zA-Z][a-zA-Z0-9_+/-]*$/.test(timezone)) return null;
   try { new Intl.DateTimeFormat("en", { timeZone: timezone }); } catch { return null; }
   if (date && !isCalendarDate(date)) return null;
+  const venueId=input.venueId,venueCourtIds=input.venueCourtIds;
+  if(venueId!==undefined&&(!isEventId(venueId)||!venue||!Array.isArray(venueCourtIds)||venueCourtIds.length>16||
+    !venueCourtIds.every(isEventId)||new Set(venueCourtIds).size!==venueCourtIds.length))return null;
+  if(venueId===undefined&&venueCourtIds!==undefined)return null;
   if (!Array.isArray(input.activities) || input.activities.length > MAX_ACTIVITIES) return null;
   const activities: Activity[] = [], ids = new Set<string>();
   for (const item of input.activities) {
@@ -52,7 +56,7 @@ export function parseDraft(input: unknown): EventDraft | null {
   const divisions=parseDivisions(input.divisions,isEventId);
   const community=input.community===undefined?undefined:parseCommunitySetup(input.community);
   if(community===null||community&&divisions?.length)return null;
-  return divisions ? {title:title!,date:date!,timezone,venue:venue!,description:description!,...(community?{community}:{}),...(input.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}),activities,divisions} : null;
+  return divisions ? {title:title!,date:date!,timezone,venue:venue!,...(typeof venueId==="string"?{venueId,venueCourtIds:venueCourtIds as string[]}:{}),description:description!,...(community?{community}:{}),...(input.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}),activities,divisions} : null;
 }
 
 export function publishIssues(draft: EventDraft) {
