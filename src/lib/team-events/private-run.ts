@@ -5,7 +5,7 @@ import { readGroupEdit, sameGroups } from "../tournaments/group-edits.ts";
 import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
 import { assignCourts, lineupIssues, lockLineups, manshiRules, newFixture, parseTeamRules, recordDecider, saveScore, seats, shiftFixtureCourts, startMatch, submitLineup, substitute, suggestLineup,
   verifyFixture, type FixtureState, type Lineup, type Player, type Rules, type Team } from "./fixture.ts";
-import { advanceTournament, canSwapTeamOpening, swapTeamOpening, teamOpeningPositions, competitionPools, currentStage, defaultTeamFormat, defaultTeamNames, defaultTeamPoolCount, isTeamFormat, knockoutBracket, MAX_TEAM_FIELD, newSeededTournament, reviseTeamGroups, standings, teamFieldIssue, teamGroupCounts, teamGroupScoresLocked, tournamentWinner, type TeamPoolCount,
+import { advanceTournament, canSwapTeamOpening, swapTeamOpening, teamOpeningPositions, competitionPools, currentStage, fixtureWinner, defaultTeamFormat, defaultTeamNames, defaultTeamPoolCount, isTeamFormat, knockoutBracket, MAX_TEAM_FIELD, newSeededTournament, reviseTeamGroups, standings, teamFieldIssue, teamGroupCounts, teamGroupScoresLocked, teamThirdPlaceAvailable, tournamentWinner, type TeamPoolCount,
   type TeamFormat, type Tournament, type TournamentFixture } from "./tournament.ts";
 
 const labels=["Manshi","Summit","River","Hive","Metro","Horizon"] as const;
@@ -14,7 +14,7 @@ type Swap={side:Team;match:string;out:number;in:number;reason:string;status:"pen
 type Registration={name:string;members:Member[];captain?:string;checkedIn:boolean;inviteDigest?:string};
 type Stream={url:string;provider:string};
 type Correction={fixture:string;slot:string;score:Outcome;reason:string;changesDraw:boolean;previousDraw:string[];proposedDraw:string[];blocked:boolean};
-export type PrivateRun={version:1;eventDate:string;rules?:Rules;format?:TeamFormat;poolCount?:TeamPoolCount;scoring?:LeagueScoring;seedOrder?:string[];registration:Registration[];tournament?:Tournament;
+export type PrivateRun={version:1;eventDate:string;rules?:Rules;format?:TeamFormat;poolCount?:TeamPoolCount;thirdPlace?:true;scoring?:LeagueScoring;seedOrder?:string[];registration:Registration[];tournament?:Tournament;
   streams:Record<string,Stream>;publicTeamResult?:TeamResultEdition;teamCorrections?:TeamCorrection[];lineupDeadlines?:Record<string,string>;substitutions?:Record<string,Swap[]>;pending?:Correction;lastCorrection?:{reason:string;decision:"accepted"|"dismissed";note?:string}};
 export type Command=Record<string,unknown>;
 export type RosterPlayer={person:string;name:string;birthDate:string;gender:"men"|"women";manual?:true};
@@ -27,12 +27,18 @@ function check(value:unknown,status:number,message:string):asserts value{
   if(!value)throw new RunError(status,message);
 }
 const text=(v:unknown,limit=240)=>typeof v==="string"&&v.trim()&&v.trim().length<=limit?v.trim():undefined;
-export function createPrivateRun(eventDate:string,rules=manshiRules(),format:TeamFormat=defaultTeamFormat,names?:string[],poolCount?:unknown,poolScoring?:unknown):PrivateRun{
+export function createPrivateRun(eventDate:string,rules=manshiRules(),format:TeamFormat=defaultTeamFormat,names?:string[],poolCount?:unknown,poolScoring?:unknown,thirdPlace?:unknown):PrivateRun{
   const field=names??labels;
   const count=readTeamPoolCount(poolCount,format,field.length);
   const scoring=readPoolScoring(poolScoring,format);
-  return {version:1,eventDate,rules,format,seedOrder:names,...(scoring?{scoring}:{}),...(count!==defaultTeamPoolCount(format)?{poolCount:count}:{}),streams:{},
+  const placement=readThirdPlace(thirdPlace,format,field.length);
+  return {version:1,eventDate,rules,format,seedOrder:names,...(placement?{thirdPlace:true as const}:{}),...(scoring?{scoring}:{}),...(count!==defaultTeamPoolCount(format)?{poolCount:count}:{}),streams:{},
     registration:field.map(name=>({name,members:[],checkedIn:false}))};
+}
+function readThirdPlace(value:unknown,format:TeamFormat,teams:number){
+  check(value===undefined||typeof value==="boolean",422,"Choose whether to play a third-place playoff.");
+  check(value!==true||teamThirdPlaceAvailable(format,teams),422,"A third-place playoff needs a knockout draw with at least four teams.");
+  return value===true;
 }
 function readPoolScoring(value:unknown,format:TeamFormat){
   if(value===undefined)return undefined;
@@ -201,6 +207,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     const names=readTeamField(cmd.teamNames??seedOrder(s),format);
     const count=readTeamPoolCount(cmd.poolCount===undefined&&format===s.format?s.poolCount:cmd.poolCount,format,names.length);
     const scoring=readPoolScoring(cmd.poolScoring===undefined&&format!=="single-elimination"?s.scoring:cmd.poolScoring,format);
+    const placement=readThirdPlace(cmd.thirdPlace===undefined&&format===s.format?s.thirdPlace:cmd.thirdPlace,format,names.length);
     check(!s.registration.some(t=>t.members.length&&!names.includes(t.name)),409,"A team with registered players can’t be renamed or removed. Keep that team and change its seed instead.");
     s.registration=names.map(name=>s.registration.find(t=>t.name===name)??{name,members:[],checkedIn:false});
     s.seedOrder=names;
@@ -208,6 +215,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     check(Object.keys(s.streams).every(key=>Number(key)<=next.courtCount),422,"Remove the stream from any courts you no longer want to use.");
     if(format!==(s.format??defaultTeamFormat)||JSON.stringify(next)!==JSON.stringify(parseTeamRules(rules)))for(const team of s.registration)team.checkedIn=false;
     s.rules=next;s.format=format;
+    if(placement)s.thirdPlace=true;else delete s.thirdPlace;
     if(scoring)s.scoring=scoring;else delete s.scoring;
     if(count!==defaultTeamPoolCount(format))s.poolCount=count;else delete s.poolCount;
     return s;
@@ -251,7 +259,7 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
       for(const team of s.registration){
         const issue=starterIssue(rules,team);check(!issue,422,issue??"Check the starting lineup.");
       }
-      s.tournament=newSeededTournament(participants,rules,s.format??defaultTeamFormat,s.poolCount,s.scoring);
+      s.tournament=newSeededTournament(participants,rules,s.format??defaultTeamFormat,s.poolCount,s.scoring,!!s.thirdPlace);
       for(const entry of s.registration)delete entry.inviteDigest;
       return s;
     }
@@ -488,7 +496,7 @@ export function privateView(s:PrivateRun,actor:Actor){
   const t=s.tournament;
   const format=t?.format??s.format??defaultTeamFormat;
   return {
-    eventDate:s.eventDate,format,poolCount:s.poolCount??defaultTeamPoolCount(format),groupsLocked:t?teamGroupScoresLocked(t):false,scoring:s.scoring,rules:s.rules??t?.rules??manshiRules(),phase:t?currentStage(t):"registration" as const,champion:t?tournamentWinner(t)?.name:undefined,
+    eventDate:s.eventDate,format,thirdPlace:!!(t?.thirdPlace??s.thirdPlace),poolCount:s.poolCount??defaultTeamPoolCount(format),groupsLocked:t?teamGroupScoresLocked(t):false,scoring:s.scoring,rules:s.rules??t?.rules??manshiRules(),phase:t?currentStage(t):"registration" as const,champion:t?tournamentWinner(t)?.name:undefined,
     viewer:own?{team:own.name,captain:own.captain===actor.person}:undefined,
     teams:seedOrder(s).map((entry,index)=>{
       const {name,members,captain,checkedIn}=s.registration.find(t=>t.name===entry)!;
@@ -499,7 +507,7 @@ export function privateView(s:PrivateRun,actor:Actor){
       const {state}=f;
       const side:Team|undefined=own?.name===state.sides.a.name?"a":own?.name===state.sides.b.name?"b":undefined;
       const ownLineup=side&&state.submitted[side];
-      return {id:f.id,stage:f.stage,teams:fixturePair(f),slots:state.rules.slots,verified:state.verified,scores:state.scores,decider:state.decider,
+      return {id:f.id,stage:f.stage,label:f.label,placement:f.placement,teams:fixturePair(f),slots:state.rules.slots,verified:state.verified,winner:fixtureWinner(state)?.name,scores:state.scores,decider:state.decider,
         courts:state.courts,started:state.started,lineupsLocked:state.locked,deadline:s.lineupDeadlines?.[f.id],
         substitutions:(s.substitutions?.[f.id]??[]).filter(p=>actor.organiser||side===p.side),
         ...(actor.organiser||state.locked?{lineups:state.submitted}:ownLineup&&side?{lineups:{[side]:ownLineup}}:{}),
