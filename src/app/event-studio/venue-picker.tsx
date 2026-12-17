@@ -1,19 +1,22 @@
 "use client";
 
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useId,useRef,useState} from "react";
 import type {EventDraft} from "@/lib/events/model";
 import {MAX_VENUE_COURTS,parseVenueInput,type VenueRecord} from "@/lib/venues/model";
 
 type Update=<K extends keyof EventDraft>(key:K,value:EventDraft[K])=>void;
 type Props={draft:EventDraft;change:Update;organisation:string;required?:boolean;community?:boolean};
 const MAX_EVENT_COURTS=16;
+const COMMON_TIME_ZONES=["Asia/Singapore","Asia/Shanghai","Asia/Hong_Kong","Asia/Thimphu","Asia/Kuala_Lumpur","Asia/Bangkok","Asia/Tokyo","Asia/Seoul","Asia/Kolkata","Asia/Dubai","Australia/Sydney","Pacific/Auckland","Europe/London","Europe/Paris","America/New_York","America/Los_Angeles","UTC"];
 export default function VenuePicker({draft,change,organisation,required=false,community=false}:Props){
  const [open,setOpen]=useState(false),[available,setAvailable]=useState<boolean>(),
   [results,setResults]=useState<VenueRecord[]>([]),[loading,setLoading]=useState(false),
   [creating,setCreating]=useState(false),[saving,setSaving]=useState(false),
   [error,setError]=useState(""),[notice,setNotice]=useState(""),[selected,setSelected]=useState<VenueRecord>(),
-  [entry,setEntry]=useState({name:"",localName:"",country:"",city:"",timezone:draft.timezone,address:"",count:community?0:2,names:""});
+  [entry,setEntry]=useState({name:"",localName:"",country:"",city:"",timezone:"",address:"",count:community?0:2,names:""});
  const input=useRef<HTMLInputElement>(null),skipFocus=useRef(false);
+ const timeZoneListId=useId();
+ const [timeZones,setTimeZones]=useState(COMMON_TIME_ZONES);
  useEffect(()=>{
   if(!open||creating)return;
   const controller=new AbortController();
@@ -65,7 +68,8 @@ export default function VenuePicker({draft,change,organisation,required=false,co
   focusInput();
  }
  function beginCreation(){
-  setEntry({name:draft.venue.trim(),localName:"",country:"",city:"",timezone:draft.timezone,address:"",count:community?0:2,names:""});
+  if(typeof Intl.supportedValuesOf==="function")setTimeZones([...new Set([...COMMON_TIME_ZONES,...Intl.supportedValuesOf("timeZone")])]);
+  setEntry({name:draft.venue.trim(),localName:"",country:"",city:"",timezone:"",address:"",count:community?0:2,names:""});
   setCreating(true);setError("");setNotice("");
  }
  async function saveVenue(){
@@ -116,7 +120,9 @@ export default function VenuePicker({draft,change,organisation,required=false,co
     <label>Country<input maxLength={80} value={entry.country} onChange={e=>setEntry(v=>({...v,country:e.target.value}))}/></label>
     <label>City<input maxLength={80} value={entry.city} onChange={e=>setEntry(v=>({...v,city:e.target.value}))}/></label>
    </div>
-   <label>Venue time zone<input maxLength={100} value={entry.timezone} onChange={e=>setEntry(v=>({...v,timezone:e.target.value}))}/></label>
+   <label>Venue time zone<input maxLength={100} list={timeZoneListId} placeholder="Choose or search, e.g. Asia/Shanghai" value={entry.timezone} onChange={e=>setEntry(v=>({...v,timezone:e.target.value}))}/></label>
+   <datalist id={timeZoneListId}>{timeZones.map(zone=><option key={zone} value={zone}/>)}</datalist>
+   <small>Choose the venue’s local time zone, even if you are organising from another country.</small>
    <label>Number of venue courts<input type="number" min="0" max={MAX_VENUE_COURTS} value={Number.isNaN(entry.count)?"":entry.count} onChange={e=>setEntry(v=>({...v,count:e.target.valueAsNumber}))}/></label>
    <details><summary>Optional venue details and custom court names</summary>
     <label>Local-language name<input maxLength={160} value={entry.localName} onChange={e=>setEntry(v=>({...v,localName:e.target.value}))}/></label>

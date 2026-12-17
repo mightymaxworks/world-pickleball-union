@@ -109,6 +109,7 @@ try{
  await button("+ Create a new venue").click();
  await page.getByLabel("Country",{exact:true}).fill("Singapore");
  await page.getByLabel("City",{exact:true}).fill("Singapore");
+ assert.equal(await page.getByLabel("Venue time zone",{exact:true}).inputValue(),"","New venues must not silently inherit a different time zone");
  await page.getByLabel("Venue time zone",{exact:true}).fill("Asia/Singapore");
  await page.getByLabel("Number of venue courts",{exact:true}).fill("3");
  await button("Create and select venue").click();

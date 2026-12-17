@@ -55,9 +55,9 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
       {gameRules?.start.some(Boolean)&&<p>Each game starts {gameRules.start.join("–")}.</p>}
       {!reportOnly&&!completedResult&&<label>Outcome<select value={kind} onChange={e=>{setKind(e.target.value==="walkover"?"walkover":"games");setError("");}}><option value="games">Played match</option><option value="walkover">Walkover</option></select></label>}
       {kind==="games"?<>
-        {rows.map((row,i)=><div key={i} className="es-score-game">
+        {rows.map((row,i)=><div key={i} className="es-score-game" role="group" aria-label={"Game "+(i+1)}>
           <strong>Game {i+1}</strong>
-          <div className="es-comp-edit-row">
+          <div className="es-score-sides">
             {row.map((value,j)=><label key={j}><PlayerLabel name={names[j]}/><input aria-label={"Game "+(i+1)+" score for "+names[j]} ref={i===0&&j===0?first:undefined}
               type="number" inputMode="numeric" min={gameRules?.start[j]??0} max={99} required value={value} onChange={e=>{setError("");setRows(rows.map((r,n)=>n===i?(j===0?[e.target.value,r[1]]:[r[0],e.target.value]):r));}}/></label>)}
           </div>

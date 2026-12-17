@@ -158,6 +158,11 @@ export async function verifyFlexibleScoringBrowser({base,host,event,stage}){
     const editor=page.getByRole("dialog",{name:"Enter score"});
     const fill=async(game,a,b)=>{
       const inputs=editor.getByRole("spinbutton",{name:new RegExp("^Game "+game+" score for ")});
+      assert.equal(await inputs.count(),2);
+      const aBox=await inputs.nth(0).boundingBox(),bBox=await inputs.nth(1).boundingBox();
+      assert.ok(aBox&&bBox&&aBox.height>=44&&bBox.height>=44,"Score fields must be large touch targets");
+      assert.ok(Math.abs(aBox.y-bBox.y)<=2&&aBox.x+aBox.width<=bBox.x+1,"Opposing scores must align side by side without overlap");
+      assert.ok(aBox.x>=0&&bBox.x+bBox.width<=(stage==="exception"?1440:390)+1,"Both score fields must fit the viewport");
       await inputs.nth(0).fill(String(a));
       await inputs.nth(1).fill(String(b));
     };
