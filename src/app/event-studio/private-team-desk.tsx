@@ -18,7 +18,7 @@ import PlayerLabel from "./player-label";
 type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView};
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
-export default function PrivateTeamDesk({event,divisionName,initialMatch,revision,run,busy,send,resultsOnly=false,overview=false,onDraw}:{event:string;divisionName:string;initialMatch?:{fixture:string;line:string};revision:number;resultsOnly?:boolean;overview?:boolean;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+export default function PrivateTeamDesk({event,divisionName,initialMatch,revision,run,busy,send,resultsOnly=false,overview=false,focusedMatch,onDraw}:{event:string;divisionName:string;initialMatch?:{fixture:string;line:string};revision:number;resultsOnly?:boolean;overview?:boolean;focusedMatch?:string;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
   const [swap,setSwap]=useState<[string,string]>(["",""]);
   const [reviewSwap,setReviewSwap]=useState(false);
   const slots=run.openingPositions??[];
@@ -27,7 +27,8 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
   const [confirmResults,setConfirmResults]=useState<number>();
   const [selection,setSelection]=useState(initialMatch?.fixture);
   const [reviewNote,setReviewNote]=useState("");
-  const [scoring,setScoring]=useState(initialMatch?.line);
+  const [scoring,setScoring]=useState<string>();
+  const [showWholeTie,setShowWholeTie]=useState(false);
   const [confirm,setConfirm]=useState<"advance"|"lock-lineups">();
   const counts=teamGroupCounts(run.format,run.teams.length);
   const rows=run.fixtures??[];
@@ -48,6 +49,8 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
   };
   const rosterName=(team:string,id:number)=>run.teams.find(t=>t.name===team)?.members?.find(p=>p.id===id)?.name??"Player "+id;
   const body=(f:BoardFixture)=>({fixture:f.id});
+  if(focusedMatch&&(!open||!open.slots.some(slot=>slot.id===focusedMatch)))return <p role="status">This match is no longer in the current draw. Close the panel and check the updated court board.</p>;
+  const visibleSlots=open?.slots.filter(slot=>!focusedMatch||showWholeTie||slot.id===focusedMatch)??[];
   return <section className="es-fields" aria-label="Private team tournament desk">
     {open&&poolMatchup(open)&&<p>{poolMatchup(open)}</p>}
     <h3>{resultsOnly?"Verified team results":open?open.teams.join(" vs "):"Run team ties"}</h3>
@@ -99,7 +102,9 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
         {!pending.blocked&&<button type="submit" className="es-primary" disabled={busy||!reviewNote.trim()}>Accept correction</button>}</div>
     </form>}
     {open?<>
-      <button className="es-back" type="button" onClick={()=>{setSelection(undefined);setScoring(undefined);setConfirm(undefined);}}>Back to team ties</button>
+      {!focusedMatch&&<button className="es-back" type="button" onClick={()=>{setSelection(undefined);setScoring(undefined);setConfirm(undefined);}}>Back to team ties</button>}
+      {focusedMatch&&<><p>{divisionName} · {open.slots.filter(slot=>!!open.scores[slot.id]).length} of {open.slots.length} matches scored</p>
+        {open.slots.length>1&&<button className="es-secondary" type="button" aria-expanded={showWholeTie} onClick={()=>{setScoring(undefined);setShowWholeTie(value=>!value);}}>{showWholeTie?"Show selected match only":"Show all matches in this tie"}</button>}</>}
       {!open.lineupsLocked&&<div className="es-fields">
         <p>{open.teams.map((t,i)=>t+(open.lineups?.[i===0?"a":"b"]?" submitted":" hasn’t submitted")).join(" · ")}</p>
         {editable&&<DeadlineEditor key={open.id+":"+open.deadline} tie={open} busy={busy} send={send}/>}
@@ -111,7 +116,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
       </div>}
       {open.lineupsLocked&&<>
         {editable&&!Object.keys(open.courts).length&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("schedule",body(open),"Courts allocated.")}>Allocate courts</button>}
-        <ol className="es-team-list">{open.slots.map(slot=>{
+        <ol className="es-team-list">{visibleSlots.map(slot=>{
           const names:[string,string]=[nameFor(open,"a",slot.id),nameFor(open,"b",slot.id)],court=open.courts[slot.id],score=open.scores[slot.id];
           const official=open.officials?.[slot.id];
           const officialMatch={id:slot.id,official:official?.name?{name:official.name}:undefined,
