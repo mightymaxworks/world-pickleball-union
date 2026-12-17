@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import {mkdir} from "node:fs/promises";
 import { chromium } from "playwright";
 const width=Number(process.argv[2]??390), port=Number(process.env.WPU_SOLO_PORT??3100);
+const evidence=process.env.WPU_QA_PODIUM_EVIDENCE;
+if(evidence)await mkdir(evidence,{recursive:true});
+const capture=async(region,label)=>{if(evidence)await region.screenshot({path:evidence+"/"+width+"-"+label+".png",animations:"disabled"});};
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535);
 const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
 const page=await browser.newPage({viewport:{width,height:950}});
@@ -419,6 +423,7 @@ try{
  const provisionalChampion=await championNames(privatePodium);
  assert.ok(provisionalChampion.length===2,"The doubles podium names both winners");
  await checkReadableData(privatePodium,".wp-results-podium");
+ await capture(privatePodium,"organiser-provisional");
  const publish=button("Publish verified results");
  assert.equal(await publish.isEnabled(),false,"Publication needs explicit verification");
  await page.getByRole("checkbox",{name:/checked the match outcomes/}).check();
@@ -435,6 +440,7 @@ try{
  assert.deepEqual(await championNames(publicPodium),provisionalChampion);
  assert.ok(await publicPodium.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
  assert.equal(await publicPage.getByRole("region",{name:"Provisional podium",exact:true}).count(),0);
+ await capture(publicPodium,"public-verified");
  assert.equal(await finishView(),beforeFinishView,"No trip to Results is required");
  await view("Draw","draw");
  const ladder=page.getByRole("region",{name:"Knockout ladder"});
@@ -456,6 +462,7 @@ try{
  await publicPage.reload();
  await publicPodium.waitFor();
  assert.deepEqual(await championNames(publicPodium),correctedChampion,"Spectator sees corrected champion only after publication");
+ await capture(publicPodium,"public-corrected");
  await publicPage.close();
  await role("Partner","Jordan Partner");
  const history=page.getByRole("region",{name:"Sporting record"});
