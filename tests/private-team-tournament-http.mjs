@@ -350,9 +350,17 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     assert.equal(slot().start,first.start+120);
     assert.equal(slot().stream.provider,"YouTube");
     clockControl.set(at(first.start+20));
-    await cmd("start",{fixture:"A1",match:"m1"});
-    await cmd("shift-court",{...shift,preview:true},organiser,409);
-    await cmd("score",{fixture:"A1",match:"m1",outcome:outcome(11,8)});
+    if(tournamentDay&&process.env.WPU_QA_HARBOUR_STUDIO_BROWSER==="1"){
+      const {verifyTeamCourtScoring}=await import("./harbour-studio-browser.mjs");
+      await verifyTeamCourtScoring({cookie:organiser,base,event:id,team:teamDivision,first:fixture("A1").courts.m1,teams:fixture("A1").teams,
+        beforeScore:async()=>{await getRun();assert.ok(fixture("A1").started.includes("m1"));await cmd("shift-court",{...shift,preview:true},organiser,409);}});
+      await getRun();
+      assert.deepEqual(fixture("A1").scores.m1,outcome(11,8));
+    }else {
+      await cmd("start",{fixture:"A1",match:"m1"});
+      await cmd("shift-court",{...shift,preview:true},organiser,409);
+      await cmd("score",{fixture:"A1",match:"m1",outcome:outcome(11,8)});
+    }
 
     assert.equal((await get(captains[firstTeam])).data.run.courtBoard,undefined);
   }
