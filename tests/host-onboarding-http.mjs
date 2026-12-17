@@ -323,6 +323,8 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     await act("publish",{confirmed:true});
     const results=(await request("/events/"+event.slug+"/results/"+division.id)).data;
     assert.match(results,/Third-place playoff/);
+    assert.match(results,/wp-results-podium/);
+    assert.match(results,/Fourth place/);
     const exported=(await request(runApi+"?"+new URLSearchParams({...runArgs,view:"export",file:"csv"}),{cookie:host.cookie})).data;
     assert.match(exported,/Third-place playoff/);
     console.log("Flexible scoring: match-only 5–21, frozen rules, live standings, three-game series, bronze, final, referee format and published export verified.");
