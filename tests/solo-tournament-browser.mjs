@@ -42,6 +42,25 @@ try{
  await button("End the test entry window").click();
  await role("Organiser","Test Organiser");
  await page.goto(base+"/event-studio");
+ // Preserve the approved photographic chooser rather than replacing it with generic actions.
+ const eventHome=page.locator(".es-workspace-home");
+ await eventHome.getByRole("heading",{name:"Your events",exact:true}).waitFor();
+ await eventHome.getByRole("button",{name:/^Multi-division tournament/}).waitFor();
+ assert.equal(await eventHome.locator(".es-multi-start-art i").count(),3);
+ const checkArt=async (selector,labels)=>{
+   const cards=eventHome.locator(selector);
+   assert.deepEqual(await cards.locator("strong").allTextContents(),labels);
+   for(const card of await cards.all()){
+     const art=await card.evaluate(el=>getComputedStyle(el,"::before").backgroundImage);
+     assert.match(art,/images\/event-studio\/.*\.webp/,"Event choice must retain photographic artwork");
+     const bounds=await card.boundingBox();
+     assert.ok(bounds && bounds.width>=44 && bounds.height>=44);
+   }
+ };
+ await checkArt(".es-home-tournaments .es-template",["Singles","Doubles","Teams"]);
+ if(await eventHome.locator(".es-home-community").count()){
+   await checkArt(".es-home-community .es-template",["Clinic","Social","Festival"]);
+ }
  await page.getByRole("button",{name:/Solo Test Cup/}).click();
  const studioApi=base+"/api/event-studio";
  const {events}=await (await page.request.get(studioApi)).json();
