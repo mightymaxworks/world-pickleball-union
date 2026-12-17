@@ -240,8 +240,13 @@ export async function verifyManshiCourtBoard({base,organiser,event}){
     await phone.getByRole("button",{name:"Save 14 bookings",exact:true}).click();
     await phone.getByRole("heading",{name:"14 matches scheduled",exact:true}).waitFor();
     assert.equal(await phone.locator(".manshi-board-match").count(),14);
-    await court1.locator(".manshi-board-match").first().click();
-    await phone.getByRole("button",{name:"Move match",exact:true}).click();
+    const source=desktop.getByRole("article",{name:"Court 1",exact:true}).locator(".manshi-board-match").first();
+    await source.waitFor();
+    await source.dragTo(desktop.locator('[data-drop-court="court-2"]'));
+    const drag=desktop.getByRole("dialog",{name:"Move match"});
+    await drag.getByRole("region",{name:"Recommended move"}).getByText(/Court 2/).waitFor();
+    await desktop.keyboard.press("Escape");
+    await court1.getByRole("button",{name:/^Move /}).first().click();
     const single=phone.getByRole("dialog",{name:"Move match"});
     await single.getByRole("region",{name:"Recommended move"}).waitFor();
     await single.getByRole("button",{name:"Other times",exact:true}).waitFor();

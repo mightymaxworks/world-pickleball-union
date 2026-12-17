@@ -16,6 +16,11 @@ type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView};
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
 export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,send,resultsOnly=false,onDraw}:{event:string;initialMatch?:{fixture:string;line:string};revision:number;resultsOnly?:boolean;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+  const [swap,setSwap]=useState<[string,string]>(["",""]);
+  const [reviewSwap,setReviewSwap]=useState(false);
+  const slots=run.openingPositions??[];
+  const pair=swap.map(id=>slots.find(slot=>slot.id===id));
+  const swapReady=!!pair[0]&&!!pair[1]&&swap[0]!==swap[1]&&pair[0].qualifier.place===pair[1].qualifier.place;
   const [confirmResults,setConfirmResults]=useState(false);
   const [selection,setSelection]=useState(initialMatch?.fixture);
   const [reviewNote,setReviewNote]=useState("");
@@ -166,6 +171,23 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
         <table className="es-team-standings"><thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Points</th></tr></thead>
           <tbody>{standings.map(row=><tr key={row.team}><th scope="row">{row.team}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.points}</td></tr>)}</tbody></table>
       </details>)}
+      {!!slots.length&&<details>
+        <summary>Swap team qualifiers</summary>
+        <div className="es-fields">
+          {(["First position","Second position"] as const).map((label,i)=><label key={label}>{label}
+            <select value={swap[i]} onChange={e=>{const value=e.currentTarget.value;setSwap(i===0?[value,swap[1]]:[swap[0],value]);setReviewSwap(false);}}>
+              <option value="">Choose a position</option>
+              {slots.map(slot=><option key={slot.id} value={slot.id}>{slot.label} · {slot.name??"Pool "+slot.qualifier.pool+" · "+(slot.qualifier.place===1?"Winner":"Runner-up")}</option>)}
+            </select>
+          </label>)}
+          {reviewSwap&&swapReady&&<p role="status">{pair.map((slot,i)=>slot!.label+" receives Pool "+pair[1-i]!.qualifier.pool+
+            " "+(pair[1-i]!.qualifier.place===1?"winner":"runner-up")).join(". ")}.</p>}
+          {reviewSwap?<button type="button" className="es-primary" disabled={busy||!swapReady}
+            onClick={()=>void send("swap-opening-qualifiers",{first:swap[0],second:swap[1],confirmed:true},"Team knockout draw updated.")
+              .then(ok=>{if(ok){setSwap(["",""]);setReviewSwap(false);}})}>Save team draw</button>:
+            <button type="button" className="es-secondary" disabled={!swapReady||busy} onClick={()=>setReviewSwap(true)}>Review swap</button>}
+        </div>
+      </details>}
       {!!run.bracket?.length&&<DrawLadder label="Team knockout bracket" stackOnMobile matches={run.bracket.map(({fixture,...node})=>({...node,action:fixture&&
         <button type="button" className="es-secondary" onClick={()=>setSelection(fixture)}>Open {node.label.toLowerCase()}</button>}))}/>}
     </>}

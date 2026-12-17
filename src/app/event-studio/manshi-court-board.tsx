@@ -9,8 +9,8 @@ import WorkspacePanel from "./workspace-panel";
 type Board=Awaited<ReturnType<typeof eventScheduleBoard>>;
 type Match=Board["matches"][number];
 
-export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onSuggest,onVenue,onPractice,onCheckDraw,onPlace,onDelay,onOpenMatch,onEstimate}:{
-  title:string;venue:string;board:Board;day:string;onDay:(day:string)=>void;notice:string;onSuggest:()=>void;
+export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onSuggest,onWholeEvent,onDropMatch,onVenue,onPractice,onCheckDraw,onPlace,onDelay,onOpenMatch,onEstimate}:{
+  title:string;venue:string;board:Board;day:string;onDay:(day:string)=>void;notice:string;onSuggest:()=>void;onWholeEvent:()=>void;onDropMatch:(match:Match,court:string)=>void;
   onVenue?:()=>void;onPractice?:()=>void;onCheckDraw?:()=>void;onPlace:(match:Match)=>void;
   onDelay:(match:Match)=>void;onOpenMatch?:(match:Match)=>void;onEstimate:(match:Match)=>void;
 }){
@@ -18,10 +18,11 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
   const [chosenCourt,setChosenCourt]=useState("");
   const [details,setDetails]=useState<Match>();
   const [copiedCode,setCopiedCode]=useState("");
+  const [dragging,setDragging]=useState<Match>();
   const courts=board.courts;
   const dayWindows=board.windows.filter(w=>w.date===day);
   const dateMatches=board.matches.filter(m=>m.day===day&&m.court&&m.time);
-  const needsCourt=board.matches.filter(m=>m.ready&&m.movable&&(!m.time||!m.court));
+  const needsCourt=board.matches.filter(m=>(m.ready||m.reservation)&&m.movable&&(!m.time||!m.court));
   const canSchedule=dayWindows.length>0;
   const canDelay=dateMatches.some(m=>m.movable);
   const inPlay=dateMatches.filter(m=>m.state==="In play").length;
@@ -32,7 +33,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
     dateMatches.length?dateMatches.length+(dateMatches.length===1?" match scheduled":" matches scheduled"):"No matches scheduled this day";
   const planningHint=!canSchedule?"Add court opening hours for the selected day.":!board.matches.length?"Fixtures appear here after check-in and draw lock.":
     live?canDelay?"If play is running late, open the delay on the affected court.":"Tap a match to see its details.":
-    needsCourt.length?"Review the proposed times across your courts.":"Tap a match on the board to move it.";
+    needsCourt.length?"Review the proposed times across your courts.":"Choose Move on a booking, or drag it to another court.";
   return <section className="manshi-board" aria-label="All division courts">
     <header className="manshi-board-hero">
       <div><p>{title}</p><h1>Court board</h1><p>{venue?venue+" · ":""}Venue time</p></div>
@@ -47,6 +48,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
       </select></div>
       {(onVenue||onPractice)&&<details><summary>More</summary><div>
         {onVenue&&<button type="button" onClick={onVenue}>Venue setup</button>}
+        {!live&&canSchedule&&board.matches.length>0&&<button type="button" onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");onWholeEvent();}}>Review whole event</button>}
         {onPractice&&<button type="button" onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");onPractice();}}>Rehearse across divisions</button>}
       </div></details>}
     </div>
@@ -77,7 +79,11 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
         ...reservations.map(r=>({key:"reserved:"+r.id,time:timeText(r.start),match:undefined,reserved:true})),
         ...openSlots.map(t=>({key:"available:"+t,time:timeText(t),match:undefined,reserved:false}))].sort((a,b)=>a.time.localeCompare(b.time));
       return <article key={c.id} aria-label={c.name} className="manshi-board-court" data-selected={c.id===selectedCourt}>
-        <header><h3>{c.name}</h3><span>{window?timeText(window.start)+"–"+timeText(window.end):"Closed"}</span></header>
+        <header data-drop-court={c.id}
+          onDragOver={e=>{if(window&&dragging){e.preventDefault();e.dataTransfer.dropEffect="move";}}}
+          onDrop={e=>{if(!window||!dragging)return;e.preventDefault();onDropMatch(dragging,c.id);setDragging(undefined);}}>
+          <h3>{c.name}</h3><span>{window?dragging?"Drop to review a move":timeText(window.start)+"–"+timeText(window.end):"Closed"}</span>
+        </header>
         <div className="manshi-board-slots">
           {live&&<div className="manshi-board-live">
             <p><strong>Now</strong> · {playing?.title??"Court free"}</p>
@@ -86,9 +92,14 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
           </div>}
           {slots.map(({key,time,match,reserved})=><div className="manshi-board-slot" key={key}>
             <time>{time}</time>
-            {match?<button className="manshi-board-match" data-state={match.state==="In play"?"playing":"scheduled"} type="button" onClick={()=>{setCopiedCode("");setDetails(match);}}>
+            {match?<div className="manshi-board-booking"><button className="manshi-board-match" data-state={match.state==="In play"?"playing":"scheduled"} type="button" draggable={!live&&match.movable}
+              onDragStart={e=>{if(!match.movable)return;e.dataTransfer.setData("text/plain",match.id);e.dataTransfer.effectAllowed="move";setDragging(match);}}
+              onDragEnd={()=>setDragging(undefined)} onClick={()=>{setCopiedCode("");setDetails(match);}}>
               <strong>{match.title}</strong><span>{match.divisionName} · {match.state==="Upcoming"?match.stageLabel:match.state}{match.poolMatchup&&" · "+match.poolMatchup}</span>
-            </button>:<span className="manshi-board-free">{reserved?"Reserved":"Available"}</span>}
+            </button>
+            {match.movable&&canSchedule?<button type="button" className="es-secondary" aria-label={"Move "+match.title} onClick={()=>onPlace(match)}>Move</button>:
+              !match.movable&&<small>{match.lockReason??match.state}</small>}
+            </div>:<span className="manshi-board-free">{reserved?"Reserved":"Available"}</span>}
           </div>)}
           {!slots.length&&<p>{window?"No free slots in these hours.":"No bookings for this day."}</p>}
         </div>

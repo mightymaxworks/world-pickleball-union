@@ -96,9 +96,9 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id}));
         await page.getByLabel("View",{exact:true}).selectOption("courts");
         const steps=page.getByRole("navigation",{name:"Schedule steps"});
-        await steps.getByRole("button",{name:"Set up courts",exact:true}).click();
+        await steps.getByRole("button",{name:"Venue setup",exact:true}).click();
         await page.getByRole("heading",{name:"Venue & courts",exact:true}).waitFor();
-        await steps.getByRole("button",{name:"Build the schedule",exact:true}).click();
+        await steps.getByRole("button",{name:"Court board",exact:true}).click();
         await page.getByRole("group",{name:"Tournament stage"}).getByRole("button",{name:"Get ready",pressed:true}).waitFor();
         const next=page.getByRole("region",{name:"Next scheduling job"});
         await next.getByRole("button",{name:"Find a court",exact:true}).press("Enter");
@@ -114,13 +114,13 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         assert.doesNotMatch(await spectator(),/wpu-match-times/);
         const privatePassport=(await request("/passport/entries",{cookie:players[0].cookie})).data;
         assert.doesNotMatch(privatePassport,/aria-label="Match schedule"/);
-        await steps.getByRole("button",{name:"Publish the schedule",exact:true}).click();
+        await steps.getByRole("button",{name:"Publish schedule",exact:true}).click();
         await page.getByRole("button",{name:"Preview detailed fixtures",exact:true}).click();
         await page.getByRole("region",{name:"Spectator schedule preview"}).waitFor();
         assert.doesNotMatch(await spectator(),/wpu-match-times/);
         await page.getByRole("button",{name:"Publish detailed fixtures",exact:true}).click();
         await page.getByRole("status").filter({hasText:"Detailed fixtures are public."}).waitFor();
-        await steps.getByRole("button",{name:"Build the schedule",exact:true}).click();
+        await steps.getByRole("button",{name:"Court board",exact:true}).click();
         const move=page.getByRole("region",{name:"Match day summary"}).getByRole("button",{name:"Move match",exact:true}).first();
         await move.click();
         const alternatives=page.getByRole("button",{name:"Other times",exact:true});

@@ -1,3 +1,4 @@
+import { scheduleParticipants } from "../tournaments/live-pools.ts";
 import { participantOverlap,unresolvedCrossEntry } from "./participant-overlap.ts";
 import { timeMinutes, type Plan } from "./planner.ts";
 import { courtMinutes, resolveCourt, sameScheduledCourt } from "../tournaments/court-board.ts";
@@ -16,7 +17,7 @@ export function divisionBookings(division:string,date:string,state:RunState,play
   const rest=plan?.rules.find(r=>r.division===division)?.rest??plan?.timing?.rest??0;
   return state.matches.flatMap(m=>m.court&&m.time?[{
     id:m.id,division,date:m.date??date,court:resolveCourt(plan,m)?.name??m.court,courtId:m.courtId??resolveCourt(plan,m)?.id,start:timeMinutes(m.time),minutes:courtMinutes(state,m),rest,
-    players:[m.a,m.b].flatMap(i=>players.get(state.pairs[i]?.id)??[]).sort(),
+    players:scheduleParticipants(state,m).flatMap(i=>players.get(state.pairs[i]?.id)??[]).sort(),
     finishedAt:m.finishedAt,status:m.outcome||m.finishedAt?"complete":matchInPlay(m)?"playing":"scheduled",
   }]:[]);
 }

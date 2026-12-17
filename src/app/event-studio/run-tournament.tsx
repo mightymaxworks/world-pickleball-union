@@ -546,7 +546,7 @@ function DrawWorkspace({run,eventId,initialMatch,rankingPreview,busy,send,contro
         {pools.knockout?.receipt&&<details><summary>Knockout draw receipt</summary><pre>{JSON.stringify(pools.knockout.receipt,null,2)}</pre></details>}
         <p>{Object.keys(preview.entries).length} qualifiers · {preview.seats.length} places · {preview.seats.filter(x=>!x).length} byes</p>
         <details open={review||undefined}><summary>Who advances</summary><ul className="es-run-matches">{tables.map((t,i)=><li key={t.name}><strong>{poolName(i)}</strong><p>{t.rows.slice(0,t.advances).map(r=>r.entry.name).join(" · ")}</p></li>)}</ul></details>
-        {connected?<DrawLadder slots={preview.seats.length} note={"Times shown in "+run.timezone+". Actual start appears when the match is started in Live."} matches={buildMatchLadder(pairs,preview,knockout.length&&!adjustment?.draw?knockout:knockoutMatches({...run.state,matches:poolMatches,pools:{...pools,knockout:preview}}),!!knockout.length&&!adjustment?.draw,{date:run.eventDate,timezone:run.timezone},m=>
+        {connected?<DrawLadder slots={preview.seats.length} note={"Times shown in "+run.timezone+". Actual start appears when the match is started in Live."} matches={buildMatchLadder(pairs,preview,pools.knockout&&!adjustment?.draw?knockout:knockoutMatches({...run.state,pools:{...pools,knockout:preview}}),!!pools.knockout&&!adjustment?.draw,{date:run.eventDate,timezone:run.timezone},m=>
           m.court&&m.a>=0&&m.b>=0?<button type="button" className="es-secondary" onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":m.officialReport?"Review report":"Enter score"}</button>:undefined,(m,pair)=>{
             const entry=roundPoints?.entries[pair];
             return entry?.match===m.id?<RoundRankingLine entry={entry}/>:undefined;
@@ -928,7 +928,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
   const [board,setBoard]=useState<Board>();
   const [rehearsal,setRehearsal]=useState<Board>();
   const [placing,setPlacing]=useState<string>();
-  const [suggesting,setSuggesting]=useState<{day:string;booking?:Slot}>();
+  const [suggesting,setSuggesting]=useState<{day:string;booking?:Slot;wholeEvent?:boolean;destinationCourt?:string}>();
   const [showTimeline,setShowTimeline]=useState(false);
   const coPilot=guidedAllocation||isManagedPilotEvent(event);
   const booking=board?.matches.find(m=>m.id===placing);
@@ -1014,6 +1014,8 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
     onDay={value=>{setDay(value);setNotice("");}} onVenue={onVenue} onCheckDraw={onCheckDraw}
     onPractice={board.basis&&canPlace&&board.matches.some(m=>m.movable)?()=>setRehearsal(board):undefined}
     onSuggest={()=>{if(selected)setSuggesting({day:selected});}} onPlace={beginPlacement}
+    onWholeEvent={()=>{if(selected)setSuggesting({day:selected,wholeEvent:true});}}
+    onDropMatch={(booking,destinationCourt)=>{if(selected)setSuggesting({day:selected,booking,destinationCourt});}}
     onDelay={match=>{setNotice("");setSuggestedDelay(15);setDelay(match);}}
     onEstimate={match=>{setEstimateError("");setEstimateMinutes("10");setEstimate(match);}}
     onOpenMatch={openMatch?match=>openMatch(match.division,match.match,match.team):undefined}/>:<section className="es-run-card" aria-label="All division courts">
@@ -1056,6 +1058,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
         <div><h3>{ready.length?ready.length+(ready.length===1?" match needs a court":" matches need courts"):"Shared court schedule"}</h3>
           {ready[0]&&<p>{ready[0].divisionName} · {ready[0].title}</p>}</div>
         <div className="es-reg-actions">
+          {canPlace&&beforePlay&&selected&&<button type="button" className="es-secondary" onClick={()=>setSuggesting({day:selected,wholeEvent:true})}>Review whole event</button>}
           {canPlace&&ready[0]&&<button type="button" className={beforePlay&&ready.length>1?"es-secondary":"es-primary"} onClick={()=>beginPlacement(ready[0])}>Find a court</button>}
           {canPlace&&ready.length>1&&<button type="button" className={beforePlay?"es-primary":"es-secondary"} onClick={()=>setSuggesting({day:selected})}>Suggest a schedule</button>}
           <button type="button" className="es-secondary" aria-expanded={showTimeline} onClick={()=>setShowTimeline(open=>!open)}>{showTimeline?"Hide full court board":"View full court board"}</button>
@@ -1115,7 +1118,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
     {rehearsal&&<EventCourtRehearsal event={event} board={rehearsal} close={()=>{setRehearsal(undefined);onChanged();}} applied={count=>{
       setRehearsal(undefined);setNotice(count+(count===1?" booking applied to Live.":" bookings applied to Live."));onChanged();
     }}/> }
-    {suggesting&&<CourtPlanHelper compactReview={!!design} event={event} day={suggesting.day} booking={suggesting.booking}
+    {suggesting&&<CourtPlanHelper compactReview={!!design} event={event} day={suggesting.day} booking={suggesting.booking} wholeEvent={suggesting.wholeEvent} destinationCourt={suggesting.destinationCourt}
       legacyVisibility={!isManagedPilotEvent(event)} publicFixtures={!board?.publication||board.publication==="fixtures"}
       close={()=>setSuggesting(undefined)} manual={()=>{setPlacing(suggesting.booking?.id);setSuggesting(undefined);}}
       saved={count=>{

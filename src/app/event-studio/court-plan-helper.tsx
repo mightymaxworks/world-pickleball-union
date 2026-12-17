@@ -1,16 +1,17 @@
 "use client";
 
 import {useEffect,useState} from "react";
+import type {scheduleEntryCapacity} from "@/lib/tournaments/schedule-entry-capacity";
 import type {EventCourtMove,EventCourtReview} from "@/lib/tournaments/event-court-plan";
 import type {eventScheduleBoard} from "@/lib/tournaments/service";
 import {displayDate} from "@/lib/events/model";
 import WorkspacePanel from "./workspace-panel";
 
 type Booking=Awaited<ReturnType<typeof eventScheduleBoard>>["matches"][number];
-type Proposal={moves:EventCourtMove[];basis:string;preview:EventCourtReview;remaining:number};
+type Proposal={moves:EventCourtMove[];basis:string;preview:EventCourtReview;remaining:number;teamLinesPending?:number;needsDraw?:string[];capacity?:ReturnType<typeof scheduleEntryCapacity>;waiting?:{division:string;title:string;reason:string}[]};
 
-export default function CourtPlanHelper({event,day,booking,close,manual,saved,publicFixtures=true,legacyVisibility=false,compactReview=false}:{
-  event:string;day:string;booking?:Booking;compactReview?:boolean;publicFixtures?:boolean;legacyVisibility?:boolean;close:()=>void;manual:()=>void;saved:(count:number)=>void;
+export default function CourtPlanHelper({event,day,booking,close,manual,saved,publicFixtures=true,legacyVisibility=false,compactReview=false,wholeEvent=false,destinationCourt}:{
+  event:string;day:string;booking?:Booking;wholeEvent?:boolean;destinationCourt?:string;compactReview?:boolean;publicFixtures?:boolean;legacyVisibility?:boolean;close:()=>void;manual:()=>void;saved:(count:number)=>void;
 }){
   const [proposal,setProposal]=useState<Proposal>();
   const [error,setError]=useState("");
@@ -20,7 +21,7 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
     async function suggest(){
       try{
         const response=await fetch("/api/event-studio/run",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({event,date:day,match:booking?.id,action:"suggest-court-plan"})});
+          body:JSON.stringify({event,date:day,match:booking?.id,wholeEvent,destinationCourt,action:"suggest-court-plan"})});
         const result=await response.json();
         if(controller.signal.aborted)return;
         if(response.ok)setProposal(result);
@@ -29,7 +30,7 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
     }
     void suggest();
     return ()=>controller.abort();
-  },[event,day,booking?.id]);
+  },[event,day,booking?.id,wholeEvent,destinationCourt]);
   async function confirm(){
     if(!proposal||saving)return;
     setSaving(true);setError("");
@@ -55,11 +56,11 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
       {error&&<p role="alert" className="es-error">{error}</p>}
       {proposal&&<>
         {compactReview&&!booking?<section className="manshi-board-preview" aria-label="Recommended bookings">
-          <div><h3>{proposal.preview.changes.length} bookings · {displayDate(day)}</h3>
-          <p>{proposal.remaining>0?proposal.remaining+" matches still need a court. Try another day or adjust the venue hours.":"Every waiting match fits. Existing bookings stay in place."}</p></div>
+          <div><h3>{proposal.preview.changes.length} bookings · {wholeEvent?"Whole event":displayDate(day)}</h3>
+          <p>{proposal.remaining>0?proposal.remaining+" matches still need a court. Review those matches or adjust the venue hours.":"Every match included in this review fits. Existing bookings stay in place."}</p></div>
           <ul>{proposal.preview.changes.map(change=><li key={change.id}>
             <span><strong>{change.title}</strong><small>{change.divisionName}</small></span>
-            <span><strong>{change.after.time}</strong><small>{change.after.court}</small></span>
+            <span><strong>{change.after.time}</strong><small>{change.after.court}{wholeEvent?" · "+displayDate(change.after.date):""}</small></span>
           </li>)}</ul>
         </section>:<section className="es-court-plan-result" aria-label={booking?"Recommended move":"Recommended bookings"}>
           <h3>{booking?"Recommended move":proposal.preview.changes.length+" recommended bookings"}</h3>
@@ -74,6 +75,18 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
         </section>}
         {(!compactReview||booking)&&<p>{legacyVisibility?"Confirming saves the bookings on the event’s schedule.":publicFixtures?"Confirming updates the public fixtures.":"Confirming saves the bookings in Event Studio. Publish detailed fixtures when they’re ready to share."}</p>}
       </>}
+      {!!proposal?.teamLinesPending&&<p>{proposal.teamLinesPending} team lines still need courts in Team fixtures. Existing booked team lines were checked for clashes.</p>}
+      {!!proposal?.needsDraw?.length&&<p>Confirm the knockout draw before scheduling {proposal.needsDraw.join(", ")}.</p>}
+      {!!proposal?.waiting?.length&&<details>
+        <summary>Matches that still need a court</summary>
+        <ul>{proposal.waiting.map((item,i)=><li key={i}><strong>{item.division} · {item.title}</strong><br/>{item.reason}</li>)}</ul>
+      </details>}
+      {!!proposal?.capacity?.length&&<details>
+        <summary>Players entered in multiple divisions</summary>
+        <p>Recommended entries are the entered divisions fully covered by this plan. Review the listed divisions before accepting more entries. Team lineups and future entries can change capacity.</p>
+        <ul>{proposal.capacity.map((player,i)=><li key={i}><strong>{player.name}</strong> · {player.recommended} of {player.entered} covered
+          {player.waiting.length>0&&<> · Review {player.waiting.join(", ")}</>}</li>)}</ul>
+      </details>}
       <div className="es-reg-actions es-court-plan-actions">
         {proposal&&<button type="button" className="es-primary" disabled={saving} onClick={()=>void confirm()}>
           {saving?"Saving…":booking?.time?"Confirm move":booking?"Assign court":compactReview?"Save "+proposal.preview.changes.length+(proposal.preview.changes.length===1?" booking":" bookings"):"Confirm schedule"}

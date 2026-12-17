@@ -142,6 +142,30 @@ export function reviewLiveKnockoutAdjustment(state:RunState,seats:unknown){
 export function liveKnockoutPreview(state:RunState){
   return checkLiveKnockout(state).draw??null;
 }
+// A full bracket has the same fixture IDs regardless of which qualifiers advance.
+export function reservableKnockout(state:RunState):Match[]{
+  const pools=state.pools;
+  if(!pools||pools.poolOnly||pools.knockout)return [];
+  const count=qualification(pools.groups.map(group=>group.length),pools.advance).length;
+  if(count<2||(count&(count-1))!==0)return [];
+  const existing=new Set(state.matches.map(match=>match.id));
+  const matches:Match[]=[];
+  for(let size=count,round=1;size>=2;size/=2,round++){
+    for(let slot=0;slot<size/2;slot++){
+      const id="knockout-"+round+"-"+slot;
+      if(!existing.has(id))matches.push({id,a:-1,b:-1,round,stage:"knockout"});
+    }
+    if(size===2&&count>=4&&state.matchFormats?.thirdPlace&&!existing.has("knockout-third-place"))
+      matches.push({id:"knockout-third-place",a:-1,b:-1,round,stage:"knockout",placement:"third-place"});
+  }
+  return matches;
+}
+
+export function scheduleParticipants(state:RunState,match:Match):number[]{
+  if(match.stage==="knockout"&&(match.a<0||match.b<0))return state.pairs.map((_,i)=>i);
+  return [match.a,match.b].filter(i=>i>=0);
+}
+
 export function knockoutMatches(state:RunState):Match[] {
   const draw=lockedKnockout(state);if(!draw)return [];
   if(draw.doubleElimination)return doubleEliminationMatches(draw.doubleElimination,state.matches);

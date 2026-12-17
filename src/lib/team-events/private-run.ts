@@ -5,7 +5,7 @@ import { readGroupEdit, sameGroups } from "../tournaments/group-edits.ts";
 import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
 import { assignCourts, lineupIssues, lockLineups, manshiRules, newFixture, parseTeamRules, recordDecider, saveScore, seats, shiftFixtureCourts, startMatch, submitLineup, substitute, suggestLineup,
   verifyFixture, type FixtureState, type Lineup, type Player, type Rules, type Team } from "./fixture.ts";
-import { advanceTournament, competitionPools, currentStage, defaultTeamFormat, defaultTeamNames, defaultTeamPoolCount, isTeamFormat, knockoutBracket, MAX_TEAM_FIELD, newSeededTournament, reviseTeamGroups, standings, teamFieldIssue, teamGroupCounts, teamGroupScoresLocked, tournamentWinner, type TeamPoolCount,
+import { advanceTournament, canSwapTeamOpening, swapTeamOpening, teamOpeningPositions, competitionPools, currentStage, defaultTeamFormat, defaultTeamNames, defaultTeamPoolCount, isTeamFormat, knockoutBracket, MAX_TEAM_FIELD, newSeededTournament, reviseTeamGroups, standings, teamFieldIssue, teamGroupCounts, teamGroupScoresLocked, tournamentWinner, type TeamPoolCount,
   type TeamFormat, type Tournament, type TournamentFixture } from "./tournament.ts";
 
 const labels=["Manshi","Summit","River","Hive","Metro","Horizon"] as const;
@@ -303,6 +303,15 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     return s;
   }
   check(!s.pending,409,"Resolve the pending score correction first.");
+  if(action==="swap-opening-qualifiers"){
+    const first=text(cmd.first),second=text(cmd.second);
+    check(cmd.confirmed===true&&first&&second,422,"Review and confirm two opening qualifier positions.");
+    const fixtures=[first,second].map(position=>position.split(":")[0]);
+    check(fixtures.every(id=>!s.lineupDeadlines?.[id]&&!s.substitutions?.[id]?.length),409,"Remove the affected lineup setup before changing the draw.");
+    const updated=swapTeamOpening(t,first,second);
+    check(updated,422,"Keep pool winners and runners-up in their roles, and qualifiers from each pool in opposite halves. Swap before lineups or bookings.");
+    s.tournament=updated;return s;
+  }
   if(action==="advance"){
     const next=advanceTournament(t);
     check(next!==t,409,"Verify every fixture in this stage before advancing.");
@@ -500,6 +509,7 @@ export function privateView(s:PrivateRun,actor:Actor){
     }),
     poolLabels:t?Object.fromEntries(competitionPools(format,t).flatMap(pool=>(t.groups[pool]??[]).map((team,index)=>[team.name,pool+(index+1)]))):undefined,
     standings:t?Object.fromEntries(competitionPools(format,t).map(p=>[p,standings(t,p).map(({team,...row})=>({team:team.name,...row}))])):undefined,
+    openingPositions:actor.organiser&&t&&!s.pending&&canSwapTeamOpening(t)?teamOpeningPositions(t):undefined,
     bracket:t?knockoutBracket(t).map(({fixture,...node})=>({...node,fixture:fixture?.id})):undefined,
     ...(actor.organiser?{streams:s.streams,pending:s.pending,lastCorrection:s.lastCorrection}:{})
   };

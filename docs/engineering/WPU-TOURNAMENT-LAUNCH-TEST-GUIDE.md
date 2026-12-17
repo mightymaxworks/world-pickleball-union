@@ -76,6 +76,15 @@ Older tournaments that already have visible fixtures retain their existing publi
 2. Save a schedule, search the match desk by one match code, and move that match. Confirm the code is the same in the schedule, match desk, referee’s assigned match and verified export. For a pool with four entries, check that D1–D4 stay beside their entries as standings are updated.
 3. On a fresh singles or doubles event with four pools and two qualifiers per pool, use **Fixed A–D / B–C crossover** and check all four opening pairings. On a separate random draw, use **Swap qualifiers**, check the preview and lock the draw. Try an illegal same-pool matchup or protected seed move. Save one valid change to the locked draw before scheduling; the control should disappear after knockout bookings exist.
 
+### Multi-day scheduling release check
+
+The [Court board navigation mockup](../design/WPU-Court-Board-Navigation.html) is the reference for the workspace entry points.
+
+1. Use the disposable three-day fixture in the external-roster HTTP suite. It creates 94 people, four divisions, eight courts and 98 fixtures. Two players enter all four divisions. Restrict the last day to one 20-minute slot and use **Review whole event**. Inspect the uncovered matches and the share of each player's entered divisions that the proposal covers. Open the full set of courts and verify a new review can cover all 98 fixtures.
+2. Commit the reviewed proposal. Change a court by dragging the match to a court heading on desktop, or selecting **Move** from the card on a phone. Verify a review appears before anything is saved. Repeat using the keyboard. Open **Other times** to choose an exact legal slot.
+3. Verify four quarterfinals, two semifinals and a final are reserved for the first division. Enter its pool results and lock the knockout draw. Compare the booking IDs, dates, courts and times with the reservations. Score one quarterfinal and verify the feeder fills its semifinal without changing the slot. Try delaying a feeder past its dependent round and verify that the review flags the order conflict.
+4. On a four-pool team fixture, use **Swap team qualifiers**, check the proposed tie changes, then save. Verify that the same move is blocked once affected ties have lineup setup, court bookings or a started match. Existing booked team lines participate in shared-court conflict checks. Whole-event recommendations create singles and doubles bookings. Team lines continue to use team fixture scheduling.
+
 ### Manshi Cup
 
 From the published Manshi Cup Overview in [Event Studio](https://worldpickleball.world/event-studio?event=6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7&step=live), choose **Open court board**. The court board is visible immediately. Use the court selector on a phone. Open **More → Venue setup** when venue hours need editing.

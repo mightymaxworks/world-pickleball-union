@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>WPU Court board navigation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4ed;color:#112947;font:1rem/1.5 system-ui,sans-serif}header{background:#0d2656;color:#fff;padding:.85rem max(1rem,calc((100% - 68rem)/2));white-space:nowrap}header strong{color:#d0f67c;margin-right:.7rem}main{max-width:70rem;margin:auto;padding:1.25rem}nav{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1.25rem}button{font:inherit;font-weight:700;cursor:pointer;border:1px solid #8f9dad;border-radius:.55rem;background:#fff;color:#112947;min-height:46px;padding:.55rem .9rem;text-align:left}button[aria-current=page]{background:#0d2656;color:white;border-color:#0d2656}.primary{background:#d0f67c;border-color:#688115;color:#1e3012}button:focus-visible{outline:3px solid #1765aa;outline-offset:3px}h1,h2,h3,p{margin:0 0 .6rem}h1{font-size:clamp(2.35rem,6vw,4rem);line-height:1.02;letter-spacing:-.04em}h2{line-height:1.2}.hero{border-radius:1rem;background:#102941;color:#fff;padding:clamp(1rem,4vw,2.4rem);margin-bottom:1rem}.hero p:first-child{color:#d0f67c;font-weight:750}.card,.lane{background:#fff;border:1px solid #c9d5d0;border-radius:.9rem;padding:1.1rem;margin-bottom:1rem}.next{background:#e9f2de;display:flex;justify-content:space-between;gap:1rem;align-items:center}.next p{margin:0}.courts{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.slot{display:block;background:#f1f6ed;border-radius:.4rem;padding:.6rem;margin:.25rem 0}.quiet{margin-top:.9rem}.row{display:flex;justify-content:space-between;gap:.8rem;align-items:start;margin-bottom:.75rem}details button{margin-top:.5rem}label{display:block;margin:.7rem 0}.mode{display:flex;gap:.35rem;margin-top:1rem}.mode button[aria-pressed=true]{background:#d0f67c;color:#1c3110}.phone-only{display:none}@media(max-width:610px){main{padding:.9rem}.courts{grid-template-columns:1fr}.lane[data-active=false]{display:none}.next{display:block}.next button{margin-top:.65rem;width:100%}.phone-only{display:flex;gap:.4rem;margin:.6rem 0}}[hidden]{display:none!important}
+</style></head>
+<body><header><strong>WPU</strong> Event Studio · Navigation mockup</header>
+<main><nav aria-label="Event workspace"><button data-go="overview" aria-current="page">Overview</button><button data-go="board">Court board</button></nav>
+<section id="overview" aria-labelledby="overview-title"><div class="hero"><p>Riverside Open · Example event</p><h1 id="overview-title" tabindex="-1">Overview</h1><p>Saturday, 12 December · Riverside Courts</p></div><div class="card next"><div><h2>Court board</h2><p>Assign matches, move bookings and handle delays.</p></div><button class="primary" data-go="board">Open court board</button></div><details><summary>Event settings</summary><button data-go="venue">Venue setup</button></details></section>
+<section id="board" aria-labelledby="board-title" hidden><div class="hero"><p>Riverside Open</p><h1 id="board-title" tabindex="-1">Court board</h1><p>Saturday, 12 December · Venue time</p><div class="mode" aria-label="Court board mode"><button type="button" data-mode="plan" aria-pressed="true">Plan schedule</button><button type="button" data-mode="day" aria-pressed="false">Match day</button></div></div>
+<div class="row"><span>Saturday, 12 December</span><details><summary>More</summary><button data-go="venue">Venue setup</button></details></div>
+<div class="card next"><div><h2 id="board-status">14 matches need courts</h2><p id="board-hint">Review the proposed times across both courts.</p></div><button class="primary" id="review">Review suggested schedule</button></div>
+<div class="phone-only" aria-label="Choose a court"><button data-court="1" aria-pressed="true">Court 1</button><button data-court="2" aria-pressed="false">Court 2</button></div>
+<div class="courts"><article class="lane" data-lane="1" data-active="true"><h3>Court 1</h3><span class="slot">09:00 · Jo / Erin vs Kim / Pat</span><span class="slot">09:25 · Available</span></article><article class="lane" data-lane="2" data-active="false"><h3>Court 2</h3><span class="slot">09:00 · Chen / Wu vs Lin / Tay</span><span class="slot">09:25 · Available</span></article></div></section>
+<section id="venue" aria-labelledby="venue-title" hidden><div class="hero"><p>Riverside Open</p><h1 id="venue-title" tabindex="-1">Venue setup</h1><p>Court names and opening hours</p></div><div class="card"><h2>Courts</h2><label>Court name <input value="Court 1" readonly></label><label>Opening hours <input value="09:00–12:00" readonly></label><label>Court name <input value="Court 2" readonly></label><label>Opening hours <input value="09:00–12:00" readonly></label></div><button class="primary" data-go="board">Back to court board</button></section>
+</main><script>
+const screens=['overview','board','venue'];
+for(const button of document.querySelectorAll('[data-go]'))button.addEventListener('click',()=>{
+ const selected=button.dataset.go;
+ for(const screen of screens)document.getElementById(screen).hidden=screen!==selected;
+ for(const tab of document.querySelectorAll('nav button')){if(tab.dataset.go===selected)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');}
+ for(const panel of document.querySelectorAll('details[open]'))panel.open=false;
+ document.getElementById(selected+'-title').focus();
+});
+for(const button of document.querySelectorAll('[data-mode]'))button.addEventListener('click',()=>{
+ const plan=button.dataset.mode==='plan';
+ for(const control of document.querySelectorAll('[data-mode]'))control.setAttribute('aria-pressed',String(control===button));
+ document.getElementById('review').hidden=!plan;
+ document.getElementById('board-status').textContent=plan?'14 matches need courts':'Match day schedule';
+ document.getElementById('board-hint').textContent=plan?'Review the proposed times across both courts.':'Find the affected court when play runs late.';
+});
+for(const button of document.querySelectorAll('[data-court]'))button.addEventListener('click',()=>{
+ for(const lane of document.querySelectorAll('[data-lane]'))lane.dataset.active=String(lane.dataset.lane===button.dataset.court);
+ for(const control of document.querySelectorAll('[data-court]'))control.setAttribute('aria-pressed',String(control===button));
+});
+document.getElementById('review').addEventListener('click',()=>document.getElementById('board-hint').textContent='This is the suggested-schedule entry point. Bookings are examples.');
+</script></body></html>

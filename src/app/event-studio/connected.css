@@ -1074,3 +1074,9 @@
   .manshi-board-court[data-selected=false]{display:none}
   .manshi-board-modal .manshi-board-modal-actions>*{width:100%}
 }
+
+.manshi-board-booking{display:flex;align-items:center;gap:.4rem;min-width:0}
+.manshi-board-booking .manshi-board-match{flex:1;min-width:0}
+.manshi-board-booking>.es-secondary{flex:none;min-height:44px}
+.manshi-board-booking .manshi-board-match[draggable=true]{cursor:grab}
+.manshi-board-booking>small{flex:none;color:var(--es-quiet,#436254)}

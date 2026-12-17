@@ -34,7 +34,10 @@ export async function liveBookingsForTeams(account:string,event:string){
 
 export async function teamBookingsForLive(event:string){
   const [row]=await queryD1("SELECT revision,state_json FROM wpu_private_team_editions WHERE event_id=? ORDER BY revision DESC LIMIT 1",[event]);
-  return {revision:Number(row?.revision??0),bookings:row?teamBookings(JSON.parse(String(row.state_json)) as PrivateRun):[]};
+  const state=row?JSON.parse(String(row.state_json)) as PrivateRun:undefined;
+  const openLines=state?.tournament?.fixtures.flatMap(fixture=>fixture.state.rules.slots.filter(line=>
+    !fixture.state.courts[line.id]&&!fixture.state.scores[line.id]&&!fixture.state.verified)).length??0;
+  return {revision:Number(row?.revision??0),bookings:state?teamBookings(state):[],openLines};
 }
 
 export async function divisionBookingPlayers(event:string,state:RunState){

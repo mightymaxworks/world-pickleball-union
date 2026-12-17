@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {clubRules,suggestLineup} from "../src/lib/team-events/fixture.ts";
-import {advanceTournament,currentStage,knockoutBracket,newSeededTournament,practiceSeedOrder,simulateStage,standings,teamFixtureCount,teamGroupScoresLocked,tournamentWinner} from "../src/lib/team-events/tournament.ts";
+import {advanceTournament,canSwapTeamOpening,swapTeamOpening,teamOpeningPositions,currentStage,knockoutBracket,newSeededTournament,practiceSeedOrder,simulateStage,standings,teamFixtureCount,teamGroupScoresLocked,tournamentWinner} from "../src/lib/team-events/tournament.ts";
 import {createPrivateRun,deserializePrivateRun,privateView,readTeamField,runCommand,serializePrivateRun} from "../src/lib/team-events/private-run.ts";
 import {buildTeamResult} from "../src/lib/team-events/publication.ts";
 import {groupScoresLocked,livePoolCounts,poolMatches,reviseLiveGroups,startLivePools} from "../src/lib/tournaments/live-pools.ts";
@@ -183,4 +183,22 @@ test("a large team snapshot reopens with full fixture rosters without duplicatin
   const restored=deserializePrivateRun(packed);
   assert.deepEqual(restored,run);
   assert.ok(suggestLineup(restored.tournament.fixtures[119].state,"b"));
+});
+
+test("team opening swaps keep pool winners separate and close once a tie has started",()=>{
+  const teams=namesFor(13);
+  const opening=newSeededTournament(practiceSeedOrder(teams,rules),rules,"pools-knockout",4);
+  const positions=teamOpeningPositions(opening);
+  assert.equal(positions.length,8);
+  const earlier=positions[0];
+  const other=positions.find(position=>position.qualifier.place===1&&position.id!==earlier.id&&
+    swapTeamOpening(opening,earlier.id,position.id));
+  assert.ok(other);
+  const changed=runCommand({...createPrivateRun("2027-02-01",rules,"pools-knockout",teams),tournament:opening},
+    {organiser:true,person:"org"},{action:"swap-opening-qualifiers",first:earlier.id,second:other.id,confirmed:true});
+  assert.deepEqual(teamOpeningPositions(changed.tournament).find(p=>p.id===earlier.id).qualifier,other.qualifier);
+  const ready=advanceTournament(simulateStage(changed.tournament));
+  assert.equal(ready.fixtures.filter(f=>f.stage==="quarter").length,4);
+  ready.fixtures.find(f=>f.stage==="quarter").state.started.push("match");
+  assert.equal(canSwapTeamOpening(ready),false);
 });
