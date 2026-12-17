@@ -11,7 +11,7 @@ type Props<T extends Entry>={
 export default function PoolStandingsSummary<T extends Entry>({name,rows,players,simplified=false,playersHeading="Players",leaguePoints,advances,provisional,ineligible,projection,action,dragRow}:Props<T>){
   const started=rows.some(row=>row.played>0);
   const stats=!simplified||started;
-  return <table className="es-pool-summary-table" data-simplified={simplified||undefined}>
+  return <div className="es-pool-table-scroll" role="region" aria-label={name+" standings table"} tabIndex={0}><table className="es-pool-summary-table" data-simplified={simplified||undefined}>
     <caption className="es-sr-only">{name} {stats?"standings":"entries"}</caption>
     <thead><tr>
       {stats&&<th scope="col"><abbr title="Place">#</abbr></th>}
@@ -36,5 +36,5 @@ export default function PoolStandingsSummary<T extends Entry>({name,rows,players
         {action&&<td>{action(row)}</td>}
       </tr>;
     })}</tbody>
-  </table>;
+  </table></div>;
 }

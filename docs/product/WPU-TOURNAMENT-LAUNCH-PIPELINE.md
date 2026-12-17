@@ -136,3 +136,8 @@ The Court board opens from its own workspace tab and from the overview action. V
 For pooled singles and doubles, verify the optional four-pool A–D / B–C crossover and validated manual swaps in random draws. Organisers can save adjustments to a locked opening draw before its fixtures receive bookings or officials. Verify that pool entry labels and knockout place labels have distinct meanings and that match codes survive rescheduling. Team knockout draw adjustments use a separate competition engine and have their own acceptance gate.
 
 The whole-event recommendation runs a bounded search across saved venue days and division windows. It tries more than one fixture order when the first pass cannot cover the event and checks the chosen proposal again before saving. For full pooled singles and doubles brackets, it reserves knockout slots before qualification and conservatively checks potential participants. Entry feedback describes the player's existing entries covered by that proposal. It does not promise additional entries or exhaustive feasibility. The acceptance fixture covers three days, eight courts, four divisions, 94 people and 98 bookings, including an intentionally constrained venue plan.
+
+
+## Waypoint Experience visual fidelity and venue foundation
+
+See [Experience 2.1 Phase 1B](../engineering/WAYPOINT-EXPERIENCE-2-1-PHASE-1B.md) for the approved staged visual-readability and reusable-venue work, isolated acceptance, and subsequent screen parity gates. Preserve the existing photographic organiser home and real event data; do not treat design-layer styling as complete blueprint implementation.
