@@ -111,3 +111,145 @@
     min-height: var(--wp-target);
   }
 }
+
+/* 2.1B — readable operational type. Leave the photographic Your events lobby
+ * and public marketing headings alone. Font roles remain host-overridable. */
+[data-waypoint-experience="2.1"] {
+  --wp-type-body: var(--waypoint-body-font, var(--font-inter, Arial)), system-ui, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --wp-type-heading: var(--waypoint-heading-font, var(--font-montserrat, Arial)), system-ui, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --wp-type-data: .9375rem;
+  --wp-type-meta: .8125rem;
+  --wp-type-label: .875rem;
+}
+[data-waypoint-experience="2.1"] :is(.es-connected,.es-quick-start,.es-multi-wizard) {
+  font-family: var(--wp-type-body);
+  font-size: var(--wp-type-data);
+  line-height: 1.45;
+}
+[data-waypoint-experience="2.1"] :is(.es-connected,.es-quick-start,.es-multi-wizard) :is(input,select,textarea,button) {
+  font-family: inherit;
+}
+[data-waypoint-experience="2.1"] :is(.es-connected,.es-quick-start,.es-multi-wizard) :is(h1,h2,h3,h4) {
+  font-family: var(--wp-type-heading);
+  overflow-wrap: anywhere;
+}
+[data-waypoint-experience="2.1"] .es-connected .es-connected-body :is(h1,h2,h3,h4):not(.manshi-board *) {
+  font-weight: 650;
+  letter-spacing: -.015em !important;
+  line-height: 1.3 !important;
+}
+[data-waypoint-experience="2.1"] .es-connected .es-connected-body h1:not(.manshi-board *) { font-size: clamp(1.375rem, 2.5vw, 1.75rem) !important; }
+[data-waypoint-experience="2.1"] .es-connected .es-connected-body h2:not(.manshi-board *) { font-size: clamp(1.125rem, 2vw, 1.375rem) !important; }
+[data-waypoint-experience="2.1"] .es-connected .es-connected-body h3:not(.manshi-board *) { font-size: 1.0625rem !important; }
+[data-waypoint-experience="2.1"] .es-connected .es-connected-body h4:not(.manshi-board *) { font-size: 1rem !important; }
+
+/* Names are not headings. Allow the text part to shrink/wrap; avatars retain
+ * their shape. No ellipsis or clipped payload even for long names or pinyin. */
+[data-waypoint-experience="2.1"] .es-connected .es-player-label,
+[data-waypoint-experience="2.1"] .es-connected .es-player-label-part {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  font-family: var(--wp-type-body);
+  font-size: var(--wp-type-data);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+[data-waypoint-experience="2.1"] .es-connected .es-player-label-part > span:last-child {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+[data-waypoint-experience="2.1"] .es-connected .es-player-label-part .es-player-avatar { flex: none; }
+[data-waypoint-experience="2.1"] .es-connected .es-pool-identity > span { min-width: 0; max-width: 100%; }
+[data-waypoint-experience="2.1"] .es-connected .es-pool-card .es-player-label-part { align-items: flex-start; }
+
+/* Keep statistics in their own columns, use numbers with stable widths and
+ * make exceptionally wide tables scroll within the card, not the page. */
+[data-waypoint-experience="2.1"] .es-connected :is(.es-pool-table-scroll,.es-league-table,.es-run-table) {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+[data-waypoint-experience="2.1"] .es-connected .es-pool-table-scroll:focus-visible {
+  outline: 3px solid var(--wp-focus);
+  outline-offset: -3px;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.es-pool-summary-table,.es-team-standings,.es-league-table table,.es-run-table table) {
+  font-family: var(--wp-type-body);
+  font-size: var(--wp-type-label);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.es-pool-summary-table,.es-team-standings,.es-league-table table,.es-run-table table) thead th {
+  font-size: var(--wp-type-meta);
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.es-pool-summary-table,.es-team-standings,.es-league-table table,.es-run-table table) tbody th {
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-waypoint-experience="2.1"] .es-connected .es-pool-summary-table th[scope=row] { min-width: 6rem; }
+[data-waypoint-experience="2.1"] .es-connected .es-pool-summary-table td { font-weight: 400; }
+[data-waypoint-experience="2.1"] .es-connected .es-pool-summary-table td.es-pool-points { font-weight: 650; }
+[data-waypoint-experience="2.1"] .es-connected .es-pool-summary-status {
+  font-size: var(--wp-type-meta);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+[data-waypoint-experience="2.1"] .es-connected .es-pool-card-heading > div { min-width: 0; }
+[data-waypoint-experience="2.1"] .es-connected .es-pool-state { font-size: var(--wp-type-meta); font-weight: 600; }
+
+/* Fixtures/courts use operational data type, not heavy display lettering. */
+[data-waypoint-experience="2.1"] .es-connected :is(.rh-match,.es-run-matches > li,.es-play-fixtures > li,.es-ladder-match,.es-timeline-match,.es-schedule-slot,.manshi-board-match,.manshi-board-waiting button) {
+  font-family: var(--wp-type-body);
+  font-size: var(--wp-type-data);
+  line-height: 1.4;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.rh-match,.es-run-matches > li,.es-play-fixtures > li,.es-timeline-match,.es-schedule-slot,.manshi-board-match) > strong {
+  font-size: var(--wp-type-data);
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.es-timeline-match,.es-court-summary-card,.manshi-board-court,.manshi-board-slot,.manshi-board-booking) > * {
+  min-width: 0;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.es-court-match-heading time,.es-schedule-slot time,.manshi-board-slot time) {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.es-timeline-match > small,.es-court-fixture-state,.es-ladder-match > header,.es-ladder-match > footer) {
+  font-size: var(--wp-type-meta);
+  font-weight: 500;
+  white-space: normal;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.es-court-match-tools,.es-court-fixture-actions,.manshi-board-tools,.manshi-board-booking,.manshi-board-court > header) { flex-wrap: wrap; }
+[data-waypoint-experience="2.1"] .es-connected :is(.es-court-match-tools,.es-court-fixture-actions,.manshi-board-booking) button {
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-waypoint-experience="2.1"] .es-connected .manshi-board-booking .manshi-board-match { flex-basis: 8rem; }
+[data-waypoint-experience="2.1"] .es-connected .es-court-summary-card summary {
+  min-height: 44px;
+  line-height: 1.35;
+  align-content: center;
+}
+@media (max-width: 640px) {
+  [data-waypoint-experience="2.1"] .es-connected .es-pool-card-heading { grid-template-columns: minmax(0,1fr); }
+  [data-waypoint-experience="2.1"] .es-connected .es-pool-state { justify-self: start; }
+  [data-waypoint-experience="2.1"] .es-connected .es-pool-card .es-pool-summary-table :is(th,td) { padding-inline: .25rem; }
+  [data-waypoint-experience="2.1"] .es-connected .es-schedule-slot { grid-template-columns: auto minmax(0,1fr); }
+  [data-waypoint-experience="2.1"] .es-connected .es-schedule-slot .es-pill { grid-column: 2; justify-self: start; }
+}
