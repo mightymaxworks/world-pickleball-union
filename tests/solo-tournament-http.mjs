@@ -147,10 +147,13 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   assert.ok(!(await request("/passport/entries",{cookie:spare})).data.includes(resultURL()));
   assert.match(original.data,/Organiser-verified results/);
   function winner(markup){
-    return markup.match(/<div class="es-match-winner">.*?<\/div>/s)?.[0];
+    // The podium is now above the match history; never mistake an earlier pool
+    // winner for the category champion.
+    return markup.match(/<article class="wp-podium-position" data-place="1">.*?<\/article>/s)?.[0];
   }
   const firstWinner=winner(original.data);
   assert.ok(firstWinner,"The public final winner must be visible");
+  for(const name of [roles.captain,roles.partner])assert.ok(firstWinner.includes(name),"Both winning players must appear in the champion podium");
   const flipped={kind:"score",a:final.outcome.b,b:final.outcome.a};
   await act("score",{match:final.id,outcome:flipped},422);
   await act("score",{match:final.id,outcome:flipped,reason:"Synthetic signed score slip"});
@@ -182,7 +185,11 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   await act("publish",{confirmed:true});
   assert.deepEqual(editions(),audit);
   assert.doesNotMatch(JSON.stringify(current),/Synthetic signed score slip|solo\.wpu\.test/);
-  assert.ok(winner(corrected.data)&&winner(corrected.data)!==firstWinner);
+  const correctedWinner=winner(corrected.data);
+  assert.ok(correctedWinner&&correctedWinner!==firstWinner,"Republishing changes the public champion podium");
+  const replacement=run.state.pairs[final.a===champion?final.b:final.a].label;
+  for(const name of replacement.split(/\s+\/\s+/))assert.ok(correctedWinner.includes(name),"The corrected final winner must be shown");
+  for(const name of [roles.captain,roles.partner])assert.ok(!correctedWinner.includes(name),"The previous champion is no longer first");
   assert.doesNotMatch(corrected.data,/solo\.wpu\.test|Synthetic signed score slip|WPU-[A-F0-9]{32}/);
   console.log("Passed scoped Live access, check-in, court move, seeded knockout, verified publication, and audited correction with explicit republication, both Passport records, and provisional award revision without duplication.");
 }
