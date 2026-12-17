@@ -85,6 +85,15 @@ export async function verifyManshiScheduleBrowser({base,organiser,title,nextDay,
       await board.getByLabel("Event day").selectOption(nextDay);
       const article=board.getByRole("article",{name:"Centre Court"});
       await article.getByText("Men’s Singles",{exact:true}).waitFor();
+      const boardDate=await board.getByLabel("Event day").inputValue();
+      const open=article.getByRole("button",{name:"Open match",exact:true}).first();
+      await open.click();
+      const matchDesk=page.getByRole("dialog",{name:/Enter score|Correct a score|Review reported score/});
+      await matchDesk.waitFor();
+      if(width===390)assert.equal(await page.getByLabel("View",{exact:true}).inputValue(),"courts");
+      await matchDesk.getByRole("button",{name:"Close",exact:true}).click();
+      assert.equal(await board.getByLabel("Event day").inputValue(),boardDate,"Opening a match preserves the shared court board day");
+      await article.getByText("Men’s Singles",{exact:true}).waitFor();
       await article.getByText(/^1 later match$/).click();
       await article.getByText("Open Doubles",{exact:true}).waitFor();
       await article.getByRole("button",{name:"Move match",exact:true}).first().click();
