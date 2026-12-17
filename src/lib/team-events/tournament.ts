@@ -21,8 +21,10 @@ const pairCount=(n:number)=>n*(n-1)/2;
 export type TeamPoolCount=1|2|4;
 export const defaultTeamPoolCount=(format:TeamFormat):TeamPoolCount=>format==="round-robin"?1:2;
 export const teamPoolSizes=(n:number,count:TeamPoolCount)=>Array.from({length:count},(_,i)=>Math.floor(n/count)+(i<n%count?1:0));
-export const teamFixtureCount=(format:TeamFormat,n=6,count:TeamPoolCount=defaultTeamPoolCount(format))=>format==="single-elimination"?n-1:
-  teamPoolSizes(n,count).reduce((sum,size)=>sum+pairCount(size),0)+(format==="pools-knockout"?2*count-1:0);
+export const teamThirdPlaceAvailable=(format:TeamFormat,n:number)=>format!=="round-robin"&&n>=4;
+export const teamFixtureCount=(format:TeamFormat,n=6,count:TeamPoolCount=defaultTeamPoolCount(format),thirdPlace=false)=>
+  (format==="single-elimination"?n-1:teamPoolSizes(n,count).reduce((sum,size)=>sum+pairCount(size),0)+(format==="pools-knockout"?2*count-1:0))+
+  Number(thirdPlace&&teamThirdPlaceAvailable(format,n));
 export function teamFormatDetail(format:TeamFormat,n:number,count:TeamPoolCount=defaultTeamPoolCount(format)){
   return format==="pools-knockout"?count+" pools of "+teamPoolSizes(n,count).join(", ")+". The top two in each pool reach the "+(count===4?"quarterfinals.":"semifinals."):
     format==="single-elimination"?n===2?"The two teams meet in the final.":(2**Math.ceil(Math.log2(n))===n?"Every team plays in the opening round.":(2**Math.ceil(Math.log2(n))-n)+" highest seeds advance without playing in the opening round."):
@@ -49,10 +51,10 @@ const field: readonly FixtureSide[]=[newFixture().sides.a,newFixture().sides.b,.
 }))}))];
 export const pools: Readonly<Record<typeof poolNames[number],readonly FixtureSide[]>>={A:[field[0],field[2],field[3]],B:[field[1],field[4],field[5]]};
 
-export type TournamentFixture = { id:string; stage:Stage; label:string; pool?:Pool; practiceWinner:Team; state:FixtureState };
+export type TournamentFixture = { id:string; stage:Stage; label:string; pool?:Pool; placement?:"third-place"; practiceWinner:Team; state:FixtureState };
 type BracketOrigin={seed?:number;from?:string;qualifier?:{pool:Pool;place:1|2}};
 type BracketNode={id:string;label:string;stage:Stage;origins:[BracketOrigin,BracketOrigin]};
-export type Tournament = { seedOrder?:readonly FixtureSide[]; groupedRoundRobin?:true; plan?:BracketNode[]; rules?:Rules; scoring?:LeagueScoring; format?:TeamFormat; groups:Readonly<Record<"A"|"B",readonly FixtureSide[]>&Partial<Record<"C"|"D",readonly FixtureSide[]>>>; fixtures:TournamentFixture[] };
+export type Tournament = { thirdPlace?:true; seedOrder?:readonly FixtureSide[]; groupedRoundRobin?:true; plan?:BracketNode[]; rules?:Rules; scoring?:LeagueScoring; format?:TeamFormat; groups:Readonly<Record<"A"|"B",readonly FixtureSide[]>&Partial<Record<"C"|"D",readonly FixtureSide[]>>>; fixtures:TournamentFixture[] };
 function fixture(id:string,stage:Stage,label:string,a:FixtureSide,b:FixtureSide,practiceWinner:Team="a",pool?:Pool,rules?:Rules):TournamentFixture{
   return {id,stage,label,pool,practiceWinner,state:newFixture(rules,{a,b})};
 }
@@ -69,9 +71,11 @@ export function teamGroupScoresLocked(t:Tournament){
     return !!(line?.report||line?.returned)||hasRecordedRallyPoint(teamRallyConfig(slot),line?.rally);
   }));
 }
-export function newTournament(groups=pools,rules=manshiRules(),format:TeamFormat=defaultTeamFormat):Tournament {
+export function newTournament(groups=pools,rules=manshiRules(),format:TeamFormat=defaultTeamFormat,thirdPlace=false):Tournament {
   const seed=seeded(groups);
-  if(format==="single-elimination")return {rules,format,groups,fixtures:[
+  if(thirdPlace&&!teamThirdPlaceAvailable(format,seed.length))throw Error("A third-place playoff needs a knockout draw with at least four teams.");
+  const placement=thirdPlace?{thirdPlace:true as const}:{};
+  if(format==="single-elimination")return {rules,format,groups,...placement,fixtures:[
     fixture("Q1","opening","Opening tie 1",seed[3],seed[4],"a",undefined,rules),
     fixture("Q2","opening","Opening tie 2",seed[2],seed[5],"a",undefined,rules),
   ]};
@@ -83,7 +87,7 @@ export function newTournament(groups=pools,rules=manshiRules(),format:TeamFormat
     }
     return {rules,format,groups,fixtures};
   }
-  return {rules,format,groups,fixtures:poolNames.flatMap(pool=>{
+  return {rules,format,groups,...placement,fixtures:poolNames.flatMap(pool=>{
     const [a,b,c]=groups[pool];
     return [fixture(pool+"1","pool","Pool "+pool+" · Round 1",a,b,"a",pool,rules),
       fixture(pool+"2","pool","Pool "+pool+" · Round 2",b,c,"a",pool,rules),
@@ -172,7 +176,9 @@ export function swapTeamOpening(t:Tournament,first:string,second:string):Tournam
   return existing.size?addBracketStage(next,plan.filter(node=>existing.has(node.id))):next;
 }
 
-export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules,format:TeamFormat,count:TeamPoolCount=defaultTeamPoolCount(format),scoring?:LeagueScoring):Tournament{
+export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules,format:TeamFormat,count:TeamPoolCount=defaultTeamPoolCount(format),scoring?:LeagueScoring,thirdPlace=false):Tournament{
+  if(thirdPlace&&!teamThirdPlaceAvailable(format,seedOrder.length))throw Error("A third-place playoff needs a knockout draw with at least four teams.");
+  const placement=thirdPlace?{thirdPlace:true as const}:{};
   const issue=teamFieldIssue(seedOrder.map(team=>team.name),format);
   if(issue)throw Error(issue);
   if(format!=="single-elimination"&&count===4){
@@ -186,7 +192,7 @@ export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules
       const [winner,runnerUp]=qualifiers[i];
       return {...node,origins:[{qualifier:{pool:winner,place:1}},{qualifier:{pool:runnerUp,place:2}}]};
     });
-    return {seedOrder,rules,format,groups,...(scoring?{scoring}:{}),...(format==="round-robin"?{groupedRoundRobin:true}:{plan}),
+    return {seedOrder,rules,format,groups,...placement,...(scoring?{scoring}:{}),...(format==="round-robin"?{groupedRoundRobin:true}:{plan}),
       fixtures:fourPoolNames.flatMap(pool=>roundRobin(groups[pool],pool,pool,"Pool "+pool+" · ",rules))};
   }
   const groups={A:seedOrder.filter((_,i)=>i%4===0||i%4===3),B:seedOrder.filter((_,i)=>i%4===1||i%4===2)};
@@ -197,9 +203,9 @@ export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules
   // Preserve match IDs, order and correction semantics for the original pilot preset.
   if(seedOrder.length===6&&seedOrder.every((team,i)=>team.name===defaultTeamNames[i])){
     const preset={A:[seedOrder[0],seedOrder[3],seedOrder[4]],B:[seedOrder[1],seedOrder[2],seedOrder[5]]};
-    return {...newTournament(preset,rules,format),...(scoring?{scoring}:{})};
+    return {...newTournament(preset,rules,format,thirdPlace),...(scoring?{scoring}:{})};
   }
-  const t:Tournament={seedOrder,groups,rules,format,...(scoring?{scoring}:{}),fixtures:[]};
+  const t:Tournament={seedOrder,groups,rules,format,...placement,...(scoring?{scoring}:{}),fixtures:[]};
   if(format==="single-elimination"){
     t.plan=makeBracket(seedOrder.length);
     return addBracketStage(t,t.plan.filter(n=>n.stage===t.plan![0].stage));
@@ -210,7 +216,7 @@ export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules
 }
 export function reviseTeamGroups(t:Tournament,groups:FixtureSide[][],seeds:FixtureSide[],rules:Rules,count:TeamPoolCount,revision:number){
   const format=t.format??defaultTeamFormat;
-  const next=newSeededTournament(seeds,rules,format,count,t.scoring);
+  const next=newSeededTournament(seeds,rules,format,count,t.scoring,!!t.thirdPlace);
   const names=fourPoolNames.slice(0,count);
   next.groups={A:groups[0],B:groups[1]??[],...(count===4?{C:groups[2],D:groups[3]}:{})};
   const key=(fixture:TournamentFixture)=>groupPairKey(fixture.state.sides.a.name,fixture.state.sides.b.name);
@@ -279,6 +285,16 @@ export function standings(t:Tournament,pool:Pool) {
   return rows.sort((a,b)=>b.points-a.points||b.matchDiff-a.matchDiff||b.pointDiff-a.pointDiff||a.seed-b.seed);
 }
 
+function fixtureLoser(state:FixtureState):FixtureSide|undefined {
+  const {clinched}=fixtureResult(state);
+  return state.verified&&clinched?state.sides[clinched==="a"?"b":"a"]:undefined;
+}
+function addThirdPlace(t:Tournament):Tournament{
+  if(!t.thirdPlace||t.fixtures.some(f=>f.placement==="third-place"))return t;
+  const semis=t.fixtures.filter(f=>f.stage==="semi"),a=semis[0]&&fixtureLoser(semis[0].state),b=semis[1]&&fixtureLoser(semis[1].state);
+  if(semis.length!==2||!a||!b||a.name===b.name)return t;
+  return {...t,fixtures:[...t.fixtures,{...fixture("BRONZE","final","Third-place playoff",a,b,"a",undefined,t.rules),placement:"third-place"}]};
+}
 export function stageReady(t:Tournament,stage:Stage) {
   const fixtures=t.fixtures.filter(f=>f.stage===stage);
   return fixtures.length>0&&fixtures.every(f=>!!fixtureWinner(f.state));
@@ -288,7 +304,8 @@ export function advanceTournament(t:Tournament):Tournament {
   if(t.format==="round-robin"||stage==="final"||!stageReady(t,stage)) return t;
   if(t.plan){
     const next=t.plan.find(n=>!t.fixtures.some(f=>f.id===n.id));
-    return next?addBracketStage(t,t.plan.filter(n=>n.stage===next.stage)):t;
+    const advanced=next?addBracketStage(t,t.plan.filter(n=>n.stage===next.stage)):t;
+    return next?.stage==="final"&&advanced!==t?addThirdPlace(advanced):advanced;
   }
   if(stage==="opening"){
     const seed=seeded(t.groups);
@@ -302,12 +319,13 @@ export function advanceTournament(t:Tournament):Tournament {
       fixture("S2","semi","Semifinal 2",b1.team,a2.team,"a",undefined,t.rules)]};
   }
   const [a,b]=t.fixtures.filter(f=>f.stage==="semi").map(f=>fixtureWinner(f.state)!);
-  return {...t,fixtures:[...t.fixtures,fixture("F1","final","Final",a,b,"a",undefined,t.rules)]};
+  return addThirdPlace({...t,fixtures:[...t.fixtures,fixture("F1","final","Final",a,b,"a",undefined,t.rules)]});
 }
 
 export function tournamentWinner(t:Tournament):FixtureSide|undefined{
   if(t.format==="round-robin")return !t.groupedRoundRobin&&stageReady(t,"pool")?standings(t,"A")[0]?.team:undefined;
-  const final=t.fixtures.find(f=>f.stage==="final");
+  const final=t.fixtures.find(f=>f.stage==="final"&&!f.placement);
+  if(t.thirdPlace&&!t.fixtures.some(f=>f.placement==="third-place"&&fixtureWinner(f.state)))return undefined;
   return final&&fixtureWinner(final.state);
 }
 
@@ -363,6 +381,10 @@ export function knockoutBracket(event:Tournament) {
       {label:"Winner of Semifinal 1",from:"S1",winner:first&&fixtureWinner(first.state)},
       {label:"Winner of Semifinal 2",from:"S2",winner:second&&fixtureWinner(second.state)}]},
   ];
+  if(event.thirdPlace)sources.push({id:"BRONZE",label:"Third-place playoff",round:"Third place",fixture:match("BRONZE"),origins:[
+    {label:"Loser of Semifinal 1",from:"S1",winner:first&&fixtureLoser(first.state)},
+    {label:"Loser of Semifinal 2",from:"S2",winner:second&&fixtureLoser(second.state)},
+  ]});
   return sources.map(({fixture,origins,...node})=>{
     const result=fixture&&fixtureResult(fixture.state), state=fixture?.state;
     const sides=teams.map((side,index)=>{
