@@ -24,6 +24,15 @@ export async function verifyUniversalRosterBrowser({base,organiser,event,divisio
     await b.getByLabel("Gender",{exact:true}).selectOption("female");
     await page.getByRole("button",{name:"Save pair",exact:true}).click();
     await page.getByText("Searchable Practice / Manual Partner",{exact:true}).waitFor();
+    const filter=page.getByLabel("Search participants",{exact:true});
+    await filter.fill("partner");
+    await page.getByText("Searchable Practice / Manual Partner",{exact:true}).waitFor();
+    await filter.fill("not-a-player");
+    await page.getByText("No matching participants. Try a different name or Passport ID.",{exact:true}).waitFor();
+    assert.equal(await page.getByRole("button",{name:"Edit Searchable Practice / Manual Partner",exact:true}).count(),0);
+    await page.getByRole("button",{name:"Clear search",exact:true}).click();
+    await page.getByText("Searchable Practice / Manual Partner",{exact:true}).waitFor();
+    assert.equal(await page.locator(".es-participant-avatars .es-player-avatar").count(),2);
     await page.getByRole("button",{name:"Edit Searchable Practice / Manual Partner",exact:true}).click();
     await a.getByText("Searchable Practice",{exact:true}).waitFor();
     assert.equal(await a.getByLabel("Date of Birth",{exact:false}).count(),0);
