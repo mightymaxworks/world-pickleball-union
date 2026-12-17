@@ -1058,9 +1058,9 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
         <div><h3>{ready.length?ready.length+(ready.length===1?" match needs a court":" matches need courts"):"Shared court schedule"}</h3>
           {ready[0]&&<p>{ready[0].divisionName} · {ready[0].title}</p>}</div>
         <div className="es-reg-actions">
-          {canPlace&&beforePlay&&selected&&<button type="button" className="es-secondary" onClick={()=>setSuggesting({day:selected,wholeEvent:true})}>Review whole event</button>}
+          {canPlace&&beforePlay&&selected&&<button type="button" className="es-primary" onClick={()=>setSuggesting({day:selected,wholeEvent:true})}>Review whole event</button>}
           {canPlace&&ready[0]&&<button type="button" className={beforePlay&&ready.length>1?"es-secondary":"es-primary"} onClick={()=>beginPlacement(ready[0])}>Find a court</button>}
-          {canPlace&&ready.length>1&&<button type="button" className={beforePlay?"es-primary":"es-secondary"} onClick={()=>setSuggesting({day:selected})}>Suggest a schedule</button>}
+          {canPlace&&ready.length>1&&<button type="button" className="es-secondary" onClick={()=>setSuggesting({day:selected})}>Suggest a schedule</button>}
           <button type="button" className="es-secondary" aria-expanded={showTimeline} onClick={()=>setShowTimeline(open=>!open)}>{showTimeline?"Hide full court board":"View full court board"}</button>
         </div>
       </section>}
@@ -1085,7 +1085,13 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
           </div>;
         })}
       </section>}
-      {(!coPilot||showTimeline)&&<CourtTimeline advisory={hasAdvisory?<CourtAdvisory event={event} day={selected} reload={reload} onChanged={onChanged} onDelay={(id,minutes)=>{
+      {(!coPilot||showTimeline)&&<CourtTimeline
+        dropCourts={coPilot&&selected?board.courts.filter(court=>board.windows.some(window=>window.date===selected&&window.court===court.id)):undefined}
+        onDropMatch={coPilot&&selected?(id,destinationCourt)=>{
+          const booking=board.matches.find(match=>match.id===id&&match.movable);
+          if(booking)setSuggesting({day:selected,booking,destinationCourt});
+        }:undefined}
+        advisory={hasAdvisory?<CourtAdvisory event={event} day={selected} reload={reload} onChanged={onChanged} onDelay={(id,minutes)=>{
         const target=board.matches.find(m=>m.id===id&&m.movable);if(target){setNotice("");setSuggestedDelay(minutes);setDelay(target);}
       }}/>:undefined} items={board.matches.flatMap(s=>s.day===selected&&s.court&&s.time?[{...s,court:s.court,time:s.time,
         division:integrated?s.divisionName:s.division,note:s.deskNote,delay:s.movable||s.team?.canDelay?()=>{setNotice("");setSuggestedDelay(15);setDelay(s);}:undefined,action:<>

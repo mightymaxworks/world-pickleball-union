@@ -592,7 +592,7 @@ export async function suggestCourtPlan(account:string,event:string,includeSingle
   return {ok:true as const,moves,basis,preview:checked.preview,remaining:waiting.length,
     ...(wholeEvent?{capacity,teamLinesPending:team.openLines,needsDraw,waiting:waiting.slice(0,12).map(({run,match})=>({
       division:run.name, title:match.stage==="knockout"?"Round "+match.round+" · Knockout":matchTitle(run.state,match.a,match.b),
-      reason:trials>=5000?"The schedule search reached its limit.":match.stage==="knockout"&&run.state.matches.some(m=>
+      reason:moves.length===MAX_COURT_BATCH?"Save this batch and review the remaining matches.":trials>=5000?"The schedule search reached its limit.":match.stage==="knockout"&&run.state.matches.some(m=>
         (m.stage!=="knockout"||m.round<match.round)&&!m.outcome&&!m.time)?"An earlier round still needs a court.":"No checked time fits the saved court hours and rest rules.",
     }))}: {})};
 }

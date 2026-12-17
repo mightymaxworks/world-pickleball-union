@@ -24,6 +24,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
   const dateMatches=board.matches.filter(m=>m.day===day&&m.court&&m.time);
   const needsCourt=board.matches.filter(m=>(m.ready||m.reservation)&&m.movable&&(!m.time||!m.court));
   const canSchedule=dayWindows.length>0;
+  const wholeEvent=board.days.length>1||new Set(board.matches.map(match=>match.division)).size>1;
   const canDelay=dateMatches.some(m=>m.movable);
   const inPlay=dateMatches.filter(m=>m.state==="In play").length;
   const selectedCourt=courts.some(c=>c.id===chosenCourt)?chosenCourt:(dayWindows[0]?.court??courts[0]?.id);
@@ -48,7 +49,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
       </select></div>
       {(onVenue||onPractice)&&<details><summary>More</summary><div>
         {onVenue&&<button type="button" onClick={onVenue}>Venue setup</button>}
-        {!live&&canSchedule&&board.matches.length>0&&<button type="button" onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");onWholeEvent();}}>Review whole event</button>}
+        {!live&&canSchedule&&board.matches.length>0&&<button type="button" onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");if(wholeEvent)onSuggest();else onWholeEvent();}}>{wholeEvent?"Suggest times for this day":"Review whole event"}</button>}
         {onPractice&&<button type="button" onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");onPractice();}}>Rehearse across divisions</button>}
       </div></details>}
     </div>
@@ -57,7 +58,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
       <div><h2>{status}</h2><p>{planningHint}</p></div>
       {!canSchedule&&onVenue?<button className="es-primary" type="button" onClick={onVenue}>Set up venue courts</button>:
         !board.matches.length&&onCheckDraw?<button className="es-primary" type="button" onClick={onCheckDraw}>Open check-in</button>:
-        !live&&needsCourt.length>0&&<button className="es-primary" type="button" onClick={onSuggest}>Review suggested schedule</button>}
+        !live&&needsCourt.length>0&&<button className="es-primary" type="button" onClick={wholeEvent?onWholeEvent:onSuggest}>{wholeEvent?"Review whole event":"Review suggested schedule"}</button>}
     </section>
     <div className="manshi-board-section-head">
       <div><h2>Courts</h2><p>{day&&displayDate(day)}</p></div>

@@ -110,6 +110,16 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         await page.getByRole("region",{name:"Recommended bookings",exact:true}).waitFor();
         await page.getByRole("button",{name:"Confirm schedule",exact:true}).click();
         await page.getByText(/Saved [0-9]+ court bookings/).waitFor();
+        await page.setViewportSize({width:1440,height:900});
+        await page.getByRole("button",{name:"View full court board",exact:true}).click();
+        const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
+        const source=timeline.getByRole("article",{name:"Court 1",exact:true}).locator('[draggable="true"]').first();
+        await source.dragTo(timeline.locator('[data-drop-court="court-2"]'));
+        const moveDialog=page.getByRole("dialog",{name:"Move match",exact:true});
+        await moveDialog.getByRole("region",{name:"Recommended move"}).getByText(/Court 2/).waitFor();
+        await moveDialog.getByRole("button",{name:"Close",exact:true}).click();
+        await page.setViewportSize({width:320,height:800});
+
         assert.match(await spectator(),/Provisional programme/);
         assert.doesNotMatch(await spectator(),/wpu-match-times/);
         const privatePassport=(await request("/passport/entries",{cookie:players[0].cookie})).data;
@@ -217,8 +227,11 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
       await page.getByLabel("View",{exact:true}).selectOption("courts");
       const allDivisions=page.getByRole("button",{name:"All divisions",exact:true});
       if(await allDivisions.count())await allDivisions.click();
-      await page.getByRole("button",{name:"View full court board",exact:true}).click();
-      const court=page.getByRole("article",{name:"Court 1",exact:true});
+      const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
+      const reveal=page.getByRole("button",{name:"View full court board",exact:true});
+      await reveal.or(timeline).first().waitFor();
+      if(!await timeline.isVisible())await reveal.click();
+      const court=timeline.getByRole("article",{name:"Court 1",exact:true});
       await court.getByRole("button",{name:"Running late?",exact:true}).click();
       await page.getByRole("button",{name:"Court unavailable? Move matches",exact:true}).press("Enter");
       await page.getByRole("button",{name:"Find another court",exact:true}).press("Enter");
