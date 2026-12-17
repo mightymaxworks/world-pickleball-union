@@ -269,7 +269,7 @@ export async function verifyManshiCourtBoard({base,organiser,event}){
     await reviewDelay.waitFor();
     await delay.getByRole("button",{name:/Apply (?:[0-9]+-minute delay|to live schedule)/}).click();
     await delay.waitFor({state:"hidden"});
-    assert.match(await phone.locator(".manshi-board-feedback").innerText(),/matches? moved/);
+    assert.match(await phone.locator(".manshi-board-feedback").innerText(),/match(?:es)? moved/);
     assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }finally{await browser.close();}
 }
