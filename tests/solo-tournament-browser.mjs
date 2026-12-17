@@ -154,7 +154,8 @@ try{
  await button("Pools").click();
  await button("Simulate remaining pool matches").click();
  await pools.getByText("Advances",{exact:true}).first().waitFor();
- await checkReadableData(pools,".es-pool-table-scroll");
+ // Guided rehearsal uses EditGroups cards, not the legacy standings summary table.
+ await checkReadableData(pools,".es-pool-card");
  await view("Courts","courts");
  await page.getByRole("region",{name:"Schedule preview",exact:true}).waitFor();
  await view("Draw","draw");
