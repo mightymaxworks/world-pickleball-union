@@ -1,0 +1,50 @@
+name: Waypoint reusable venue directory
+on:
+  pull_request:
+    paths:
+      - .github/workflows/wpu-venues.yml
+      - database/wpu-venues-v1.sql
+      - scripts/wpu-venues-release.sh
+      - src/lib/venues/**
+      - src/lib/events/**
+      - src/lib/scheduling/**
+      - src/app/api/event-studio/**
+      - src/app/event-studio/**
+      - tests/event-studio.test.mjs
+      - tests/solo-tournament-browser.mjs
+      - scripts/wpu-solo-tournament.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: bash -n scripts/wpu-venues-release.sh
+      - run: node --test tests/event-studio.test.mjs
+      - run: npm run build
+  migrate-production:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    concurrency:
+      group: wpu-production-d1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash scripts/wpu-venues-release.sh prepare
