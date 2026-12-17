@@ -6,6 +6,7 @@
   --wp-action: var(--waypoint-action, var(--wpu-lime, #c6ff3d));
   --wp-focus: var(--waypoint-focus, var(--wpu-blue, #2b6fff));
   --wp-on-dark: var(--waypoint-on-dark, #fff);
+  --wp-active: var(--waypoint-active, #1d3d75);
   --wp-surface: #fff;
   --wp-canvas: #f5f7fb;
   --wp-line: #d7dfed;
@@ -41,9 +42,9 @@
   min-height: var(--wp-target);
 }
 [data-waypoint-experience="2.1"] .es-connected[data-guided] .es-connected-nav nav button[aria-current="page"] {
-  background: var(--wp-action);
-  color: var(--wp-ink);
-  border-bottom-color: var(--wp-on-dark);
+  background: var(--wp-active);
+  color: var(--wp-on-dark);
+  border-bottom-color: var(--wp-action);
 }
 [data-waypoint-experience="2.1"] .es-connected[data-guided] .es-connected-body {
   background: var(--wp-canvas);
