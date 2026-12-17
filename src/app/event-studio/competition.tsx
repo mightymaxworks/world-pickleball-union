@@ -12,6 +12,7 @@ import { displayDate, type EventDraft, type EventRecord } from "@/lib/events/mod
 import { canSanctionDivision, tierLabel, type SanctionWorkspace } from "@/lib/events/sanction";
 import { countbackNames, DEFAULT_POOL_SCORING } from "@/lib/tournaments/league";
 import Sanctions from "./sanctions";
+import VenuePicker from "./venue-picker";
 import PoolScoringSettings from "./pool-scoring-settings";
 import MatchFormatSettings from "./match-format-settings";
 import { StartingScoreSettings } from "./starting-score";
@@ -60,7 +61,7 @@ export function CompetitionStatus({isPublic,liveCount=0,hasLocal=false}:{isPubli
   </dl>;
 }
 
-export function EventDetails({draft,change,compact=false}:{draft:EventDraft;change:Update;compact?:boolean}) {
+export function EventDetails({draft,change,organisation,compact=false}:{draft:EventDraft;change:Update;organisation:string;compact?:boolean}) {
   const extra=<>
     <label>Time zone<input list="es-timezones" maxLength={100} value={draft.timezone} onChange={e=>change("timezone",e.target.value)}/></label>
     <datalist id="es-timezones">{["UTC",...Intl.supportedValuesOf("timeZone")].map(z=><option key={z} value={z}/>)}</datalist>
@@ -74,7 +75,7 @@ export function EventDetails({draft,change,compact=false}:{draft:EventDraft;chan
   const basics=<>
     <label>Event name<input placeholder="Rally Day" maxLength={100} value={draft.title} onChange={e=>change("title",e.target.value)}/></label>
     <label>Date<input type="date" value={draft.date} onChange={e=>change("date",e.target.value)}/></label>
-    <label>Venue<input placeholder="Court or venue name" maxLength={160} value={draft.venue} onChange={e=>change("venue",e.target.value)}/></label>
+    <VenuePicker draft={draft} change={change} organisation={organisation}/>
   </>;
   return compact
     ? <section className="es-fields es-comp-basics" aria-labelledby="es-tournament-details">
@@ -163,8 +164,8 @@ export function DivisionEntryRules({division:d,date,change}:{division:Division;d
 }
 
 export default function Competition({
-  draft, change, isPublic, preview, event, ready, workspace, updateSanction, refreshSanction, sanctionError, selectedDivision, onSelectDivision, openTeamFormat, saveScoring, scoringBusy,
-}: {draft:EventDraft;change:Update;isPublic:boolean;preview:()=>void;event:EventRecord|null;ready:boolean;workspace:SanctionWorkspace|undefined;
+  draft, change, organisation, isPublic, preview, event, ready, workspace, updateSanction, refreshSanction, sanctionError, selectedDivision, onSelectDivision, openTeamFormat, saveScoring, scoringBusy,
+}: {draft:EventDraft;change:Update;organisation:string;isPublic:boolean;preview:()=>void;event:EventRecord|null;ready:boolean;workspace:SanctionWorkspace|undefined;
     updateSanction:(value:SanctionWorkspace)=>void;refreshSanction:()=>void;sanctionError:string;selectedDivision?:string;openTeamFormat?:(id:string)=>void;saveScoring?:(id:string,formats:MatchFormats)=>void;scoringBusy?:boolean;onSelectDivision?:(id:string)=>void}) {
   const [localEditor,setEditing]=useState<string|null>(null);
   const [closedDivision,setClosedDivision]=useState<string>();
@@ -199,7 +200,7 @@ export default function Competition({
       <div><p className="es-kicker">Event Studio</p><h1>Divisions</h1><p>Set up the divisions players can enter. Add schedule highlights in Programme when you’re ready.</p></div>
       <CompetitionStatus isPublic={isPublic} liveCount={Object.keys(workspace?.live??{}).length} hasLocal={draft.divisions.some(d=>d.entry.mode==="open"&&canSanctionDivision(d))}/>
     </header>
-    {selectedDivision===undefined&&<EventDetails draft={draft} change={change} compact/>}
+    {selectedDivision===undefined&&<EventDetails draft={draft} change={change} organisation={organisation} compact/>}
     {!!draft.divisions.length && <section className="es-comp-section es-comp-list" aria-labelledby="es-divisions">
       <div className="es-comp-section-head"><h2 id="es-divisions">Your divisions <span>{draft.divisions.length}</span></h2></div>
       {draft.divisions.map(d=>{
@@ -255,7 +256,7 @@ export default function Competition({
     </section>}
     {!!draft.divisions.length && <Sanctions key={event?.id??"new"} draft={draft} event={event} ready={ready} workspace={workspace} update={updateSanction}
       refresh={refreshSanction} loadError={sanctionError}/>}
-    {selectedDivision!==undefined&&<EventDetails draft={draft} change={change} compact/>}
+    {selectedDivision!==undefined&&<EventDetails draft={draft} change={change} organisation={organisation} compact/>}
     <section className="es-comp-section" aria-labelledby="es-add-division">
       <div className="es-comp-section-head"><div><h2 id="es-add-division">Add divisions</h2><p>Pick one preset or build several from categories and age brackets.</p></div></div>
       {!atLimit&&<BulkDivisions existing={draft.divisions} onAdd={divisions=>{
