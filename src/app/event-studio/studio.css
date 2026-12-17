@@ -684,3 +684,18 @@
 .es .es-court-issue{grid-column:1/-1;min-width:0}
 .es .es-schedule-hours button{min-height:44px;white-space:normal}
 .es .es-schedule-hours input,.es .es-schedule-hours select{min-width:0;max-width:100%}
+
+/* Dedicated public venue board: responsive court cards, published data only. */
+.wpu-public-courts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:.75rem;align-items:start}
+.wpu-public-court{min-width:0;background:#fff;border:1px solid #B9C8DE;border-radius:.85rem;padding:.8rem;overflow-wrap:anywhere}
+.wpu-public-court>header{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;padding-bottom:.55rem;border-bottom:1px solid #D7DFED}
+.wpu-public-court>header h4{margin:0;color:#0B2A66;font-size:1.15rem}
+.wpu-public-court-status{font-size:.8rem;font-weight:650;line-height:1.25;padding:.3rem .5rem;border-radius:.45rem;color:#0B2A66;background:#EDF3FF}
+.wpu-public-court-status[data-status="In play"]{color:#17543C;background:#DFF2E6}
+.wpu-public-court-status[data-status="Finished"]{color:#40536B;background:#E8EBEF}
+.wpu-public-court h5{font-size:.85rem;font-weight:650;margin:.55rem 0 .25rem;color:#40536B}
+.wpu-public-court .wpu-match-times{margin:.5rem 0}
+.wpu-public-court .wpu-match-times>li{grid-template-columns:minmax(0,1fr);gap:.3rem;padding:.6rem;background:#F6F8FC;font-size:clamp(.9rem,1.8vw,1.1rem)}
+.wpu-public-court .wpu-match-times time{font-size:1.2em;color:#0B2A66}
+.wpu-public-court details{border-top:1px solid #D7DFED;margin-top:.5rem}
+.wpu-public-court summary{cursor:pointer;min-height:44px;display:list-item;line-height:1.35;padding:.7rem 0;font-size:.9rem;font-weight:650;color:#0B2A66}
