@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function verifyTournamentDayCloseout({request,live,runs,organiser,outsider,event,teamDivision,divisions,query,cmd,getRun,fixture,publishedChampion,sharedEntrant}){
+export async function verifyTournamentDayCloseout({request,live,runs,organiser,outsider,event,teamDivision,divisions,query,cmd,getRun,fixture,publishedChampion,sharedEntrant,base}){
   const api="/api/event-studio/run";
   const results=d=>"/events/"+event.slug+"/results/"+d.id;
   const closeout=async()=> (await request(api+"?"+new URLSearchParams({event:event.id,view:"event-closeout"}),{cookie:organiser})).data.closeout;
@@ -54,7 +54,14 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
   assert.deepEqual(beforeTeam.divisions.filter(d=>d.block!==null).map(d=>[d.id,d.block]),[[teamDivision.id,"publish"]]);
   await sign("0".repeat(64),409);
   await cmd("publish-results",{},organiser,422);
-  await cmd("publish-results",{confirmed:true});
+  const browserPublication=process.env.WPU_QA_HARBOUR_STUDIO_BROWSER==="1";
+  const publishTeam=async(champion,corrected=false)=>{
+    if(!browserPublication){await cmd("publish-results",{confirmed:true});return;}
+    const {verifyTeamOverviewPublication}=await import("./private-team-setup-browser.mjs");
+    await verifyTeamOverviewPublication({base,event,auth:organiser,division:teamDivision,champion,width:corrected?1440:390,corrected});
+    await getRun();
+  };
+  await publishTeam(publishedChampion);
   const championPodium=markup=>markup.match(/<article class="wp-podium-position" data-place="1">.*?<\/article>/s)?.[0];
   const verifyChampion=(markup,champion)=>{
     const podium=championPodium(markup);
@@ -94,7 +101,7 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
   verifyChampion((await request(results(teamDivision))).data,publishedChampion);
   assert.deepEqual((await teamExport("json")).data.verifiedResults,firstTeam.verifiedResults);
   await cmd("verify",{fixture:final.id});
-  await cmd("publish-results",{confirmed:true});
+  await publishTeam(newChampion,true);
   verifyChampion((await request(results(teamDivision))).data,newChampion);
   const correctedTeam=(await teamExport("json")).data;
   assert.equal(correctedTeam.publications.at(-1).replaces,firstTeam.verifiedResults.revision);
