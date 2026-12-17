@@ -1,7 +1,7 @@
 /* Waypoint Experience 2.1: shared visual roles; the host supplies brand tokens.
  * Do not use these brand roles for score, warning or match-status semantics.
  * Existing score, court, rehearsal and permission states remain authoritative. */
-[data-waypoint-experience="2.1"] {
+[data-waypoint-experience="2.1"]:has(.es-connected) {
   --wp-ink: var(--waypoint-ink, var(--wpu-navy, #0b2a66));
   --wp-action: var(--waypoint-action, var(--wpu-lime, #c6ff3d));
   --wp-focus: var(--waypoint-focus, var(--wpu-blue, #2b6fff));
@@ -53,7 +53,7 @@
   border-color: var(--wp-line);
 }
 [data-waypoint-experience="2.1"] .es-connected[data-guided] .es-connected-guide,
-[data-waypoint-experience="2.1"] .wpu-work-next {
+[data-waypoint-experience="2.1"] .es-connected .wpu-work-next {
   background: var(--wp-info);
   color: var(--wp-ink);
   border-color: var(--wp-line);
@@ -66,23 +66,23 @@
   border-color: var(--wp-ink);
 }
 /* Do not alter the semantic palettes of status, rehearsal or score indicators. */
-[data-waypoint-experience="2.1"] :is(.es-primary,.es-secondary,.es-back,.es-connected-options summary) {
+[data-waypoint-experience="2.1"] .es-connected :is(.es-primary,.es-secondary,.es-back,.es-connected-options summary) {
   min-height: var(--wp-target);
 }
-[data-waypoint-experience="2.1"] :is(button,a,input,textarea,select,summary):focus-visible {
+[data-waypoint-experience="2.1"] .es-connected :is(button,a,input,textarea,select,summary):focus-visible {
   outline: 3px solid var(--wp-focus);
   outline-offset: 3px;
 }
-[data-waypoint-experience="2.1"] :is(.es-connected-head,.es-connected-nav) :is(button,a,input,select,summary):focus-visible {
+[data-waypoint-experience="2.1"] .es-connected :is(.es-connected-head,.es-connected-nav) :is(button,a,input,select,summary):focus-visible {
   outline: 3px solid var(--wp-action);
   outline-offset: 3px;
 }
 /* Keep the existing photo/initials fallback and compact pool avatars. */
-[data-waypoint-experience="2.1"] .es-player-avatar {
+[data-waypoint-experience="2.1"] .es-connected .es-player-avatar {
   background: #e3ebfb;
   color: var(--wp-ink);
 }
-[data-waypoint-experience="2.1"] .wp-court-shortcut { display: none; }
+[data-waypoint-experience="2.1"] .es-connected .wp-court-shortcut { display: none; }
 @media (max-width: 640px) {
   [data-waypoint-experience="2.1"] .es-connected-nav .wp-court-shortcut {
     display: inline-flex;
