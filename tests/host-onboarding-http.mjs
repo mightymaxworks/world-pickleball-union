@@ -414,6 +414,8 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     }
     const live=(await request("/events/"+event.slug+"?view=courts")).data;
     assert.match(live,/Live score[^<]*1–0/);
+    assert.match(live,/class="wpu-public-court"/,"Spectator display uses court cards");
+    assert.match(live,/data-status="In play"/,"Current court state is explicit");
     assert.doesNotMatch(live,/First Event Referee|Test Entrant 1/);
     for(let n=0;n<(inlineTrial?14:10);n++)await send("rally-edit",{rally:{type:"rally",winner:"a"}});
     await send("rally-submit");
