@@ -15,7 +15,7 @@ export default function ResultPodium({entries,division,provisional=false,team=fa
     <div className="wp-podium-steps" data-full={groups.filter(g=>g.place<4).length===3||undefined}>
       {groups.filter(g=>g.place<4).map(({place,entries:names})=><article className="wp-podium-position" data-place={place} key={place}>
         <span className="wp-podium-medal" aria-hidden="true">{place===1?"🥇":place===2?"🥈":"🥉"}</span>
-        <h3>{names.length>1?joint[place]:labels[place]}</h3>
+        <h3>{names.length>1?joint[place]:team&&place===1?"Team champion":labels[place]}</h3>
         <ul>{names.map((entry,i)=><li key={i}>{team?entry.name:<PlayerLabel name={entry.name}/>}</li>)}</ul>
         <div className="wp-podium-plinth" aria-hidden="true">{place}</div>
       </article>)}
