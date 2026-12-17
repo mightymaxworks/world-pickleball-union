@@ -102,7 +102,7 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     const time=Math.floor(first.start/60).toString().padStart(2,"0")+":"+String(first.start%60).padStart(2,"0");
     const row=lane.locator('li.es-timeline-match[data-time="'+time+'"]').filter({has:page.getByText(team.name,{exact:true})});
     await row.waitFor({state:"attached"});
-    if(!await row.isVisible())await lane.locator("details").filter({has:row}).locator("summary").click();
+    if(!await row.isVisible())await row.locator("xpath=ancestor::details[1]/summary").click();
     await row.getByRole("button",{name:"Open match",exact:true}).click();
     const panel=page.getByRole("dialog",{name:"Team match",exact:true});
     const desk=panel.getByRole("region",{name:"Private team tournament desk"});
