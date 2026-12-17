@@ -163,9 +163,9 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
   return <fieldset className="es-schedule">
     <header className="es-schedule-head">
       <div><h1>{simpleVenue?"Venue & courts":"Courts"}</h1><p>{simpleVenue?
-        "Save the venue’s court names and opening hours here. Match-day assignments use these courts.":
+        "Add courts and days, then set opening hours. The private plan saves automatically; match-day changes still need review.":
         "Try days, courts and division windows before you publish. Only your organising workspace can see these plans."}</p></div>
-      {plan&&<div className="es-schedule-actions"><span className="es-pill" role="status">{saving?"Saving plan…":saveError?"Plan not saved":dirty?"Saving shortly…":workspace?.revision?(simpleVenue?"Venue courts saved":"Plan saved privately"):"Default court hours"}</span>
+      {plan&&<div className="es-schedule-actions"><span className={"es-pill es-plan-save-state"+(saveError?" is-error":dirty||saving?" is-pending":" is-saved")} role="status">{saving?"Saving plan…":saveError?"Plan not saved":dirty?"Saving shortly…":workspace?.revision?(simpleVenue?"Venue courts saved":"Plan saved privately"):"Default court hours"}</span>
         {saveError&&<button type="button" className="es-primary" onClick={()=>void save()}>Retry save</button>}</div>}
     </header>
     {!eventId?<><EventTiming key={JSON.stringify([draft.date,draft.divisions,draft.timezone])} draft={draft} plan={defaultPlan(draft.date)} published={false}/>
@@ -173,7 +173,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         <button type="button" className="es-secondary" onClick={saveEvent}>Create private draft</button></div></>:
     !plan||!draw||!book?loadError?<div className="es-schedule-panel"><p role="alert">{loadError}</p><button type="button" className="es-secondary" onClick={()=>{setLoadError("");setLoadAttempt(n=>n+1);}}>Try again</button></div>:<p role="status">Loading private schedule…</p>:<>
       {simpleVenue&&<p>{plan.id===book.plans[0].id?"This venue plan supplies the courts used on match day.":"This is a practice plan. Only the first plan supplies match-day courts."}</p>}
-      {simpleVenue&&view==="courts"&&<CourtSetup compact key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
+      {simpleVenue&&view==="courts"&&<CourtSetup compact autoSaveDetails={!published} key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
       {guidedVenue&&plan.id===book.plans[0].id&&<fieldset className="es-fields">
         <legend>Match timing</legend>
         <label>Minutes per match<input type="number" min="5" max="120" defaultValue={plan.timing?.minutes??20}
@@ -246,7 +246,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
       </details>
       {view==="estimate"&&<EventTiming key={JSON.stringify([plan,draft.date,draft.divisions,draft.timezone])} draft={draft} plan={plan} eventId={eventId} published={published}
         onApply={next=>{update(()=>next);setMessage("Suggested days and timing added. Existing match pins and reservations are unchanged.");}}/>}
-      {!simpleVenue&&view==="courts"&&<CourtSetup key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
+      {!simpleVenue&&view==="courts"&&<CourtSetup autoSaveDetails={!published} key={plan.id} plan={plan} day={day} setDay={setSelectedDay} eventDate={draft.date} timezone={draft.timezone} update={update} matches={draw.matches}/>}
       {view==="divisions"&&<DivisionSetup key={plan.id} plan={plan} divisions={draft.divisions} update={update}/>}
       {view==="board"&&(draw.matches.length>0||plan.placements.length>0)&&<details className="es-schedule-panel">
         <summary>Round-robin draft placements</summary>
@@ -317,14 +317,38 @@ function timeFields(start:number,end:number,required=false) {
 }
 type Update=(change:(plan:Plan)=>Plan)=>void;
 
-function CourtSetup({plan,day,setDay,eventDate,timezone,update,matches,compact=false}:{compact?:boolean;plan:Plan;day:string;setDay:(date:string)=>void;eventDate:string;timezone:string;update:Update;matches:DrawMatch[]}) {
+const nameKey=(hours:Plan["windows"][number]|undefined)=>hours?"open":"closed";
+function CourtDetails({court,hours,autoSave,compact,otherNames,onSave,children}:{compact:boolean;court:Plan["courts"][number];hours:Plan["windows"][number]|undefined;autoSave:boolean;otherNames:string[];onSave:(name:string,start:number,end:number)=>void;children:React.ReactNode}){
+  const [name,setName]=useState(court.name);
+  const [start,setStart]=useState(hours?timeText(hours.start):"09:00");
+  const [end,setEnd]=useState(hours?timeText(hours.end):"17:00");
+  const [issue,setIssue]=useState("");
+  function commit(nextName:string,from:string,until:string){
+    const clean=nextName.trim(),a=timeMinutes(from),b=timeMinutes(until);
+    if(!clean||otherNames.some(x=>x.toLowerCase()===clean.toLowerCase())){setIssue("Choose a unique court name.");return;}
+    if(hours&&!validTimes(a,b)){setIssue("Court closing time must be after opening time.");return;}
+    setIssue("");
+    if(clean!==court.name||hours&&(a!==hours.start||b!==hours.end))onSave(clean,a,b);
+  }
+  return <form onSubmit={e=>{e.preventDefault();commit(name,start,end);}}>
+    <label>Court name<input name="court" required value={name} maxLength={40} onChange={e=>setName(e.target.value)}
+      onBlur={()=>{if(autoSave)commit(name,start,end);}}/></label>
+    {hours?<><label>From<TimeSelect aria-label="From" minuteLabel="Opening minutes" name="start" required value={start} onChange={next=>{setStart(next);if(autoSave)commit(name,next,end);}}/></label>
+      <label>Until<TimeSelect aria-label="Until" minuteLabel="Closing minutes" name="end" midnight required value={end} onChange={next=>{setEnd(next);if(autoSave)commit(name,start,next);}}/></label></>:<span className="es-pill">Closed</span>}
+    {!autoSave&&<button type="submit" className="es-secondary">{compact?"Save court details":"Apply"}</button>}
+    {issue&&<div className="es-court-issue"><p className="es-error" role="alert">{issue} These edits are not saved.</p><button type="button" className="es-back" onClick={()=>{setName(court.name);setStart(hours?timeText(hours.start):"09:00");setEnd(hours?timeText(hours.end):"17:00");setIssue("");}}>Discard invalid edits</button></div>}
+    {children}
+  </form>;
+}
+function CourtSetup({plan,day,setDay,eventDate,timezone,update,matches,compact=false,autoSaveDetails=false}:{compact?:boolean;autoSaveDetails?:boolean;plan:Plan;day:string;setDay:(date:string)=>void;eventDate:string;timezone:string;update:Update;matches:DrawMatch[]}) {
   const [error,setError]=useState("");
+  const [feedback,setFeedback]=useState("");
   function addDay(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const value=String(new FormData(e.currentTarget).get("date")??"");
     if(!value||plan.days.includes(value)||plan.days.length>=MAX_DAYS){setError("Choose a new day that isn’t already on this schedule.");return;}
     update(p=>({...p,days:[...p.days,value].sort(),windows:[...p.windows,...p.courts.map(c=>({date:value,court:c.id,start:540,end:1020}))]}));
-    setDay(value);setError("");
+    setDay(value);setError("");setFeedback(displayDate(value)+" added to the private plan.");
   }
   function removeDay() {
     if(plan.bookings.some(b=>b.date===day)||plan.placements.some(p=>p.date===day)){setError("Move or remove the matches and reservations on this day first.");return;}
@@ -339,7 +363,7 @@ function CourtSetup({plan,day,setDay,eventDate,timezone,update,matches,compact=f
     if(!name||plan.courts.some(c=>c.name.toLowerCase()===name.toLowerCase())||plan.courts.length>=MAX_COURTS){setError("Choose a unique court name.");return;}
     const id=crypto.randomUUID();
     update(p=>({...p,courts:[...p.courts,{id,name}],windows:[...p.windows,...p.days.map(date=>({date,court:id,start:540,end:1020}))]}));
-    form.reset();setError("");
+    form.reset();setError("");setFeedback(name+" added to the private plan.");
   }
   function putBooking(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();const form=e.currentTarget, data=new FormData(form);
@@ -353,31 +377,28 @@ function CourtSetup({plan,day,setDay,eventDate,timezone,update,matches,compact=f
     form.reset();setError(freed.length?`Reservation added. ${freed.length} unpinned slots were cleared. Regenerate to place them again.`:"");
   }
   return <section className="es-schedule-panel">
-    <div className="es-schedule-title"><div><h2>Days &amp; courts</h2><p>Set open hours for each court. Times use {timezone}.</p></div><DayPicker plan={plan} day={day} setDay={setDay}/></div>
+    <div className="es-schedule-title"><div><h2>Days &amp; courts</h2><p>{plan.days.length} {plan.days.length===1?"day":"days"} · {plan.courts.length} {plan.courts.length===1?"court":"courts"} · {timezone}</p><p>{autoSaveDetails?"Court changes save automatically when valid.":"Changes to court details must be confirmed in this private plan."}</p></div><DayPicker plan={plan} day={day} setDay={setDay}/></div>
     <div className="es-schedule-inline">
       <form className="es-schedule-actions" onSubmit={addDay}><label>New day<input required type="date" name="date" min="1900-01-01" max="9999-12-31" key={plan.days.at(-1)??eventDate} defaultValue={plan.days.at(-1)&&plan.days.at(-1)!=="9999-12-31"?nextDay(plan.days.at(-1)!):eventDate}/></label>
         <button type="submit" className="es-secondary" disabled={plan.days.length>=MAX_DAYS}>Add day</button></form>
       <form className="es-schedule-actions" onSubmit={addCourt}><label>New court<input required name="court" maxLength={40} placeholder="Centre Court"/></label><button type="submit" className="es-secondary" disabled={plan.courts.length>=MAX_COURTS}>Add court</button></form>
     </div>
-    {error&&<p className="es-blank" role="status">{error}</p>}
+    {error&&<p className="es-error" role="alert">{error}</p>}
+    {feedback&&!error&&<p className="es-court-feedback" role="status">{feedback}</p>}
     {day&&<><div className="es-schedule-hours">{plan.courts.map(c=>{
       const hours=plan.windows.find(w=>w.date===day&&w.court===c.id);
-      const form=<form key={[day,c.id,c.name,hours?.start,hours?.end].join(":")} onSubmit={e=>{
-        e.preventDefault();const data=new FormData(e.currentTarget);
-        const name=String(data.get("court")??"").trim(),{start,end}=readTimes(data,0,1440);
-        if(!name||plan.courts.some(x=>x.id!==c.id&&x.name.toLowerCase()===name.toLowerCase())){setError("Choose a unique court name.");return;}
-        if(hours&&!validTimes(start,end)){setError("Court closing time must be after opening time.");return;}
-        setError("");update(p=>({...p,courts:p.courts.map(x=>x.id===c.id?{...x,name}:x),
-          windows:hours?p.windows.map(w=>w.date===day&&w.court===c.id?{...w,start,end}:w):p.windows}));
-      }}><label>Court name<input name="court" required defaultValue={c.name} maxLength={40}/></label>
-        {hours?timeFields(hours.start,hours.end,true):<span className="es-pill">Closed</span>}
-        <button type="submit" className="es-secondary">{compact?"Save court details":"Apply"}</button>
+      const form=<CourtDetails key={[day,c.id,nameKey(hours)].join(":")} court={c} hours={hours} autoSave={autoSaveDetails} compact={compact} otherNames={plan.courts.filter(x=>x.id!==c.id).map(x=>x.name)}
+        onSave={(name,start,end)=>{
+          setError("");setFeedback(name+" updated in the private plan.");
+          update(p=>({...p,courts:p.courts.map(x=>x.id===c.id?{...x,name}:x),
+            windows:hours?p.windows.map(w=>w.date===day&&w.court===c.id?{...w,start,end}:w):p.windows}));
+        }}>
         <button type="button" className="es-back" onClick={()=>{setError("");update(p=>({...p,windows:hours?p.windows.filter(w=>w.date!==day||w.court!==c.id):[...p.windows,{date:day,court:c.id,start:540,end:1020}]}));}}>{hours?"Close court":"Reopen court"}</button>
         <button type="button" className="es-back" onClick={()=>{
           if(plan.placements.some(p=>p.court===c.id)||plan.bookings.some(b=>b.court===c.id)){setError("Move or remove the slots and reservations on this court first.");return;}
           setError("");update(p=>({...p,courts:p.courts.filter(x=>x.id!==c.id),windows:p.windows.filter(w=>w.court!==c.id)}));
         }}>Remove court</button>
-      </form>;
+      </CourtDetails>;
       return compact?<details key={c.id} className="es-venue-court">
         <summary><strong>{c.name}</strong><span>{hours?timeText(hours.start)+"–"+timeText(hours.end):"Closed"}</span></summary>{form}
       </details>:form;

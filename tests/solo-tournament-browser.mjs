@@ -100,6 +100,61 @@ try{
  if(await eventHome.locator(".es-home-community").count()){
    await checkArt(".es-home-community .es-template",["Clinic","Social","Festival"]);
  }
+ // Create a reusable fictional venue on an independent draft; never use the
+ // existing Solo fixture for venue writes. The catalogue must survive navigation.
+ await eventHome.getByRole("button",{name:/^Singles One player/}).click();
+ await page.getByLabel("Tournament name",{exact:true}).fill("Venue Directory QA");
+ await page.getByLabel("Date",{exact:true}).fill("2027-02-06");
+ await page.getByLabel("Venue",{exact:true}).fill("Fictional Venue QA");
+ await button("+ Create a new venue").click();
+ await page.getByLabel("Country",{exact:true}).fill("Singapore");
+ await page.getByLabel("City",{exact:true}).fill("Singapore");
+ await page.getByLabel("Venue time zone",{exact:true}).fill("Asia/Singapore");
+ await page.getByLabel("Number of venue courts",{exact:true}).fill("3");
+ await button("Create and select venue").click();
+ await page.getByText("Registered venue selected · 3 courts",{exact:true}).waitFor();
+ await page.getByText("Choose courts for this event (3)",{exact:true}).click();
+ await page.getByLabel("Court 2",{exact:true}).uncheck();
+ await page.getByText("Registered venue selected · 2 courts",{exact:true}).waitFor();
+ const createdEventPromise=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/event-studio"&&r.request().postDataJSON()?.action==="create");
+ await button("Create private draft").click();
+ const createdResponse=await createdEventPromise;assert.equal(createdResponse.status(),201,await createdResponse.text());
+ const directoryDraft=(await createdResponse.json()).event;
+ assert.ok(directoryDraft.draft.venueId&&directoryDraft.draft.venueCourtIds.length===2);
+ const seededPlan=await page.request.get(base+"/api/event-studio/schedule?event="+directoryDraft.id);
+ assert.equal(seededPlan.status(),200);
+ assert.deepEqual((await seededPlan.json()).book.plans[0].courts.map(c=>c.name),["Court 1","Court 3"]);
+ await page.getByText("Venue Directory QA",{exact:true}).first().waitFor();
+ // Verify autosave using this newly created private draft, never the Solo fixture.
+ await view("Courts","courts");
+ await page.getByRole("heading",{name:"Days & courts",exact:true}).waitFor();
+ await page.getByLabel("New court",{exact:true}).fill("QA Practice Court");
+ await button("Add court").click();
+ await page.getByText("QA Practice Court added to the private plan.",{exact:true}).waitFor();
+ await page.getByLabel("New day",{exact:true}).fill("2027-02-07");
+ await button("Add day").click();
+ await page.getByText(/added to the private plan\./).first().waitFor();
+ const savedPlan=page.locator(".es-plan-save-state.is-saved");
+ await savedPlan.waitFor();
+ const courtEditor=page.locator(".es-schedule-hours form").first();
+ if(!await courtEditor.isVisible())await page.locator(".es-venue-court summary").first().click();
+ await courtEditor.getByLabel("Court name",{exact:true}).fill("QA Centre Court");
+ await courtEditor.getByLabel("Court name",{exact:true}).press("Tab");
+ await page.getByText("QA Centre Court updated in the private plan.",{exact:true}).waitFor();
+ await courtEditor.getByLabel("From",{exact:true}).selectOption("08");
+ await savedPlan.waitFor();
+ const persisted=(await (await page.request.get(base+"/api/event-studio/schedule?event="+directoryDraft.id)).json()).book.plans[0];
+ assert.deepEqual(persisted.days,["2027-02-06","2027-02-07"]);
+ assert.deepEqual(persisted.courts.map(c=>c.name),["QA Centre Court","Court 3","QA Practice Court"]);
+ assert.ok(persisted.windows.some(w=>w.date==="2027-02-07"&&w.court===persisted.courts[0].id&&w.start===480));
+ await page.goto(base+"/event-studio");
+ await eventHome.getByRole("button",{name:/^Multi-division tournament/}).click();
+ await page.getByLabel("Venue",{exact:true}).fill("Fictional Venue QA");
+ await page.getByRole("button",{name:/^Fictional Venue QA.*Singapore/}).click();
+ await page.getByText("Registered venue selected · 3 courts",{exact:true}).waitFor();
+ // Do not create another event. Return to the original isolated fixture.
+ const acceptLeave=dialog=>dialog.accept();page.on("dialog",acceptLeave);
+ try{await button("Back to your events").click();await eventHome.getByRole("button",{name:/^Multi-division tournament/}).waitFor();}finally{page.off("dialog",acceptLeave);}
  await page.getByRole("button",{name:/Solo Test Cup/}).click();
  const studioApi=base+"/api/event-studio";
  const {events}=await (await page.request.get(studioApi)).json();

@@ -7,16 +7,17 @@ import {displayDate,publishIssues,type EventDraft} from "@/lib/events/model";
 import type {MatchFormats} from "@/lib/tournaments/round-robin";
 import {BulkDivisions,DivisionEntryRules,DivisionRuleSummary,DivisionRules,divisionFormatPatch} from "./competition";
 import MatchFormatSettings from "./match-format-settings";
+import VenuePicker from "./venue-picker";
 
 const steps=["Event details","Choose divisions","Division rules","Review"] as const;
 const standardFormats=["round-robin","pools"] as const;
 const managedFormats=["round-robin","pools","single-elimination","double-elimination"] as const;
 type Props={
   draft:EventDraft; onChange:<K extends keyof EventDraft>(key:K,value:EventDraft[K])=>void;
-  busy:boolean; error:string; managed:boolean; onExit:()=>void; onCreate:()=>void;
+  organisation:string; busy:boolean; error:string; managed:boolean; onExit:()=>void; onCreate:()=>void;
 };
 
-export default function MultiDivisionSetup({draft,onChange,busy,error,managed,onExit,onCreate}:Props){
+export default function MultiDivisionSetup({draft,onChange,organisation,busy,error,managed,onExit,onCreate}:Props){
   const [step,setStep]=useState(0);
   const [notice,setNotice]=useState("");
   const [defaults,setDefaults]=useState<MatchFormats>();
@@ -52,7 +53,7 @@ export default function MultiDivisionSetup({draft,onChange,busy,error,managed,on
     {step===0&&<form className="es-fields" onSubmit={e=>{e.preventDefault();if(draft.title.trim()&&draft.venue.trim()&&draft.date)go(1);}}>
       <label>Tournament name<input required maxLength={100} value={draft.title} onChange={e=>onChange("title",e.target.value)}/></label>
       <label>First day<input required type="date" min="1900-01-01" max="9999-12-31" value={draft.date} onChange={e=>onChange("date",e.target.value)}/></label>
-      <label>Venue<input required maxLength={160} value={draft.venue} onChange={e=>onChange("venue",e.target.value)}/></label>
+      <VenuePicker draft={draft} change={onChange} organisation={organisation} required/>
       <p>Add more days and set up shared courts after creating the draft.</p>
       <button type="submit" className="es-primary">Choose divisions</button>
     </form>}

@@ -1,6 +1,7 @@
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { defaultPlan, parseScheduleBook, type ScheduleBook } from "./planner.ts";
+import { getVenue, venuesReady } from "../venues/service.ts";
 
 const authorised=organiserPredicate("e.organisation_id");
 export type ScheduleWorkspace={revision:number;book:ScheduleBook;eventRevision:number};
@@ -11,11 +12,27 @@ export async function scheduleReady() {
 }
 
 export async function loadSchedule(account:string,eventId:string):Promise<ScheduleWorkspace|null> {
-  const [row]=await queryD1(`SELECT p.revision,p.plan_json,e.revision AS event_revision,json_extract(e.draft_json,'$.date') AS date
+  const [row]=await queryD1(`SELECT p.revision,p.plan_json,e.revision AS event_revision,e.organisation_id,e.draft_json,json_extract(e.draft_json,'$.date') AS date
     FROM wpu_studio_events e LEFT JOIN wpu_event_schedule_drafts p ON p.event_id=e.id
     WHERE e.id=? AND ${authorised}`,[eventId,account]);
   if(!row)return null;
-  if(row.revision===null)return {revision:0,eventRevision:Number(row.event_revision),book:{plans:[defaultPlan(String(row.date??""))]}};
+  if(row.revision===null){
+    const plan=defaultPlan(String(row.date??""));
+    const draft=(typeof row.draft_json==="string"?JSON.parse(row.draft_json):{}) as {venueId?:string;venueCourtIds?:string[]};
+    // Only initialise an unsaved event plan. Never rewrite an existing event's
+    // court identity, assignments, availability or publication.
+    if(draft.venueId&&Array.isArray(draft.venueCourtIds)&&await venuesReady()){
+      const venue=await getVenue(account,String(row.organisation_id),draft.venueId);
+      if(venue){
+        const courts=venue.courts.filter(c=>draft.venueCourtIds!.includes(c.id));
+        if(courts.length===draft.venueCourtIds.length&&courts.length<=16){
+          plan.courts=courts;
+          plan.windows=plan.days.flatMap(date=>courts.map(c=>({date,court:c.id,start:540,end:1020})));
+        }
+      }
+    }
+    return {revision:0,eventRevision:Number(row.event_revision),book:{plans:[plan]}};
+  }
   const book=parseScheduleBook(JSON.parse(String(row.plan_json)));
   if(!book)throw new Error("Invalid saved schedule");
   return {revision:Number(row.revision),eventRevision:Number(row.event_revision),book};

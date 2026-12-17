@@ -10,6 +10,7 @@ import { organiserPredicate as eligible } from "./organiser-scope.ts";
 import { checkPrivateRosters, externalRosterReceiptSQL } from "../entries/external-roster.ts";
 import { LOCAL_SANCTION_POLICY } from "./sanction.ts";
 import { publishedSanctions } from "./sanction-service.ts";
+import { checkVenueSelection } from "../venues/service.ts";
 
 export async function eventStudioReady() {
   const [row] = await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_studio_events','wpu_studio_event_audit')");
@@ -56,6 +57,7 @@ export async function getEvent(account: string, id: string) {
 
 export async function createEvent(account: string, organisation: string, draft: EventDraft) {
   if(draft.community&&!await communityReady())return null;
+  if(!await checkVenueSelection(account,organisation,draft))return null;
   const uuid=randomUUID(),id=organisation.startsWith(pilotOrganiserPrefix)?pilotEventId(uuid):uuid;
   const rows=await queryD1(`INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id)
     SELECT ?,o.id,?,?,? FROM wpu_organisations o WHERE o.id=? AND ${eligible("o.id")}
@@ -87,7 +89,7 @@ async function registeredPublishDraft(current:EventRecord){
       keep.push(String(row.division_name)+(original?" · registered division settings":" · keep this division"));
   }
   if(!keep.length)return;
-  const draft=parseDraft({...d,date:first.event_date,venue:first.venue,timezone:first.time_zone,divisions});
+  const draft=parseDraft({...d,date:first.event_date,venue:first.venue,timezone:first.time_zone,divisions,...(d.venue!==first.venue?{venueId:undefined,venueCourtIds:undefined}:{})});
   if(!draft||publishIssues(draft).length)return;
   const programme=publicProgramme(draft);
   if(programme.divisions.some(x=>locked.has(x.id)&&!isDeepStrictEqual(x,locked.get(x.id))))return;
@@ -105,6 +107,7 @@ export async function changeEvent(account: string, id: string, revision: number,
   if (action==="save" && draft?.community?.kind!==current.draft.community?.kind)
     return { status:"invalid" as const, issues:["Create a new event to change the event type."] };
   if (action==="save" && !draft) return { status:"invalid" as const, issues:["Draft is missing."] };
+  if(action==="save"&&draft&&!await checkVenueSelection(account,current.organisation.id,draft))return {status:"invalid" as const,issues:["Select an available venue and its courts, or enter a one-off event venue."]};
   const restored=action==="publish"?await registeredPublishDraft(current):undefined;
   if(action==="publish"&&restored&&!recoveryToken)
     return {status:"invalid" as const,issues:["Some settings are locked because players already registered. The public page hasn’t changed."],recovery:restored.recovery};

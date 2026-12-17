@@ -37,6 +37,7 @@ import { workspaceGuide } from "@/lib/events/workspace-guide";
 import WorkspacePanel from "./workspace-panel";
 import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
 import MultiDivisionSetup from "./multi-division-setup";
+import VenuePicker from "./venue-picker";
 import Competition, { CompetitionStatus, DivisionDrawFormat, DivisionRules, DivisionRuleSummary, divisionFormatPatch, EventDetails } from "./competition";
 
 type TeamFormat=import("@/lib/team-events/tournament").TeamFormat;
@@ -443,7 +444,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   }
 
   if(view==="edit"&&section==="basics"&&multiDivision)return <MultiDivisionSetup
-    draft={draft} onChange={change} busy={busy} error={draftSaveError} managed={pilotWorkspace}
+    draft={draft} onChange={change} organisation={organisation} busy={busy} error={draftSaveError} managed={pilotWorkspace}
     onExit={back} onCreate={()=>void save("create",false,draft)}/>;
   if(view==="edit"&&section==="basics")return <section className={"es-comp-shell es-quick-start"+(connected?" es-connected-quick":"")}>
     <button type="button" className="es-back" disabled={busy} onClick={back}>Back to your events</button>
@@ -457,7 +458,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       <fieldset disabled={busy} className="es-fields">
         <label>Tournament name<input required maxLength={100} value={draft.title} onChange={e=>change("title",e.target.value)} placeholder="e.g. Saturday Club Open"/></label>
         <label>Date<input type="date" required value={draft.date} onChange={e=>change("date",e.target.value)}/></label>
-        <label>Venue<input required maxLength={160} value={draft.venue} onChange={e=>change("venue",e.target.value)} placeholder="Court or venue name"/></label>
+        <VenuePicker draft={draft} change={change} organisation={organisation} required/>
         {pilotWorkspace&&<div className="es-quick-formats" role="group" aria-label="Competition type">
           {(["singles","doubles","team"] as const).map(kind=><button key={kind} type="button" className="es-secondary"
             aria-pressed={kind==="team"?starterKind==="team":kind==="singles"?isSinglesKind(starterKind):starterKind!=="team"&&!isSinglesKind(starterKind)}
@@ -624,7 +625,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
           {([["competition","Event details and divisions",draft.divisions.length+" divisions"],["programme","Programme",draft.activities.length+" activities"],["registration","Registration and payments","Set fees and see entries"],["schedule","Schedule","Estimate timing or organise courts"],["run","Live desk","Check in and score supported divisions"]] as const).map(([key,label,detail])=>
             <button className="es-existing" key={key} type="button" onClick={()=>setSection(key)}><span><strong>{label}</strong><small>{detail}</small></span><span className="es-pill">Open</span></button>)}
         </div>
-      </section> : section==="competition" ? <fieldset className="es-comp-shell" disabled={busy}><Competition key={useConnected?divisionId:undefined} draft={draft} change={change} isPublic={current?.publishedRevision!=null} preview={preview}
+      </section> : section==="competition" ? <fieldset className="es-comp-shell" disabled={busy}><Competition key={useConnected?divisionId:undefined} draft={draft} change={change} organisation={organisation} isPublic={current?.publishedRevision!=null} preview={preview}
         event={current} ready={!!current && !dirty && !issues.length} workspace={sanction?.workspace}
         updateSanction={workspace=>setSanctions({key:sanctionKey,workspace})} refreshSanction={()=>setSanctionReload(n=>n+1)}
         sanctionError={sanction?.error??""} saveScoring={current?saveDivisionScoring:undefined} scoringBusy={busy||savingDraft} openTeamFormat={integrated?openTeam:undefined} selectedDivision={readinessDivision} onSelectDivision={setReadinessDivision}/></fieldset> : section==="registration" ?
@@ -654,7 +655,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
           })}
           <div className="es-add"><h2>Add activity</h2><div>{kindEntries.map(([kind,meta])=><button className="es-secondary" key={kind} disabled={draft.activities.length>=MAX_ACTIVITIES} onClick={()=>add(kind)}>+ {kind==="tournament"?"Competition session":meta.label}</button>)}</div>{draft.activities.length===MAX_ACTIVITIES && <p>This release supports up to {MAX_ACTIVITIES} activities in one event.</p>}</div>
         </section>
-        <EventDetails draft={draft} change={change}/>
+        <EventDetails draft={draft} change={change} organisation={organisation}/>
       </fieldset>}
     </>}
     <fieldset className="es-comp-shell" hidden={useConnected?!connectedSchedule:view!=="edit"||section!=="schedule"} disabled={busy}>
