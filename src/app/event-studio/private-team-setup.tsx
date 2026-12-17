@@ -3,7 +3,8 @@
 import MatchFormatSettings from "./match-format-settings";
 import {gameRuleLabel} from "@/lib/events/starting-score";
 import {seriesLabel} from "@/lib/tournaments/round-robin";
-import {useEffect,useState} from "react";
+import {useEffect,useState,type ReactNode} from "react";
+import WorkspacePanel from "./workspace-panel";
 import {categories, clubRules, manshiRules, MAX_TEAM_LINES, MAX_TEAM_PLAYERS, parseTeamRules, rulesIssue, slotName, type MatchSlot, type Rules} from "@/lib/team-events/fixture";
 import {defaultTeamFormat,defaultTeamNames,defaultTeamPoolCount,MAX_TEAM_FIELD,teamFieldIssue,teamFormatDetail,teamFormats,type TeamFormat,type TeamPoolCount} from "@/lib/team-events/tournament";
 import type {TeamPublicationView} from "@/lib/team-events/publication";
@@ -22,8 +23,8 @@ const presetFor=(rules:Rules):Preset=>{
   return (Object.keys(presets) as (keyof typeof presets)[]).find(p=>JSON.stringify(parseTeamRules(presets[p]()))===value)??"custom";
 };
 
-export default function PrivateTeamSetup({event,divisionName,initialMatch,published,allowPublishedSetup=false,managedTest=false,ready,onRehearse,onPlayers,onDraw,view,onSetup,onChanged}:{
-  event:string;divisionName:string;initialMatch?:{fixture:string;line:string};published:boolean;allowPublishedSetup?:boolean;managedTest?:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[],poolCount:TeamPoolCount,scoring?:LeagueScoring)=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onSetup?:()=>void;onChanged?:()=>void;
+export default function PrivateTeamSetup({event,divisionName,initialMatch,published,allowPublishedSetup=false,managedTest=false,ready,onRehearse,onPlayers,onDraw,view,onSetup,onChanged,onCourtClose}:{
+  event:string;divisionName:string;initialMatch?:{fixture:string;line:string};published:boolean;allowPublishedSetup?:boolean;managedTest?:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[],poolCount:TeamPoolCount,scoring?:LeagueScoring)=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onSetup?:()=>void;onChanged?:()=>void;onCourtClose?:()=>void;
 }){
   const [state,setState]=useState<State|null>();
   const [rules,setRules]=useState(()=>managedTest?clubRules():manshiRules());
@@ -91,11 +92,12 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
     }catch{setError("Couldn’t confirm the change. Reload team setup before trying again.");return false;}
     finally{setBusy(false);}
   }
-  if(state===undefined&&!error)return <p role="status">Loading team setup…</p>;
+  const panel=(content:ReactNode)=>onCourtClose?<WorkspacePanel title="Team match" busy={busy} onClose={onCourtClose}>{content}</WorkspacePanel>:content;
+  if(state===undefined&&!error)return panel(<p role="status">{onCourtClose?"Loading team match…":"Loading team setup…"}</p>);
   const checked=state?.run.teams.filter(t=>t.checkedIn).length??0;
-  return <section className="es-connected-surface es-fields" aria-labelledby="team-pilot-title">
-    <div><h2 id="team-pilot-title">{view==="overview"?"Team event setup":view==="draw"?"Team draw":view==="results"?"Team results":view==="rehearse"?"Team rehearsal":view==="liveOverview"?"Team overview":"Teams and check-in"}</h2>
-      <p>Private pilot · {state?.run.teams.length??teamNames.length} teams · {state?.run.publication?.revision?"A verified results edition is public.":"Nothing is published here."}</p></div>
+  return panel(<section className="es-connected-surface es-fields" aria-labelledby="team-pilot-title">
+    {onCourtClose?<h2 id="team-pilot-title">{divisionName}</h2>:<div><h2 id="team-pilot-title">{view==="overview"?"Team event setup":view==="draw"?"Team draw":view==="results"?"Team results":view==="rehearse"?"Team rehearsal":view==="liveOverview"?"Team overview":"Teams and check-in"}</h2>
+      <p>Private pilot · {state?.run.teams.length??teamNames.length} teams · {state?.run.publication?.revision?"A verified results edition is public.":"Nothing is published here."}</p></div>}
     {error&&<p role="alert" className="es-error">{error} <button type="button" className="es-back" onClick={()=>{setError("");setReload(x=>x+1);}}>Reload setup</button></p>}
     {message&&<p role="status" className="es-message">{message}</p>}
     {view==="players"&&inviteLink&&<div className="es-fields">
@@ -103,7 +105,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
       <button type="button" className="es-secondary" onClick={()=>void navigator.clipboard.writeText(inviteLink).then(()=>setMessage("Team invite link copied."),()=>setMessage("Select and copy the link above."))}>Copy invite link</button>
       <p>Creating another link for the same team replaces its previous link.</p>
     </div>}
-    {view==="liveOverview"&&!locked?<>
+    {onCourtClose&&!locked?<p role="status">This tie is no longer available. Close the panel to see the current court board.</p>:view==="liveOverview"&&!locked?<>
       <p>{!state?"Save the team format and roster first.":checked+" of "+state.run.teams.length+" teams checked in."}</p>
       <button type="button" className="es-primary" onClick={!state?onSetup:onPlayers}>
         {!state?"Open team setup":"Open team check-in"}</button>
@@ -111,7 +113,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
       <p>Practise the team competition with sample scores. This won’t change saved matches or public results.</p>
       <button type="button" className="es-primary" onClick={()=>onRehearse(rules,format,teamNames,poolCount,scoring)}>Start team rehearsal</button>
     </>:view==="draw"||view==="results"||view==="liveOverview"?locked&&state?<PrivateTeamDesk key={initialMatch?.fixture+":"+initialMatch?.line} initialMatch={initialMatch} event={event} divisionName={divisionName} revision={state.revision} run={state.run} busy={busy} send={send}
-      resultsOnly={view==="results"} overview={view==="liveOverview"} onDraw={onDraw}/>:<>
+      resultsOnly={view==="results"} overview={view==="liveOverview"} focusedMatch={onCourtClose?initialMatch?.line:undefined} onDraw={onDraw}/>:<>
       <p>{state?"Check in all teams and lock the draw to see the ties here.":"Save a private team setup first."}</p>
       {state?<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>:
         onSetup&&<button className="es-primary" type="button" onClick={onSetup}>Open team setup</button>}
@@ -221,7 +223,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
         </div>
       </fieldset>}
     </>}
-  </section>;
+  </section>);
 }
 
 type TeamRow=State["run"]["teams"][number];
