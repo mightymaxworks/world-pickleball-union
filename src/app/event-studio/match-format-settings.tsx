@@ -9,8 +9,8 @@ const presets={standard:defaultGameSettings,rally15:{mode:"rally",target:15,marg
 const defaultFormats:MatchFormats={pool:1,knockout:1};
 const presetName=(rule?:GameSettings)=>rule?Object.entries(presets).find(([,setting])=>rule.mode===setting.mode&&rule.target===setting.target&&rule.margin===setting.margin&&!rule.cap)?.[0]??"custom":"standard";
 
-export default function MatchFormatSettings({current=defaultFormats,stages,onSave,busy=false,label="Save match rules",handicapTarget,allowKnockoutRounds=false}:{
-  current?:MatchFormats;stages:readonly MatchStage[];onSave:(formats:MatchFormats)=>void;busy?:boolean;label?:string;handicapTarget?:number|null;allowKnockoutRounds?:boolean;
+export default function MatchFormatSettings({current=defaultFormats,stages,onSave,busy=false,label="Save match rules",handicapTarget,allowKnockoutRounds=false,showPlacementOption=true}:{
+  current?:MatchFormats;stages:readonly MatchStage[];onSave:(formats:MatchFormats)=>void;busy?:boolean;label?:string;handicapTarget?:number|null;allowKnockoutRounds?:boolean;showPlacementOption?:boolean;
 }){
   const [formats,setFormats]=useState(current);
   const [custom,setCustom]=useState<Partial<Record<MatchStage,boolean>>>({});
@@ -60,7 +60,7 @@ export default function MatchFormatSettings({current=defaultFormats,stages,onSav
     })}</div>
     {allowKnockoutRounds&&stages.includes("knockout")&&<details className="es-group-editor-section">
       <summary>Rules by knockout round{formats.thirdPlace?" · Third place enabled":""}</summary>
-      <label className="es-run-toggle"><input type="checkbox" checked={!!formats.thirdPlace} onChange={e=>setFormats({...formats,thirdPlace:e.target.checked?true:undefined})}/> Play for third place</label>
+      {showPlacementOption&&<label className="es-run-toggle"><input type="checkbox" checked={!!formats.thirdPlace} onChange={e=>setFormats({...formats,thirdPlace:e.target.checked?true:undefined})}/> Play for third place</label>}
       <p>The semifinal losers play for third place when both semifinals have a match. Each round uses the knockout default until you set its own rules.</p>
       {(["64","32","16","8","4","2",...(formats.thirdPlace?["third-place"]:[])] as KnockoutRule[]).map(key=>{
         const round=formats.rounds?.[key],fallback=formats.rules?.knockout??{...defaultGameSettings,target:handicapTarget??11};
