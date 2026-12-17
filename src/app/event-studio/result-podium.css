@@ -1,0 +1,21 @@
+.wp-results-podium{background:#11294c;color:#fff;border-radius:1rem;padding:clamp(.9rem,3vw,1.6rem);margin:1rem 0;min-width:0;overflow-wrap:anywhere}
+.wp-results-podium>header{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;margin-bottom:1rem}
+.wp-results-podium>header p{color:#d2ef80;font-size:.9rem;font-weight:650;margin:0 0 .35rem}
+.wp-results-podium>header h2{font-size:clamp(1.5rem,3vw,2rem);color:#fff;line-height:1.15;margin:0 0 .25rem}
+.wp-results-podium>header span{font-size:1rem;color:#e8eef5}
+.wp-results-podium>header .wp-podium-trophy{font-size:2.2rem}
+.wp-podium-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.7rem;align-items:end}
+.wp-podium-position{display:flex;flex-direction:column;justify-content:flex-end;text-align:center;gap:.4rem;min-width:0;background:#203b60;border-radius:.75rem;overflow:hidden;padding:.75rem .6rem 0}
+.wp-podium-position h3{color:#fff;font-size:1rem;line-height:1.2;margin:0}
+.wp-podium-medal{font-size:2.4rem;line-height:1.25}
+.wp-podium-position ul,.wp-podium-fourth ul{list-style:none;padding:0;margin:.25rem 0;display:grid;gap:.35rem}
+.wp-podium-position li,.wp-podium-fourth li{font-size:1rem;line-height:1.35;font-weight:600;min-width:0}
+.wp-podium-position .es-player-label,.wp-podium-fourth .es-player-label{color:inherit;justify-content:center;min-width:0;max-width:100%;flex-wrap:wrap}
+.wp-podium-position .es-player-label-part,.wp-podium-fourth .es-player-label-part{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
+.wp-podium-plinth{background:#cbd5e1;color:#11294c;font-size:2.7rem;font-weight:750;padding:.7rem .4rem;min-height:4rem;line-height:1;margin:0 -.6rem}
+.wp-podium-position[data-place="1"]{border:2px solid #f4ce66}
+.wp-podium-position[data-place="1"] .wp-podium-plinth{background:#f4ce66;min-height:6rem}
+.wp-podium-position[data-place="3"] .wp-podium-plinth{background:#dda875;min-height:3rem}
+.wp-podium-fourth{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem .75rem;border-top:1px solid #6d819a;padding:.75rem .25rem 0;margin-top:1rem}
+@media(min-width:690px){.wp-podium-steps[data-full="true"]{grid-template-columns:repeat(3,minmax(0,1fr))}.wp-podium-steps[data-full="true"] [data-place="2"]{order:-1}}
+@media(max-width:689px){.wp-podium-steps{grid-template-columns:1fr}.wp-podium-position{display:grid;text-align:left;grid-template-columns:3rem minmax(0,1fr);padding:.75rem;align-items:center}.wp-podium-position h3{grid-column:2}.wp-podium-medal{grid-row:1/3}.wp-podium-position ul{grid-column:2}.wp-podium-position .es-player-label{justify-content:flex-start}.wp-podium-plinth{display:none}}

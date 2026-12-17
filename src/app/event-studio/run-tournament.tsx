@@ -25,8 +25,10 @@ import RankingPreview from "./ranking-preview";
 import EventCloseoutPanel from "./event-closeout";
 import { MatchRankingPreview, RoundRankingLine, RoundRankingNote } from "./round-ranking-preview";
 import ScoreEditor from "./score-editor";
+import ResultPodium from "./result-podium";
+import {individualPodium} from "@/lib/tournaments/result-podium";
 import OfficialMatchControls,{OfficialScoreReview} from "./official-match-controls";
-import { canUpdateMatchRules, configuredMatchFormat, knockoutRuleKey, knockoutRuleLabels, matchBestOf, matchInPlay, officialFlagLabel, outcomeText, outcomeWinner, standings, type Match, seriesLabel, type MatchFormats } from "@/lib/tournaments/round-robin";
+import { canUpdateMatchRules, configuredMatchFormat, knockoutRuleKey, knockoutRuleLabels, matchBestOf, matchInPlay, officialFlagLabel, outcomeText, outcomeWinner, publicRun, standings, type Match, seriesLabel, type MatchFormats } from "@/lib/tournaments/round-robin";
 import type { eventScheduleBoard, runWorkspace } from "@/lib/tournaments/service";
 import { displayDate, type EventRecord } from "@/lib/events/model";
 import CourtPlanHelper from "./court-plan-helper";
@@ -321,6 +323,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,ra
       {currentMatch.court&&currentMatch.time&&!completedEntry(currentMatch)&&!currentMatch.outcome&&(!run.format||isManagedPilotEvent(eventId??""))&&<OfficialMatchControls key={currentMatch.id} match={currentMatch} busy={busy} send={command=>void send(command)}/>}
       </>:<p>This match cannot be scored here. The draw or match is locked.</p>}
     </WorkspacePanel>;
+  const completedPodium=matches.length>0&&complete===matches.length&&(!poolKnockout||!!pools?.knockout)?individualPodium(publicRun(run.state,pools?tables.map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...row})=>({pair:entry.pair,...row}))})):undefined)):[];
   const resultsPanel=<section className="es-run-card" id="es-selected-division-results" tabIndex={-1}>
       <h2>{correctionMode?"Review corrected results":"Review final results"}</h2>
       {guided&&<dl className="es-studio-facts" aria-label="Results at a glance">
@@ -336,7 +339,8 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,ra
       </div>}
       {run.publishedRevision!==null&&<Link href={"/events/"+run.slug+"/results/"+run.divisionId}>View public results</Link>}
       {correctionMode&&<p>The last verified version stays public until you publish these corrections.</p>}
-      {result?.outcome&&!correctionMode&&<div><p>Final</p><RecordedWinner match={result} pairs={pairs}/></div>}
+      <ResultPodium entries={completedPodium} division={run.name} provisional={run.publishedRevision!==run.revision}/>
+      {result?.outcome&&!correctionMode&&!completedPodium.length&&<div><p>Final</p><RecordedWinner match={result} pairs={pairs}/></div>}
       {canPublish&&<details><summary>Review all {complete} match results</summary>
         <ul className="es-run-matches">{matches.filter(m=>m.outcome).map(m=><li key={m.id}>
           <p>{stageLabel(m)} · {codeForMatch(m)}</p><strong>{pairs[m.a]} vs {pairs[m.b]}</strong>

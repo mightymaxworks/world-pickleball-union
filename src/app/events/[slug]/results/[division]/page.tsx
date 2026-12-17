@@ -8,6 +8,8 @@ import { outcomeText, outcomeWinner } from "@/lib/tournaments/round-robin";
 import DrawLadder from "../../../../event-studio/draw-ladder";
 import { buildMatchLadder } from "../../../../event-studio/match-ladder";
 import MatchWinner from "../../../../event-studio/match-winner";
+import ResultPodium from "../../../../event-studio/result-podium";
+import {individualPodium,teamPodium} from "@/lib/tournaments/result-podium";
 import PlayerLabel from "../../../../event-studio/player-label";
 import "../../../../event-studio/connected.css";
 import Link from "next/link";
@@ -34,7 +36,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
     <div className="es-shell es-run-results">
       <header className="es-reg-head"><p className="es-kicker">Organiser-verified test results</p><h1>{team.result.name}</h1>
         <p>{team.title} · {displayDate(team.result.eventDate)} · {teamFormats[team.result.format]}</p></header>
-      {team.result.champion&&<section className="es-run-card"><h2>Team champion</h2><p><strong>{team.result.champion}</strong></p></section>}
+      <ResultPodium team entries={teamPodium(team.result)} division={team.result.name}/>
       {team.result.standings.length>0&&<details className="es-run-card"><summary>View standings</summary>
         {team.result.scoring&&<><p>{poolPointsRule(team.result.scoring)}.</p><CountbackSummary scoring={team.result.scoring} team/></>}
         {team.result.standings.map(pool=><div key={pool.pool}><h3>{team.result.format==="round-robin"&&team.result.standings.length===1?"Round robin":"Pool "+pool.pool}</h3>
@@ -54,15 +56,13 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
   </main>;
   const published=await publicResultFor(slug,division);
   if(!published)notFound();
-  const {matches,pairs,standings,scoring,pools,final,bracket,format,totalPointTieBreak}=published.result;
-  const bronze=matches.find(m=>m.placement==="third-place"&&m.outcome);
+  const {matches,pairs,standings,scoring,pools,bracket,format,totalPointTieBreak}=published.result;
   return <main className="es">
     <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link><Link className="es-passport" href="/competitions">WPU Competitions</Link></header>
     <div className="es-shell es-run-results">
       <header className="es-reg-head"><p className="es-kicker">Organiser-verified results</p><h1>{published.name}</h1>
         <p>{published.title} · {displayDate(published.eventDate)} · {pools?(pools.some(pool=>pool.advances>0)?"Pools, then knockout":"Pool standings"):format==="double-elimination"?"Double elimination":bracket?"Single elimination":"Round robin"}</p></header>
-      {final&&<section className="es-run-card"><h2>Final placings</h2><MatchWinner name={pairs[final.winner]}/>
-        <p><strong>Runner-up</strong> · <PlayerLabel name={pairs[final.runnerUp]}/></p>{bronze?.outcome&&<p><strong>Third place</strong> · <PlayerLabel name={pairs[bronze[outcomeWinner(bronze.outcome)]]}/></p>}</section>}
+      <ResultPodium entries={individualPodium(published.result)} division={published.name}/>
       {bracket&&format!=="double-elimination"&&<DrawLadder slots={bracket.seats.length} matches={buildMatchLadder(pairs,bracket,matches.filter(m=>m.stage==="knockout"),true)}/>}
       {pools?<details className="es-run-card"><summary>View pool standings</summary>
         {pools.map(p=><RunStandings key={p.name} title={p.name} rows={p.rows} pairs={pairs} scoring={scoring} advances={p.advances} totalPointTieBreak={totalPointTieBreak}/>)}
