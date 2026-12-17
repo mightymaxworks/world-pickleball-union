@@ -79,7 +79,7 @@ export default function CourtDelayPanel({court,time,scope,practice=false,canRelo
           {alternatives.map(choice=><button key={choice.receipt} type="button" disabled={busy} className="es-secondary"
             onClick={()=>{setError("");setAlternatives(undefined);setReview(choice);}}>
             Review {choice.option.court} at {choice.option.firstTime} ({choice.option.minutes} min later)
-          </button>)}</>:<p>No safe alternative was found in the checked times and courts. Change the delay or move individual matches from the division.</p>}
+          </button>)}</>:<p>No safe alternative was found in the checked times and courts. Choose a shorter delay or {compactReview?"open a later match and choose Delay from this match.":"move individual matches from the division."}</p>}
       </section>}
       <div className="es-delay-footer"><button className="es-primary" type="submit" disabled={busy}>{busy?(review?"Confirming…":"Checking…"):review?(practice?"Apply in rehearsal":compactReview&&review.option?.kind!=="other-court"?"Apply "+(review.option?.minutes??minutes)+"-minute delay":"Apply to live schedule"):relocate?"Find another court":"Preview delay"}</button></div>
     </form>

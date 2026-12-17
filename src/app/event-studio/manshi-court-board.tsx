@@ -107,6 +107,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
         <div className="es-reg-actions manshi-board-modal-actions">
           {details.movable&&canSchedule&&<button type="button" className="es-primary" onClick={()=>{setDetails(undefined);onPlace(details);}}>{details.time?"Move match":"Find a court"}</button>}
           {onOpenMatch&&details.ready&&<button type="button" className={details.movable?"es-secondary":"es-primary"} onClick={()=>{setDetails(undefined);onOpenMatch(details);}}>Open match</button>}
+          {live&&details.movable&&details.time&&<button type="button" className="es-secondary" onClick={()=>{setDetails(undefined);onDelay(details);}}>Delay from this match</button>}
           {details.state==="In play"&&!details.team&&<button type="button" className="es-secondary" onClick={()=>{setDetails(undefined);onEstimate(details);}}>Update finish estimate</button>}
         </div>
       </div>

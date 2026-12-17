@@ -208,7 +208,7 @@ export async function verifyManshiCourtBoard({base,organiser,event}){
       const page=await browser.newPage({viewport:{width,height:width===390?850:930},colorScheme:"dark"});
       page.setDefaultTimeout(15000);
       const [name,...value]=organiser.split("=");
-      await page.context().addCookies([{url:base,name,value:value.join("="),httpOnly:true}]);
+      await page.context().addCookies([{url:"https://localhost",name,value:value.join("="),secure:true,httpOnly:true}]);
       await page.goto(base+"/event-studio?event="+event+"&step=live");
       await page.getByRole("button",{name:"Open schedule",exact:true}).click();
       await page.getByRole("heading",{name:"14 matches need courts",exact:true}).waitFor();
@@ -245,11 +245,27 @@ export async function verifyManshiCourtBoard({base,organiser,event}){
     await phone.getByRole("button",{name:"Match day",exact:true}).click();
     await court1.getByRole("button",{name:"Running late?",exact:true}).click();
     await phone.getByRole("button",{name:"Preview delay",exact:true}).click();
-    const delay=phone.getByRole("dialog",{name:"Court 1 is running late",exact:true});
-    const reviewDelay=delay.getByRole("region",{name:"Matches that will move",exact:true});
+    let delay=phone.getByRole("dialog",{name:"Court 1 is running late",exact:true});
+    let reviewDelay=delay.getByRole("region",{name:"Matches that will move",exact:true});
     const alternative=delay.getByRole("button",{name:/^Review Court/}).first();
-    await reviewDelay.or(alternative).first().waitFor();
+    const problem=delay.getByRole("alert");
+    await reviewDelay.or(alternative).or(problem).first().waitFor();
     if(await alternative.count())await alternative.click();
+    else if(await problem.count()){
+      await delay.getByRole("button",{name:"Close",exact:true}).click();
+      const last=await phone.locator(".manshi-board-slot:has(.manshi-board-match)").evaluateAll(slots=>slots.map(slot=>({
+        court:slot.closest("article").getAttribute("aria-label"),
+        time:slot.querySelector("time").textContent,
+        label:slot.querySelector("button").textContent,
+      })).sort((a,b)=>b.time.localeCompare(a.time))[0]);
+      const selector=phone.getByRole("button",{name:last.court,exact:true,pressed:false});
+      if(await selector.count())await selector.click();
+      await phone.getByRole("article",{name:last.court,exact:true}).locator(".manshi-board-match").filter({hasText:last.label}).click();
+      await phone.getByRole("button",{name:"Delay from this match",exact:true}).click();
+      delay=phone.getByRole("dialog",{name:last.court+" is running late",exact:true});
+      reviewDelay=delay.getByRole("region",{name:"Matches that will move",exact:true});
+      await delay.getByRole("button",{name:"Preview delay",exact:true}).click();
+    }
     await reviewDelay.waitFor();
     await delay.getByRole("button",{name:/Apply (?:[0-9]+-minute delay|to live schedule)/}).click();
     await delay.waitFor({state:"hidden"});
