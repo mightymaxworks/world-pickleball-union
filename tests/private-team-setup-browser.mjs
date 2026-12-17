@@ -188,3 +188,43 @@ export async function verifyTeamCorrectionBrowser(base,event,auth){
     console.log("Draw-changing correction preview and confirmation verified at "+width+" px.");
   }finally{await browser.close();}
 }
+
+// Only the synthetic whole-event launcher calls this. It proves that an
+// organiser can finish and publish a verified team division from Overview.
+export async function verifyTeamOverviewPublication({base,event,auth,division,champion,width=390,corrected=false}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width,height:900}});
+    const split=auth.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:auth.slice(0,split),value:auth.slice(split+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio?event="+event.id);
+    await page.getByRole("button",{name:"Event day",exact:true}).click();
+    const nav=page.getByRole("navigation",{name:"Tournament progress"});
+    const view=page.getByLabel("View",{exact:true});
+    if(width<640)await view.selectOption("home");
+    else await nav.getByRole("button",{name:/^Overview/}).click();
+    await page.getByRole("combobox",{name:"Division",exact:true}).selectOption(division.id);
+    const desk=page.getByRole("region",{name:"Private team tournament desk"});
+    const publication=desk.getByRole("region",{name:"Team result publication"});
+    const podium=publication.getByRole("region",{name:"Provisional podium",exact:true});
+    await podium.getByText(champion,{exact:true}).waitFor();
+    assert.equal(await podium.locator('[data-place="1"] li').innerText(),champion);
+    assert.equal(await podium.locator('[data-place="2"]').count(),1,"A verified knockout final names a runner-up");
+    assert.equal(await podium.locator('[data-place="3"]').count(),0,"No invented bronze");
+    assert.ok(await podium.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+    await publication.getByRole("button",{name:corrected?"Review corrected results":"Review team results",exact:true}).click();
+    await publication.getByRole("button",{name:"Confirm publication",exact:true}).click();
+    const verified=publication.getByRole("region",{name:"Final placings",exact:true});
+    await verified.waitFor();
+    assert.equal(await verified.locator('[data-place="1"] li').innerText(),champion);
+    if(width<640)assert.equal(await view.inputValue(),"home");
+    else assert.match(await nav.locator("[aria-current=page]").innerText(),/^Overview/);
+    const spectator=await browser.newPage({viewport:{width,height:900}});
+    await spectator.goto(base+"/events/"+event.slug+"/results/"+division.id);
+    const publicPodium=spectator.getByRole("region",{name:"Final placings",exact:true});
+    await publicPodium.waitFor();
+    assert.equal(await publicPodium.locator('[data-place="1"] li').innerText(),champion);
+    assert.equal(await publicPodium.locator('[data-place="2"] li').innerText(),await verified.locator('[data-place="2"] li').innerText());
+    console.log("Verified team Overview podium and same-view publication on "+width+"px.");
+  }finally{await browser.close();}
+}

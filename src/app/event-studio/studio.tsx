@@ -807,10 +807,10 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       mode==="prepare"&&["home","entries","draw"].includes(workspaceView)||
       mode==="live"&&["home","entries","draw","results"].includes(workspaceView)||mode==="rehearse"&&!rehearsalCopyOpen&&!teamPractice):
       mode==="prepare"&&["home","entries","draw"].includes(workspaceView))&&
-      <PrivateTeamSetup key={current.id} event={current.id} initialMatch={courtTeamMatch} published={isPublic} allowPublishedSetup={managedPilot&&isCurrent} managedTest={managedPilot} ready={!dirty&&!savingDraft&&!busy}
+      <PrivateTeamSetup key={current.id} event={current.id} divisionName={draft.divisions.find(d=>d.kind==="team")?.name??"Team event"} initialMatch={courtTeamMatch} published={isPublic} allowPublishedSetup={managedPilot&&isCurrent} managedTest={managedPilot} ready={!dirty&&!savingDraft&&!busy}
         view={integrated&&mode==="rehearse"?"rehearse":mode==="live"&&workspaceView==="home"?"liveOverview":workspaceView==="entries"?"players":workspaceView==="draw"?"draw":workspaceView==="results"?"results":"overview"}
         onSetup={()=>{chooseMode("prepare");chooseView("home");}} onChanged={()=>setTeamRefresh(n=>n+1)}
-        onPlayers={()=>chooseView("entries")} onDraw={()=>chooseView("draw")} onResults={()=>chooseView("results")}
+        onPlayers={()=>chooseView("entries")} onDraw={()=>chooseView("draw")}
         onRehearse={(rules,format,names,count,scoring)=>{
           if(scheduleDirty){chooseMode("rehearse");return;}
           setTeamRules(rules);setTeamFormat(format);setTeamNames(names);setTeamPoolCount(count);setTeamScoring(scoring);setTeamRehearsal("open");chooseMode("rehearse");chooseView("home");

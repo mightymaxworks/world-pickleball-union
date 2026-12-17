@@ -23,10 +23,18 @@ export function individualPodium(result:PublicRun):PodiumEntry[]{
   }
   return entries.sort((a,b)=>a.place-b.place);
 }
-export function teamPodium(result:TeamResultEdition):PodiumEntry[]{
-  if(!result.champion)return [];
-  const entries:PodiumEntry[]=[{place:1,name:result.champion}];
-  const final=result.ties.find(tie=>tie.stage==="final"&&tie.teams[tie.winner==="a"?0:1]===result.champion);
-  if(final)entries.push({place:2,name:final.teams[final.winner==="a"?1:0]});
+// Only call with a verified champion. A runner-up is awarded only to the
+// other finalist of a verified final, never inferred from incomplete pools.
+export function verifiedTeamPlacings(champion:string|undefined,finalTeams?:readonly string[]):PodiumEntry[]{
+  if(!champion)return [];
+  const entries:PodiumEntry[]=[{place:1,name:champion}];
+  if(finalTeams?.length===2&&finalTeams.includes(champion)){
+    const runnerUp=finalTeams.find(name=>name!==champion);
+    if(runnerUp)entries.push({place:2,name:runnerUp});
+  }
   return entries;
+}
+export function teamPodium(result:TeamResultEdition):PodiumEntry[]{
+  const final=result.ties.find(tie=>tie.stage==="final"&&tie.teams[tie.winner==="a"?0:1]===result.champion);
+  return verifiedTeamPlacings(result.champion,final?.teams);
 }

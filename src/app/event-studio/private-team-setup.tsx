@@ -22,8 +22,8 @@ const presetFor=(rules:Rules):Preset=>{
   return (Object.keys(presets) as (keyof typeof presets)[]).find(p=>JSON.stringify(parseTeamRules(presets[p]()))===value)??"custom";
 };
 
-export default function PrivateTeamSetup({event,initialMatch,published,allowPublishedSetup=false,managedTest=false,ready,onRehearse,onPlayers,onDraw,view,onSetup,onChanged,onResults}:{
-  event:string;initialMatch?:{fixture:string;line:string};published:boolean;allowPublishedSetup?:boolean;managedTest?:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[],poolCount:TeamPoolCount,scoring?:LeagueScoring)=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onResults?:()=>void;onSetup?:()=>void;onChanged?:()=>void;
+export default function PrivateTeamSetup({event,divisionName,initialMatch,published,allowPublishedSetup=false,managedTest=false,ready,onRehearse,onPlayers,onDraw,view,onSetup,onChanged}:{
+  event:string;divisionName:string;initialMatch?:{fixture:string;line:string};published:boolean;allowPublishedSetup?:boolean;managedTest?:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[],poolCount:TeamPoolCount,scoring?:LeagueScoring)=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onSetup?:()=>void;onChanged?:()=>void;
 }){
   const [state,setState]=useState<State|null>();
   const [rules,setRules]=useState(()=>managedTest?clubRules():manshiRules());
@@ -103,15 +103,15 @@ export default function PrivateTeamSetup({event,initialMatch,published,allowPubl
       <button type="button" className="es-secondary" onClick={()=>void navigator.clipboard.writeText(inviteLink).then(()=>setMessage("Team invite link copied."),()=>setMessage("Select and copy the link above."))}>Copy invite link</button>
       <p>Creating another link for the same team replaces its previous link.</p>
     </div>}
-    {view==="liveOverview"?<>
-      <p>{!state?"Save the team format and roster first.":locked?state.run.champion?"Champion · "+state.run.champion:"The draw is locked. Open a tie to manage lineups, courts and scores.":checked+" of "+state.run.teams.length+" teams checked in."}</p>
-      <button type="button" className="es-primary" onClick={!state?onSetup:state.run.champion?onResults:locked?onDraw:onPlayers}>
-        {!state?"Open team setup":state.run.champion?"Open team results":locked?"Open team draw":"Open team check-in"}</button>
+    {view==="liveOverview"&&!locked?<>
+      <p>{!state?"Save the team format and roster first.":checked+" of "+state.run.teams.length+" teams checked in."}</p>
+      <button type="button" className="es-primary" onClick={!state?onSetup:onPlayers}>
+        {!state?"Open team setup":"Open team check-in"}</button>
     </>:view==="rehearse"?<>
       <p>Practise the team competition with sample scores. This won’t change saved matches or public results.</p>
       <button type="button" className="es-primary" onClick={()=>onRehearse(rules,format,teamNames,poolCount,scoring)}>Start team rehearsal</button>
-    </>:view==="draw"||view==="results"?locked&&state?<PrivateTeamDesk key={initialMatch?.fixture+":"+initialMatch?.line} initialMatch={initialMatch} event={event} revision={state.revision} run={state.run} busy={busy} send={send}
-      resultsOnly={view==="results"} onDraw={onDraw}/>:<>
+    </>:view==="draw"||view==="results"||view==="liveOverview"?locked&&state?<PrivateTeamDesk key={initialMatch?.fixture+":"+initialMatch?.line} initialMatch={initialMatch} event={event} divisionName={divisionName} revision={state.revision} run={state.run} busy={busy} send={send}
+      resultsOnly={view==="results"} overview={view==="liveOverview"} onDraw={onDraw}/>:<>
       <p>{state?"Check in all teams and lock the draw to see the ties here.":"Save a private team setup first."}</p>
       {state?<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>:
         onSetup&&<button className="es-primary" type="button" onClick={onSetup}>Open team setup</button>}

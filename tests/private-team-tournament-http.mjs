@@ -492,7 +492,7 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   await request("/events/"+event.slug,{status:shared?200:404});
   if(tournamentDay){
     const {verifyTournamentDayCloseout}=await import("./tournament-day-closeout-http.mjs");
-    await verifyTournamentDayCloseout({request,live,runs,organiser,outsider,event,teamDivision,divisions:[singles,doubles],query,
+    await verifyTournamentDayCloseout({request,live,runs,organiser,outsider,event,teamDivision,divisions:[singles,doubles],query,base,
       cmd,getRun,fixture,publishedChampion:run.champion,sharedEntrant});
   }
   if(shared)console.log("Shared court HTTP acceptance passed, including live overrun, actual player rest, and stale and confirmed delay previews.");

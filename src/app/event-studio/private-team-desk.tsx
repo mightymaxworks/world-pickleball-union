@@ -11,17 +11,20 @@ import {poolPointsRule} from "@/lib/tournaments/league";
 import DrawLadder from "./draw-ladder";
 import ScoreEditor from "./score-editor";
 import EditGroups from "./edit-groups";
+import ResultPodium from "./result-podium";
+import {verifiedTeamPlacings} from "@/lib/tournaments/result-podium";
+import PlayerLabel from "./player-label";
 
 type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView};
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
-export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,send,resultsOnly=false,onDraw}:{event:string;initialMatch?:{fixture:string;line:string};revision:number;resultsOnly?:boolean;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+export default function PrivateTeamDesk({event,divisionName,initialMatch,revision,run,busy,send,resultsOnly=false,overview=false,onDraw}:{event:string;divisionName:string;initialMatch?:{fixture:string;line:string};revision:number;resultsOnly?:boolean;overview?:boolean;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
   const [swap,setSwap]=useState<[string,string]>(["",""]);
   const [reviewSwap,setReviewSwap]=useState(false);
   const slots=run.openingPositions??[];
   const pair=swap.map(id=>slots.find(slot=>slot.id===id));
   const swapReady=!!pair[0]&&!!pair[1]&&swap[0]!==swap[1]&&pair[0].qualifier.place===pair[1].qualifier.place;
-  const [confirmResults,setConfirmResults]=useState(false);
+  const [confirmResults,setConfirmResults]=useState<number>();
   const [selection,setSelection]=useState(initialMatch?.fixture);
   const [reviewNote,setReviewNote]=useState("");
   const [scoring,setScoring]=useState(initialMatch?.line);
@@ -29,6 +32,8 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
   const counts=teamGroupCounts(run.format,run.teams.length);
   const rows=run.fixtures??[];
   const current=rows.filter(f=>f.stage===run.phase);
+  const verifiedFinal=rows.find(f=>f.stage==="final"&&f.verified&&run.champion&&f.teams.includes(run.champion));
+  const podium=run.publication?.ready?verifiedTeamPlacings(run.champion,verifiedFinal?.teams):[];
   const currentDone=current.length>0&&current.every(f=>f.verified);
   const open=rows.find(f=>f.id===selection);
   const editable=open?.stage===run.phase;
@@ -47,7 +52,7 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
     {open&&poolMatchup(open)&&<p>{poolMatchup(open)}</p>}
     <h3>{resultsOnly?"Verified team results":open?open.teams.join(" vs "):"Run team ties"}</h3>
     <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · {run.publication?.revision?"Published results available":"Private results"}</p>
-    {!resultsOnly&&!open&&counts.length>0&&!!run.standings&&<EditGroups key={event} entries={run.teams.map(team=>({id:team.name,name:team.name,code:run.poolLabels?.[team.name]}))}
+    {!resultsOnly&&!overview&&!open&&counts.length>0&&!!run.standings&&<EditGroups key={event} entries={run.teams.map(team=>({id:team.name,name:team.name,code:run.poolLabels?.[team.name]}))}
       groups={Object.values(run.standings??{}).map(group=>group.map(row=>row.team))}
       counts={counts} maxSize={16} revision={revision} locked={run.groupsLocked} busy={busy} scoring={run.scoring} team
       standing={(id,index)=>{
@@ -62,17 +67,18 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
       }}/>}
     {run.publication&&!open&&(resultsOnly||run.publication.ready||run.publication.revision!==null)&&<section className="es-connected-surface es-fields" aria-label="Team result publication">
       <h4>Team results</h4>
+      <ResultPodium team entries={podium} division={divisionName} provisional={!run.publication.current}/>
       <p>{run.publication.current?"The verified results are public.":run.publication.revision?"The public page still shows the last verified edition.":"Team results aren’t public yet."}</p>
       {run.publication.revision&&<div className="es-reg-actions">
         <a className="es-secondary" href={"/events/"+run.publication.slug+"/results/"+run.publication.division}>View public team results</a>
         {(["csv","json"] as const).map(file=><a key={file} className="es-secondary" href={"/api/event-studio/private-team?"+new URLSearchParams({event,view:"export",file})} download>
           {file==="csv"?"Download verified matches (CSV)":"Download organiser audit (JSON)"}</a>)}
       </div>}
-      {!run.publication.current&&(run.publication.ready?confirmResults?<div className="es-fields">
+      {!run.publication.current&&(run.publication.ready?confirmResults===revision?<div className="es-fields">
         <p>Confirm that you checked the champion, standings and all match scores. This won’t award ranking points.</p>
-        <div className="es-reg-actions"><button className="es-secondary" type="button" onClick={()=>setConfirmResults(false)}>Cancel</button>
-          <button className="es-primary" type="button" disabled={busy} onClick={()=>void send("publish-results",{confirmed:true},"Verified team results are public.").then(ok=>{if(ok)setConfirmResults(false);})}>Confirm publication</button></div>
-      </div>:<button className="es-primary" type="button" onClick={()=>setConfirmResults(true)}>{run.publication.revision?"Review corrected results":"Review team results"}</button>:
+        <div className="es-reg-actions"><button className="es-secondary" type="button" onClick={()=>setConfirmResults(undefined)}>Cancel</button>
+          <button className="es-primary" type="button" disabled={busy} onClick={()=>void send("publish-results",{confirmed:true},"Verified team results are public.").then(ok=>{if(ok)setConfirmResults(undefined);})}>Confirm publication</button></div>
+      </div>:<button className="es-primary" type="button" onClick={()=>setConfirmResults(revision)}>{run.publication.revision?"Review corrected results":"Review team results"}</button>:
       <p>Verify all team ties and resolve any pending correction before publishing.</p>)}
     </section>}
     {resultsOnly?<button className="es-secondary" type="button" onClick={onDraw}>Open team draw</button>:<>
@@ -118,7 +124,7 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
           };
           const requests=open.substitutions.filter(p=>p.match===slot.id);
           const waiting=requests.some(p=>p.status==="pending");
-          return <li key={slot.id}><h4>{slotName(slot)}</h4><p>{names.join(" vs ")}</p>
+          return <li key={slot.id}><h4>{slotName(slot)}</h4><p><PlayerLabel name={names[0]}/> <span className="es-run-versus">vs</span> <PlayerLabel name={names[1]}/></p>
             <p>{court?"Court "+court.court+" · Day "+(court.day+1)+" · "+at(court.start):"No court assigned"}</p>
             {score&&<p><strong>{names[outcomeWinner(score)==="a"?0:1]} won</strong> · {outcomeText(score)}</p>}
             {requests.map(request=>{
@@ -162,6 +168,7 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
         <p>{f.verified?"Verified":f.lineupsLocked?"Lineups locked":"Waiting for lineups"}</p>
         <button type="button" className="es-secondary" onClick={()=>setSelection(f.id)} aria-label={"Open "+f.teams.join(" vs ")}>Open tie</button>
       </li>)}</ul>
+      {overview&&onDraw&&<button type="button" className="es-secondary" onClick={onDraw}>View full team draw</button>}
       {!!previous.length&&<details><summary>Previous rounds</summary>
         <ul className="es-team-list">{previous.map(f=><li key={f.id}><button type="button" className="es-secondary" onClick={()=>setSelection(f.id)}>{f.teams.join(" vs ")}</button></li>)}</ul>
       </details>}
@@ -171,7 +178,7 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
         <table className="es-team-standings"><thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Points</th></tr></thead>
           <tbody>{standings.map(row=><tr key={row.team}><th scope="row">{row.team}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.points}</td></tr>)}</tbody></table>
       </details>)}
-      {!!slots.length&&<details>
+      {!overview&&!!slots.length&&<details>
         <summary>Swap team qualifiers</summary>
         <div className="es-fields">
           {(["First position","Second position"] as const).map((label,i)=><label key={label}>{label}
@@ -188,7 +195,7 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
             <button type="button" className="es-secondary" disabled={!swapReady||busy} onClick={()=>setReviewSwap(true)}>Review swap</button>}
         </div>
       </details>}
-      {!!run.bracket?.length&&<DrawLadder label="Team knockout bracket" stackOnMobile matches={run.bracket.map(({fixture,...node})=>({...node,action:fixture&&
+      {!overview&&!!run.bracket?.length&&<DrawLadder label="Team knockout bracket" stackOnMobile matches={run.bracket.map(({fixture,...node})=>({...node,action:fixture&&
         <button type="button" className="es-secondary" onClick={()=>setSelection(fixture)}>Open {node.label.toLowerCase()}</button>}))}/>}
     </>}
     </>}
