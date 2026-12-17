@@ -210,3 +210,14 @@ Use a fresh fictional singles or doubles tournament with two pools, two qualifie
 3. Open **Set shared scoring rules**, set pool matches to rally to 15 and apply it to singles and doubles. Set Mixed Doubles to **Single elimination**. Review the four divisions and choose **Create draft and plan courts**.
 4. Add the second day and one named court. Wait for the venue plan to save, then review and publish. In a signed-out window, open the event link and use the Singles, Doubles and Teams shortcuts. Confirm the four divisions appear and registration remains closed.
 5. Configure and open entries for the divisions you intend to run. Register a fictional player in two divisions, then rehearse both matches, verify the overlap and move one to a different court or time. Confirm the public schedule and venue board reflect the saved plan. Finish scoring and verify the division results and event closeout.
+
+
+### Unified Event Day — first release gate
+
+Use disposable, isolated fixtures only. Do not write to Manshi Cup or Harbour production records.
+
+- On the live Overview, find a ready singles/doubles match, choose **Change court** (or **Assign court**), check the proposed booking and confirm it. The same match panel shows the new booking and opens scoring without switching views. Check cancel/close, conflicts, locked matches and stale previews. An unassigned completed match can still be recorded using the existing completed-result path.
+- On an integrated shared court board, select an individual match from another division. The match panel opens over the board; after scoring, the board stays open on the selected day/court and refreshes. Confirm the underlying division selection has not changed. Verify a pending official report may be accepted or sent back without automatically publishing.
+- Finish the division. Review and explicitly publish from the current view, with no required visit to Results. Review all scores and tick verification; after any revision change the confirmation must be renewed. Public results remain on the previous verified edition until correction publication.
+- Run the existing isolated Solo browser test at 390px and 1440px; retain the existing full team and multi-division regression suites, including private rehearsal, court conflicts, corrections and Passport records. The new direct court-board match path and finalisation must also be checked in a fresh multi-division event.
+- Scope: first individual match operation slice only; the team tie desk and venue-wide scheduling remain available through their existing flows. Complete team operation integration, placement matches, podium design and independent 8/88 acceptance in later phases.

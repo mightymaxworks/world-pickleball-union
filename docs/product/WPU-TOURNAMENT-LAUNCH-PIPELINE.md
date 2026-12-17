@@ -141,3 +141,16 @@ The whole-event recommendation runs a bounded search across saved venue days and
 ## Waypoint Experience visual fidelity and venue foundation
 
 See [Experience 2.1 Phase 1B](../engineering/WAYPOINT-EXPERIENCE-2-1-PHASE-1B.md) for the approved staged visual-readability and reusable-venue work, isolated acceptance, and subsequent screen parity gates. Preserve the existing photographic organiser home and real event data; do not treat design-layer styling as complete blueprint implementation.
+
+
+## Revised Event Day acceptance sequence (2026-12-17)
+
+Keep the graphical Event Studio lobby, WPU instance colours, player avatars and all existing event records/policies. Reuse the existing Waypoint APIs and verification boundaries; no automatic official publication.
+
+1. Unified Event Day: match-level court assignment, scoring, official report review and explicit division publication without required route changes. Start with singles/doubles; preserve existing Results, Draw and Courts as optional views. Follow through with a team and shared-event operation review.
+2. Division setup and standalone/pool/team placement-match rules, discoverable before drawing; show bronze playoff cost and actual qualification paths appropriate to each format.
+3. Provisional administrator podium and verified public podium/award mode, including correct placement semantics and category publication.
+4. Conflict-aware shared scheduling and delay recovery, stable court/day/filter context.
+5. Referee, captain and team operator handoffs; verify and correct scores inside the operational workspace.
+6. Full desktop/mobile visual parity, overflow/accessibility checks and independent 8/88 trials.
+7. Fresh isolated singles/doubles/team/odd-entry/round-robin/multi-division tournaments; record exact-head test evidence and verify WPU deployment before requesting human acceptance. Existing production events are read-only.
