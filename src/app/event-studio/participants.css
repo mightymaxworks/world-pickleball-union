@@ -1,0 +1,19 @@
+/* Phase 2 participant lists. Identity is primary; statuses are text, not colour alone. */
+.es .es-participants-heading,.es .es-participant-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;justify-content:space-between}
+.es .es-participant-count{font-size:.875rem;font-weight:500;color:#40536B}
+.es .es-participant-actions{justify-content:flex-start}
+.es .es-participant-actions button,.es .es-participant-list button,.es .es-participant-search button{min-height:44px;white-space:normal}
+.es .es-participant-search{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.25rem .5rem}
+.es .es-participant-search label{min-width:0}
+.es .es-participant-search p{grid-column:1/-1;font-size:.8125rem;color:#40536B;margin:0}
+.es .es-participant-list{display:grid;gap:.45rem;margin:0}
+.es .es-participant-list>li{min-width:0;gap:.6rem;border:1px solid #D7DFED;background:white;border-radius:.7rem;padding:.65rem}
+.es .es-participant-identity{display:flex;align-items:center;gap:.6rem;min-width:0;flex:1}
+.es .es-participant-identity>div{min-width:0;display:grid;gap:.2rem}
+.es .es-participant-identity strong{font-size:.9375rem;font-weight:550;line-height:1.4;white-space:normal;overflow-wrap:anywhere;color:#0B2A66}
+.es .es-participant-identity small{font-size:.8125rem;color:#40536B;white-space:normal;overflow-wrap:anywhere}
+.es .es-participant-avatars{display:flex;gap:.2rem;flex:none}
+.es .es-participant-avatars .es-player-avatar{width:2rem;height:2rem;font-size:.75rem}
+.es .es-passport-search .es-entry-list button{min-height:44px;width:100%;text-align:left;white-space:normal;display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
+.es .es-passport-code{font-size:.75rem;overflow-wrap:anywhere;color:#40536B}
+@media(max-width:540px){.es .es-participant-actions button{flex:1 1 100%}.es .es-participant-list>li{display:grid;grid-template-columns:minmax(0,1fr)}.es .es-participant-list .es-reg-actions{justify-content:flex-start}.es .es-participant-search{grid-template-columns:minmax(0,1fr)}}
