@@ -17,6 +17,7 @@ import { GuidedStudioContext } from "./connected-workspace";
 import {CountbackSummary} from "./pool-scoring-settings";
 import CourtAdvisory from "./court-advisory";
 import CourtTimeline from "./court-timeline";
+import ManshiCourtBoard from "./manshi-court-board";
 import CourtDelayPanel, {type DelayResult, type DelayReview} from "./court-delay-panel";
 import {delayEdit,delayReview} from "./court-delay-run";
 import {courtMatchLocked} from "@/lib/tournaments/court-board";
@@ -685,7 +686,7 @@ function RunSchedule({busy,scheduled,send,stage,run,check,editVenue,initialDay,i
   </form>;
 }
 
-export default function RunTournament({event,active=true,division,view,onView,onProgress,proposal,onProposal,onDivisions,onCourtImpact,onReviewCourtImpact,courtFocus=false,onCourtFocus,onSelectDivision,onRehearse,rehearsalProposal,onRehearsalDismiss,onRehearsalApplied,onManagePlayers,onMilestone,onLaunchChange,unavailable,allCourts=false,onAllCourts,integratedCourts=false,harbourTools=false,teamSelected=false,teamRefresh=0,onOpenTeamMatch,onEditVenue,overviewInHeader=false,suppressOverviewPrompt,overviewScoringLocked,scheduleJourney=false,guidedAllocation=false,beforePlay=false,onCheckDraw}:{scheduleJourney?:boolean;guidedAllocation?:boolean;beforePlay?:boolean;onCheckDraw?:()=>void;overviewInHeader?:boolean;suppressOverviewPrompt?:boolean;overviewScoringLocked?:boolean;onEditVenue?:()=>void;onOpenTeamMatch?:(division:string,fixture:string,line:string)=>void;integratedCourts?:boolean;harbourTools?:boolean;teamSelected?:boolean;teamRefresh?:number;onMilestone?:()=>void;onLaunchChange?:()=>void;unavailable?:React.ReactNode;allCourts?:boolean;onAllCourts?:(enabled:boolean)=>void;onManagePlayers?:()=>void;onRehearse?:(snapshot:CourtRehearsalSnapshot)=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;onRehearsalApplied?:()=>void;courtFocus?:boolean;onCourtFocus?:(open:boolean)=>void;event:EventRecord|null;active?:boolean;division?:string;view?:LiveView;onView?:(v:LiveView)=>void;onProgress?:(p:LiveProgress|undefined)=>void;proposal?:CourtProposal;onProposal?:()=>void;onDivisions?:(d:WorkspaceDivision[])=>void;onSelectDivision?:(id:string)=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void}) {
+export default function RunTournament({event,active=true,division,view,onView,onProgress,proposal,onProposal,onDivisions,onCourtImpact,onReviewCourtImpact,courtFocus=false,onCourtFocus,onSelectDivision,onRehearse,rehearsalProposal,onRehearsalDismiss,onRehearsalApplied,onManagePlayers,onMilestone,onLaunchChange,unavailable,allCourts=false,onAllCourts,integratedCourts=false,harbourTools=false,teamSelected=false,teamRefresh=0,onOpenTeamMatch,onEditVenue,overviewInHeader=false,suppressOverviewPrompt,overviewScoringLocked,scheduleJourney=false,guidedAllocation=false,beforePlay=false,onCheckDraw,redesignedCourtBoard=false}:{redesignedCourtBoard?:boolean;scheduleJourney?:boolean;guidedAllocation?:boolean;beforePlay?:boolean;onCheckDraw?:()=>void;overviewInHeader?:boolean;suppressOverviewPrompt?:boolean;overviewScoringLocked?:boolean;onEditVenue?:()=>void;onOpenTeamMatch?:(division:string,fixture:string,line:string)=>void;integratedCourts?:boolean;harbourTools?:boolean;teamSelected?:boolean;teamRefresh?:number;onMilestone?:()=>void;onLaunchChange?:()=>void;unavailable?:React.ReactNode;allCourts?:boolean;onAllCourts?:(enabled:boolean)=>void;onManagePlayers?:()=>void;onRehearse?:(snapshot:CourtRehearsalSnapshot)=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;onRehearsalApplied?:()=>void;courtFocus?:boolean;onCourtFocus?:(open:boolean)=>void;event:EventRecord|null;active?:boolean;division?:string;view?:LiveView;onView?:(v:LiveView)=>void;onProgress?:(p:LiveProgress|undefined)=>void;proposal?:CourtProposal;onProposal?:()=>void;onDivisions?:(d:WorkspaceDivision[])=>void;onSelectDivision?:(id:string)=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void}) {
   const connected=view!==undefined;
   const managedShared=isManagedPilotEvent(event?.id??"")&&(event?.draft.divisions.filter(d=>d.kind!=="team").length??0)>1;
   const sharedTimeline=(scheduleJourney||integratedCourts||managedShared)&&view==="courts";
@@ -826,7 +827,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
   }
   const hasSharedBoard=(divisions?.length??0)>1||(run?.venueDays.length??0)>1;
   return <section className="es-comp es-run-workspace">
-    {!overviewInHeader&&<header className="es-reg-head"><p className="es-kicker">Event day</p><h1>{connected?view==="matches"?"Overview":view==="players"?"Players":view==="courts"?"Courts":view==="knockout"||view==="pools"?"Draw":"Results":"Live desk"}</h1><p>{connected?view==="courts"&&allCourts?"Confirmed changes affect the real event schedule.":"Changes here affect this real division. Publishing is a separate action.":"Check in pairs, schedule matches, score play and publish verified results."}</p></header>}
+    {!overviewInHeader&&!(redesignedCourtBoard&&view==="courts")&&<header className="es-reg-head"><p className="es-kicker">Event day</p><h1>{connected?view==="matches"?"Overview":view==="players"?"Players":view==="courts"?"Courts":view==="knockout"||view==="pools"?"Draw":"Results":"Live desk"}</h1><p>{connected?view==="courts"&&allCourts?"Confirmed changes affect the real event schedule.":"Changes here affect this real division. Publishing is a separate action.":"Check in pairs, schedule matches, score play and publish verified results."}</p></header>}
     {error&&<p className="es-error" role="alert">{error}</p>}{message&&!(connected&&view==="courts"&&/^(Score saved|Court schedule updated|Match marked in play)/.test(message))&&!(connected&&view==="pools"&&/^(Swap saved|Pair moved)/.test(message))&&<p className="es-message" role="status">{message}</p>}
     {error&&retryDivision&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>{
       setError("");setRetryDivision(false);setMessage("");setReload(n=>n+1);
@@ -860,7 +861,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
       <button className="es-secondary" type="button" aria-pressed={allCourts} onClick={()=>onAllCourts?.(true)}>All divisions</button>
     </div>}
     {active&&connected&&view==="courts"&&id&&(sharedTimeline||allCourts&&hasSharedBoard)?
-      <EventCourtBoard key={id} integrated={integratedCourts} beforePlay={beforePlay} guidedAllocation={guidedAllocation} onVenue={scheduleJourney?onEditVenue:undefined} onCheckDraw={scheduleJourney?onCheckDraw:undefined} eventDivisions={scheduleJourney?event?.draft.divisions:undefined} openMatch={guidedAllocation||isManagedPilotEvent(id)?(division,match,team)=>{
+      <EventCourtBoard key={id} design={redesignedCourtBoard&&event?{title:event.draft.title,venue:event.draft.venue}:undefined} integrated={integratedCourts} beforePlay={beforePlay} guidedAllocation={guidedAllocation} onVenue={scheduleJourney?onEditVenue:undefined} onCheckDraw={scheduleJourney?onCheckDraw:undefined} eventDivisions={scheduleJourney?event?.draft.divisions:undefined} openMatch={guidedAllocation||isManagedPilotEvent(id)?(division,match,team)=>{
         if(team){onOpenTeamMatch?.(division,team.fixture,team.match);return;}
         setFromCourt({division,match});onSelectDivision?.(division);onView?.("matches");
       }:undefined} canSeed={harbourTools&&published!=null} event={id} reload={reload} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(sharedTimeline)onView?.(divisions?.find(d=>d.id===division)?.format?"knockout":"pools");else onAllCourts?.(false);}}/>:
@@ -875,7 +876,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
   </section>;
 }
 
-function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrated,canSeed,beforePlay,onVenue,onCheckDraw,eventDivisions,guidedAllocation}:{guidedAllocation:boolean;eventDivisions?:readonly {id:string;name:string;kind:string}[];beforePlay:boolean;onVenue?:()=>void;onCheckDraw?:()=>void;event:string;integrated:boolean;canSeed:boolean;reload:number;onChanged:()=>void;openDivision:(id:string)=>void;openMatch?:(division:string,match:string,team?:{fixture:string;match:string})=>void}){
+function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrated,canSeed,beforePlay,onVenue,onCheckDraw,eventDivisions,guidedAllocation,design}:{design?:{title:string;venue:string};guidedAllocation:boolean;eventDivisions?:readonly {id:string;name:string;kind:string}[];beforePlay:boolean;onVenue?:()=>void;onCheckDraw?:()=>void;event:string;integrated:boolean;canSeed:boolean;reload:number;onChanged:()=>void;openDivision:(id:string)=>void;openMatch?:(division:string,match:string,team?:{fixture:string;match:string})=>void}){
   type Board=Awaited<ReturnType<typeof eventScheduleBoard>>;
   type Slot=Board["matches"][number];
   const guided=useContext(GuidedStudioContext);
@@ -964,7 +965,13 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
   const canPlace=!!board?.windows.length;
   const selected=days.includes(day)?day:days[0];
   const hasAdvisory=guided&&selected&&board?.windows.some(w=>w.date===selected);
-  return <section className="es-run-card" aria-label="All division courts">
+  return <>{design&&board&&!error?<ManshiCourtBoard {...design} board={board} day={selected??""} notice={notice}
+    onDay={value=>{setDay(value);setNotice("");}} onVenue={onVenue} onCheckDraw={onCheckDraw}
+    onPractice={board.basis&&canPlace&&board.matches.some(m=>m.movable)?()=>setRehearsal(board):undefined}
+    onSuggest={()=>{if(selected)setSuggesting({day:selected});}} onPlace={beginPlacement}
+    onDelay={match=>{setNotice("");setSuggestedDelay(15);setDelay(match);}}
+    onEstimate={match=>{setEstimateError("");setEstimateMinutes("10");setEstimate(match);}}
+    onOpenMatch={openMatch?match=>openMatch(match.division,match.match,match.team):undefined}/>:<section className="es-run-card" aria-label="All division courts">
     <h2>{onVenue?"Build the schedule":"All division courts"}</h2><p>{onVenue?"Assign ready matches across the event’s shared courts.":integrated?"Teams, singles and doubles share this timeline. Open a division to start or score a match.":"Assign and move matches across divisions and event days. Open a division to start or score a match."}</p>
     {notice&&<p className="es-message" role="status">{notice}</p>}
     {error?<p className="es-error" role="alert">{error}</p>:!board?<p role="status">Loading court bookings…</p>:<>
@@ -1048,6 +1055,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
           {canPlace&&<button className="es-secondary" type="button" onClick={()=>beginPlacement(s)}>Assign court</button>}</li>)}
       </ul></details>}
     </>}
+    </section>}
     {estimate&&<aside className="es-court-recommendation" aria-label="Update finish estimate">
       <h3>Update finish estimate</h3><p>{estimate.title} · {estimate.court}</p>
       <form onSubmit={e=>{e.preventDefault();void saveEstimate();}}>
@@ -1062,7 +1070,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
     {rehearsal&&<EventCourtRehearsal event={event} board={rehearsal} close={()=>{setRehearsal(undefined);onChanged();}} applied={count=>{
       setRehearsal(undefined);setNotice(count+(count===1?" booking applied to Live.":" bookings applied to Live."));onChanged();
     }}/> }
-    {suggesting&&<CourtPlanHelper event={event} day={suggesting.day} booking={suggesting.booking}
+    {suggesting&&<CourtPlanHelper compactReview={!!design} event={event} day={suggesting.day} booking={suggesting.booking}
       legacyVisibility={!isManagedPilotEvent(event)} publicFixtures={!board?.publication||board.publication==="fixtures"}
       close={()=>setSuggesting(undefined)} manual={()=>{setPlacing(suggesting.booking?.id);setSuggesting(undefined);}}
       saved={count=>{
@@ -1078,7 +1086,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
         const data=await response.json();
         return response.ok?{ok:true,preview:data.preview,receipt:data.receipt}:{ok:false,error:data.error??"Couldn’t save the booking.",stale:response.status===409};
       }}/>}
-    {delay?.court&&delay.time&&<CourtDelayPanel key={delay.id} court={delay.court} time={delay.time} initialMinutes={suggestedDelay}
+    {delay?.court&&delay.time&&<CourtDelayPanel compactReview={!!design} key={delay.id} court={delay.court} time={delay.time} initialMinutes={suggestedDelay}
       canRelocate={!!board?.basis&&!delay.team&&isManagedPilotEvent(event)}
       scope={delay.team?"Preview this team tie’s upcoming matches on this court. Other bookings stay put.":integrated?"Preview changes to upcoming singles and doubles matches on this court. Team bookings and other courts stay put.":"Preview a delay to this match and later matches on this court, across divisions. Other courts won’t move."}
       preview={async (minutes,relocate)=>{
@@ -1095,5 +1103,5 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
         onChanged();
         return {value:undefined};
       }} onClose={()=>setDelay(undefined)}/>}
-  </section>;
+  </>;
 }

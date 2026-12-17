@@ -9,8 +9,8 @@ export type DelayReview={changes:DelayChange[];receipt:string;note?:string;
 export type DelayAlternative=DelayReview&{option:NonNullable<DelayReview["option"]>};
 export type DelayResult<T>={value:T}|{error:string;stale?:boolean;alternatives?:DelayAlternative[]};
 
-export default function CourtDelayPanel({court,time,scope,practice=false,canRelocate=false,initialMinutes=15,preview,confirm,onClose}:{
-  court:string;time:string;scope:string;practice?:boolean;canRelocate?:boolean;initialMinutes?:number;
+export default function CourtDelayPanel({court,time,scope,practice=false,canRelocate=false,compactReview=false,initialMinutes=15,preview,confirm,onClose}:{
+  court:string;time:string;scope:string;practice?:boolean;canRelocate?:boolean;compactReview?:boolean;initialMinutes?:number;
   preview:(minutes:number,relocate:boolean)=>Promise<DelayResult<DelayReview>>;
   confirm:(minutes:number,review:DelayReview,relocate:boolean)=>Promise<DelayResult<undefined>>;
   onClose:()=>void;
@@ -25,7 +25,7 @@ export default function CourtDelayPanel({court,time,scope,practice=false,canRelo
   const [relocate,setRelocate]=useState(false);
   useEffect(()=>{if(custom&&!relocate)amountRef.current?.focus();},[custom,relocate]);
   useEffect(()=>{if(review)reviewRef.current?.focus();},[review]);
-  return <WorkspacePanel title={relocate?"Move matches to another court":"Running late?"} onClose={onClose} busy={busy}>
+  return <WorkspacePanel title={relocate?"Move matches to another court":compactReview?court+" is running late":"Running late?"} className={compactReview?"manshi-board-modal":undefined} onClose={onClose} busy={busy}>
     <p className="es-delay-context"><strong>{court}</strong> · First affected match at <time>{time}</time></p>
     {!review&&<p>{relocate?"Find another court for this and later matches. The saved court hours stay the same.":scope}</p>}
     <form className="es-fields es-delay-form" aria-busy={busy} onSubmit={async e=>{
@@ -81,7 +81,7 @@ export default function CourtDelayPanel({court,time,scope,practice=false,canRelo
             Review {choice.option.court} at {choice.option.firstTime} ({choice.option.minutes} min later)
           </button>)}</>:<p>No safe alternative was found in the checked times and courts. Change the delay or move individual matches from the division.</p>}
       </section>}
-      <div className="es-delay-footer"><button className="es-primary" type="submit" disabled={busy}>{busy?(review?"Confirming…":"Checking…"):review?(practice?"Apply in rehearsal":"Apply to live schedule"):relocate?"Find another court":"Preview delay"}</button></div>
+      <div className="es-delay-footer"><button className="es-primary" type="submit" disabled={busy}>{busy?(review?"Confirming…":"Checking…"):review?(practice?"Apply in rehearsal":compactReview&&review.option?.kind!=="other-court"?"Apply "+(review.option?.minutes??minutes)+"-minute delay":"Apply to live schedule"):relocate?"Find another court":"Preview delay"}</button></div>
     </form>
   </WorkspacePanel>;
 }

@@ -188,14 +188,72 @@ export async function verifyImportedScheduleBrowser({base,organiser,event}){
     await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,eq),value:organiser.slice(eq+1),secure:true,httpOnly:true}]);
     await page.goto(base+"/event-studio?event="+event);
     await page.getByRole("button",{name:"Open schedule",exact:true}).click();
-    const steps=page.getByRole("navigation",{name:"Schedule steps"});
-    await steps.getByRole("button",{name:"Build the schedule",exact:true}).waitFor();
-    await page.getByRole("region",{name:"All division courts"}).waitFor();
-    await steps.getByRole("button",{name:"Set up courts",exact:true}).click();
+    const board=page.getByRole("region",{name:"All division courts"});
+    await board.getByRole("heading",{name:"Court board",exact:true}).waitFor();
+    await board.getByText("More",{exact:true}).click();
+    await board.getByRole("button",{name:"Set up courts",exact:true}).click();
     await page.getByRole("heading",{name:"Venue & courts",exact:true}).waitFor();
     await page.getByRole("button",{name:"Continue to schedule",exact:true}).click();
     await page.getByRole("region",{name:"All division courts"}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
     console.log("Imported event phone: Overview opens the same court assignment and venue setup workspace.");
+  }finally{await browser.close();}
+}
+
+
+export async function verifyManshiCourtBoard({base,organiser,event}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const open=async width=>{
+      const page=await browser.newPage({viewport:{width,height:width===390?850:930},colorScheme:"dark"});
+      page.setDefaultTimeout(15000);
+      const [name,...value]=organiser.split("=");
+      await page.context().addCookies([{url:base,name,value:value.join("="),httpOnly:true}]);
+      await page.goto(base+"/event-studio?event="+event+"&step=live");
+      await page.getByRole("button",{name:"Open schedule",exact:true}).click();
+      await page.getByRole("heading",{name:"14 matches need courts",exact:true}).waitFor();
+      return page;
+    };
+    const desktop=await open(1440);
+    const review=desktop.getByRole("button",{name:"Review suggested schedule",exact:true});
+    await desktop.getByRole("article",{name:"Court 1",exact:true}).waitFor();
+    await desktop.getByRole("article",{name:"Court 2",exact:true}).waitFor();
+    await review.press("Enter");
+    await desktop.getByRole("button",{name:"Save 14 bookings",exact:true}).waitFor();
+    await desktop.keyboard.press("Escape");
+    await desktop.getByRole("heading",{name:"14 matches need courts",exact:true}).waitFor();
+    assert.equal(await desktop.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+
+    const phone=await open(390);
+    const court1=phone.getByRole("article",{name:"Court 1",exact:true});
+    const court2=phone.getByRole("article",{name:"Court 2",exact:true});
+    assert.equal(await court2.isVisible(),false);
+    await phone.getByRole("button",{name:"Court 2",exact:true,pressed:false}).click();
+    assert.equal(await court1.isVisible(),false);
+    await phone.getByRole("button",{name:"Court 1",exact:true,pressed:false}).click();
+    await phone.getByRole("button",{name:"Review suggested schedule",exact:true}).click();
+    await phone.getByRole("button",{name:"Save 14 bookings",exact:true}).click();
+    await phone.getByRole("heading",{name:"14 matches scheduled",exact:true}).waitFor();
+    assert.equal(await phone.locator(".manshi-board-match").count(),14);
+    await court1.locator(".manshi-board-match").first().click();
+    await phone.getByRole("button",{name:"Move match",exact:true}).click();
+    const single=phone.getByRole("dialog",{name:"Move match"});
+    await single.getByRole("region",{name:"Recommended move"}).waitFor();
+    await single.getByRole("button",{name:"Other times",exact:true}).waitFor();
+    await single.getByRole("button",{name:"Confirm move",exact:true}).click();
+    await phone.getByText("Court booking saved.",{exact:true}).waitFor();
+    await phone.getByRole("button",{name:"Match day",exact:true}).click();
+    await court1.getByRole("button",{name:"Running late?",exact:true}).click();
+    await phone.getByRole("button",{name:"Preview delay",exact:true}).click();
+    const delay=phone.getByRole("dialog",{name:"Court 1 is running late",exact:true});
+    const reviewDelay=delay.getByRole("region",{name:"Matches that will move",exact:true});
+    const alternative=delay.getByRole("button",{name:/^Review Court/}).first();
+    await reviewDelay.or(alternative).first().waitFor();
+    if(await alternative.count())await alternative.click();
+    await reviewDelay.waitFor();
+    await delay.getByRole("button",{name:/Apply (?:[0-9]+-minute delay|to live schedule)/}).click();
+    await delay.waitFor({state:"hidden"});
+    assert.match(await phone.locator(".manshi-board-feedback").innerText(),/matches? moved/);
+    assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }finally{await browser.close();}
 }

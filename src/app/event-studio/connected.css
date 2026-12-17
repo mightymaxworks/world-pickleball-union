@@ -975,3 +975,102 @@
 @media(max-width:620px){
   .es-schedule-workflow nav button,.es-schedule-publication .es-reg-actions button{width:100%}
 }
+
+/* The Manshi organiser board follows the approved desktop and phone mockup. */
+.manshi-board{
+  --mb-navy:#102944;--mb-ink:#172d43;--mb-muted:#435968;--mb-line:#d5dfd9;
+  --mb-paper:#fffffc;--mb-lime:#d5f699;--mb-green:#214d38;--mb-green-bg:#eaf5e9;
+  color:var(--mb-ink);color-scheme:light;min-width:0
+}
+.manshi-board :is(h1,h2,h3,p,ul){margin:0}
+.manshi-board :is(h1,h2,h3){line-height:1.13;letter-spacing:-.032em}
+.manshi-board h1{font-size:clamp(2rem,5vw,4rem)}
+.manshi-board h2{font-size:clamp(1.45rem,3vw,2rem)}
+.manshi-board h3{font-size:1.15rem}
+.manshi-board-hero{
+  position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:end;justify-content:space-between;
+  gap:1rem;background:var(--mb-navy);color:#fff;border-radius:1rem;padding:clamp(1rem,3vw,2rem)
+}
+.manshi-board-hero::after{
+  content:"";position:absolute;z-index:-1;pointer-events:none;width:29rem;height:11rem;right:-4rem;bottom:-4rem;transform:rotate(-19deg);
+  border:1px solid #385973;outline:1px solid #385973;outline-offset:-1rem;
+  background:linear-gradient(90deg,transparent 49.8%,#385973 50%,transparent 50.2%),linear-gradient(0deg,transparent 49.8%,#385973 50%,transparent 50.2%)
+}
+.manshi-board-hero h1{color:#fff}
+.manshi-board-hero p:first-child{color:var(--mb-lime);font-weight:750;margin-bottom:.4rem}
+.manshi-board-hero p:last-child{color:#d5e4ee;margin-top:.4rem}
+.manshi-board-modes{display:flex;gap:.2rem;padding:4px;background:#1d3853;border:1px solid #456380;border-radius:.75rem}
+.manshi-board-modes button{background:transparent;color:#f4f8fc;border:0;border-radius:.5rem;padding:.5rem .8rem;font-weight:700;min-height:44px}
+.manshi-board-modes button[aria-pressed=true]{background:#fff;color:var(--mb-navy)}
+.manshi-board-tools,.manshi-board-section-head{display:flex;align-items:center;justify-content:space-between;gap:.65rem}
+.manshi-board-tools{margin:1rem 0}
+.manshi-board-tools label{font-weight:750}
+.manshi-board-tools select,.manshi-board-tools summary{
+  min-height:44px;padding:.5rem .7rem;color:var(--mb-ink);background:#fff;border:1px solid #a6bab1;border-radius:.65rem
+}
+.manshi-board-tools summary{display:grid;place-items:center;cursor:pointer;list-style:none;font-weight:720}
+.manshi-board-tools summary::-webkit-details-marker{display:none}
+.manshi-board-tools details{position:relative}
+.manshi-board-tools details div{
+  position:absolute;top:calc(100% + .35rem);right:0;z-index:2;width:max-content;max-width:70vw;display:grid;
+  padding:.35rem;background:#fff;border:1px solid var(--mb-line);border-radius:.75rem;box-shadow:0 8px 22px #132d4120
+}
+.manshi-board-tools details button{min-height:44px;background:#fff;border:0;padding:.35rem .7rem;text-align:left}
+.manshi-board-tools details button:hover{background:#f1f6ed}
+.manshi-board-next{
+  display:flex;align-items:center;justify-content:space-between;gap:1rem;background:#e9f2df;
+  border:1px solid #aec491;border-radius:1rem;padding:clamp(1rem,3vw,1.6rem);margin-bottom:1.45rem
+}
+.manshi-board-next p,.manshi-board-section-head p{margin-top:.4rem;color:var(--mb-muted)}
+.es-connected .manshi-board .es-primary,.es-connected .manshi-board-modal .es-primary{
+  background:#d5f699;color:#193322;border-color:#9bb886;border-radius:.625rem;min-height:48px
+}
+.manshi-board-feedback{margin:0 0 .8rem!important;padding:.7rem .85rem;background:var(--mb-green-bg);border:1px solid #a9c5a4;border-radius:.625rem}
+.manshi-board-section-head{margin-bottom:.7rem;align-items:end}
+.manshi-board-section-head ul{display:flex;flex-wrap:wrap;gap:.5rem .8rem;list-style:none;padding:0;font-size:.9rem;color:var(--mb-muted)}
+.manshi-board-section-head li{display:flex;align-items:center;gap:.35rem}
+.manshi-board-section-head li::before{content:"";width:.72rem;height:.72rem;border:1px solid #80a578;border-radius:.2rem;background:#eaf5e9}
+.manshi-board-section-head [data-state=available]::before{background:#fff;border-style:dashed;border-color:#829492}
+.manshi-board-section-head [data-state=playing]::before{background:#e8f1fa;border-color:#75a0c5}
+.manshi-board-lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
+.manshi-board-court{min-width:0;background:var(--mb-paper);border:1px solid var(--mb-line);border-radius:1rem;overflow:hidden}
+.manshi-board-court>header{display:flex;align-items:center;justify-content:space-between;gap:.5rem;background:#e9f0ec;padding:.75rem .9rem;min-height:56px}
+.manshi-board-court>header span{color:var(--mb-muted);font-size:.9rem;font-weight:650}
+.manshi-board-slots{display:grid;gap:.5rem;padding:.7rem .8rem .8rem}
+.manshi-board-live{display:grid;justify-items:start;gap:.35rem;margin-bottom:.4rem}
+.manshi-board-live p strong{color:#194b72}
+.manshi-board-slot{display:grid;grid-template-columns:3.25rem minmax(0,1fr);gap:.5rem}
+.manshi-board-slot time{padding-top:.55rem;font-variant-numeric:tabular-nums;font-size:.94rem;font-weight:750}
+.manshi-board-free,.manshi-board-match{
+  padding:.5rem .65rem;min-height:48px;border:1px dashed #d3ddd6;border-radius:.6rem;overflow-wrap:anywhere
+}
+.manshi-board-free{display:flex;align-items:center;color:#536975}
+.manshi-board-match{display:grid;gap:.15rem;text-align:left;background:var(--mb-green-bg);border:1px solid #bed4bc;color:var(--mb-green)}
+.manshi-board-match:hover{border-color:#648c61}
+.manshi-board-match[data-state=playing]{background:#e8f1fa;color:#194b72;border-color:#a9c7df}
+.manshi-board-match span,.manshi-board-waiting button span{font-size:.9rem}
+.manshi-board-waiting{margin-top:1rem;background:var(--mb-paper);border:1px solid var(--mb-line);border-radius:.8rem;padding:0 .75rem}
+.manshi-board-waiting summary{cursor:pointer;padding:.65rem 0;font-weight:760}
+.manshi-board-waiting ul{list-style:none;padding:0 0 .6rem;display:grid;gap:.35rem}
+.manshi-board-waiting button{min-height:44px;border:0;border-radius:.45rem;background:#f1f6ed;color:var(--mb-ink);padding:.45rem .65rem;display:grid;text-align:left;width:100%}
+.manshi-board-court-picker{display:none}
+.es-work-panel.manshi-board-modal{inset:0;margin:auto;width:min(35.6rem,calc(100% - 1.5rem));max-width:none;max-height:calc(100dvh - 1.8rem);border-radius:1rem;background:#fffffc;color:#172d43}
+.manshi-board-modal :is(h2,h3,p){margin:0}
+.manshi-board-preview{display:grid;gap:.55rem}
+.manshi-board-preview>div{padding:.7rem;background:#eaf5e9;border:1px solid #bfd5bc;border-radius:.75rem}
+.manshi-board-preview ul{margin:0;padding:0;list-style:none}
+.manshi-board-preview li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;padding:.55rem 0;border-bottom:1px solid #d5dfd9}
+.manshi-board-preview li>span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.manshi-board-preview small{display:block;color:#435968;font-size:.9rem}
+@media(max-width:720px){
+  .manshi-board-hero{align-items:start;flex-direction:column}
+  .manshi-board-hero::after{right:-15rem}
+  .manshi-board-next{align-items:stretch;flex-direction:column}
+  .manshi-board-section-head{align-items:start;flex-direction:column}
+  .manshi-board-court-picker{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.55rem}
+  .manshi-board-court-picker button{flex:1;border:1px solid #a6bab1;background:white;color:var(--mb-ink);padding:.55rem;border-radius:.55rem;font-weight:720;min-height:44px}
+  .manshi-board-court-picker button[aria-pressed=true]{background:var(--mb-navy);color:#fff;border-color:var(--mb-navy)}
+  .manshi-board-lanes{grid-template-columns:minmax(0,1fr)}
+  .manshi-board-court[data-selected=false]{display:none}
+  .manshi-board-modal .manshi-board-modal-actions>*{width:100%}
+}
