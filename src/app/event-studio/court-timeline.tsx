@@ -7,7 +7,9 @@ import { useContext, useState, useSyncExternalStore, type ReactNode } from "reac
 
 export type TimelineItem={id:string;time:string;end?:string;court:string;courtId?:string;title:string;division?:string;note?:string;movable?:boolean;state:"Upcoming"|"In play"|"Finished"|"Awaiting score";action?:ReactNode;delay?:()=>void};
 
-function MatchLine({item,next=false,guided=false,drag}:{item:TimelineItem;next?:boolean;guided?:boolean;drag?:(item:TimelineItem|undefined)=>void}){
+const fixtureDragType="application/x-wpu-fixture";
+
+function MatchLine({item,next=false,guided=false,drag=false}:{item:TimelineItem;next?:boolean;guided?:boolean;drag?:boolean}){
   return <li className="es-timeline-match" data-state={item.state} data-time={item.time}>
     <div className="es-court-match-heading">
       <time dateTime={item.time}>{item.time}</time>{item.end&&<span>–{item.end}</span>}
@@ -16,8 +18,8 @@ function MatchLine({item,next=false,guided=false,drag}:{item:TimelineItem;next?:
     {item.division&&<small>{item.division}{item.note?" · "+item.note:""}</small>}
     <strong draggable={!!drag&&item.movable===true} onDragStart={e=>{
       if(!drag||!item.movable)return;
-      e.dataTransfer.setData("text/plain",item.id);e.dataTransfer.effectAllowed="move";drag(item);
-    }} onDragEnd={()=>drag?.(undefined)}>{item.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>)}</strong>
+      e.dataTransfer.setData(fixtureDragType,item.id);e.dataTransfer.effectAllowed="move";
+    }}>{item.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>)}</strong>
     {item.action&&<div className="es-court-match-tools">{item.action}</div>}
   </li>;
 }
@@ -36,7 +38,6 @@ export default function CourtTimeline({items,advisory,label="Court timeline",dro
 }){
   const guided=useContext(GuidedStudioContext);
   const [court,setCourt]=useState("");
-  const [dragging,setDragging]=useState<TimelineItem>();
   const compact=useSyncExternalStore(subscribeToWidth,isCompact,serverWidth);
   const keyFor=(item:TimelineItem)=>item.courtId??item.court;
   const labels=new Map([...items.map(item=>[keyFor(item),item.court] as const),...(dropCourts??[]).map(court=>[court.id,court.name] as const)]);
@@ -72,13 +73,13 @@ export default function CourtTimeline({items,advisory,label="Court timeline",dro
         const finished=ordered.filter(item=>item.state==="Finished").reverse();
         return <article className="es-court-summary-card" key={name} data-selected={chosen===name} aria-label={labels.get(name)}>
           <header data-drop-court={dropCourts?.some(court=>court.id===name)?name:undefined}
-            onDragOver={e=>{if(dragging&&dropCourts?.some(court=>court.id===name)){e.preventDefault();e.dataTransfer.dropEffect="move";}}}
-            onDrop={e=>{if(!dragging||!dropCourts?.some(court=>court.id===name))return;e.preventDefault();onDropMatch?.(dragging.id,name);setDragging(undefined);}}>
-            <h3>{labels.get(name)}</h3>{dragging&&dropCourts?.some(court=>court.id===name)&&<small>Drop to review a move</small>}{next?.delay&&<button className="es-secondary es-court-delay-trigger" type="button" onClick={next.delay}>Running late?</button>}</header>
+            onDragOver={e=>{if(e.dataTransfer.types.includes(fixtureDragType)&&dropCourts?.some(court=>court.id===name)){e.preventDefault();e.dataTransfer.dropEffect="move";}}}
+            onDrop={e=>{const id=e.dataTransfer.getData(fixtureDragType);if(!id||!dropCourts?.some(court=>court.id===name))return;e.preventDefault();onDropMatch?.(id,name);}}>
+            <h3>{labels.get(name)}</h3>{next?.delay&&<button className="es-secondary es-court-delay-trigger" type="button" onClick={next.delay}>Running late?</button>}</header>
           {inPlay.length>0?<ul className="es-court-match-list">{inPlay.map(item=><MatchLine item={item} guided={guided} key={item.id}/>)}</ul>:guided&&next?null:<p className="es-court-empty-state">No match in play</p>}
-          {next?<ul className="es-court-match-list"><MatchLine item={next} guided={guided} next drag={onDropMatch?setDragging:undefined}/></ul>:<p className="es-court-empty-state">No more matches scheduled</p>}
+          {next?<ul className="es-court-match-list"><MatchLine item={next} guided={guided} next drag={!!onDropMatch}/></ul>:<p className="es-court-empty-state">No more matches scheduled</p>}
           {later.length>0&&<details><summary>{later.length} later {later.length===1?"match":"matches"}</summary><ul className="es-court-match-list">
-            {later.map(item=><MatchLine item={item} drag={onDropMatch?setDragging:undefined} key={item.id}/>)}
+            {later.map(item=><MatchLine item={item} drag={!!onDropMatch} key={item.id}/>)}
           </ul></details>}
           {awaiting.length>0&&<ul className="es-court-match-list" aria-label="Waiting for scores">{awaiting.map(item=><MatchLine item={item} guided={guided} key={item.id}/>)}</ul>}
           {finished.length>0&&<details><summary>{finished.length} finished</summary><ul className="es-court-match-list">

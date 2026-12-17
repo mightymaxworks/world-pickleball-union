@@ -114,9 +114,15 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         await page.getByRole("button",{name:"View full court board",exact:true}).click();
         const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
         const source=timeline.getByRole("article",{name:"Court 1",exact:true}).locator('[draggable="true"]').first();
-        await source.dragTo(timeline.locator('[data-drop-court="court-2"]'));
+        const destination=timeline.locator('[data-drop-court="court-2"]');
+        const transfer=await page.evaluateHandle(()=>new DataTransfer());
+        await source.dispatchEvent("dragstart",{dataTransfer:transfer});
+        await destination.dispatchEvent("dragover",{dataTransfer:transfer});
+        await destination.dispatchEvent("drop",{dataTransfer:transfer});
+        await transfer.dispose();
         const moveDialog=page.getByRole("dialog",{name:"Move match",exact:true});
-        await moveDialog.getByRole("region",{name:"Recommended move"}).getByText(/Court 2/).waitFor();
+        try{await moveDialog.getByRole("region",{name:"Recommended move"}).getByText(/Court 2/).waitFor();}
+        catch(error){throw new Error("Managed court drag failed: "+await moveDialog.innerText({timeout:1000}).catch(()=> "No review opened"),{cause:error});}
         await moveDialog.getByRole("button",{name:"Close",exact:true}).click();
         await page.setViewportSize({width:320,height:800});
 
