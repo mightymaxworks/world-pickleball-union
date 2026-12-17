@@ -43,8 +43,7 @@ export default function CourtTimeline({items,advisory,label="Court timeline",dro
   const labels=new Map([...items.map(item=>[keyFor(item),item.court] as const),...(dropCourts??[]).map(court=>[court.id,court.name] as const)]);
   const courts=[...labels.keys()].sort((a,b)=>labels.get(a)!.localeCompare(labels.get(b)!,undefined,{numeric:true}));
   const explicit=courts.includes(court);
-  const chosen=explicit?court:courts[0];
-  const oneCourtMobile=compact&&!guided;
+  const chosen=explicit?court:"";
 
   const byCourt=new Map<string,TimelineItem[]>();
   for(const item of items){
@@ -59,8 +58,8 @@ export default function CourtTimeline({items,advisory,label="Court timeline",dro
     {guided&&!compact&&courts.length>1&&<CourtStartMap lanes={courts.map(id=>({id,name:labels.get(id)!,items:byCourt.get(id)??[]}))}
       onCourt={id=>setCourt(previous=>previous===id?"":id)}/>}
     {courts.length>1&&<div className="es-court-timeline-toolbar">
-      <label><span>Court</span><select value={explicit||oneCourtMobile?chosen:""} onChange={e=>setCourt(e.target.value)}>
-        {!oneCourtMobile&&<option value="">All courts</option>}
+      <label><span>Court</span><select value={chosen} onChange={e=>setCourt(e.target.value)}>
+        <option value="">All courts</option>
         {courts.map(name=><option key={name} value={name}>{labels.get(name)}</option>)}
       </select></label>
     </div>}
@@ -71,11 +70,12 @@ export default function CourtTimeline({items,advisory,label="Court timeline",dro
         const [next,...later]=ordered.filter(item=>item.state==="Upcoming");
         const awaiting=ordered.filter(item=>item.state==="Awaiting score");
         const finished=ordered.filter(item=>item.state==="Finished").reverse();
-        return <article className="es-court-summary-card" key={name} data-selected={chosen===name} aria-label={labels.get(name)}>
+        const status=inPlay.length?"In play":awaiting.length?"Awaiting score":next?"Scheduled":finished.length?"Finished":"No match scheduled";
+        return <article className="es-court-summary-card" key={name} data-selected={explicit&&chosen===name} aria-label={labels.get(name)}>
           <header data-drop-court={dropCourts?.some(court=>court.id===name)?name:undefined}
             onDragOver={e=>{if(e.dataTransfer.types.includes(fixtureDragType)&&dropCourts?.some(court=>court.id===name)){e.preventDefault();e.dataTransfer.dropEffect="move";}}}
             onDrop={e=>{const id=e.dataTransfer.getData(fixtureDragType);if(!id||!dropCourts?.some(court=>court.id===name))return;e.preventDefault();onDropMatch?.(id,name);}}>
-            <h3>{labels.get(name)}</h3>{next?.delay&&<button className="es-secondary es-court-delay-trigger" type="button" onClick={next.delay}>Running late?</button>}</header>
+            <div className="es-court-identity"><h3>{labels.get(name)}</h3><span className="es-court-status" data-court-status={status}>{status}</span></div>{next?.delay&&<button className="es-secondary es-court-delay-trigger" type="button" onClick={next.delay}>Running late?</button>}</header>
           {inPlay.length>0?<ul className="es-court-match-list">{inPlay.map(item=><MatchLine item={item} guided={guided} key={item.id}/>)}</ul>:guided&&next?null:<p className="es-court-empty-state">No match in play</p>}
           {next?<ul className="es-court-match-list"><MatchLine item={next} guided={guided} next drag={!!onDropMatch}/></ul>:<p className="es-court-empty-state">No more matches scheduled</p>}
           {later.length>0&&<details><summary>{later.length} later {later.length===1?"match":"matches"}</summary><ul className="es-court-match-list">
