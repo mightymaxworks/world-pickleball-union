@@ -136,12 +136,12 @@ try{
  await page.getByText(/added to the private plan\./).first().waitFor();
  const savedPlan=page.locator(".es-plan-save-state.is-saved");
  await savedPlan.waitFor();
- const editor=page.locator(".es-schedule-hours form").first();
- if(!await editor.isVisible())await page.locator(".es-venue-court summary").first().click();
- await editor.getByLabel("Court name",{exact:true}).fill("QA Centre Court");
- await editor.getByLabel("Court name",{exact:true}).press("Tab");
+ const courtEditor=page.locator(".es-schedule-hours form").first();
+ if(!await courtEditor.isVisible())await page.locator(".es-venue-court summary").first().click();
+ await courtEditor.getByLabel("Court name",{exact:true}).fill("QA Centre Court");
+ await courtEditor.getByLabel("Court name",{exact:true}).press("Tab");
  await page.getByText("QA Centre Court updated in the private plan.",{exact:true}).waitFor();
- await editor.getByLabel("From",{exact:true}).selectOption("08");
+ await courtEditor.getByLabel("From",{exact:true}).selectOption("08");
  await savedPlan.waitFor();
  const persisted=(await (await page.request.get(base+"/api/event-studio/schedule?event="+directoryDraft.id)).json()).book.plans[0];
  assert.deepEqual(persisted.days,["2027-02-06","2027-02-07"]);
