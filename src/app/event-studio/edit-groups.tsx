@@ -84,7 +84,8 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
   }
   const dirty=changed||changedRules||stale;
   return <section className="es-pool-board es-inline-pools" aria-label="Pool assignments">
-    <h2>{heading}</h2>
+    <div className="es-pool-board-top"><h2>{heading}</h2><p>{entries.length} {entries.length===1?"entry":"entries"} · {draft.length} {draft.length===1?"pool":"pools"}</p></div>
+    {draft.length>1&&!locked&&<p className="es-pool-slot-note">Pool slots identify entries for fixtures. Finishing ranks are decided by scores.</p>
     {planning&&<p>Private draw preview. Save competition changes in Live.</p>}
     {locked?<p role="status">{planning?"Groups locked in this rehearsal.":"Groups locked · scores have been saved."}</p>:<>
     <div className="es-comp-edit-row">
@@ -108,9 +109,9 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
         <PoolCardHeading name={groupName(i)} entries={group.length} advances={Math.min(group.length,cards[i]?.advances??cards[0]?.advances??0)}
           played={cards[i]?.played??0} total={cards[i]?.total??0} simplified/>
         <ul>
-        {group.map(id=><li key={id}>
+        {group.map((id,slot)=><li key={id}>
           <div className="es-group-member"><div className="es-pool-identity">
-            {byId.get(id)?.code&&<small>{byId.get(id)?.code}</small>}
+            {(byId.get(id)?.code||!locked&&draft.length>1)&&<span className="es-pool-assignment-code" aria-label={"Pool entry code "+(byId.get(id)?.code??poolLabel(i)+(slot+1))}>{byId.get(id)?.code??poolLabel(i)+(slot+1)}</span>}
             {team?nameOf(id):<PlayerLabel name={nameOf(id)}/>}
             {locked&&standing?.(id,i)}
           </div>
