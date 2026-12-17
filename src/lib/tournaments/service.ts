@@ -1,3 +1,4 @@
+import { matchReference, poolEntryLabels } from "./match-reference.ts";
 import { defaultGameSettings, gameRuleLabel, liveStartingScores, pairKind, usesStartingScoreRules } from "../events/starting-score.ts";
 import { approvedHostEvent } from "../events/host-onboarding.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
@@ -18,7 +19,7 @@ import { timeMinutes, timeText, parseScheduleBook } from "../scheduling/planner.
 import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
 import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { isStandaloneFormat, parseMatchFormats, parseScoreFormat } from "../events/competition.ts";
-import { knockoutMatches, checkLiveKnockout, groupScoresLocked, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, reviseLiveGroups, startLivePools } from "./live-pools.ts";
+import { knockoutMatches, checkLiveKnockout, reviewLiveKnockoutAdjustment, groupScoresLocked, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, reviseLiveGroups, startLivePools } from "./live-pools.ts";
 import { poolLabel } from "../rehearsal/pool-draw.ts";
 import { readGroupEdit, sameGroups } from "./group-edits.ts";
 import { parseLeagueScoring } from "./league.ts";
@@ -85,7 +86,7 @@ const eventCourtEligibility=(includeSingles:boolean,standalone:boolean)=>`(${[
 ].join(" OR ")})`;
 const matchTitle=(state:RunState,a:number,b:number)=>(state.pairs[a]?.label??"Earlier match winner")+" vs "+(state.pairs[b]?.label??"Earlier match winner");
 async function eventCourtRows(account:string,event:string,includeSingles:boolean){
-  return queryD1(`SELECT r.division_id,r.division_name,r.event_date,r.time_zone,x.state_json,x.revision,e.revision AS event_revision
+  return queryD1(`SELECT r.division_id,r.division_name,r.event_date,r.time_zone,x.state_json,x.revision,e.slug,e.revision AS event_revision
     ${fromRegistration} JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE r.event_id=? AND e.published_json IS NOT NULL AND ${eventCourtEligibility(includeSingles,isManagedPilotEvent(event))}
     AND ${organiserPredicate("e.organisation_id")} ORDER BY r.event_date,r.division_id`,[event,account]);
@@ -111,12 +112,15 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
   });
   const matches=rows.flatMap((row,i)=>{
     const state=states[i];
+    const labels=poolEntryLabels(state.pools?.groups);
     return state.matches.map(m=>{
       const resource=resolveCourt(plan,m);
       const knockoutRound=knockoutRuleKey(state,m);
       return {
         stageLabel:knockoutRound?knockoutRuleLabels[knockoutRound]:m.bracketPhase??(m.stage==="knockout"?"Round "+m.round:
           m.pool===undefined?"Round "+m.round:"Pool "+poolLabel(m.pool)+" · Round "+m.round),
+        matchCode:matchReference(String(row.slug),String(row.division_id),m.id),
+        poolMatchup:m.pool===undefined?"":(labels.get(m.a)??"")+" vs "+(labels.get(m.b)??""),
         scoringLabel:seriesLabel(matchBestOf(state,m))+" · "+gameRuleLabel(m.gameRules),
         id:String(row.division_id)+":"+m.id,division:String(row.division_id),divisionName:String(row.division_name),
         match:m.id,day:m.date??String(row.event_date),timezone:String(row.time_zone),court:resource?.name??m.court,
@@ -135,7 +139,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
   });
   let harbourRole=false,teamRevision=0;
   if(includeTeams&&isTeamAcceptanceEvent(event)){
-    const [team]=await queryD1(`SELECT s.revision,s.state_json,json_extract(d.value,'$.id') division_id,
+    const [team]=await queryD1(`SELECT e.slug,s.revision,s.state_json,json_extract(d.value,'$.id') division_id,
       json_extract(d.value,'$.name') division_name,json_extract(e.published_json,'$.programme.timezone') timezone
       FROM wpu_studio_events e JOIN json_each(e.published_json,'$.programme.divisions') d
       JOIN wpu_private_team_editions s ON s.event_id=e.id AND s.revision=(
@@ -157,12 +161,15 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
         const source=slots.get(b.id);
         if(!source)continue;
         const {f,slot}=source, resource=resolveCourt(plan,b);
+        const pool=f.pool;
+        const group=pool?state.tournament?.groups[pool]:undefined;
+        const teamPoolMatchup=group&&pool?[f.state.sides.a,f.state.sides.b].map(side=>pool+(group.findIndex(entry=>entry.name===side.name)+1)).join(" vs "):"";
         matches.push({
           id:"team:"+b.id,division:String(team.division_id),divisionName:String(team.division_name),
           match:slot.id,day:b.date,timezone:String(team.timezone??"UTC"),court:resource?.name??b.court,courtId:resource?.id,
           time:timeText(b.start),minutes:b.minutes??0,revision:Number(team.revision),
           finishedAt:b.finishedAt,startedAt:undefined,estimatedFinishAt:undefined,deskNote:undefined,
-          stageLabel:slotName(slot),scoringLabel:"",
+          stageLabel:slotName(slot),scoringLabel:"", matchCode:matchReference(String(team.slug),String(team.division_id),b.id),poolMatchup:teamPoolMatchup,
           title:f.state.sides.a.name+" vs "+f.state.sides.b.name+" · "+slotName(slot),ready:true,entries:[],movable:false,
           stream:b.stream,team:{fixture:f.id,match:slot.id,canDelay:b.status==="scheduled"&&f.stage===stage&&!f.state.verified},
           state:b.status==="complete"?"Finished":b.status==="playing"?"In play":"Upcoming",
@@ -272,7 +279,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
     const publishedRules=row.published_division?JSON.parse(String(row.published_division)):rules;
     if(poolFormatEnabled){
       state.poolAdvance=publishedRules.poolAdvance===1?1:2;
-      state.knockoutSeeding=publishedRules.knockoutSeeding==="seeded"?"seeded":"random";
+      state.knockoutSeeding=publishedRules.knockoutSeeding==="seeded"||publishedRules.knockoutSeeding==="crossover"?publishedRules.knockoutSeeding:"random";
     }
     if(isManagedPilotEvent(event)&&usesStartingScoreRules(rules.startingScore)&&liveStartingScores(rules.startingScore))
       state.startingScore=rules.startingScore;
@@ -359,7 +366,7 @@ export async function divisionCloseout(account:string,event:string,division:stri
   if(!row)return null;
   const audit=JSON.parse(String(row.audit)) as {revision:number;recordedAt:string;action:"correct"|"publish";
     detail:{match?:string;reason?:string;previous?:Outcome;outcome?:Outcome;replaces?:number|null;provisional?:AwardEdition}}[];
-  return {schemaVersion:1,division:String(row.division_name),eventSlug:String(row.slug),eventDate:String(row.event_date),
+  return {schemaVersion:1,divisionId:division,division:String(row.division_name),eventSlug:String(row.slug),eventDate:String(row.event_date),
     timezone:String(row.time_zone),entrantKind,liveRevision:Number(row.revision),verifiedRevision:Number(row.public_revision),
     verifiedResults:JSON.parse(String(row.public_json)) as PublicRun,
     corrections:audit.flatMap(({revision,recordedAt,action,detail})=>action==="correct"&&detail.match&&detail.previous&&detail.outcome?
@@ -1000,12 +1007,20 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(!state.pools||state.pools.poolOnly||state.pools.knockout)return fail(409,"This knockout draw is not available to lock.");
     if(command.confirmed!==true)return fail(422,"Confirm the qualifier review before locking the knockout.");
     const mode=command.mode??"random";
-    if(mode!=="seeded"&&mode!=="random")return fail(422,"Choose Seeded + Random or Full Random.");
-    const {draw:preview,error}=checkLiveKnockout(state,mode,command.seedingPoints);
+    if(mode!=="seeded"&&mode!=="random"&&mode!=="crossover")return fail(422,"Choose a knockout draw mode.");
+    const {draw:preview,error}=checkLiveKnockout(state,mode,command.seedingPoints,command.seats);
     if(!preview)return fail(422,error??"No valid knockout draw could be created.");
     state.pools.knockout=preview;
     state.matches.push(...knockoutMatches(state));
     action="lock";detail={kind:"knockout",seed:"knockout:"+state.pools.seed,seats:preview.seats,entries:preview.entries,receipt:preview.receipt};
+  }else if(action==="adjust-knockout"){
+    if(command.confirmed!==true||!Array.isArray(command.seats))return fail(422,"Review and confirm the opening positions.");
+    const checked=reviewLiveKnockoutAdjustment(state,command.seats);
+    if(!checked.draw||!state.pools)return fail(422,checked.error??"The knockout draw cannot be changed.");
+    const previous=state.pools.knockout?.seats;
+    state.pools.knockout=checked.draw;
+    state.matches=state.matches.filter(match=>match.stage!=="knockout").concat(knockoutMatches(state));
+    action="lock";detail={kind:"knockout-adjustment",previous,seats:checked.draw.seats,receipt:checked.draw.receipt};
   }else if(action==="schedule"){
     const knockout=standalone||command.stage==="knockout";
     if(knockout&&!lockedKnockout(state))return fail(422,"Lock the knockout draw before assigning courts.");

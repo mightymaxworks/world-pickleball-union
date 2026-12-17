@@ -64,15 +64,21 @@ Use a fresh unlisted organiser tournament with singles and doubles. Enter the sa
 
 1. In [Event Studio](https://worldpickleball.world/event-studio?workspace=mine), open **Schedule → Set up courts**. Save two courts, their opening hours, match duration and minimum rest. Publish the event page. Confirm its signed-out **Match-day schedule** shows that times are pending.
 2. Open **Schedule → Publish the schedule → Preview provisional programme**. Confirm that this preview displays approximate playing windows only. Publish it and check the signed-out public page.
-3. Check in players and lock both draws. Open **Schedule → Build the schedule**. Alternatively, follow **Open schedule** from Draw. Choose **Suggest a schedule**, then confirm. Check both divisions, overlap, shared-player rest and the saved court names. The spectator page should still show the provisional programme, and player Passports should have no fixture times.
+3. Check in players and lock both draws. Open **Schedule → Build the schedule**. Alternatively, follow **Open court board** from Draw. Choose **Suggest a schedule**, then confirm. Check both divisions, overlap, shared-player rest and the saved court names. The spectator page should still show the provisional programme, and player Passports should have no fixture times.
 4. Choose **Move match** for a scheduled match. Check the suggested court and time. Open **Other times** to choose manually, or close the panel to keep the existing booking.
 5. Open **Publish the schedule → Preview detailed fixtures**. Confirm publication. Check the same times on the signed-out event page, venue court board and in both divisions in Player Passport. Move a future match and check the published times update. Check **Event day → Schedule** for **Now**, **Up next** and **Running late?**. Repeat on a phone without coaching.
 
 Older tournaments that already have visible fixtures retain their existing public schedule. The new publication flow keeps a fresh managed event’s venue plan and fixture times private until the appropriate publication step.
 
+### Court board navigation and knockout configuration
+
+1. On a fresh event with the schedule workspace, open **Overview → Open court board**. Then open **More → Venue setup**. Confirm the heading says **Venue setup**. Choose **Back to court board**. Open Venue setup again and then use the **Court board** workspace tab, or its equivalent in the mobile View menu. Both routes should land on the board even when Venue setup was last open.
+2. Save a schedule, search the match desk by one match code, and move that match. Confirm the code is the same in the schedule, match desk and verified export. For a pool with four entries, check that D1–D4 stay beside their entries as standings are updated.
+3. On a fresh singles or doubles event with four pools and two qualifiers per pool, use **Fixed A–D / B–C crossover** and check all four opening pairings. On a separate random draw, use **Swap qualifiers**, check the preview and lock the draw. Try an illegal same-pool matchup or protected seed move. Save one valid change to the locked draw before scheduling; the control should disappear after knockout bookings exist.
+
 ### Manshi Cup
 
-From the published Manshi Cup Overview in [Event Studio](https://worldpickleball.world/event-studio?event=6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7&step=live), choose **Open schedule**. The court board is visible immediately. Use the court selector on a phone. Open **More → Set up courts** when venue hours need editing.
+From the published Manshi Cup Overview in [Event Studio](https://worldpickleball.world/event-studio?event=6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7&step=live), choose **Open court board**. The court board is visible immediately. Use the court selector on a phone. Open **More → Venue setup** when venue hours need editing.
 
 1. In **Plan schedule**, select the original event day. Click **Review suggested schedule** and check the dates, times and courts. For the 14-match fixture, choose **Save 14 bookings**. Existing bookings and started matches stay in place.
 2. Tap an upcoming match on the board, choose **Move match**, and review the single recommended time. Use **Other times** for a manual choice. Confirm and verify the new booking on the board.

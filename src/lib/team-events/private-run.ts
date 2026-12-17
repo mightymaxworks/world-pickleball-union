@@ -498,6 +498,7 @@ export function privateView(s:PrivateRun,actor:Actor){
           name:o.assigned?.name,report:o.report,held:!!o.rally?.device,flag:o.flag,
         }]))}:{})};
     }),
+    poolLabels:t?Object.fromEntries(competitionPools(format,t).flatMap(pool=>(t.groups[pool]??[]).map((team,index)=>[team.name,pool+(index+1)]))):undefined,
     standings:t?Object.fromEntries(competitionPools(format,t).map(p=>[p,standings(t,p).map(({team,...row})=>({team:team.name,...row}))])):undefined,
     bracket:t?knockoutBracket(t).map(({fixture,...node})=>({...node,fixture:fixture?.id})):undefined,
     ...(actor.organiser?{streams:s.streams,pending:s.pending,lastCorrection:s.lastCorrection}:{})

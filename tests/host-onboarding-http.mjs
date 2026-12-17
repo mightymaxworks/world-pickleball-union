@@ -198,7 +198,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
       await pool("B").getByRole("button",{name:swapped,exact:true}).waitFor();
       assert.equal(await board.getByRole("listitem").count(),13);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-      await page.getByRole("button",{name:"Open schedule",exact:true}).click();
+      await page.getByRole("button",{name:"Open court board",exact:true}).click();
       await page.getByRole("button",{name:"Suggest a schedule",exact:true}).click();
       const review=page.getByRole("region",{name:"Recommended bookings"});
       await review.getByText(/Centre Show Court/).first().waitFor();

@@ -8,7 +8,7 @@ import PoolScoringSettings from "./pool-scoring-settings";
 import PoolCardHeading from "./pool-card-heading";
 import PlayerLabel from "./player-label";
 
-type Entry={id:string;name:string};
+type Entry={id:string;name:string;code?:string};
 type Fixture={a:string;b:string;active:boolean;courts:number;hasSetup?:boolean};
 
 export default function EditGroups({entries,groups,counts,revision,locked,busy,maxSize,fixtures,scoring,team=false,rankByWins=false,legacyRule,planning=false,heading="All pools",prefix="Pool",cards=[],poolIdPrefix,onViewPool,standing,next,onApply}:{
@@ -51,7 +51,8 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
   const standardRule=legacyRule??"Match-line difference, then point difference, then seed order.";
   const valid=readGroupEdit(draft,entries.map(e=>e.id),counts,maxSize);
   const groupName=(index:number)=>prefix+" "+poolLabel(index);
-  const nameOf=(id:string)=>entries.find(e=>e.id===id)?.name??id;
+  const byId=new Map(entries.map(entry=>[entry.id,entry]));
+  const nameOf=(id:string)=>byId.get(id)?.name??id;
   const disabled=busy||locked||stale;
   const canPlace=placement&&draft[placement.from]?.includes(placement.id)&&!!draft[placement.to];
   const moveNeedsSwap=canPlace&&(draft[placement.from].length<=2||draft[placement.to].length>=maxSize);
@@ -109,6 +110,7 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
         <ul>
         {group.map(id=><li key={id}>
           <div className="es-group-member"><div className="es-pool-identity">
+            {byId.get(id)?.code&&<small>{byId.get(id)?.code}</small>}
             {team?nameOf(id):<PlayerLabel name={nameOf(id)}/>}
             {locked&&standing?.(id,i)}
           </div>

@@ -14,7 +14,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
   const options=useRef<HTMLDetailsElement>(null);
   const shownView=displayedWorkspaceView(view);
   const boardViews=workspaceNavigation.filter(item=>!guidedJourney||mode!=="prepare"||item.view!=="results").map(item=>({...item,
-    label:(guidedJourney||scheduleNavigation)&&item.view==="courts"&&mode!=="rehearse"?"Schedule":guidedJourney&&item.view==="entries"?(mode==="prepare"?"Entries":mode==="live"?"Check-in":"Players"):item.label,
+    label:scheduleNavigation&&item.view==="courts"&&mode!=="rehearse"?"Court board":guidedJourney&&item.view==="courts"&&mode!=="rehearse"?"Schedule":guidedJourney&&item.view==="entries"?(mode==="prepare"?"Entries":mode==="live"?"Check-in":"Players"):item.label,
     detail:milestones.find(m=>m.view===(item.view==="draw"?"groups":item.view))?.detail}));
   function select(action:()=>void){if(options.current)options.current.open=false;action();}
   return <GuidedStudioContext.Provider value={guided}><div className="es-connected" data-mode={mode} data-event-day={eventDay?"true":undefined} data-guided={guided?"true":undefined} data-journey={guidedJourney?"true":undefined}>

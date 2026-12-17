@@ -187,14 +187,17 @@ export async function verifyImportedScheduleBrowser({base,organiser,event}){
     const eq=organiser.indexOf("=");
     await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,eq),value:organiser.slice(eq+1),secure:true,httpOnly:true}]);
     await page.goto(base+"/event-studio?event="+event);
-    await page.getByRole("button",{name:"Open schedule",exact:true}).click();
+    await page.getByRole("button",{name:"Open court board",exact:true}).click();
     const board=page.getByRole("region",{name:"All division courts"});
     await board.getByRole("heading",{name:"Court board",exact:true}).waitFor();
     await board.getByText("More",{exact:true}).click();
-    await board.getByRole("button",{name:"Set up courts",exact:true}).click();
+    await board.getByRole("button",{name:"Venue setup",exact:true}).click();
     await page.getByRole("heading",{name:"Venue & courts",exact:true}).waitFor();
-    await page.getByRole("button",{name:"Continue to schedule",exact:true}).click();
+    await page.getByRole("button",{name:"Back to court board",exact:true}).click();
     await page.getByRole("region",{name:"All division courts"}).waitFor();
+    await page.getByLabel("View",{exact:true}).selectOption("home");
+    await page.getByLabel("View",{exact:true}).selectOption("courts");
+    await board.getByRole("heading",{name:"Court board",exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
     console.log("Imported event phone: Overview opens the same court assignment and venue setup workspace.");
   }finally{await browser.close();}
@@ -210,7 +213,7 @@ export async function verifyManshiCourtBoard({base,organiser,event}){
       const [name,...value]=organiser.split("=");
       await page.context().addCookies([{url:"https://localhost",name,value:value.join("="),secure:true,httpOnly:true}]);
       await page.goto(base+"/event-studio?event="+event+"&step=live");
-      await page.getByRole("button",{name:"Open schedule",exact:true}).click();
+      await page.getByRole("button",{name:"Open court board",exact:true}).click();
       await page.getByRole("heading",{name:"14 matches need courts",exact:true}).waitFor();
       return page;
     };

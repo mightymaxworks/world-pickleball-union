@@ -17,6 +17,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
   const [live,setLive]=useState(false);
   const [chosenCourt,setChosenCourt]=useState("");
   const [details,setDetails]=useState<Match>();
+  const [copiedCode,setCopiedCode]=useState("");
   const courts=board.courts;
   const dayWindows=board.windows.filter(w=>w.date===day);
   const dateMatches=board.matches.filter(m=>m.day===day&&m.court&&m.time);
@@ -45,14 +46,14 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
         {board.days.map(date=><option key={date} value={date}>{displayDate(date)}</option>)}
       </select></div>
       {(onVenue||onPractice)&&<details><summary>More</summary><div>
-        {onVenue&&<button type="button" onClick={onVenue}>Set up courts</button>}
+        {onVenue&&<button type="button" onClick={onVenue}>Venue setup</button>}
         {onPractice&&<button type="button" onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");onPractice();}}>Rehearse across divisions</button>}
       </div></details>}
     </div>
     {notice&&<p className="manshi-board-feedback" role="status">{notice}</p>}
     <section className="manshi-board-next" aria-label="Next scheduling job">
       <div><h2>{status}</h2><p>{planningHint}</p></div>
-      {!canSchedule&&onVenue?<button className="es-primary" type="button" onClick={onVenue}>Set up courts</button>:
+      {!canSchedule&&onVenue?<button className="es-primary" type="button" onClick={onVenue}>Set up venue courts</button>:
         !board.matches.length&&onCheckDraw?<button className="es-primary" type="button" onClick={onCheckDraw}>Open check-in</button>:
         !live&&needsCourt.length>0&&<button className="es-primary" type="button" onClick={onSuggest}>Review suggested schedule</button>}
     </section>
@@ -85,8 +86,8 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
           </div>}
           {slots.map(({key,time,match,reserved})=><div className="manshi-board-slot" key={key}>
             <time>{time}</time>
-            {match?<button className="manshi-board-match" data-state={match.state==="In play"?"playing":"scheduled"} type="button" onClick={()=>setDetails(match)}>
-              <strong>{match.title}</strong><span>{match.divisionName} · {match.state==="Upcoming"?match.stageLabel:match.state}</span>
+            {match?<button className="manshi-board-match" data-state={match.state==="In play"?"playing":"scheduled"} type="button" onClick={()=>{setCopiedCode("");setDetails(match);}}>
+              <strong>{match.title}</strong><span>{match.divisionName} · {match.state==="Upcoming"?match.stageLabel:match.state}{match.poolMatchup&&" · "+match.poolMatchup}</span>
             </button>:<span className="manshi-board-free">{reserved?"Reserved":"Available"}</span>}
           </div>)}
           {!slots.length&&<p>{window?"No free slots in these hours.":"No bookings for this day."}</p>}
@@ -99,8 +100,11 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,notice,onS
       </li>)}</ul>
     </details>}
     {details&&<WorkspacePanel title="Match details" className="manshi-board-modal" onClose={()=>setDetails(undefined)}>
-      <div className="es-fields"><div><h3>{details.title}</h3><p>{details.divisionName} · {details.stageLabel}</p></div>
+      <div className="es-fields"><div><h3>{details.title}</h3><p>{details.divisionName} · {details.stageLabel}{details.poolMatchup&&" · "+details.poolMatchup}</p></div>
         <p><strong>{details.time?details.court+" · "+details.time:"Needs a court"}</strong>{details.time&&" · "+displayDate(details.day)}<br/>{details.scoringLabel}</p>
+        <p>Match code <strong>{details.matchCode}</strong></p>
+        <button className="es-secondary" type="button" onClick={()=>void navigator.clipboard.writeText(details.matchCode).then(()=>setCopiedCode(details.id),()=>setCopiedCode("unavailable"))}>Copy match code</button>
+        {copiedCode===details.id&&<p role="status">Match code copied.</p>}{copiedCode==="unavailable"&&<p role="status">Select and copy the match code above.</p>}
         {details.state!=="Upcoming"&&<p>{details.state}</p>}
         {details.deskNote&&<p>{details.deskNote}</p>}
         {details.stream&&<a href={details.stream.url} target="_blank" rel="noreferrer">Watch</a>}

@@ -1,3 +1,4 @@
+import { matchReference, poolEntryLabels } from "./match-reference.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { replayRallies } from "./rally-score.ts";
 import { isEventSlug } from "../events/model.ts";
@@ -11,7 +12,7 @@ import { queryD1 } from "../supporters-db.ts";
 import { matchBestOf, type RunState } from "./round-robin.ts";
 
 export type MatchDayRow = {
-  key:string; date:string; time:string; court:string; division:string; detail?:string;
+  key:string; date:string; time:string; court:string; division:string; detail?:string; matchCode?:string;
   status:CourtBooking["status"]; publicLabel?:string; liveScore?:string; previous?:{date:string;time:string;court:string};
 };
 const safeSlot=(key:string,division:string,b:CourtBooking):MatchDayRow=>({
@@ -58,10 +59,13 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
     const d=programme.divisions.find(d=>d.id===division&&d.kind!=="team");
     if(!d)continue;
     const run=JSON.parse(state) as RunState;
+    const labels=poolEntryLabels(run.pools?.groups);
     const fixtures=new Map(run.matches.map(m=>[m.id,m]));
     for(const b of divisionBookings(division,programme.date,run,new Map(),plan)){
       const entry=safeSlot(division+":"+b.id,d.name,b);
       const fixture=fixtures.get(b.id);
+      entry.matchCode=matchReference(String(row.slug),division,b.id);
+      if(fixture?.pool!==undefined)entry.detail=labels.get(fixture.a)+" vs "+labels.get(fixture.b);
       if(fixture?.bracketPhase)entry.detail=fixture.bracketPhase==="Final reset"&&fixture.a<0?
         "Final reset · If needed":fixture.bracketPhase;
       if(fixture?.placement)entry.detail="Third-place playoff";
@@ -89,6 +93,12 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
       if(!spectator&&(!own||b.status==="complete"||(input.role==="player"?!b.players.includes(person!):
         own.name!==f.state.sides.a.name&&own.name!==f.state.sides.b.name)))continue;
       const output=safeSlot("team:"+b.id,teamDivision[0].name,b);
+      if(spectator){
+        output.matchCode=matchReference(String(row.slug),teamDivision[0].id,b.id);
+        const pool=f.pool;
+        const group=pool?team.tournament?.groups[pool]:undefined;
+        if(group&&pool)output.detail=[f.state.sides.a,f.state.sides.b].map(side=>pool+(group.findIndex(entry=>entry.name===side.name)+1)).join(" vs ");
+      }
       if(spectator&&programme.showPublicTeamNames===true)output.publicLabel=f.state.sides.a.name+" vs "+f.state.sides.b.name;
       const rally=f.state.officiating?.[slot.id]?.rally;
       if(spectator&&b.status==="playing"&&rally&&rallyPilotEnabled(String(row.id))){

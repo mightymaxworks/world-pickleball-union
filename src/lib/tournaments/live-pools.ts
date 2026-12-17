@@ -1,16 +1,16 @@
 import { doubleEliminationMatches, type DoubleEliminationGame } from "./double-elimination.ts";
-import { buildBracket, defaultPoolCount, lotOrder, openingByes, poolLabel, qualification, qualifierKey, seededRanks, seedPools, type Seat } from "../rehearsal/pool-draw.ts";
+import { allSplit, protectedSeats, validateBracket, buildBracket, defaultPoolCount, lotOrder, openingByes, poolLabel, qualification, qualifierKey, seededRanks, seedPools, type Seat } from "../rehearsal/pool-draw.ts";
 import { DEFAULT_POOL_SCORING, leagueStandings, type LeagueRow } from "./league.ts";
 import { circleDraw, matchBestOf, lockedKnockout, outcomeWinner, outcomePoints, outcomeGames, gamesWon, type Match, type RunState } from "./round-robin.ts";
 import { hasRecordedRallyPoint } from "./rally-score.ts";
 import { groupPairKey } from "./group-edits.ts";
 
 export const MIN_POOL_PAIRS=4, MAX_POOL_PAIRS=64;
-export type LiveDrawMode="seeded"|"random";
+export type LiveDrawMode="seeded"|"random"|"crossover";
 export type LiveKnockout={
   doubleElimination?:DoubleEliminationGame[];
   seats:Seat[];entries:Record<string,number>;seedRanks?:Record<string,number>;
-  receipt?:{mode:LiveDrawMode;drawSeed:string;seedingPoints?:Record<string,number>;byeRecipients:{slot:string;seed?:number}[]};
+  receipt?:{mode:LiveDrawMode;drawSeed:string;seedingPoints?:Record<string,number>;manual?:true;byeRecipients:{slot:string;seed?:number}[]};
 };
 export type LivePools={
   groups:number[][];advance:1|2;seed:string;minutes?:number;
@@ -82,7 +82,7 @@ export function liveKnockoutQualifiers(state:RunState,tables=livePoolTables(stat
     ...q,pair:tables[q.pool].rows[q.place-1].entry.pair,
   }));
 }
-export function checkLiveKnockout(state:RunState,mode:LiveDrawMode="random",input?:unknown):{draw?:LiveKnockout;error?:string}{
+export function checkLiveKnockout(state:RunState,mode:LiveDrawMode="random",input?:unknown,manualSeats?:unknown):{draw?:LiveKnockout;error?:string}{
   const p=state.pools;
   if(p?.knockout)return {draw:p.knockout};
   const ranked=liveKnockoutQualifiers(state);
@@ -102,13 +102,43 @@ export function checkLiveKnockout(state:RunState,mode:LiveDrawMode="random",inpu
     }
   }
   const qualifiers=ranked.map(q=>({...q,points:points[qualifierKey(q)]}));
-  const drawSeed="knockout:"+p.seed, result=buildBracket(qualifiers,mode,drawSeed);
-  if(!result.layout)return {error:result.reason??"No valid knockout draw could be created."};
-  const {seats}=result.layout, seedRanks=mode==="seeded"?Object.fromEntries(seededRanks(qualifiers,drawSeed)):undefined;
+  const drawSeed="knockout:"+p.seed;
+  const result=buildBracket(qualifiers,mode,drawSeed);
+  const base=result.layout?.seats;
+  if(!base)return {error:result.reason??"No valid knockout draw could be created."};
+  let seats=base;
+  if(manualSeats!==undefined){
+    if(mode==="crossover")return {error:"Choose a random draw mode to swap qualifiers."};
+    if(!Array.isArray(manualSeats)||manualSeats.length!==base.length||manualSeats.some(key=>key!==null&&typeof key!=="string"))
+      return {error:"Choose valid opening positions to swap."};
+    const issue=validateBracket(qualifiers,manualSeats,mode==="seeded"?protectedSeats(qualifiers,drawSeed):undefined)[0];
+    if(issue)return {error:issue};
+    if(p.advance===2&&allSplit(qualifiers,base)&&!allSplit(qualifiers,manualSeats))
+      return {error:"Keep qualifiers from each pool in opposite halves."};
+    if(base.every(Boolean)&&base.length===p.groups.length*2&&p.advance===2&&manualSeats.some((key,i)=>i%2===0&&key.split(":")[1]===manualSeats[i+1].split(":")[1]))
+      return {error:"Keep one pool winner and one runner-up in every opening match."};
+    seats=manualSeats;
+  }
+  const seedRanks=mode==="seeded"?Object.fromEntries(seededRanks(qualifiers,drawSeed)):undefined;
   return {draw:{seats,entries:Object.fromEntries(ranked.map(q=>[qualifierKey(q),q.pair])),...(seedRanks?{seedRanks}:{}),
-    receipt:{mode,drawSeed,...(mode==="seeded"?{seedingPoints:points}:{}),
+    receipt:{mode,drawSeed,...(manualSeats!==undefined?{manual:true as const}:{}),...(mode==="seeded"?{seedingPoints:points}:{}),
       byeRecipients:openingByes(seats).map(({qualifier:slot})=>({slot,seed:seedRanks?.[slot]}))}}};
 }
+export function canAdjustLiveKnockout(state:RunState){
+  const draw=state.pools?.knockout;
+  return !!draw?.receipt&&draw.receipt.mode!=="crossover"&&
+    state.matches.every(m=>m.stage!=="knockout"||!(m.court||m.time||m.startedAt||m.finishedAt||m.outcome||m.official||m.rally));
+}
+
+export function reviewLiveKnockoutAdjustment(state:RunState,seats:unknown){
+  const locked=state.pools?.knockout?.receipt;
+  if(!state.pools||!locked||!canAdjustLiveKnockout(state))
+    return {error:"Adjust the opening draw before scheduling or starting knockout matches."};
+  const points=locked.mode==="seeded"?Object.fromEntries(liveKnockoutQualifiers(state).filter(q=>q.place===1)
+    .map(q=>[state.pairs[q.pair].id,locked.seedingPoints?.[qualifierKey(q)]])):undefined;
+  return checkLiveKnockout({...state,pools:{...state.pools,knockout:undefined}},locked.mode,points,seats);
+}
+
 export function liveKnockoutPreview(state:RunState){
   return checkLiveKnockout(state).draw??null;
 }
