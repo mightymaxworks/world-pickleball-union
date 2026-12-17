@@ -1,5 +1,6 @@
 "use client";
 
+import { rosterMatches, participantInitials } from "@/lib/entries/roster-search";
 import { PassportSearch, type PassportChoice } from "./passport-search";
 import { useEffect,useRef,useState } from "react";
 import { isSinglesKind } from "@/lib/events/competition";
@@ -18,6 +19,7 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
   const label=count===1?"player":"pair";
   const blank=()=>Array.from({length:count},empty);
   const [roster,setRoster]=useState<Roster>();
+  const [filter,setFilter]=useState("");
   const [selection,select]=useState<string|null>(startAdd?"new":null);
   const [draft,setDraft]=useState<Slot[]>(blank);
   const [removal,confirmRemove]=useState<Entry>();
@@ -69,16 +71,23 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
     finally{pending.current=false;setBusy(false);}
   }
   const editing=selection!==null&&selection!=="new";
+  const visible=roster?.entries.filter(e=>rosterMatches(filter,[e.label,...e.players.flatMap(p=>[p.name,p.displayName,p.passportCode??""])]))??[];
   return <div className="es-reg-card es-fields">
-    <h2>{division.name}</h2>
+    <div className="es-participants-heading"><h2>{division.name}</h2>{roster&&<span className="es-participant-count">{roster.entries.length} {roster.entries.length===1?label:label+"s"}</span>}</div>
     <p>{roster?.privateList?"This list is private. You can add, edit or remove players now, without publishing the event page.":"Add, edit or remove players without publishing the event page."}</p>
     {message&&<p className="es-message" role="status">{message}</p>}
     {error&&<p role="alert" className="es-error">{error}</p>}
     {!roster&&!error&&<p role="status">Loading roster…</p>}
     {roster?.locked&&<p>Roster locked for Live. Entries can no longer be changed here.</p>}
     {roster&&selection===null&&<>
-      {!roster.entries.length?<p>No entries yet.</p>:<ul className="es-entry-list">{roster.entries.map(e=><li key={e.id}>
-        <strong>{e.label}</strong>{!roster.locked&&<span className="es-reg-actions">
+      {!roster.locked&&<div className="es-participant-actions"><button type="button" className="es-primary" onClick={()=>{setFilter("");choose();}}>Add {label}</button>
+        <button type="button" className="es-secondary" onClick={onImport}>Import Excel or CSV</button></div>}
+      {!!roster.entries.length&&<div className="es-participant-search"><label>Search participants<input type="search" maxLength={100} value={filter} placeholder="Name, pinyin or Passport ID" onChange={e=>{setFilter(e.target.value);confirmRemove(undefined);}}/></label>
+        {filter&&<button type="button" className="es-back" onClick={()=>setFilter("")}>Clear search</button>}
+        <p role="status">{visible.length} of {roster.entries.length} {roster.entries.length===1?"entry":"entries"}</p></div>}
+      {!roster.entries.length?<p>No entries yet.</p>:!visible.length?<p className="es-blank">No matching participants. Try a different name or Passport ID.</p>:<ul className="es-entry-list es-participant-list">{visible.map(e=><li key={e.id}>
+        <div className="es-participant-identity"><span className="es-participant-avatars" aria-hidden="true">{e.players.map(p=><span className="es-player-avatar" key={p.key}>{participantInitials(p.name)}</span>)}</span>
+          <div><strong>{e.label}</strong><small>{e.players.every(p=>p.passportCode)?"WPU Passport linked":e.players.some(p=>p.passportCode)?"Some players linked":"Not linked to a Passport"}</small></div></div>{!roster.locked&&<span className="es-reg-actions">
           <button type="button" className="es-secondary" aria-label={"Edit "+e.label} onClick={()=>choose(e)}>Edit</button>
           <button type="button" className="es-back" aria-label={"Remove "+e.label} onClick={()=>confirmRemove(e)}>Remove</button>
         </span>}
@@ -88,8 +97,6 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
         <button type="button" className="es-secondary" disabled={busy} onClick={()=>confirmRemove(undefined)}>Keep entry</button>
         <button type="button" className="es-primary" disabled={busy} onClick={()=>void save(false,removal)}>Remove entry</button>
       </div>}
-      {!roster.locked&&<><button type="button" className="es-primary" onClick={()=>choose()}>Add {label}</button>
-        <button type="button" className="es-secondary" onClick={onImport}>Import Excel or CSV</button></>}
     </>}
     {roster&&!roster.locked&&selection!==null&&<form className="es-fields" onSubmit={e=>{
       e.preventDefault();
