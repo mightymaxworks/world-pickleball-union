@@ -17,7 +17,6 @@ export default function VenuePicker({draft,change,organisation,required=false,co
  const input=useRef<HTMLInputElement>(null),skipFocus=useRef(false);
  const timeZoneListId=useId();
  const [timeZones,setTimeZones]=useState(COMMON_TIME_ZONES);
- useEffect(()=>{if(typeof Intl.supportedValuesOf==="function")setTimeZones([...new Set([...COMMON_TIME_ZONES,...Intl.supportedValuesOf("timeZone")])]);},[]);
  useEffect(()=>{
   if(!open||creating)return;
   const controller=new AbortController();
@@ -69,6 +68,7 @@ export default function VenuePicker({draft,change,organisation,required=false,co
   focusInput();
  }
  function beginCreation(){
+  if(typeof Intl.supportedValuesOf==="function")setTimeZones([...new Set([...COMMON_TIME_ZONES,...Intl.supportedValuesOf("timeZone")])]);
   setEntry({name:draft.venue.trim(),localName:"",country:"",city:"",timezone:"",address:"",count:community?0:2,names:""});
   setCreating(true);setError("");setNotice("");
  }
