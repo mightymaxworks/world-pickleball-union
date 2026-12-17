@@ -16,6 +16,7 @@ import HostSetup from "./host-setup";
 import { hostDraft,hostOnboardingReady,hostStartAllowed } from "@/lib/events/host-onboarding";
 import "./studio.css";
 import "./connected.css";
+import "./participants.css";
 import "./experience-foundation.css";
 
 export const dynamic="force-dynamic";
