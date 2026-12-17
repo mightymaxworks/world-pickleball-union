@@ -27,9 +27,23 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: node --check tests/solo-tournament-browser.mjs
       - run: bash -n scripts/wpu-venues-release.sh
       - run: node --test tests/event-studio.test.mjs
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify venue creation and autosave in the real Solo browser journey
+        run: |
+          set -euo pipefail
+          WPU_QA_SHARE_AI=1 node scripts/wpu-solo-tournament.mjs > /tmp/wpu-venue-solo.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/wpu-venue-solo.log' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3100/_solo >/dev/null; then break; fi
+            kill -0 "$pid"
+            sleep 1
+          done
+          node tests/solo-tournament-browser.mjs 390
   migrate-production:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: verify
