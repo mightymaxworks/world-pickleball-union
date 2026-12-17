@@ -85,7 +85,7 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
   const dirty=changed||changedRules||stale;
   return <section className="es-pool-board es-inline-pools" aria-label="Pool assignments">
     <div className="es-pool-board-top"><h2>{heading}</h2><p>{entries.length} {entries.length===1?"entry":"entries"} · {draft.length} {draft.length===1?"pool":"pools"}</p></div>
-    {draft.length>1&&!locked&&<p className="es-pool-slot-note">Pool slots identify entries for fixtures. Finishing ranks are decided by scores.</p>
+    {draft.length>1&&!locked&&<p className="es-pool-slot-note">Pool slots identify entries for fixtures. Finishing ranks are decided by scores.</p>}
     {planning&&<p>Private draw preview. Save competition changes in Live.</p>}
     {locked?<p role="status">{planning?"Groups locked in this rehearsal.":"Groups locked · scores have been saved."}</p>:<>
     <div className="es-comp-edit-row">
