@@ -729,7 +729,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       <WorkspaceNext title={liveProgress?.unscheduled===0?"Court schedule":"Assign courts and times"} detail="Set up the venue’s courts, then schedule matches across your divisions."
         action={<button className={liveProgress&&liveProgress.unscheduled===0?"es-secondary":"es-primary"} type="button"
           onClick={()=>{setScheduleStep("build");chooseView("courts");}}>Open schedule</button>}/>}
-    {scheduleOpen&&<section className="es-schedule-workflow" aria-labelledby="es-schedule-heading">
+    {scheduleOpen&&(!realSchedule||scheduleStep!=="build"||!isPublic)&&<section className="es-schedule-workflow" aria-labelledby="es-schedule-heading">
       <h1 id="es-schedule-heading">Schedule</h1>
       <nav aria-label="Schedule steps" className="es-reg-actions">
         {([["venue","Set up courts"],["build","Build the schedule"],["publish","Publish the schedule"]] as const).filter(([step])=>step!=="publish"||managedPilot).map(([step,label])=>
@@ -848,7 +848,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       division={divisionId} onProgress={setEntryProgress} onWorkspace={setEntryWorkspace} refreshKey={entryRefresh} target={entryTarget} onShare={shareOverview} onLive={openLiveDivision} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} reviewEvent={openReview}/></fieldset>
     {privateTeamCourts&&!integrated&&connectedRun&&workspaceView==="courts"&&
       <PrivateTeamCourts key={current.id} event={current.id} divisionNames={new Map(draft.divisions.map(d=>[d.id,d.name]))}/>}
-    <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current} scheduleJourney={scheduleOpen} guidedAllocation={scheduleWorkspace} beforePlay={mode==="prepare"}
+    <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current} scheduleJourney={scheduleOpen} guidedAllocation={scheduleWorkspace} redesignedCourtBoard={realSchedule} beforePlay={mode==="prepare"}
       onCheckDraw={()=>{chooseMode("live");chooseView("entries");}}
       active={connectedRun} overviewInHeader={dayOverview} suppressOverviewPrompt={dayOverview&&(showGuide||readyForChecklist)} overviewScoringLocked={dayOverview&&scoreReady===false} onEditVenue={()=>{if(scheduleWorkspace)setScheduleStep("venue");else chooseMode("prepare");chooseView("courts");}} harbourTools={testEvent} integratedCourts={integrated} teamSelected={teamSelected} teamRefresh={teamRefresh} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={integrated?divisionId:liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{if(integrated)setDivision(id);else setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
       onOpenTeamMatch={(id,fixture,line)=>{setDivision(id);setCourtTeamMatch({fixture,line});chooseView("draw");}}

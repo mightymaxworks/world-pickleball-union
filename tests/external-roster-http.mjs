@@ -306,6 +306,37 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   assert.ok((await query("SELECT count(*) AS n FROM wpu_event_passport_claim_audit WHERE action='revoke' AND person_id IS NOT NULL"))[0].n===1);
   console.log("Passport claims: existing and new Passport, shared singles/doubles, separate partners, replay, wrong account, duplicate division, expiry, correction and audited retraction verified.");
   delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;
+  if(process.env.WPU_QA_EXTERNAL_BROWSER==="1"){
+    const historical=new Date(Date.now()-7*86400000).toISOString().slice(0,10);
+    const division={...doubles,id:randomUUID(),capacity:13};
+    const {data:{event:boardEvent}}=await post(studio,{action:"create",organisation,draft:{...draft,
+      title:"Manshi Board Fixture",date:historical,divisions:[division]}},201);
+    env.WPU_EXTERNAL_ROSTER_EVENT_ID=boardEvent.id;
+    try{
+      await post(studio,{action:"publish",id:boardEvent.id,revision:boardEvent.revision});
+      const csv="first_name,last_name,gender,date_of_birth,player_id,team_id\n"+Array.from({length:13},(_,i)=>
+        "Alpha,Pair "+(i+1)+",male,,alpha-"+i+",pair-"+i+"\nBeta,Pair "+(i+1)+",female,,beta-"+i+",pair-"+i).join("\n");
+      const input={event:boardEvent.id,division:division.id,csv};
+      const {data:{receipt}}=await post(entries,{...input,action:"preview-external"});
+      await post(entries,{...input,action:"import-external",receipt});
+      const args={event:boardEvent.id,division:division.id,entrantKind:"doubles"};
+      const {data:{run:open}}=await request(run+"?"+new URLSearchParams(args),{cookie:organiser});
+      const {data:{run:checked}}=await post(run,{...args,action:"check-in",revision:open.revision,ids:open.candidates.map(c=>c.id)});
+      const {data:{run:locked}}=await post(run,{...args,action:"lock",revision:checked.revision,poolCount:4});
+      assert.equal(locked.state.matches.length,15);
+      const completed=locked.state.matches[0].id;
+      await post(run,{...args,action:"score",revision:locked.revision,match:completed,outcome:{kind:"score",a:11,b:4},completedResult:true,confirmCompletedResult:true});
+      const plan=defaultPlan(historical);
+      plan.timing={minutes:20,rest:10};
+      await post(studio+"/schedule",{event:boardEvent.id,revision:0,book:{plans:[plan]}});
+      const {verifyManshiCourtBoard}=await import("./external-roster-browser.mjs");
+      await verifyManshiCourtBoard({base,organiser,event:boardEvent.id});
+      const {data:{run:actual}}=await request(run+"?"+new URLSearchParams(args),{cookie:organiser});
+      assert.equal(actual.state.matches.filter(m=>m.court&&m.time).length,14);
+      assert.deepEqual(actual.state.matches.find(m=>m.id===completed).outcome,{kind:"score",a:11,b:4});
+      console.log("Manshi court board passed: 14 real fixture bookings, phone court switching, one move, and a confirmed historic-day delay.");
+    }finally{delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;}
+  }
   await post(entries,command(singles,soloCsv),404);
   await load(singles);
   assert.notEqual(current.publishedRevision,null);

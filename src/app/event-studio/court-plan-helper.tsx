@@ -9,8 +9,8 @@ import WorkspacePanel from "./workspace-panel";
 type Booking=Awaited<ReturnType<typeof eventScheduleBoard>>["matches"][number];
 type Proposal={moves:EventCourtMove[];basis:string;preview:EventCourtReview;remaining:number};
 
-export default function CourtPlanHelper({event,day,booking,close,manual,saved,publicFixtures=true,legacyVisibility=false}:{
-  event:string;day:string;booking?:Booking;publicFixtures?:boolean;legacyVisibility?:boolean;close:()=>void;manual:()=>void;saved:(count:number)=>void;
+export default function CourtPlanHelper({event,day,booking,close,manual,saved,publicFixtures=true,legacyVisibility=false,compactReview=false}:{
+  event:string;day:string;booking?:Booking;compactReview?:boolean;publicFixtures?:boolean;legacyVisibility?:boolean;close:()=>void;manual:()=>void;saved:(count:number)=>void;
 }){
   const [proposal,setProposal]=useState<Proposal>();
   const [error,setError]=useState("");
@@ -43,8 +43,8 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
     }catch{setProposal(undefined);setError("Couldn’t confirm the change. Refresh the court board before trying again.");}
     finally{setSaving(false);}
   }
-  const title=booking?.time?"Move match":booking?"Find a court":"Suggested schedule";
-  return <WorkspacePanel title={title} onClose={close} busy={saving} className="es-scheduling-panel">
+  const title=booking?.time?"Move match":booking?"Find a court":compactReview?"Review suggested schedule":"Suggested schedule";
+  return <WorkspacePanel title={title} onClose={close} busy={saving} className={"es-scheduling-panel"+(compactReview?" manshi-board-modal":"")}>
     <div className="es-fields">
       {booking&&<div><p><strong>{booking.title}</strong></p><p>{booking.divisionName}</p>
         {booking.entries.some(entry=>entry.divisions.length>1)&&<details><summary>Entries across divisions</summary>
@@ -54,7 +54,14 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
       {!proposal&&!error&&<p role="status">{booking?"Finding a court…":"Finding a schedule…"}</p>}
       {error&&<p role="alert" className="es-error">{error}</p>}
       {proposal&&<>
-        <section className="es-court-plan-result" aria-label={booking?"Recommended move":"Recommended bookings"}>
+        {compactReview&&!booking?<section className="manshi-board-preview" aria-label="Recommended bookings">
+          <div><h3>{proposal.preview.changes.length} bookings · {displayDate(day)}</h3>
+          <p>{proposal.remaining>0?proposal.remaining+" matches still need a court. Try another day or adjust the venue hours.":"Every waiting match fits. Existing bookings stay in place."}</p></div>
+          <ul>{proposal.preview.changes.map(change=><li key={change.id}>
+            <span><strong>{change.title}</strong><small>{change.divisionName}</small></span>
+            <span><strong>{change.after.time}</strong><small>{change.after.court}</small></span>
+          </li>)}</ul>
+        </section>:<section className="es-court-plan-result" aria-label={booking?"Recommended move":"Recommended bookings"}>
           <h3>{booking?"Recommended move":proposal.preview.changes.length+" recommended bookings"}</h3>
           {!booking&&<p>Places waiting matches while keeping existing bookings.</p>}
           {proposal.preview.changes.map(change=><div key={change.id} className="es-fields">
@@ -64,12 +71,12 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
           </div>)}
           <p>Checked against venue hours, match order, player rest and other court bookings.</p>
           {proposal.remaining>0&&<p>{proposal.remaining} matches still need a court. You can review them after applying these bookings.</p>}
-        </section>
-        <p>{legacyVisibility?"Confirming saves the bookings on the event’s schedule.":publicFixtures?"Confirming updates the public fixtures.":"Confirming saves the bookings in Event Studio. Publish detailed fixtures when they’re ready to share."}</p>
+        </section>}
+        {(!compactReview||booking)&&<p>{legacyVisibility?"Confirming saves the bookings on the event’s schedule.":publicFixtures?"Confirming updates the public fixtures.":"Confirming saves the bookings in Event Studio. Publish detailed fixtures when they’re ready to share."}</p>}
       </>}
       <div className="es-reg-actions es-court-plan-actions">
         {proposal&&<button type="button" className="es-primary" disabled={saving} onClick={()=>void confirm()}>
-          {saving?"Saving…":booking?.time?"Confirm move":booking?"Assign court":"Confirm schedule"}
+          {saving?"Saving…":booking?.time?"Confirm move":booking?"Assign court":compactReview?"Save "+proposal.preview.changes.length+(proposal.preview.changes.length===1?" booking":" bookings"):"Confirm schedule"}
         </button>}
         {booking&&<button type="button" className="es-secondary" disabled={saving} onClick={manual}>Other times</button>}
       </div>

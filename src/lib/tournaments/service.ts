@@ -1,4 +1,4 @@
-import { defaultGameSettings, liveStartingScores, pairKind, usesStartingScoreRules } from "../events/starting-score.ts";
+import { defaultGameSettings, gameRuleLabel, liveStartingScores, pairKind, usesStartingScoreRules } from "../events/starting-score.ts";
 import { approvedHostEvent } from "../events/host-onboarding.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { changeRallyLog } from "./rally-command.ts";
@@ -19,6 +19,7 @@ import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, s
 import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { isStandaloneFormat, parseMatchFormats, parseScoreFormat } from "../events/competition.ts";
 import { knockoutMatches, checkLiveKnockout, groupScoresLocked, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, reviseLiveGroups, startLivePools } from "./live-pools.ts";
+import { poolLabel } from "../rehearsal/pool-draw.ts";
 import { readGroupEdit, sameGroups } from "./group-edits.ts";
 import { parseLeagueScoring } from "./league.ts";
 import { readCourtProposal, validateCourtProposal } from "./court-proposal.ts";
@@ -36,7 +37,7 @@ import { nextPlayerMatch, type PlayerMatch } from "./player-match.ts";
 import { liveDeskFormats } from "./live-availability.ts";
 import { externalRosterEnabled, registeredEntrant, singlesRunEnabled, type EntrantKind } from "./entrant.ts";
 import { createStandaloneKnockout, MAX_KNOCKOUT_ENTRANTS, MIN_KNOCKOUT_ENTRANTS } from "./standalone-knockout.ts";
-import { canUpdateMatchRules, fixtureScoringRules, fixtureUsesScoringRules, matchBestOf, assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, matchInPlay, officialFlagLabel, officialFlags, type OfficialFlag, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
+import { canUpdateMatchRules, fixtureScoringRules, fixtureUsesScoringRules, matchBestOf, seriesLabel, knockoutRuleKey, knockoutRuleLabels, assignCourts, circleDraw, emptyRun, lockedKnockout, MAX_PAIRS, MIN_PAIRS, matchInPlay, officialFlagLabel, officialFlags, type OfficialFlag, parseOutcome, publicRun, type Outcome, type PublicPool, type PublicRun, type RunState } from "./round-robin.ts";
 
 const poolFormat="json_extract(r.division_json,'$.format')='pools'";
 const rosterType=(kind:EntrantKind)=>kind==="singles"?"r.kind='singles'":"r.kind IN ('doubles','mens-doubles','womens-doubles','mixed')";
@@ -112,7 +113,11 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
     const state=states[i];
     return state.matches.map(m=>{
       const resource=resolveCourt(plan,m);
+      const knockoutRound=knockoutRuleKey(state,m);
       return {
+        stageLabel:knockoutRound?knockoutRuleLabels[knockoutRound]:m.bracketPhase??(m.stage==="knockout"?"Round "+m.round:
+          m.pool===undefined?"Round "+m.round:"Pool "+poolLabel(m.pool)+" · Round "+m.round),
+        scoringLabel:seriesLabel(matchBestOf(state,m))+" · "+gameRuleLabel(m.gameRules),
         id:String(row.division_id)+":"+m.id,division:String(row.division_id),divisionName:String(row.division_name),
         match:m.id,day:m.date??String(row.event_date),timezone:String(row.time_zone),court:resource?.name??m.court,
         courtId:m.courtId??resource?.id,time:m.time,minutes:courtMinutes(state,m),revision:Number(row.revision),
@@ -157,6 +162,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
           match:slot.id,day:b.date,timezone:String(team.timezone??"UTC"),court:resource?.name??b.court,courtId:resource?.id,
           time:timeText(b.start),minutes:b.minutes??0,revision:Number(team.revision),
           finishedAt:b.finishedAt,startedAt:undefined,estimatedFinishAt:undefined,deskNote:undefined,
+          stageLabel:slotName(slot),scoringLabel:"",
           title:f.state.sides.a.name+" vs "+f.state.sides.b.name+" · "+slotName(slot),ready:true,entries:[],movable:false,
           stream:b.stream,team:{fixture:f.id,match:slot.id,canDelay:b.status==="scheduled"&&f.stage===stage&&!f.state.verified},
           state:b.status==="complete"?"Finished":b.status==="playing"?"In play":"Upcoming",
@@ -168,7 +174,8 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
     courtPlanBasis(account,event,workspace.eventRevision,workspace.revision,rows):undefined;
   const basis=rows.length?current:undefined;
   const publicationBasis=current?courtDigest([current,teamRevision]):undefined;
-  return {matches,basis,publicationBasis,harbourRole,publication:workspace?.book.publication?.stage,courts:plan?.courts??[],windows:plan?.windows??[],days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
+  return {matches,basis,publicationBasis,harbourRole,publication:workspace?.book.publication?.stage,courts:plan?.courts??[],windows:plan?.windows??[],reservations:plan?.bookings.map(({id,date,court,start,minutes})=>({id,date,court,start,minutes}))??[],
+    slotMinutes:plan?.timing?.minutes??20,days:[...new Set([...(plan?.days??[]),...matches.filter(m=>m.time).map(m=>m.day)])].sort()};
 }
 
 /** Organiser-only snapshot. Identity keys stay on the server and are used only for conflict checks. */
@@ -664,7 +671,7 @@ export async function changeEventCourtDelay(account:string,event:string,command:
   const requestedCourt=destination===undefined||sameCourt(destination)?court:otherCourts.find(c=>courtKey(c)===courtKey(destination));
   if(!requestedCourt)return fail(preview===true?422:409,"That alternative court is no longer available. Preview the delay again.");
   function evaluate(offset:number,targetCourt:string){
-    if(current&&(day<current.date||day===current.date&&start+offset<current.minute))
+    if(current&&(day<current.date&&!externalRosterEnabled(event)||day===current.date&&start+offset<current.minute))
       return {issue:"Choose a new start time that’s still ahead."} as const;
     if(current&&current.date===day){
       const playing=all.flatMap(r=>r.state.matches.filter(m=>matchInPlay(m)&&(m.date??r.day)===day&&sameScheduledCourt(plan,{court:targetCourt},m)).map(m=>({r,m})));
