@@ -58,7 +58,24 @@ try {
   await button("Open courts").click();
   await button("Assign courts").click();
   await page.getByRole("status").filter({hasText:"5 matches assigned without court or player clashes."}).waitFor();
-  await page.getByRole("region",{name:"Court timeline"}).getByRole("button",{name:"Running late?",exact:true}).first().waitFor();
+  const courtBoard=page.getByRole("region",{name:"Court timeline"});
+  await courtBoard.getByRole("button",{name:"Running late?",exact:true}).first().waitFor();
+  const courtFilter=courtBoard.getByRole("combobox",{name:"Court",exact:true});
+  await courtFilter.waitFor();
+  assert.equal(await courtFilter.inputValue(),"","Team rehearsal defaults to All courts");
+  const cards=courtBoard.getByRole("article");
+  const courtCardCount=await cards.count();
+  assert.ok(courtCardCount>1,"More than one court must be available in the rehearsal");
+  for(const card of await cards.all()){
+    assert.ok(await card.isVisible(),"Every court must be visible when All courts is selected");
+    await card.locator("[data-court-status]").waitFor();
+  }
+  await courtFilter.selectOption({index:1});
+  assert.equal(await cards.count(),1);
+  assert.ok(await cards.first().isVisible());
+  await courtFilter.selectOption("");
+  assert.equal(await cards.count(),courtCardCount);
+  for(const card of await cards.all())assert.ok(await card.isVisible());
   await button("Match list").click();
   const match=page.getByRole("listitem",{name:"Men’s Doubles · 35+",exact:true});
   const court=await match.getByText(/^Court /).innerText();
