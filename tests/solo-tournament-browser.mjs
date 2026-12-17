@@ -28,6 +28,45 @@ const submitScore=async(a,b,reason)=>{
  await button(reason?"Save correction":"Save score").click();
  await fields.first().waitFor({state:"detached"});
 };
+
+// Stress the real rendered fixture with long CJK/pinyin and unbroken names.
+// Temporary DOM text is restored; this never changes an entrant, score or schedule.
+async function checkReadableData(root,containerSelector){
+ const names=root.locator(".es-player-label-part > span:last-child");
+ const name=names.first();
+ await name.waitFor();
+ const oldViewport=page.viewportSize();
+ const check=async()=>{
+  const details=await name.evaluate((el,containerSelector)=>{
+   const node=el.firstChild;
+   if(!node||node.nodeType!==Node.TEXT_NODE)throw new Error("Expected a plain player name");
+   const previous=node.nodeValue;
+   try{
+    node.nodeValue="欧阳司徒陈伟 (Ouyang Situ Chen Wei) VeryLongInternationalFamilyNameWithoutSpaces";
+    const cs=getComputedStyle(el),part=el.closest(".es-player-label-part"),container=el.closest(containerSelector);
+    const rect=container?.getBoundingClientRect(),nameRect=el.getBoundingClientRect(),partRect=part?.getBoundingClientRect();
+    return {fontSize:parseFloat(cs.fontSize),weight:parseFloat(cs.fontWeight),whiteSpace:cs.whiteSpace,
+      wrapping:cs.overflowWrap,visible:!!rect&&rect.width>0&&rect.left>=-1&&rect.right<=innerWidth+1,
+      contained:!!partRect&&nameRect.right<=partRect.right+1&&el.scrollWidth<=el.clientWidth+1,
+      noPageOverflow:document.documentElement.scrollWidth<=innerWidth+1,
+      scrollable:container&&getComputedStyle(container).overflowX==="auto"};
+   }finally{node.nodeValue=previous;}
+  },containerSelector);
+  assert.ok(details.fontSize>=14&&details.fontSize<=16,"Operational player text: "+JSON.stringify(details));
+  assert.ok(details.weight<=600,"Player labels must not inherit display heading weight");
+  assert.equal(details.whiteSpace,"normal");
+  assert.equal(details.wrapping,"anywhere");
+  assert.ok(details.visible&&details.contained&&details.noPageOverflow,"Long player label overflows: "+JSON.stringify(details));
+  if(containerSelector===".es-pool-table-scroll")assert.ok(details.scrollable,"Wide table must have a local scroll surface");
+ };
+ try{
+  await check();
+  if(oldViewport.width<=640&&oldViewport.width>320){
+   await page.setViewportSize({...oldViewport,width:320});
+   await check();
+  }
+ }finally{await page.setViewportSize(oldViewport);}
+}
 try{
  await role("Captain","Taylor Captain");
  await page.goto(solo); const entryURL=await page.getByRole("link",{name:"free doubles entry"}).getAttribute("href");
@@ -115,6 +154,7 @@ try{
  await button("Pools").click();
  await button("Simulate remaining pool matches").click();
  await pools.getByText("Advances",{exact:true}).first().waitFor();
+ await checkReadableData(pools,".es-pool-table-scroll");
  await view("Courts","courts");
  await page.getByRole("region",{name:"Schedule preview",exact:true}).waitFor();
  await view("Draw","draw");
@@ -195,6 +235,7 @@ try{
  }
  const firstDelay=timeline.getByRole("button",{name:"Running late?",exact:true}).first();
  await firstDelay.waitFor();
+ await checkReadableData(timeline,".es-timeline-match");
  const initialTimes=await timeline.locator(".es-timeline-match").evaluateAll(items=>items.map(el=>el.getAttribute("data-time")));
  await firstDelay.click();
  const delayPanel=page.getByRole("dialog",{name:"Running late?",exact:true});
