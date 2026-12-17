@@ -55,8 +55,15 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
   await sign("0".repeat(64),409);
   await cmd("publish-results",{},organiser,422);
   await cmd("publish-results",{confirmed:true});
+  const championPodium=markup=>markup.match(/<article class="wp-podium-position" data-place="1">.*?<\/article>/s)?.[0];
+  const verifyChampion=(markup,champion)=>{
+    const podium=championPodium(markup);
+    assert.ok(podium,"The team category champion podium must be present");
+    assert.match(podium,/Team champion/);
+    assert.ok(podium.includes("<li>"+champion+"</li>"),"The exact champion team must appear in first place");
+  };
   const teamPublic=await request(results(teamDivision));
-  assert.match(teamPublic.data,new RegExp("Team champion</h2><p><strong>"+publishedChampion));
+  verifyChampion(teamPublic.data,publishedChampion);
   assert.ok((await request("/events/"+event.slug)).data.includes(results(teamDivision)));
   assert.ok(!teamPublic.data.includes("Taylor Testreserve"));
   const firstTeam=(await teamExport("json")).data;
@@ -84,11 +91,11 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
   await cmd("publish-results",{confirmed:true},organiser,409);
   await sign(staleBasis,409);
   await receipt(1,{status:409});
-  assert.match((await request(results(teamDivision))).data,new RegExp("Team champion</h2><p><strong>"+publishedChampion));
+  verifyChampion((await request(results(teamDivision))).data,publishedChampion);
   assert.deepEqual((await teamExport("json")).data.verifiedResults,firstTeam.verifiedResults);
   await cmd("verify",{fixture:final.id});
   await cmd("publish-results",{confirmed:true});
-  assert.match((await request(results(teamDivision))).data,new RegExp("Team champion</h2><p><strong>"+newChampion));
+  verifyChampion((await request(results(teamDivision))).data,newChampion);
   const correctedTeam=(await teamExport("json")).data;
   assert.equal(correctedTeam.publications.at(-1).replaces,firstTeam.verifiedResults.revision);
   assert.equal(correctedTeam.corrections.at(-1).reason,"Corrected signed final scorecard");
