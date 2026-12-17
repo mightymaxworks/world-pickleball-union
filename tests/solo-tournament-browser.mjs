@@ -302,7 +302,7 @@ try{
  await page.getByText("Court times saved. The match list is up to date.",{exact:true}).waitFor();
  await view("Overview","home");
  await scoreNext(5);
- await button("Review results").click();
+ await button("Open Results").click();
  await page.getByRole("checkbox",{name:/checked the match outcomes/}).check();
  await button("Publish verified results").click();
  await page.getByRole("link",{name:"View public results"}).waitFor();
