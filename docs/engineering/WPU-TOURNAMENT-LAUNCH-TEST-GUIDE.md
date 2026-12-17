@@ -85,6 +85,10 @@ The [Court board navigation mockup](../design/WPU-Court-Board-Navigation.html) i
 3. Verify four quarterfinals, two semifinals and a final are reserved for the first division. Enter its pool results and lock the knockout draw. Compare the booking IDs, dates, courts and times with the reservations. Score one quarterfinal and verify the feeder fills its semifinal without changing the slot. Try delaying a feeder past its dependent round and verify that the review flags the order conflict.
 4. On a four-pool team fixture, use **Swap team qualifiers**, check the proposed tie changes, then save. Verify that the same move is blocked once affected ties have lineup setup, court bookings or a started match. Existing booked team lines participate in shared-court conflict checks. Whole-event recommendations create singles and doubles bookings. Team lines continue to use team fixture scheduling.
 
+### Remove an unused published division
+
+On a disposable published event with two divisions, remove the unregistered division from the saved draft. In **Event day → Results → Event closeout**, verify that its row says **Removed from draft · Still published**. Open **Review programme changes** and publish the draft. Confirm the row disappears and the retained division remains public. Existing registration safeguards continue to apply.
+
 ### Manshi Cup
 
 From the published Manshi Cup Overview in [Event Studio](https://worldpickleball.world/event-studio?event=6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7&step=live), choose **Open court board**. The court board is visible immediately. Use the court selector on a phone. Open **More → Venue setup** when venue hours need editing.

@@ -26,7 +26,8 @@ function action(d:CloseoutDivision):{label:string;view?:LiveView}{
   }
 }
 
-export default function EventCloseoutPanel({event,refreshKey,timezone,canOpen,openDivision}:{event:string;refreshKey:string;timezone:string;
+export default function EventCloseoutPanel({event,refreshKey,timezone,draftDivisionIds,reviewProgramme,canOpen,openDivision}:{event:string;refreshKey:string;timezone:string;
+  draftDivisionIds:readonly string[];reviewProgramme?:()=>void;
   canOpen:(division:string)=>boolean;openDivision:(division:string,view:LiveView)=>void}){
   const [data,setData]=useState<EventCloseout>();
   const [refresh,setRefresh]=useState(0);
@@ -56,6 +57,7 @@ export default function EventCloseoutPanel({event,refreshKey,timezone,canOpen,op
     }catch{setConfirmed(undefined);setReviewing(undefined);setError("Couldn’t confirm sign-off. Check the latest status before trying again.");setRefresh(n=>n+1);}
     finally{lock.current=false;setBusy(false);}
   }
+  const removedFromDraft=data?.divisions.filter(division=>!draftDivisionIds.includes(division.id))??[];
   return <section className="es-run-card es-event-closeout" aria-label="Event closeout">
     <div className="es-run-section-head"><div><h2>Event closeout</h2><p>This signs off the published results for the whole event. It doesn’t publish scores or award ranking points.</p></div>
       <button className="es-secondary" type="button" disabled={busy} onClick={()=>{setError("");setConfirmed(undefined);setReviewing(undefined);setRefresh(n=>n+1);}}>Refresh status</button></div>
@@ -66,8 +68,13 @@ export default function EventCloseoutPanel({event,refreshKey,timezone,canOpen,op
       {data.status==="needs-review"&&<p>The published programme or results changed after sign-off. Review the current verified divisions and sign off again once they’re all ready.</p>}
       {data.eventBlock==="empty"&&<p>No competition divisions have been published for this event.</p>}
       {data.eventBlock==="unpublished"&&<p>Publish the event programme before signing off results.</p>}
+      {!!removedFromDraft.length&&<div className="es-fields" aria-label="Division removals pending publication">
+        <p>Closeout follows the published programme. Review and publish your programme changes to apply eligible division removals.</p>
+        {reviewProgramme&&<button className="es-secondary" type="button" disabled={busy} onClick={reviewProgramme}>Review programme changes</button>}
+      </div>}
       {!!data.divisions.length&&<ul className="es-event-closeout-divisions">{data.divisions.map(d=>{
-        const next=action(d),view=next.view;
+        const removed=removedFromDraft.some(division=>division.id===d.id);
+        const next=removed?{label:"Removed from draft · Still published",view:undefined}:action(d),view=next.view;
         return <li key={d.id}><div><strong>{d.name}</strong><span>{next.label}</span></div>
           {view&&(d.teamPilot||canOpen(d.id))&&<button className="es-secondary" type="button" aria-label={"Open "+d.name+" "+(view==="knockout"?"draw":view)} onClick={()=>openDivision(d.id,view)}>Open {view==="knockout"?"draw":view}</button>}
         </li>;
