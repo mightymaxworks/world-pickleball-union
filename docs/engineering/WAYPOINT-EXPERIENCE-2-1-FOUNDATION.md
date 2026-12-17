@@ -8,9 +8,9 @@ The current WPU main baseline is `8d582910916abe5e9d392c673c855d53806326e5`. Int
 
 ## Design contract
 
-- Host palette: existing WPU navy (#0B2A66), lime (#C6FF3D), blue (#2B6FFF), light neutral surfaces. The shared CSS exposes overrideable `--waypoint-ink`, `--waypoint-action`, `--waypoint-focus` and `--waypoint-on-dark`; keep the existing instance brand adapter. Other hosts can override these without copying tournament code. Validate their contrast and branding before rollout.
+- Host palette: existing WPU navy (#0B2A66), lime (#C6FF3D), blue (#2B6FFF), light neutral surfaces. The shared CSS exposes overrideable `--waypoint-ink`, `--waypoint-action`, `--waypoint-focus` `--waypoint-active` and `--waypoint-on-dark`; keep the existing instance brand adapter. Other hosts can override these without copying tournament code. Validate their contrast and branding before rollout.
 - Scope: connected Event Studio only under `data-waypoint-experience="2.1"`. The approved current Your events overview (multi-division banner, Singles, Doubles, Teams, Clinic, Social, Festival, existing photography, saved events and mobile layout) is explicitly retained; no foundation styling applies in the lobby. Existing detailed screens and controls still use their business semantics. Practice/live and warning/success colors must not be repurposed as branding.
-- Desktop retains the existing progress navigation and all actions; a contrasting active step and focus treatment show location.
+- Desktop retains the existing progress navigation and all actions; the established #1D3D75 active surface, white text and lime underline remain unchanged. The first integration run (50004293658) detected a palette regression; preserve the existing visual assertion and retry.
 - Phone retains the native View selector and division selector, with a 44px minimum one-tap Court board shortcut when not on that view and not blocked by setup. The shortcut goes through the existing guarded onView callback, never saves data, and disappears in the active court view. It is not a duplicate desktop action.
 - Player photos and initials remain in all existing player labels; no new player data or synthetic identities are added to production.
 
