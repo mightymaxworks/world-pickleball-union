@@ -1,5 +1,6 @@
 "use client";
 
+import VenuePicker from "./venue-picker";
 import { useEffect, useRef, useState } from "react";
 import { communityTypes, type CommunityKind, type CommunitySetup } from "@/lib/events/community-event";
 import { displayDate, emptyDraft, MAX_ACTIVITIES, publishIssues, publicProgramme, type Activity, type EventDraft, type EventRecord } from "@/lib/events/model";
@@ -143,7 +144,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
       <h2>Event details</h2>
       <label>Event name<input required maxLength={100} value={draft.title} onChange={event=>field("title",event.target.value)}/></label>
       <label>Event date<input type="date" required value={draft.date} onChange={event=>field("date",event.target.value)}/></label>
-      <label>Venue<input required maxLength={160} value={draft.venue} onChange={event=>field("venue",event.target.value)}/></label>
+      <VenuePicker draft={draft} change={field} organisation={organisation} required community/>
       <label>Venue time zone<input required maxLength={100} value={draft.timezone} onChange={event=>field("timezone",event.target.value)}/></label>
       <label>About the event<textarea maxLength={700} value={draft.description} onChange={event=>field("description",event.target.value)}/></label>
       <label>{kind==="clinic"?"Coach and skill level":kind==="social"?"Equipment and rotation details":"Festival highlights"}<input maxLength={160} value={setup.detail} onChange={event=>settings("detail",event.target.value)}/></label>
