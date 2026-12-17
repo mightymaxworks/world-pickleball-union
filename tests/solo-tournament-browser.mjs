@@ -139,7 +139,21 @@ try{
  await page.getByRole("heading",{name:"All pools",exact:true}).waitFor();
  await page.getByRole("navigation",{name:"Draw stage"}).getByRole("button",{name:"Pools",exact:true}).getAttribute("aria-pressed").then(active=>assert.equal(active,"true"));
  await view("Overview","home");
- await page.getByRole("button",{name:"Open courts",exact:true}).click();
+ // The shared mobile shortcut must navigate via the same view state, without modifying the fixture.
+ const shortcut=page.getByRole("button",{name:"Go to court board",exact:true});
+ if(width<=640){
+   await shortcut.waitFor();
+   const target=await shortcut.boundingBox();
+   assert.ok(target && target.width>=44 && target.height>=44,"Court board shortcut has a 44px minimum touch target");
+   await shortcut.click();
+   await shortcut.waitFor({state:"hidden"});
+   assert.equal(await page.getByLabel("View",{exact:true}).inputValue(),"courts");
+   await view("Overview","home");
+ }else{
+   assert.equal(await shortcut.count(),0,"No duplicate visible desktop court board control");
+ }
+ assert.equal(await page.locator("[data-waypoint-experience]").getAttribute("data-waypoint-experience"),"2.1");
+ await page.getByRole("button",{name:"Open Courts",exact:true}).click();
  await page.getByText("Assign courts",{exact:true}).first().click();
  await button("Preview court assignments").click();
  await page.getByRole("region",{name:"Schedule preview",exact:true}).waitFor();
