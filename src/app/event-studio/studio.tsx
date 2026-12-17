@@ -99,7 +99,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [schedulePreview,setSchedulePreview]=useState<{plan:string;version:number;initial?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean}}>();
   const [editingDrawFormat,setEditingDrawFormat]=useState<string>();
   const [teamRefresh,setTeamRefresh]=useState(0);
-  const [courtTeamMatch,setCourtTeamMatch]=useState<{fixture:string;line:string}>();
+  const [courtTeamMatch,setCourtTeamMatch]=useState<{division:string;fixture:string;line:string}>();
   const [liveDivisions,setLiveDivisions]=useState<WorkspaceDivision[]>();
   const [practiceStarted,setPracticeStarted]=useState(false);
   const [practiceDay,setPracticeDay]=useState<number|null>(null);
@@ -192,7 +192,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   },[connected,positionId,view,mode,workspaceView,division,liveDivision,current?.id,tournamentTestEvent]);
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function resetWorkspace(){
-    setEntryWorkspace(undefined);setEntryTarget(undefined);setGuideDivision("");setDayShare(false);
+    setEntryWorkspace(undefined);setEntryTarget(undefined);setGuideDivision("");setDayShare(false);setCourtTeamMatch(undefined);
     setTeamRules(undefined);setTeamNames(undefined);setTeamFormat(undefined);setTeamPoolCount(undefined);setTeamScoring(undefined);setTeamRehearsal("never");setMode("prepare");setWorkspaceView("home");setDivision("");setLiveDivision("");setLiveDivisions(undefined);setPracticeStarted(false);
     setScheduleStep("build");setAllLiveCourts(false);setAllPracticeCourts(false);setSchedulePreview(undefined);setEditingDrawFormat(undefined);
     setCourtImpact(undefined);setShowCourtImpact(false);setCourtFocus(false);setPracticeDay(null);setPlanningRefresh(0);setCourtProposal(undefined);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);setNewton(false);setSettings(false);setLiveDrawStages({});setLiveProgress(undefined);setPracticeProgress(undefined);setEntryProgress(undefined);
@@ -204,7 +204,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     setMode(value);setCourtTeamMatch(undefined);setSettings(false);setEditingDrawFormat(undefined);setError("");
   }
   function chooseView(value:View){
-    setWorkspaceView(value);setCourtFocus(false);setSettings(false);setEditingDrawFormat(undefined);setError("");
+    setWorkspaceView(value);setCourtTeamMatch(undefined);setCourtFocus(false);setSettings(false);setEditingDrawFormat(undefined);setError("");
     if(mode==="prepare"&&(value==="groups"||value==="draw"))setPracticeStarted(true);
   }
   function openCourtBoard(){
@@ -807,7 +807,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       mode==="prepare"&&["home","entries","draw"].includes(workspaceView)||
       mode==="live"&&["home","entries","draw","results"].includes(workspaceView)||mode==="rehearse"&&!rehearsalCopyOpen&&!teamPractice):
       mode==="prepare"&&["home","entries","draw"].includes(workspaceView))&&
-      <PrivateTeamSetup key={current.id} event={current.id} divisionName={draft.divisions.find(d=>d.kind==="team")?.name??"Team event"} initialMatch={courtTeamMatch} published={isPublic} allowPublishedSetup={managedPilot&&isCurrent} managedTest={managedPilot} ready={!dirty&&!savingDraft&&!busy}
+      <PrivateTeamSetup key={current.id} event={current.id} divisionName={draft.divisions.find(d=>d.kind==="team")?.name??"Team event"} initialMatch={!integrated?courtTeamMatch:undefined} published={isPublic} allowPublishedSetup={managedPilot&&isCurrent} managedTest={managedPilot} ready={!dirty&&!savingDraft&&!busy}
         view={integrated&&mode==="rehearse"?"rehearse":mode==="live"&&workspaceView==="home"?"liveOverview":workspaceView==="entries"?"players":workspaceView==="draw"?"draw":workspaceView==="results"?"results":"overview"}
         onSetup={()=>{chooseMode("prepare");chooseView("home");}} onChanged={()=>setTeamRefresh(n=>n+1)}
         onPlayers={()=>chooseView("entries")} onDraw={()=>chooseView("draw")}
@@ -865,7 +865,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current} scheduleJourney={scheduleOpen} guidedAllocation={scheduleWorkspace} redesignedCourtBoard={realSchedule} beforePlay={mode==="prepare"}
       onCheckDraw={()=>{chooseMode("live");chooseView("entries");}} onReviewProgramme={openReview}
       active={connectedRun} overviewInHeader={dayOverview} suppressOverviewPrompt={dayOverview&&(showGuide||readyForChecklist)} overviewScoringLocked={dayOverview&&scoreReady===false} onEditVenue={()=>{if(scheduleWorkspace)openVenueSetup();else{chooseMode("prepare");chooseView("courts");}}} harbourTools={testEvent} integratedCourts={integrated} teamSelected={teamSelected} teamRefresh={teamRefresh} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={integrated?divisionId:liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{if(integrated)setDivision(id);else setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
-      onOpenTeamMatch={(id,fixture,line)=>{setDivision(id);setCourtTeamMatch({fixture,line});chooseView("draw");}}
+      onOpenTeamMatch={(id,fixture,line)=>{if(!integrated){setDivision(id);chooseView("draw");}setCourtTeamMatch({division:id,fixture,line});}}
       onRehearse={snapshot=>{
         setLiveCourtCopy(previous=>({number:(previous?.number??0)+1,snapshot}));
         setLiveCourtProposal(undefined);setCourtProposal(undefined);setCourtImpact(undefined);setShowCourtImpact(false);setNewton(false);
@@ -878,6 +878,13 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         if(scheduleOpen&&mode==="prepare"&&v!=="courts")chooseMode("live");
         chooseView(eventView(v));
       }} courtFocus={courtFocus} onCourtFocus={setCourtFocus} onCourtImpact={reportCourtImpact} onReviewCourtImpact={courtImpact?()=>setShowCourtImpact(true):undefined} onProgress={setLiveProgress}/></fieldset>
+    {courtTeamMatch&&connectedRun&&workspaceView==="courts"&&integrated&&<PrivateTeamSetup
+      key={current.id+":"+courtTeamMatch.fixture+":"+courtTeamMatch.line} event={current.id}
+      divisionName={draft.divisions.find(d=>d.id===courtTeamMatch.division)?.name??"Team event"} initialMatch={courtTeamMatch}
+      published={isPublic} managedTest={managedPilot} ready={!dirty&&!savingDraft&&!busy} view="liveOverview"
+      onCourtClose={()=>setCourtTeamMatch(undefined)} onChanged={()=>setTeamRefresh(n=>n+1)}
+      onPlayers={()=>{setDivision(courtTeamMatch.division);chooseView("entries");}} onDraw={()=>{setDivision(courtTeamMatch.division);chooseView("draw");}}
+      onRehearse={()=>{}}/>}
     {liveCourtCopy&&<LiveCourtRehearsal key={liveCourtCopy.number} snapshot={liveCourtCopy.snapshot}
       visible={view==="edit"&&!settings&&rehearsalCopyOpen} board={workspaceView==="courts"} openBoard={()=>chooseView("courts")}
       onExit={()=>{setLiveCourtProposal(undefined);if(integrated)setDivision(liveCourtCopy.snapshot.division);else setLiveDivision(liveCourtCopy.snapshot.division);chooseView("courts");chooseMode("live");}}
