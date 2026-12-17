@@ -413,11 +413,13 @@ try{
  const finishView=()=>width>640?nav.locator("[aria-current=page]").innerText():page.getByLabel("View",{exact:true}).inputValue();
  const beforeFinishView=await finishView();
  await page.getByRole("heading",{name:"Review final results",exact:true}).waitFor();
+ await page.getByRole("region",{name:"Provisional podium",exact:true}).waitFor();
  const publish=button("Publish verified results");
  assert.equal(await publish.isEnabled(),false,"Publication needs explicit verification");
  await page.getByRole("checkbox",{name:/checked the match outcomes/}).check();
  await publish.click();
  await page.getByRole("link",{name:"View public results"}).waitFor();
+ await page.getByRole("region",{name:"Final placings",exact:true}).waitFor();
  assert.equal(await finishView(),beforeFinishView,"No trip to Results is required");
  await view("Draw","draw");
  const ladder=page.getByRole("region",{name:"Knockout ladder"});
