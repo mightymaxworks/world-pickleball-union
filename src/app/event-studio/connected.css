@@ -468,8 +468,7 @@
 @media(max-width:640px){
   .es-court-timeline-toolbar label{width:100%}
   .es-court-timeline-toolbar select{width:100%}
-  .es-court-summary-card[data-selected="false"]{display:none}
-  .es-court-summary-grid{display:block}
+  .es-court-summary-grid{display:grid;gap:.6rem}
 }
 
 .es-court-drill-intro{margin-bottom:.85rem}
@@ -1080,3 +1079,23 @@
 .manshi-board-booking>.es-secondary{flex:none;min-height:44px}
 .manshi-board-booking .manshi-board-match[draggable=true]{cursor:grab}
 .manshi-board-booking>small{flex:none;color:var(--es-quiet,#436254)}
+
+/* Draw editor: WPU identity and stable, labelled pool-entry slots. */
+.es .es-pool-board-top{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.es .es-pool-board-top h2{margin:0}
+.es .es-pool-board-top p,.es .es-pool-slot-note{font-size:.875rem;font-weight:500;color:#40536B;margin:0}
+.es .es-group-members .es-pool-card-heading{background:#EDF3FF;border-bottom:1px solid #D7DFED}
+.es .es-group-members .es-pool-card-heading h3{color:#0B2A66}
+.es .es-group-members .es-pool-card-heading p{color:#40536B}
+.es .es-pool-assignment-code{font-size:.75rem;line-height:1.2;font-weight:650;font-variant-numeric:tabular-nums;background:#EDF3FF;border:1px solid #B9C8DE;color:#0B2A66;border-radius:.4rem;padding:.25rem .35rem;min-width:1.85rem;text-align:center;flex:none}
+.es .es-group-members .es-pool-identity{flex:1;flex-wrap:wrap;gap:.35rem}
+.es .es-group-members .es-pool-identity .es-player-label{flex:1;min-width:0}
+.es .es-group-members .es-pool-identity>small{flex-basis:100%;overflow-wrap:anywhere}
+.es .es-group-members .es-group-member{gap:.45rem}
+
+/* Court board status is stated in words; All courts works in every workspace. */
+.es .es-court-identity{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;min-width:0}
+.es .es-court-status{font-size:.75rem;line-height:1.2;font-weight:650;color:#40536B;background:#EDF3FF;border-radius:.4rem;padding:.3rem .45rem}
+.es .es-court-status[data-court-status="In play"]{color:#17543C;background:#DFF2E6}
+.es .es-court-status[data-court-status="Awaiting score"]{color:#74510B;background:#FFF2D2}
+.es .es-court-status[data-court-status="Finished"]{color:#40536B;background:#E8EBEF}
