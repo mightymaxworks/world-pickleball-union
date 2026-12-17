@@ -25,16 +25,21 @@ export function individualPodium(result:PublicRun):PodiumEntry[]{
 }
 // Only call with a verified champion. A runner-up is awarded only to the
 // other finalist of a verified final, never inferred from incomplete pools.
-export function verifiedTeamPlacings(champion:string|undefined,finalTeams?:readonly string[]):PodiumEntry[]{
+export function verifiedTeamPlacings(champion:string|undefined,finalTeams?:readonly string[],bronze?:{teams:readonly string[];winner:string}):PodiumEntry[]{
   if(!champion)return [];
   const entries:PodiumEntry[]=[{place:1,name:champion}];
   if(finalTeams?.length===2&&finalTeams.includes(champion)){
     const runnerUp=finalTeams.find(name=>name!==champion);
     if(runnerUp)entries.push({place:2,name:runnerUp});
   }
+  if(finalTeams?.length===2&&entries.length===2&&bronze?.teams.length===2&&bronze.teams.includes(bronze.winner)&&
+    new Set([...finalTeams,...bronze.teams]).size===4){
+    entries.push({place:3,name:bronze.winner},{place:4,name:bronze.teams.find(name=>name!==bronze.winner)!});
+  }
   return entries;
 }
 export function teamPodium(result:TeamResultEdition):PodiumEntry[]{
-  const final=result.ties.find(tie=>tie.stage==="final"&&tie.teams[tie.winner==="a"?0:1]===result.champion);
-  return verifiedTeamPlacings(result.champion,final?.teams);
+  const final=result.ties.find(tie=>tie.stage==="final"&&!tie.placement&&tie.teams[tie.winner==="a"?0:1]===result.champion);
+  const bronze=result.ties.find(tie=>tie.placement==="third-place");
+  return verifiedTeamPlacings(result.champion,final?.teams,bronze?{teams:bronze.teams,winner:bronze.teams[bronze.winner==="a"?0:1]}:undefined);
 }
