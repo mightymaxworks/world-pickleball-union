@@ -333,8 +333,8 @@ function CourtDetails({court,hours,autoSave,compact,otherNames,onSave,children}:
   return <form onSubmit={e=>{e.preventDefault();commit(name,start,end);}}>
     <label>Court name<input name="court" required value={name} maxLength={40} onChange={e=>setName(e.target.value)}
       onBlur={()=>{if(autoSave)commit(name,start,end);}}/></label>
-    {hours?<><label>From<TimeSelect name="start" required value={start} onChange={next=>{setStart(next);if(autoSave)commit(name,next,end);}}/></label>
-      <label>Until<TimeSelect name="end" midnight required value={end} onChange={next=>{setEnd(next);if(autoSave)commit(name,start,next);}}/></label></>:<span className="es-pill">Closed</span>}
+    {hours?<><label>From<TimeSelect aria-label="From" minuteLabel="Opening minutes" name="start" required value={start} onChange={next=>{setStart(next);if(autoSave)commit(name,next,end);}}/></label>
+      <label>Until<TimeSelect aria-label="Until" minuteLabel="Closing minutes" name="end" midnight required value={end} onChange={next=>{setEnd(next);if(autoSave)commit(name,start,next);}}/></label></>:<span className="es-pill">Closed</span>}
     {!autoSave&&<button type="submit" className="es-secondary">{compact?"Save court details":"Apply"}</button>}
     {issue&&<div className="es-court-issue"><p className="es-error" role="alert">{issue} These edits are not saved.</p><button type="button" className="es-back" onClick={()=>{setName(court.name);setStart(hours?timeText(hours.start):"09:00");setEnd(hours?timeText(hours.end):"17:00");setIssue("");}}>Discard invalid edits</button></div>}
     {children}
