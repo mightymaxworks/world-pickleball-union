@@ -16,6 +16,7 @@ import HostSetup from "./host-setup";
 import { hostDraft,hostOnboardingReady,hostStartAllowed } from "@/lib/events/host-onboarding";
 import "./studio.css";
 import "./connected.css";
+import "./experience-foundation.css";
 
 export const dynamic="force-dynamic";
 export const metadata: Metadata={title:"WPU Event Studio",robots:{index:false,follow:false}};
@@ -48,7 +49,7 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
       <Link className="es-secondary" href="/passport">Go to Player Passport</Link></section>;
   const publicGate=state.status==="signed-out";
   return <>{publicGate?<SiteHeader/>:<StudioBrand/>}
-    <main className="es es-wpu-studio"><div className="es-shell">{content}</div></main>
+    <main className="es es-wpu-studio" data-waypoint-experience="2.1"><div className="es-shell">{content}</div></main>
     {publicGate&&<SiteFooter/>}
   </>;
 }
