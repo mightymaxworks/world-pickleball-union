@@ -84,6 +84,9 @@ try {
     const preview=await editor.getByRole("status").filter({hasText:"Preview"}).innerText();
     assert.deepEqual(preview.split("Preview")[1].match(/\d+/g).sort(),["3","3","3","4"]);
     const pool=(name)=>editor.getByRole("region",{name,exact:true});
+    assert.equal(await pool("Group A").locator(".es-pool-assignment-code").first().textContent(),"A1");
+    assert.equal(await pool("Group B").locator(".es-pool-assignment-code").first().textContent(),"B1");
+    await editor.getByText("Pool slots identify entries for fixtures. Finishing ranks are decided by scores.",{exact:true}).waitFor();
     const firstMove=pool("Group A").getByRole("button",{name:/^Move /}).first();
     const movedEntry=await firstMove.getAttribute("aria-label");
     await firstMove.click();
@@ -105,6 +108,7 @@ try {
     await editor.getByRole("button",{name:"Save draw changes",exact:true}).click();
     await pools.getByRole("heading",{name:"Group D",exact:true}).waitFor();
     assert.equal(await editor.getByLabel("Number of pools").inputValue(),"4");
+    assert.equal(await pool("Group D").locator(".es-pool-assignment-code").first().textContent(),"D1");
     await pool("Group C").getByRole("button",{name:movedEntry,exact:true}).waitFor();
     assert.equal(await editor.getByLabel("Points for a win").inputValue(),"4");
     await gotoView("courts","Courts");
