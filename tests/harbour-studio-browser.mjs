@@ -53,10 +53,76 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     await review.getByRole("button",{name:"Preview delay",exact:true}).click();
     await review.getByText("Nothing has changed yet.",{exact:false}).waitFor();
     await review.getByRole("button",{name:"Close",exact:true}).click();
+    const beforeCourt=await court.inputValue();
+    await teamRow.getByRole("button",{name:"Open match",exact:true}).click();
+    const matchPanel=page.getByRole("dialog",{name:"Team match",exact:true});
+    const matchDesk=matchPanel.getByRole("region",{name:"Private team tournament desk"});
+    await matchDesk.getByRole("heading",{name:teams.join(" vs "),exact:true}).waitFor();
+    assert.equal(await matchDesk.getByRole("button",{name:"Start match",exact:true}).count(),1,"Court panel focuses the selected line");
+    await matchDesk.getByRole("button",{name:"Show all matches in this tie",exact:true}).click();
+    assert.ok(await matchDesk.getByRole("button",{name:"Start match",exact:true}).count()>1);
+    await matchDesk.getByRole("button",{name:"Show selected match only",exact:true}).click();
+    assert.equal(await matchDesk.getByRole("button",{name:"Start match",exact:true}).count(),1);
+    assert.ok(await matchPanel.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+    await matchPanel.getByRole("button",{name:"Close",exact:true}).click();
+    await matchPanel.waitFor({state:"detached"});
+    assert.equal(await view.inputValue(),"courts");
+    assert.equal(await court.inputValue(),beforeCourt);
     await teamRow.getByRole("button",{name:"Open division",exact:true}).click();
     await page.getByRole("region",{name:"Private team tournament desk"}).waitFor();
     assert.equal(await division.inputValue(),team.id);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
     console.log("Harbour mobile: one division selector across Prepare and Live, no false rehearsal label, shared court timeline and a team delay preview.");
+  }finally{await browser.close();}
+}
+
+// This runs in the synthetic Harbour closeout only, after confirmed recovery.
+// The organiser starts and scores an actual line without navigating away from
+// the court board; server-side checks still run with the same revision guards.
+export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams,beforeScore,width=1440}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width,height:900}});
+    page.setDefaultTimeout(18000);
+    const split=cookie.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio?event="+event);
+    await page.getByRole("button",{name:"Event day",exact:true}).click();
+    const nav=page.getByRole("navigation",{name:"Tournament progress"});
+    if(width<640)await page.getByLabel("View",{exact:true}).selectOption("courts");
+    else await nav.getByRole("button",{name:/^(Courts|Court board|Schedule)/}).click();
+    const board=page.getByRole("region",{name:"All division courts",exact:true});
+    const full=page.getByRole("button",{name:"View full court board",exact:true});
+    if(await full.count()&&await full.isVisible())await full.click();
+    await board.waitFor();
+    const court=board.getByRole("combobox",{name:"Court",exact:true});
+    const courtValue="Court "+first.court;
+    await court.selectOption(courtValue);
+    const lane=board.getByRole("article",{name:courtValue,exact:true});
+    const time=Math.floor(first.start/60).toString().padStart(2,"0")+":"+String(first.start%60).padStart(2,"0");
+    const row=lane.locator('li.es-timeline-match[data-time="'+time+'"]').filter({has:page.getByText(team.name,{exact:true})});
+    await row.waitFor({state:"attached"});
+    if(!await row.isVisible())await lane.locator("details").filter({has:row}).locator("summary").click();
+    await row.getByRole("button",{name:"Open match",exact:true}).click();
+    const panel=page.getByRole("dialog",{name:"Team match",exact:true});
+    const desk=panel.getByRole("region",{name:"Private team tournament desk"});
+    await desk.getByRole("heading",{name:teams.join(" vs "),exact:true}).waitFor();
+    await desk.getByRole("button",{name:"Start match",exact:true}).click();
+    await panel.getByRole("status").filter({hasText:"Match started."}).waitFor();
+    await beforeScore();
+    await desk.getByRole("button",{name:"Enter score",exact:true}).click();
+    const inputs=desk.getByRole("group",{name:"Game 1",exact:true}).getByRole("spinbutton");
+    await inputs.nth(0).fill("11");
+    await inputs.nth(1).fill("8");
+    await desk.getByRole("button",{name:"Save score",exact:true}).click();
+    await panel.getByRole("status").filter({hasText:"Score saved."}).waitFor();
+    await desk.getByText(/won/, {exact:false}).first().waitFor();
+    await panel.getByRole("button",{name:"Close",exact:true}).click();
+    await panel.waitFor({state:"detached"});
+    await board.waitFor();
+    assert.equal(await court.inputValue(),courtValue);
+    await lane.locator('li.es-timeline-match[data-time="'+time+'"][data-state="Finished"]').filter({has:page.getByText(team.name,{exact:true})}).waitFor({state:"attached"});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+    console.log("Team match started and scored from the shared court board at "+width+"px; board retained court filter and refreshed the finished match.");
   }finally{await browser.close();}
 }
