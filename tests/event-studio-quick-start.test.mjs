@@ -32,6 +32,7 @@ test("beginner flow requests only a private draft, then shows the event overview
   useRef(input){const i=cursor++;if(!(i in hooks))hooks[i]={current:input};return hooks[i];},
   useMemo(make){return make();},useEffect(){},useEffectEvent(fn){return fn;},
  };
+ const VenuePicker=()=>null;
  const posts=[];
  const exports={};
  const org={id:"wpu",name:"World Pickleball Union"};
@@ -51,6 +52,7 @@ test("beginner flow requests only a private draft, then shows the event overview
    if(id==="@/lib/events/workspace.ts")return workspace;
    if(id==="@/lib/events/sanction")return sanction;
    if(id==="@/lib/events/competition")return competition;
+   if(id==="./venue-picker")return {default:VenuePicker};
    if(id==="next/dynamic")return {default:()=>()=>null};
    if(id==="next/link"||id.startsWith("."))return {default:()=>null,WorkspaceStatus:()=>null,WorkspaceNext:()=>null};
    return require(id);
@@ -64,7 +66,10 @@ test("beginner flow requests only a private draft, then shows the event overview
  const input=(match,value)=>element(tree,n=>n.type==="input"&&match(n.props)).props.onChange({target:{value}});
  input(x=>x.placeholder==="e.g. Saturday Club Open","Club Test");
  input(x=>x.type==="date","2026-12-12");
- input(x=>x.placeholder==="Court or venue name","Court Hall");
+ const picker=element(tree,n=>n.type===VenuePicker);
+ assert.equal(picker.props.organisation,"wpu");
+ assert.equal(picker.props.required,true);
+ picker.props.change("venue","Court Hall");
  tree=render();
  element(tree,n=>n.type==="form").props.onSubmit({preventDefault(){}});
  await new Promise(resolve=>setImmediate(resolve));
@@ -72,6 +77,8 @@ test("beginner flow requests only a private draft, then shows the event overview
  assert.equal(posts[0].url,"/api/event-studio");
  assert.equal(posts[0].body.action,"create");
  assert.equal(posts[0].body.draft.title,"Club Test");
+ assert.equal(posts[0].body.draft.venue,"Court Hall");
+ assert.equal(posts[0].body.draft.venueId,undefined);
  assert.equal(posts[0].body.draft.divisions[0].kind,"doubles");
  assert.equal(posts[0].body.draft.divisions[0].format,"round-robin");
  assert.ok(flatten(render()).some(x=>x.type==="h1"&&x.props.children==="Club Test"));
