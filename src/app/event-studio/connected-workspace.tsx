@@ -66,6 +66,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
           onChange={e=>onDivision(e.target.value)}>{divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>:
           divisions.length===1&&<span className="es-connected-single">{divisions[0].name}</span>}
       </div>}
+      {shownView!=="courts"&&!rehearsalNeedsSetup&&!venueSetupOpen&&<button className="wp-court-shortcut" type="button" aria-label="Go to court board" disabled={busy} onClick={()=>onView("courts")}>Court board</button>}
       {(!guidedJourney||mode==="rehearse")&&!eventDay&&<span className="es-connected-state">{mode==="rehearse"?"Practice only":mode==="live"?"Real event":visibility}</span>}
     </div>
     <div className="es-connected-body">
