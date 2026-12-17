@@ -777,7 +777,11 @@ export default function RunTournament({event,active=true,division,view,onView,on
   const sharedTimeline=(scheduleJourney||integratedCourts||managedShared)&&view==="courts";
   const [fromCourt,setFromCourt]=useState<{division:string;match:string;direct:boolean}>();
   const [boardRefresh,setBoardRefresh]=useState(0);
-  useEffect(()=>{if(!active||view!=="courts")setFromCourt(previous=>previous?.direct?undefined:previous);},[active,view]);
+  const [lastLocation,setLastLocation]=useState({active,view});
+  if(lastLocation.active!==active||lastLocation.view!==view){
+    setLastLocation({active,view});
+    if((!active||view!=="courts")&&fromCourt?.direct)setFromCourt(undefined);
+  }
   const [divisions,setDivisions]=useState<Choice[]>();
   const [ownSelected,setSelected]=useState("");
   const courtPanelOpen=active&&view==="courts"&&!beforePlay&&fromCourt?.direct===true;
