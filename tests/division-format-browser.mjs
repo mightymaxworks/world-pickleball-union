@@ -49,6 +49,14 @@ try {
     assert.equal((await saved).status(),200);
     await singlesCard.getByRole("status").filter({hasText:"Saved to draft"}).waitFor();
     const rules=singlesCard.getByRole("region",{name:"Division rules"});
+    const placement=rules.getByRole("group",{name:"Medal and placement matches"});
+    const bronze=placement.getByRole("checkbox",{name:"Play for third place",exact:true});
+    assert.equal(await bronze.isChecked(),false,"No retroactive default change");
+    const savedPlacement=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/event-studio"&&r.request().postDataJSON().action==="save");
+    await bronze.check();
+    assert.equal((await savedPlacement).status(),200);
+    await singlesCard.getByRole("status").filter({hasText:"Saved to draft"}).waitFor();
+    await placement.getByText("Semifinal losers → 3rd and 4th",{exact:true}).waitFor();
     await rules.locator("summary").filter({hasText:"Match scoring"}).click();
     const poolRules=rules.getByRole("group",{name:"Pool matches"});
     const knockoutRules=rules.getByRole("group",{name:"Knockout matches"});
@@ -123,12 +131,14 @@ try {
     assert.equal(persisted.publishedRevision,null);
     assert.deepEqual(persisted.draft.divisions.map(d=>[d.id,d.format]),[[doubles,"pools"],[singles,"pools"]]);
     const savedFormat=persisted.draft.divisions.find(division=>division.id===singles).matchFormats;
+    assert.equal(savedFormat.thirdPlace,true,"Placement preference persists with match scoring rules");
     assert.equal(savedFormat.rules.pool.target,15);
     assert.equal(savedFormat.rules.knockout.target,21);
     assert.equal(savedFormat.knockout,5);
-    assert.deepEqual(writes,[["/api/event-studio","save"],["/api/event-studio","save"]]);
+    assert.deepEqual(writes,[["/api/event-studio","save"],["/api/event-studio","save"],["/api/event-studio","save"]]);
     assert.equal((await context.request.get(base+"/events/"+event.slug)).status(),404);
     console.log(width+"px: draw and settings edit per division without a header selector, hidden scopes stay hidden, rehearsal uses the saved format, and no publication or registration writes occurred.");
     await context.close();
   }
 } finally {await browser.close();}
+

@@ -104,6 +104,7 @@ export function DivisionRuleSummary({division}:{division:Division}){
       <div><dt>Who advances</dt><dd>{division.poolAdvance===1?"Pool winners":"Top two from each pool"}</dd></div>
       <div><dt>Knockout draw</dt><dd>{division.knockoutSeeding==="seeded"?"Seeded + random":division.knockoutSeeding==="crossover"?"Fixed A–D / B–C crossover":"Full random"}</dd></div>
     </>}
+    {(division.format==="pools"||division.format==="single-elimination")&&division.kind!=="team"&&<div><dt>Third-place match</dt><dd>{division.matchFormats?.thirdPlace?"Enabled · 3rd and 4th":"Not enabled"}</dd></div>}
     {stages.map(stage=><div key={stage}><dt>{stage==="pool"?"Pool matches":"Knockout matches"}</dt><dd>{seriesLabel(division.matchFormats?.[stage]??1)} · {gameRuleLabel(division.matchFormats?.rules?.[stage]??{target:division.startingScore?.gameTo??11})}</dd></div>)}
     {(division.format==="pools"||division.format==="round-robin")&&<div><dt>Standings</dt>
       <dd>{scoring?.mode==="league"?`Win ${scoring.win} · loss ${scoring.loss}`:division.format==="pools"?"Pool points":"Match wins"}
@@ -125,11 +126,23 @@ export function DivisionRules({division:d,change,saveScoring,scoringBusy=false}:
       </select></label>
       {d.knockoutSeeding==="crossover"&&<p>Use four pools. A first plays D second, B first plays C second, C first plays B second, and D first plays A second.</p>}
     </div>}
+    {(d.format==="pools"||d.format==="single-elimination")&&d.kind!=="team"&&<fieldset className="es-fields es-rules-stage" disabled={scoringBusy}>
+      <legend>Medal and placement matches</legend>
+      <label className="es-run-toggle"><input type="checkbox" checked={!!d.matchFormats?.thirdPlace} onChange={e=>{
+        const matchFormats:MatchFormats={pool:1,knockout:1,...d.matchFormats,thirdPlace:e.target.checked?true:undefined};
+        if(saveScoring)saveScoring(matchFormats);else change({matchFormats});
+      }}/> Play for third place</label>
+      <div className="es-connected-columns">
+        <div className="es-connected-surface"><strong>Final</strong><p>Semifinal winners → 1st and 2nd</p></div>
+        {d.matchFormats?.thirdPlace&&<div className="es-connected-surface"><strong>Bronze playoff</strong><p>Semifinal losers → 3rd and 4th</p></div>}
+      </div>
+      <p>{d.matchFormats?.thirdPlace?"Plan one additional match if both semifinals are played. Change its scoring in Match scoring below.":"Enable a bronze playoff to determine third and fourth place when both semifinals have a match."}</p>
+    </fieldset>}
     <details className="es-group-editor-section"><summary>Match scoring <small>{stages.map(stage=>
       (stage==="pool"?"Pools":"Knockout")+" · "+seriesLabel(d.matchFormats?.[stage]??1)+" · "+gameRuleLabel(d.matchFormats?.rules?.[stage]??{target:d.startingScore?.gameTo??11})
     ).join(" / ")}</small></summary>
       <MatchFormatSettings key={d.id+":"+d.format+":"+JSON.stringify(d.matchFormats)} current={d.matchFormats}
-        handicapTarget={d.startingScore?.gameTo} allowKnockoutRounds={d.format==="pools"||d.format==="single-elimination"} stages={stages} busy={scoringBusy} onSave={saveScoring??(matchFormats=>change({matchFormats}))}/>
+        handicapTarget={d.startingScore?.gameTo} allowKnockoutRounds={d.format==="pools"||d.format==="single-elimination"} showPlacementOption={false} stages={stages} busy={scoringBusy} onSave={saveScoring??(matchFormats=>change({matchFormats}))}/>
     </details>
     {(d.format==="round-robin"||d.format==="pools")&&<details className="es-group-editor-section"><summary>Pool standings and ties</summary>
       {d.format==="round-robin"&&<label>Rank by<select value={d.leagueScoring?"league":"wins"}
@@ -277,3 +290,4 @@ export default function Competition({
     </section>
   </div>;
 }
+
