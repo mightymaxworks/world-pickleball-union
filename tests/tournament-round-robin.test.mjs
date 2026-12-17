@@ -414,3 +414,59 @@ test("court assignment uses open venue court IDs and saves only the reviewed sch
  assert.equal((await saveSchedule("a1",event.id,2,{plans:[plan]})).status,"ok");
  assert.ok((await get()).state.matches.every(match=>match.courtId==="court-1"&&match.court==="Centre Show Court"));
 });
+
+test("four-pool crossover and manual adjustment validate the same opening bracket",async()=>{
+ const {checkLiveKnockout,canAdjustLiveKnockout,reviewLiveKnockoutAdjustment,poolMatches}=await import("../src/lib/tournaments/live-pools.ts");
+ const {matchReference,poolEntryLabels}=await import("../src/lib/tournaments/match-reference.ts");
+ const groups=[[0,1],[2,3],[4,5],[6,7]];
+ const state={pairs:groups.flat().map(i=>({id:"pair-"+i,label:"Pair "+i})),
+   pools:{groups,advance:2,seed:"board-test"},
+   matches:poolMatches(groups).map(m=>({...m,outcome:{kind:"score",a:11,b:4}}))};
+ const fixed=checkLiveKnockout(state,"crossover");
+ assert.deepEqual(fixed.draw.seats,["0:1","3:2","1:1","2:2","2:1","1:2","3:1","0:2"]);
+ const random=checkLiveKnockout(state).draw;
+ const duplicate=[...random.seats];duplicate[0]=duplicate[1];
+ assert.match(checkLiveKnockout(state,"random",undefined,duplicate).error,/appear once/);
+ const seats=[...random.seats.slice(2,4),...random.seats.slice(0,2),...random.seats.slice(4)];
+ const candidate=checkLiveKnockout(state,"random",undefined,seats).draw;
+ assert.equal(candidate.receipt.manual,true);
+ const locked={...state,pools:{...state.pools,knockout:random}};
+ assert.ok(canAdjustLiveKnockout(locked));
+ assert.deepEqual(reviewLiveKnockoutAdjustment(locked,seats).draw,candidate);
+ assert.equal(canAdjustLiveKnockout({...locked,matches:[...locked.matches,{stage:"knockout",court:"Court 1"}]}),false);
+ assert.equal(poolEntryLabels(groups).get(7),"D2");
+ assert.equal(matchReference("manshi-cup-2026-6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7","abcdef01-0000", "pool-3-1-1"),"MC26-ABCDEF01-D-1-1");
+});
+
+test("an organiser can save and audit an opening swap only before knockout bookings",async t=>{
+  const {db,event,division}=await fixture(t,"pools",13);
+  const {checkLiveKnockout}=await import("../src/lib/tournaments/live-pools.ts");
+  db.prepare("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=?").run(event.id);
+  const get=()=>runWorkspace("a1",event.id,division.id);
+  const act=(action,revision,fields={})=>changeRun("a1",event.id,division.id,{action,revision,...fields});
+  let run=(await act("check-in",0,{ids:(await get()).candidates.map(p=>p.id)})).run;
+  run=(await act("lock",run.revision,{advance:2,poolCount:4})).run;
+  assert.equal(run.state.pools.groups.length,4);
+  run=(await act("schedule",run.revision,{start:"09:00",minutes:12,courts:["Court 1","Court 2","Court 3","Court 4"]})).run;
+  for(const match of run.state.matches){
+    const scored=await act("score",run.revision,{match:match.id,outcome:{kind:"score",a:11,b:4}});
+    assert.ok(scored.ok,scored.error);
+    run=scored.run;
+  }
+  const preview=checkLiveKnockout(run.state).draw.seats;
+  run=(await act("lock-knockout",run.revision,{confirmed:true})).run;
+  const before=run.state.matches.filter(m=>m.stage!=="knockout");
+  const seats=[...preview.slice(2,4),...preview.slice(0,2),...preview.slice(4)];
+  const saved=await act("adjust-knockout",run.revision,{confirmed:true,seats});
+  assert.ok(saved.ok,saved.error);
+  assert.deepEqual(saved.run.state.pools.knockout.seats,seats);
+  assert.deepEqual(saved.run.state.matches.filter(m=>m.stage!=="knockout"),before);
+  const audit=JSON.parse(db.prepare("SELECT detail_json FROM wpu_tournament_run_audit WHERE event_id=? AND revision=?").get(event.id,saved.run.revision).detail_json);
+  assert.equal(audit.kind,"knockout-adjustment");
+  assert.deepEqual(audit.previous,preview);
+  assert.equal((await act("adjust-knockout",run.revision,{confirmed:true,seats:preview})).status,409);
+  const scheduled=await act("schedule",saved.run.revision,{stage:"knockout",start:"12:00",minutes:12,courts:["Court 1","Court 2","Court 3","Court 4"]});
+  assert.ok(scheduled.ok,scheduled.error);
+  const rejected=await act("adjust-knockout",scheduled.run.revision,{confirmed:true,seats:preview});
+  assert.match(rejected.error,/before scheduling or starting knockout matches/);
+});

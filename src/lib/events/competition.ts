@@ -59,7 +59,7 @@ export type Division = {
   leagueScoring?:LeagueScoring;
   matchFormats?:MatchFormats;
   poolAdvance?:1|2;
-  knockoutSeeding?:"seeded"|"random";
+  knockoutSeeding?:"seeded"|"random"|"crossover";
 };
 
 export const MAX_DIVISIONS=64;
@@ -158,7 +158,7 @@ export function parseDivisions(input:unknown,validId:(value:unknown)=>value is s
     if (!object(value) || !hasOnly(value,["id","kind","name","format","capacity","entry","startingScore","minimumAge","leagueScoring","matchFormats","poolAdvance","knockoutSeeding"])) return null;
     const {id,kind,name,format,capacity,poolAdvance,knockoutSeeding}=value;
     if(poolAdvance!==undefined&&(format!=="pools"||kind==="team"||poolAdvance!==1&&poolAdvance!==2))return null;
-    if(knockoutSeeding!==undefined&&(format!=="pools"||kind==="team"||knockoutSeeding!=="seeded"&&knockoutSeeding!=="random"))return null;
+    if(knockoutSeeding!==undefined&&(format!=="pools"||kind==="team"||knockoutSeeding!=="seeded"&&knockoutSeeding!=="random"&&knockoutSeeding!=="crossover"))return null;
     if (!validId(id) || ids.has(id) || !own(kind,divisionKinds) || !own(format,drawFormats)) return null;
     if (typeof name!=="string" || name.length>MAX_DIVISION_NAME || (capacity!==null && !draftNumber(capacity))) return null;
     const entry=parseEntry(value.entry,kind);

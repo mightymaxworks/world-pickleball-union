@@ -96,9 +96,9 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id}));
         await page.getByLabel("View",{exact:true}).selectOption("courts");
         const steps=page.getByRole("navigation",{name:"Schedule steps"});
-        await steps.getByRole("button",{name:"Set up courts",exact:true}).click();
+        await steps.getByRole("button",{name:"Venue setup",exact:true}).click();
         await page.getByRole("heading",{name:"Venue & courts",exact:true}).waitFor();
-        await steps.getByRole("button",{name:"Build the schedule",exact:true}).click();
+        await steps.getByRole("button",{name:"Court board",exact:true}).click();
         await page.getByRole("group",{name:"Tournament stage"}).getByRole("button",{name:"Get ready",pressed:true}).waitFor();
         const next=page.getByRole("region",{name:"Next scheduling job"});
         await next.getByRole("button",{name:"Find a court",exact:true}).press("Enter");
@@ -110,17 +110,33 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         await page.getByRole("region",{name:"Recommended bookings",exact:true}).waitFor();
         await page.getByRole("button",{name:"Confirm schedule",exact:true}).click();
         await page.getByText(/Saved [0-9]+ court bookings/).waitFor();
+        await page.setViewportSize({width:1440,height:900});
+        await page.getByRole("button",{name:"View full court board",exact:true}).click();
+        const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
+        const source=timeline.getByRole("article",{name:"Court 1",exact:true}).locator('[draggable="true"]').first();
+        const destination=timeline.locator('[data-drop-court="court-2"]');
+        const transfer=await page.evaluateHandle(()=>new DataTransfer());
+        await source.dispatchEvent("dragstart",{dataTransfer:transfer});
+        await destination.dispatchEvent("dragover",{dataTransfer:transfer});
+        await destination.dispatchEvent("drop",{dataTransfer:transfer});
+        await transfer.dispose();
+        const moveDialog=page.getByRole("dialog",{name:"Move match",exact:true});
+        try{await moveDialog.getByRole("region",{name:"Recommended move"}).getByText(/Court 2/).waitFor();}
+        catch(error){throw new Error("Managed court drag failed: "+await moveDialog.innerText({timeout:1000}).catch(()=> "No review opened"),{cause:error});}
+        await moveDialog.getByRole("button",{name:"Close",exact:true}).click();
+        await page.setViewportSize({width:320,height:800});
+
         assert.match(await spectator(),/Provisional programme/);
         assert.doesNotMatch(await spectator(),/wpu-match-times/);
         const privatePassport=(await request("/passport/entries",{cookie:players[0].cookie})).data;
         assert.doesNotMatch(privatePassport,/aria-label="Match schedule"/);
-        await steps.getByRole("button",{name:"Publish the schedule",exact:true}).click();
+        await steps.getByRole("button",{name:"Publish schedule",exact:true}).click();
         await page.getByRole("button",{name:"Preview detailed fixtures",exact:true}).click();
         await page.getByRole("region",{name:"Spectator schedule preview"}).waitFor();
         assert.doesNotMatch(await spectator(),/wpu-match-times/);
         await page.getByRole("button",{name:"Publish detailed fixtures",exact:true}).click();
         await page.getByRole("status").filter({hasText:"Detailed fixtures are public."}).waitFor();
-        await steps.getByRole("button",{name:"Build the schedule",exact:true}).click();
+        await steps.getByRole("button",{name:"Court board",exact:true}).click();
         const move=page.getByRole("region",{name:"Match day summary"}).getByRole("button",{name:"Move match",exact:true}).first();
         await move.click();
         const alternatives=page.getByRole("button",{name:"Other times",exact:true});
@@ -217,8 +233,11 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
       await page.getByLabel("View",{exact:true}).selectOption("courts");
       const allDivisions=page.getByRole("button",{name:"All divisions",exact:true});
       if(await allDivisions.count())await allDivisions.click();
-      await page.getByRole("button",{name:"View full court board",exact:true}).click();
-      const court=page.getByRole("article",{name:"Court 1",exact:true});
+      const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
+      const reveal=page.getByRole("button",{name:"View full court board",exact:true});
+      await reveal.or(timeline).first().waitFor();
+      if(!await timeline.isVisible())await reveal.click();
+      const court=timeline.getByRole("article",{name:"Court 1",exact:true});
       await court.getByRole("button",{name:"Running late?",exact:true}).click();
       await page.getByRole("button",{name:"Court unavailable? Move matches",exact:true}).press("Enter");
       await page.getByRole("button",{name:"Find another court",exact:true}).press("Enter");

@@ -1,3 +1,5 @@
+import { scheduleEntryCapacity } from "./schedule-entry-capacity.ts";
+import { matchReference, poolEntryLabels } from "./match-reference.ts";
 import { defaultGameSettings, gameRuleLabel, liveStartingScores, pairKind, usesStartingScoreRules } from "../events/starting-score.ts";
 import { approvedHostEvent } from "../events/host-onboarding.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
@@ -14,11 +16,11 @@ import { isSourceMarker,participantOverlap } from "../scheduling/participant-ove
 import type { DivisionCloseout } from "./closeout.ts";
 import { createHash } from "node:crypto";
 import { readEventCourtMoves, type EventCourtChange } from "./event-court-plan.ts";
-import { timeMinutes, timeText, parseScheduleBook } from "../scheduling/planner.ts";
+import { timeMinutes, timeText, parseScheduleBook, type Plan } from "../scheduling/planner.ts";
 import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
 import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { isStandaloneFormat, parseMatchFormats, parseScoreFormat } from "../events/competition.ts";
-import { knockoutMatches, checkLiveKnockout, groupScoresLocked, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, reviseLiveGroups, startLivePools } from "./live-pools.ts";
+import { knockoutMatches, reservableKnockout, checkLiveKnockout, reviewLiveKnockoutAdjustment, groupScoresLocked, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, reviseLiveGroups, startLivePools } from "./live-pools.ts";
 import { poolLabel } from "../rehearsal/pool-draw.ts";
 import { readGroupEdit, sameGroups } from "./group-edits.ts";
 import { parseLeagueScoring } from "./league.ts";
@@ -85,7 +87,7 @@ const eventCourtEligibility=(includeSingles:boolean,standalone:boolean)=>`(${[
 ].join(" OR ")})`;
 const matchTitle=(state:RunState,a:number,b:number)=>(state.pairs[a]?.label??"Earlier match winner")+" vs "+(state.pairs[b]?.label??"Earlier match winner");
 async function eventCourtRows(account:string,event:string,includeSingles:boolean){
-  return queryD1(`SELECT r.division_id,r.division_name,r.event_date,r.time_zone,x.state_json,x.revision,e.revision AS event_revision
+  return queryD1(`SELECT r.division_id,r.division_name,r.event_date,r.time_zone,x.state_json,x.revision,e.slug,e.revision AS event_revision
     ${fromRegistration} JOIN wpu_tournament_runs x ON x.event_id=r.event_id AND x.division_id=r.division_id
     WHERE r.event_id=? AND e.published_json IS NOT NULL AND ${eventCourtEligibility(includeSingles,isManagedPilotEvent(event))}
     AND ${organiserPredicate("e.organisation_id")} ORDER BY r.event_date,r.division_id`,[event,account]);
@@ -111,12 +113,24 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
   });
   const matches=rows.flatMap((row,i)=>{
     const state=states[i];
+    const labels=poolEntryLabels(state.pools?.groups);
+    const pinned=new Set(plan?.placements.filter(item=>item.pinned).map(item=>item.match)??[]);
+    const reserved=state.matches.some(match=>match.stage==="knockout"&&(match.a<0||match.b<0));
+    const mode=state.knockoutSeeding??"random";
+    const forecast=reserved&&!state.pools?.knockout&&mode!=="seeded"?checkLiveKnockout(state,mode).draw:undefined;
+    const projected=forecast?new Map(knockoutMatches({...state,pools:{...state.pools!,knockout:forecast}}).map(match=>[match.id,match])):undefined;
     return state.matches.map(m=>{
       const resource=resolveCourt(plan,m);
       const knockoutRound=knockoutRuleKey(state,m);
+      const provisional=projected?.get(m.id);
+      const lockReason=m.outcome?"Result recorded":m.finishedAt?"Match finished":m.startedAt?"Match in play":
+        m.officialReport?"Score awaiting verification":pinned.has(m.id)||pinned.has(String(row.division_id)+":"+m.id)?"Booking pinned":
+        m.stage!=="knockout"&&state.pools?.knockout?"Pool play is locked":undefined;
       return {
         stageLabel:knockoutRound?knockoutRuleLabels[knockoutRound]:m.bracketPhase??(m.stage==="knockout"?"Round "+m.round:
           m.pool===undefined?"Round "+m.round:"Pool "+poolLabel(m.pool)+" · Round "+m.round),
+        matchCode:matchReference(String(row.slug),String(row.division_id),m.id),
+        poolMatchup:m.pool===undefined?"":(labels.get(m.a)??"")+" vs "+(labels.get(m.b)??""),
         scoringLabel:seriesLabel(matchBestOf(state,m))+" · "+gameRuleLabel(m.gameRules),
         id:String(row.division_id)+":"+m.id,division:String(row.division_id),divisionName:String(row.division_name),
         match:m.id,day:m.date??String(row.event_date),timezone:String(row.time_zone),court:resource?.name??m.court,
@@ -124,18 +138,19 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
         startedAt:m.startedAt,finishedAt:m.finishedAt,estimatedFinishAt:m.estimatedFinishAt,
         team:undefined as TeamCourtSource|undefined,stream:undefined as {url:string;provider:string}|undefined,
         deskNote:m.officialFlag?officialFlagLabel[m.officialFlag.kind]:m.officialReport?"Score awaiting verification":undefined,
-        title:matchTitle(state,m.a,m.b),ready:m.a>=0&&m.b>=0,
+        title:provisional&&provisional.a>=0&&provisional.b>=0?matchTitle(state,provisional.a,provisional.b)+" · Provisional":m.stage==="knockout"&&(m.a<0||m.b<0)?"Awaiting "+(m.round===1?"pool qualifiers":"feeder results")+" · "+(knockoutRound?knockoutRuleLabels[knockoutRound]:"Round "+m.round):matchTitle(state,m.a,m.b),
+        ready:m.a>=0&&m.b>=0,reservation:m.stage==="knockout"&&(m.a<0||m.b<0),
         entries:[m.a,m.b].flatMap(n=>{
           const entry=state.pairs[n];
           return entry?[{name:entry.label,divisions:[...new Set((identity.get(entry.id)??[]).flatMap(id=>[...divisionsByPlayer.get(id)??[]]))].sort()}]:[];
-        }),movable:!courtMatchLocked(state,m),
+        }),movable:!lockReason,lockReason,
         state:m.outcome?"Finished" as const:m.finishedAt?"Awaiting score" as const:matchInPlay(m)?"In play" as const:"Upcoming" as const,
       };
     });
   });
   let harbourRole=false,teamRevision=0;
   if(includeTeams&&isTeamAcceptanceEvent(event)){
-    const [team]=await queryD1(`SELECT s.revision,s.state_json,json_extract(d.value,'$.id') division_id,
+    const [team]=await queryD1(`SELECT e.slug,s.revision,s.state_json,json_extract(d.value,'$.id') division_id,
       json_extract(d.value,'$.name') division_name,json_extract(e.published_json,'$.programme.timezone') timezone
       FROM wpu_studio_events e JOIN json_each(e.published_json,'$.programme.divisions') d
       JOIN wpu_private_team_editions s ON s.event_id=e.id AND s.revision=(
@@ -157,13 +172,16 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
         const source=slots.get(b.id);
         if(!source)continue;
         const {f,slot}=source, resource=resolveCourt(plan,b);
+        const pool=f.pool;
+        const group=pool?state.tournament?.groups[pool]:undefined;
+        const teamPoolMatchup=group&&pool?[f.state.sides.a,f.state.sides.b].map(side=>pool+(group.findIndex(entry=>entry.name===side.name)+1)).join(" vs "):"";
         matches.push({
           id:"team:"+b.id,division:String(team.division_id),divisionName:String(team.division_name),
           match:slot.id,day:b.date,timezone:String(team.timezone??"UTC"),court:resource?.name??b.court,courtId:resource?.id,
           time:timeText(b.start),minutes:b.minutes??0,revision:Number(team.revision),
           finishedAt:b.finishedAt,startedAt:undefined,estimatedFinishAt:undefined,deskNote:undefined,
-          stageLabel:slotName(slot),scoringLabel:"",
-          title:f.state.sides.a.name+" vs "+f.state.sides.b.name+" · "+slotName(slot),ready:true,entries:[],movable:false,
+          stageLabel:slotName(slot),scoringLabel:"", matchCode:matchReference(String(team.slug),String(team.division_id),b.id),poolMatchup:teamPoolMatchup,reservation:false,
+          title:f.state.sides.a.name+" vs "+f.state.sides.b.name+" · "+slotName(slot),ready:true,entries:[],movable:false,lockReason:"Move from the team fixture",
           stream:b.stream,team:{fixture:f.id,match:slot.id,canDelay:b.status==="scheduled"&&f.stage===stage&&!f.state.verified},
           state:b.status==="complete"?"Finished":b.status==="playing"?"In play":"Upcoming",
         });
@@ -272,7 +290,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
     const publishedRules=row.published_division?JSON.parse(String(row.published_division)):rules;
     if(poolFormatEnabled){
       state.poolAdvance=publishedRules.poolAdvance===1?1:2;
-      state.knockoutSeeding=publishedRules.knockoutSeeding==="seeded"?"seeded":"random";
+      state.knockoutSeeding=publishedRules.knockoutSeeding==="seeded"||publishedRules.knockoutSeeding==="crossover"?publishedRules.knockoutSeeding:"random";
     }
     if(isManagedPilotEvent(event)&&usesStartingScoreRules(rules.startingScore)&&liveStartingScores(rules.startingScore))
       state.startingScore=rules.startingScore;
@@ -359,7 +377,7 @@ export async function divisionCloseout(account:string,event:string,division:stri
   if(!row)return null;
   const audit=JSON.parse(String(row.audit)) as {revision:number;recordedAt:string;action:"correct"|"publish";
     detail:{match?:string;reason?:string;previous?:Outcome;outcome?:Outcome;replaces?:number|null;provisional?:AwardEdition}}[];
-  return {schemaVersion:1,division:String(row.division_name),eventSlug:String(row.slug),eventDate:String(row.event_date),
+  return {schemaVersion:1,divisionId:division,division:String(row.division_name),eventSlug:String(row.slug),eventDate:String(row.event_date),
     timezone:String(row.time_zone),entrantKind,liveRevision:Number(row.revision),verifiedRevision:Number(row.public_revision),
     verifiedResults:JSON.parse(String(row.public_json)) as PublicRun,
     corrections:audit.flatMap(({revision,recordedAt,action,detail})=>action==="correct"&&detail.match&&detail.previous&&detail.outcome?
@@ -452,80 +470,131 @@ export async function updateLiveCourtEstimate(account:string,event:string,comman
 }
 
 /** Recommend checked placements without moving any existing booking in a batch. */
-export async function suggestCourtPlan(account:string,event:string,includeSingles:boolean,date:string,target?:string){
+export async function suggestCourtPlan(account:string,event:string,includeSingles:boolean,date:string,target?:string,wholeEvent=false,destinationCourt?:string){
   const [eligible,live,team]=await Promise.all([
     eventCourtRows(account,event,includeSingles),liveBookingsForTeams(account,event),teamBookingsForLive(event),
   ]);
   const workspace=live.workspace,plan=workspace?.revision?workspace.book.plans[0]:undefined;
-  const windows=plan?.windows.filter(w=>w.date===date).sort((a,b)=>a.start-b.start||a.court.localeCompare(b.court));
+  const windows=plan?.windows.filter(w=>(wholeEvent||w.date===date)&&(!destinationCourt||destinationCourt===w.court)).sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start||a.court.localeCompare(b.court));
   if(!workspace||!plan||!windows?.length||!eligible.length)return fail(422,"Save venue hours and lock a draw before finding courts.");
   const byDivision=new Map(eligible.map(row=>[String(row.division_id),row]));
   if(eligible.some(row=>Number(row.event_revision)!==workspace.eventRevision||
     !live.rows.some(ref=>ref.division_id===row.division_id&&ref.revision===row.revision)))
     return fail(409,"The event changed. Refresh the court board and try again.");
   const runs=live.rows.map(row=>({division:String(row.division_id),name:String(row.division_name),day:String(row.event_date),timezone:String(row.time_zone),state:JSON.parse(String(row.state_json)) as RunState}));
+  if(wholeEvent)for(const run of runs)if(byDivision.has(run.division)){
+    run.state={...run.state,matches:[...run.state.matches,...reservableKnockout(run.state)]};
+  }
   const pinned=new Set(plan.placements.filter(p=>p.pinned).map(p=>p.match));
-  const candidates=runs.filter(run=>byDivision.has(run.division)).flatMap(run=>run.state.matches.flatMap(match=>{
+  const orderedRuns=wholeEvent?[...runs].sort((a,b)=>{
+    const usableHours=(division:string)=>windows.reduce((total,window)=>{
+      const rule=plan.rules.find(item=>item.division===division);
+      if(rule?.days.length&&!rule.days.includes(window.date))return total;
+      return total+Math.max(0,Math.min(window.end,rule?.end??1440)-Math.max(window.start,rule?.start??0));
+    },0);
+    return usableHours(a.division)-usableHours(b.division)||b.state.matches.length-a.state.matches.length;
+  }):runs;
+  const candidates=orderedRuns.filter(run=>byDivision.has(run.division)).flatMap(run=>run.state.matches.flatMap(match=>{
     const id=run.division+":"+match.id;
-    const canMove=!courtMatchLocked(run.state,match)&&!match.finishedAt&&!match.officialReport&&!pinned.has(id)&&!pinned.has(match.id)&&match.a>=0&&match.b>=0;
+    const canMove=!courtMatchLocked(run.state,match)&&!match.finishedAt&&!match.officialReport&&!pinned.has(id)&&!pinned.has(match.id)&&(match.a>=0&&match.b>=0||match.stage==="knockout"&&(wholeEvent||!!target));
     return canMove&&(target?id===target:!match.time&&!match.court)?[{id,run,match}]:[];
   }));
   if(!candidates.length)return fail(422,target?"This match is fixed or still waiting for an earlier result.":"No ready matches are waiting for a court.");
   const basis=courtPlanBasis(account,event,workspace.eventRevision,workspace.revision,eligible);
-  const moves:NonNullable<ReturnType<typeof readEventCourtMoves>>=[];
-  const active=[...live.bookings,...team.bookings].filter(b=>b.date===date&&b.status==="playing");
-  let trials=0;
-  for(const {id,run,match} of candidates){
-    if(moves.length>=MAX_COURT_BATCH||trials>=5000)break;
-    const rule=plan.rules.find(r=>r.division===run.division);
-    if(rule?.days.length&&!rule.days.includes(date))continue;
-    const minutes=courtMinutes(run.state,match)??rule?.minutes??plan.timing?.minutes??20;
-    const clock=venueMinute(new Date().toISOString(),run.timezone);
-    if(clock&&date<clock.date&&!externalRosterEnabled(event))continue;
-    // Keep the proposed start in the future on match day and honour saved division windows.
-    const from=Math.max(rule?.start??0,windows[0].start,clock?.date===date?clock.minute+1:0);
-    const last=Math.min(rule?.end??1440,Math.max(...windows.map(w=>w.end)))-minutes;
-    const peers=runs.filter(p=>p!==run);
-    const otherBookings=peers.flatMap(p=>divisionBookings(p.division,p.day,p.state,live.players,plan));
-    let booked=false;
-    const first=Math.ceil(from/5)*5;
-    const starts=Array.from({length:Math.max(0,Math.floor((last-first)/5)+1)},(_,i)=>first+i*5);
-    const sameDay=!!target&&date===(match.date??run.day);
-    const current=match.time&&sameDay?timeMinutes(match.time):undefined;
-    if(current!==undefined){
-      if(current>=from&&current<=last&&!starts.includes(current))starts.push(current);
-      starts.sort((a,b)=>Math.abs(a-current)-Math.abs(b-current)||b-a);
-    }
-    for(const start of starts){
-      if(booked||trials>=5000)break;
-      for(const window of windows){
-        if(trials>=5000)break;
-        if(start<window.start||start+minutes>window.end)continue;
-        const court=plan.courts.find(c=>c.id===window.court)!;
-        if(start===current&&sameScheduledCourt(plan,match,{courtId:court.id,court:court.name}))continue;
-        const stage=match.stage==="knockout"?"knockout":"play";
-        const time=timeText(start);
-        trials++;
-        // A later knockout round must have all its feeders booked or completed.
-        if(match.stage==="knockout"&&run.state.matches.some(m=>(m.stage!=="knockout"||m.round<match.round)&&!m.outcome&&!m.finishedAt&&(!m.time||!m.court)))break;
-        const checked=checkCourtBatch(run.state,{slots:[{match:match.id,courtId:court.id,court:court.name,date,time}],minutes:{[stage]:minutes}},
-          {division:run.division,day:run.day,plan,peers,players:live.players});
-        if(!checked.ok)continue;
-        const state={...run.state,matches:checked.matches,courtMinutes:checked.durations};
-        const own=divisionBookings(run.division,run.day,state,live.players,plan);
-        const changed=own.filter(c=>c.id===match.id);
-        if(changed.some(c=>active.some(b=>sameScheduledCourt(plan,c,b)||participantOverlap(c.players,b.players))))continue;
-        if(sharedCourtIssue(changed,team.bookings)||moveRecoveryIssue(changed,[...own,...otherBookings,...team.bookings],run.timezone))continue;
-        moves.push({id,courtId:court.id,date,time});
-        run.state=state;booked=true;break;
+  function placeCandidates(ordered:typeof candidates,plan:Plan,windows:Plan["windows"]){
+    const moves:NonNullable<ReturnType<typeof readEventCourtMoves>>=[];
+    const active=[...live.bookings,...team.bookings].filter(b=>b.status==="playing");
+    let trials=0;
+    for(const {id,run,match} of ordered){
+      if(moves.length>=MAX_COURT_BATCH||trials>=5000)break;
+      const rule=plan.rules.find(r=>r.division===run.division);
+      const feeders=match.stage==="knockout"?run.state.matches.filter(m=>(m.stage!=="knockout"||m.round<match.round)&&!m.outcome&&!m.finishedAt):[];
+      if(feeders.some(m=>!m.time||!m.court))continue;
+      const anchoredDay=wholeEvent&&rule&&!rule.split?run.state.matches.find(m=>m.court&&m.time)?.date:undefined;
+      const eligibleDays=[...new Set(windows.map(window=>window.date))].filter(day=>
+        (!rule?.days.length||rule.days.includes(day))&&(!anchoredDay||day===anchoredDay)&&
+        feeders.every(m=>(m.date??run.day)<=day));
+      if(wholeEvent&&rule?.preferred)eligibleDays.sort((a,b)=>Number(b===rule.preferred)-Number(a===rule.preferred)||a.localeCompare(b));
+      for(const date of eligibleDays){
+        const dayWindows=windows.filter(window=>window.date===date);
+        const minutes=courtMinutes(run.state,match)??rule?.minutes??plan.timing?.minutes??20;
+        const clock=venueMinute(new Date().toISOString(),run.timezone);
+        if(clock&&date<clock.date&&!externalRosterEnabled(event))continue;
+        // Keep the proposed start in the future on match day and honour saved division windows.
+        const feederEnd=Math.max(0,...feeders.filter(m=>(m.date??run.day)===date).map(m=>
+          timeMinutes(m.time!)+(courtMinutes(run.state,m)??minutes)));
+        const from=Math.max(rule?.start??0,dayWindows[0].start,clock?.date===date?clock.minute+1:0,feederEnd);
+        const last=Math.min(rule?.end??1440,Math.max(...dayWindows.map(w=>w.end)))-minutes;
+        const peers=runs.filter(p=>p!==run);
+        const occupied=[...runs.flatMap(p=>divisionBookings(p.division,p.day,p.state,live.players,plan)
+          .filter(b=>b.date===date&&(p!==run||b.id!==match.id))),...team.bookings.filter(b=>b.date===date)];
+        const otherBookings=peers.flatMap(p=>divisionBookings(p.division,p.day,p.state,live.players,plan));
+        let booked=false;
+        const first=Math.ceil(from/5)*5;
+        const starts=Array.from({length:Math.max(0,Math.floor((last-first)/5)+1)},(_,i)=>first+i*5);
+        const sameDay=!!target&&date===(match.date??run.day);
+        const current=match.time&&sameDay?timeMinutes(match.time):undefined;
+        if(current!==undefined){
+          if(current>=from&&current<=last&&!starts.includes(current))starts.push(current);
+          starts.sort((a,b)=>Math.abs(a-current)-Math.abs(b-current)||b-a);
+        }
+        for(const start of starts){
+          if(booked||trials>=5000)break;
+          for(const window of dayWindows){
+            if(trials>=5000)break;
+            if(start<window.start||start+minutes>window.end)continue;
+            const court=plan.courts.find(c=>c.id===window.court)!;
+            if(start===current&&sameScheduledCourt(plan,match,{courtId:court.id,court:court.name}))continue;
+            if(occupied.some(b=>sameScheduledCourt(plan,b,{courtId:court.id,court:court.name})&&b.minutes&&
+              start<b.start+b.minutes&&b.start<start+minutes))continue;
+            const stage=match.stage==="knockout"?"knockout":"play";
+            const time=timeText(start);
+            trials++;
+            const checked=checkCourtBatch(run.state,{slots:[{match:match.id,courtId:court.id,court:court.name,date,time}],minutes:{[stage]:minutes}},
+              {division:run.division,day:run.day,plan,peers,players:live.players});
+            if(!checked.ok)continue;
+            const state={...run.state,matches:checked.matches,courtMinutes:checked.durations};
+            const own=divisionBookings(run.division,run.day,state,live.players,plan);
+            const changed=own.filter(c=>c.id===match.id);
+            if(changed.some(c=>active.some(b=>c.date===b.date&&(sameScheduledCourt(plan,c,b)||participantOverlap(c.players,b.players)))))continue;
+            if(sharedCourtIssue(changed,team.bookings)||moveRecoveryIssue(changed,[...own,...otherBookings,...team.bookings],run.timezone))continue;
+            moves.push({id,courtId:court.id,date,time});
+            run.state=state;booked=true;break;
+          }
+        }
+        if(booked||trials>=5000)break;
       }
     }
+    return {moves,trials,states:runs.map(run=>run.state)};
   }
-  if(!moves.length)return fail(422,"No available slot meets court hours, player rest and match order on this day. Try another day or review the venue hours.");
+  const startingStates=runs.map(run=>run.state);
+  let selected=placeCandidates(candidates,plan,windows);
+  if(wholeEvent&&selected.moves.length<candidates.length&&selected.moves.length<MAX_COURT_BATCH){
+    runs.forEach((run,i)=>{run.state=startingStates[i];});
+    const alternate=placeCandidates([...candidates].sort((a,b)=>{
+      // Place pool work before reservations, then keep successive stages in order.
+      const order=(match:(typeof candidates)[number]["match"])=>match.stage==="knockout"?100+match.round:match.round;
+      return order(a.match)-order(b.match);
+    }),plan,windows);
+    if(alternate.moves.length>selected.moves.length)selected=alternate;
+    runs.forEach((run,i)=>{run.state=selected.states[i];});
+  }
+  const {moves,trials}=selected;
+  if(!moves.length)return fail(422,wholeEvent?"No available slot meets court hours, player rest and match order. Extend venue hours, free a court or review the division windows.":"No available slot meets court hours, player rest and match order on this day. Try another day or review the venue hours.");
   const checked=await applyEventCourtPlan(account,event,{moves,basis,preview:true},includeSingles);
   if(!checked.ok)return checked;
   if(!("preview" in checked)||!checked.preview)return fail(409,"Refresh the court board and try again.");
-  return {ok:true as const,moves,basis,preview:checked.preview,remaining:candidates.length-moves.length};
+  const planned=new Set(moves.map(move=>move.id));
+  const waiting=candidates.filter(candidate=>!planned.has(candidate.id));
+  const capacity=wholeEvent?scheduleEntryCapacity(runs,live.players):undefined;
+  const needsDraw=wholeEvent?runs.filter(({state,division})=>byDivision.has(division)&&state.pools&&!state.pools.poolOnly&&
+    !state.pools.knockout&&!state.matches.some(m=>m.stage==="knockout")).map(run=>run.name):[];
+  return {ok:true as const,moves,basis,preview:checked.preview,remaining:waiting.length,
+    ...(wholeEvent?{capacity,teamLinesPending:team.openLines,needsDraw,waiting:waiting.slice(0,12).map(({run,match})=>({
+      division:run.name, title:match.stage==="knockout"?"Round "+match.round+" · Knockout":matchTitle(run.state,match.a,match.b),
+      reason:moves.length===MAX_COURT_BATCH?"Save this batch and review the remaining matches.":trials>=5000?"The schedule search reached its limit.":match.stage==="knockout"&&run.state.matches.some(m=>
+        (m.stage!=="knockout"||m.round<match.round)&&!m.outcome&&!m.time)?"An earlier round still needs a court.":"No checked time fits the saved court hours and rest rules.",
+    }))}: {})};
 }
 
 export async function applyEventCourtPlan(account:string,event:string,command:Record<string,unknown>,includeSingles:boolean,purpose?:"early"|"same-time"){
@@ -552,10 +621,16 @@ export async function applyEventCourtPlan(account:string,event:string,command:Re
   const edits=new Map<string,{slots:{match:string;court:string;courtId:string;date:string;time:string}[];minutes:NonNullable<RunState["courtMinutes"]>}>();
   for(const move of moves){
     const [division,match]=move.id.split(":");
-    const run=all.find(r=>r.division===division),m=run?.state.matches.find(m=>m.id===match);
+    const run=all.find(r=>r.division===division);
+    let m=run?.state.matches.find(m=>m.id===match);
+    if(run&&scope.has(division)&&!m){
+      m=reservableKnockout(run.state).find(item=>item.id===match);
+      if(m)run.state={...run.state,matches:[...run.state.matches,m]};
+    }
     const court=plan.courts.find(c=>c.id===move.courtId);
     if(!scope.has(division)||!run||!m||!court||!plan.days.includes(move.date))return fail(422,"A match, day or court isn’t available in this live schedule.");
-    if(courtMatchLocked(run.state,m))return fail(422,"Started, scored and locked matches cannot be moved.");
+    if(courtMatchLocked(run.state,m)||plan.placements.some(p=>p.pinned&&(p.match===move.id||p.match===m.id)))
+      return fail(422,"Started, scored, pinned and locked matches cannot be moved.");
     const batch=edits.get(division)??{slots:[],minutes:{}};
     const stage=m.stage==="knockout"?"knockout":"play";
     batch.minutes[stage]=courtMinutes(run.state,m)??plan.rules.find(r=>r.division===division)?.minutes??plan.timing?.minutes??20;
@@ -928,6 +1003,9 @@ export async function changeRun(account:string,event:string,division:string,comm
     const placementChanged=!!previous.thirdPlace!==!!formats.thirdPlace;
     if(placementChanged&&state.matches.some(m=>m.stage==="knockout"&&(!canUpdateMatchRules(m)||m.placement&&m.court)))
       return fail(409,"Choose whether to play for third place before knockout play starts or that playoff is scheduled.");
+    if(!state.pools?.knockout&&state.matches.some(match=>match.stage==="knockout"&&match.time)&&
+      !!formats.thirdPlace!==!!state.matchFormats?.thirdPlace)
+      return fail(409,"Keep the placement playoff setting while knockout courts are reserved.");
     state.matches=state.matches.map(match=>canUpdateMatchRules(match)?match:{...match,bestOf:matchBestOf(state,match)});
     state.matchFormats=formats;state.matchFormatsOverride=true;
     if(placementChanged&&lockedKnockout(state)){
@@ -1000,12 +1078,20 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(!state.pools||state.pools.poolOnly||state.pools.knockout)return fail(409,"This knockout draw is not available to lock.");
     if(command.confirmed!==true)return fail(422,"Confirm the qualifier review before locking the knockout.");
     const mode=command.mode??"random";
-    if(mode!=="seeded"&&mode!=="random")return fail(422,"Choose Seeded + Random or Full Random.");
-    const {draw:preview,error}=checkLiveKnockout(state,mode,command.seedingPoints);
+    if(mode!=="seeded"&&mode!=="random"&&mode!=="crossover")return fail(422,"Choose a knockout draw mode.");
+    const {draw:preview,error}=checkLiveKnockout(state,mode,command.seedingPoints,command.seats);
     if(!preview)return fail(422,error??"No valid knockout draw could be created.");
     state.pools.knockout=preview;
-    state.matches.push(...knockoutMatches(state));
+    state.matches=[...state.matches.filter(match=>match.stage!=="knockout"),...knockoutMatches(state)];
     action="lock";detail={kind:"knockout",seed:"knockout:"+state.pools.seed,seats:preview.seats,entries:preview.entries,receipt:preview.receipt};
+  }else if(action==="adjust-knockout"){
+    if(command.confirmed!==true||!Array.isArray(command.seats))return fail(422,"Review and confirm the opening positions.");
+    const checked=reviewLiveKnockoutAdjustment(state,command.seats);
+    if(!checked.draw||!state.pools)return fail(422,checked.error??"The knockout draw cannot be changed.");
+    const previous=state.pools.knockout?.seats;
+    state.pools.knockout=checked.draw;
+    state.matches=state.matches.filter(match=>match.stage!=="knockout").concat(knockoutMatches(state));
+    action="lock";detail={kind:"knockout-adjustment",previous,seats:checked.draw.seats,receipt:checked.draw.receipt};
   }else if(action==="schedule"){
     const knockout=standalone||command.stage==="knockout";
     if(knockout&&!lockedKnockout(state))return fail(422,"Lock the knockout draw before assigning courts.");

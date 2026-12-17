@@ -167,7 +167,11 @@ export async function POST(request:Request) {
       if(typeof body.date!=="string"||!isCalendarDate(body.date)||body.match!==undefined&&
         (typeof body.match!=="string"||!/^[-\w]{1,48}:[-\w]{1,80}$/.test(body.match)))
         return controlError(400,"Choose an event day and an available match.");
-      const result=await suggestCourtPlan(ctx.account,ctx.event,includeSingles,body.date,body.match as string|undefined);
+      const court=body.destinationCourt;
+      if(court!==undefined&&(body.match===undefined||typeof court!=="string"||!/^[-\w]{1,48}$/.test(court)))
+        return controlError(400,"Choose a court for this match.");
+      const result=await suggestCourtPlan(ctx.account,ctx.event,includeSingles,body.date,body.match as string|undefined,
+        body.wholeEvent===true&&body.match===undefined,court as string|undefined);
       return result.ok?controlJson(result):controlError(result.status,result.error);
     }
     if(body.action==="event-court-plan"){

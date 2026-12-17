@@ -337,6 +337,7 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
       console.log("Manshi court board passed: 14 real fixture bookings, phone court switching, one move, and a confirmed historic-day delay.");
     }finally{delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;}
   }
+  await verifyWholeEventSchedule({post,request,env,organisation,organiser,draft,singles,doubles,date});
   await post(entries,command(singles,soloCsv),404);
   await load(singles);
   assert.notEqual(current.publishedRevision,null);
@@ -479,4 +480,84 @@ export async function verifyExternal({request,signIn,organiser,organisation,quer
   delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;
   console.log("Universal roster: scoped name and ID lookup, mixed Passport/manual pair, private eligibility, duplicates and import all passed.");
   console.log("External roster test passed: preview, atomic retries, shared participant conflicts, unclaimed singles and doubles through verified publication, no WPU sign-ups or ranking credits. Manual entry, scoped edits, mixed-source pairs, category and age checks and draw locks passed.");
+}
+
+async function verifyWholeEventSchedule({post,request,env,organisation,organiser,draft,singles,doubles,date}){
+  const studio="/api/event-studio",run=studio+"/run";
+  const sizes=[8,16,16,14];
+  const divisions=[singles,doubles,doubles,doubles].map((division,i)=>({...division,id:randomUUID(),capacity:sizes[i],name:"Scheduling Division "+(i+1)}));
+  const {data:{event}}=await post(studio,{action:"create",organisation,draft:{...draft,title:"Three-day schedule test cup",divisions}},201);
+  const previous=env.WPU_EXTERNAL_ROSTER_EVENT_ID;
+  env.WPU_EXTERNAL_ROSTER_EVENT_ID=event.id;
+  const act=(action,rest={},status=200)=>post(run,{event:event.id,action,...rest},status);
+  try{
+    await post(studio,{action:"publish",id:event.id,revision:event.revision});
+    const definitions=divisions.map((division,i)=>({division:division.id,event:event.id,entrantKind:i===0?"singles":"doubles"}));
+    const read=async args=>(await request(run+"?"+new URLSearchParams(args),{cookie:organiser})).data.run;
+    for(const [i,args] of definitions.entries()){
+      const csv="first_name,last_name,gender,date_of_birth,player_id,team_id\n"+Array.from({length:sizes[i]},(_,n)=>{
+        const key=n<2?"shared-"+n:"division-"+i+"-"+n;
+        return "Test,Player "+key+",male,,"+key+","+(i?"pair-"+n+"\nTest,Partner "+i+"-"+n+",female,,partner-"+i+"-"+n+",pair-"+n:"");
+      }).join("\n");
+      const {data:{receipt}}=await post(studio+"/entries",{...args,action:"preview-external",csv});
+      await post(studio+"/entries",{...args,action:"import-external",csv,receipt});
+      const open=await read(args);
+      const {data:{run:checked}}=await act("check-in",{...args,revision:open.revision,ids:open.candidates.map(c=>c.id)});
+      await act("lock",{...args,revision:checked.revision,poolCount:4});
+    }
+    const days=[0,1,2].map(offset=>new Date(Date.parse(date)+offset*86400000).toISOString().slice(0,10));
+    const courts=Array.from({length:8},(_,i)=>({id:"court-"+(i+1),name:"Court "+(i+1)}));
+    const rules=divisions.map((division,i)=>({division:division.id,days:[days[Math.min(i,2)]],preferred:"",size:sizes[i],
+      start:480,end:1080,minutes:20,rest:15,split:false}));
+    const save=async (revision,constrained)=>post(studio+"/schedule",{event:event.id,revision,book:{plans:[{
+      ...defaultPlan(date),days,courts,rules,timing:{minutes:20,rest:15},
+      windows:days.flatMap((day,i)=>courts.slice(0,constrained&&i===2?1:8).map(court=>({date:day,court:court.id,start:480,end:constrained&&i===2?500:1080}))),
+    }]}});
+    const {data:first}=await save(0,true);
+    const {data:partial}=await act("suggest-court-plan",{date,wholeEvent:true});
+    assert.ok(partial.remaining>0);
+    assert.ok(partial.waiting.some(match=>match.reason));
+    assert.ok(partial.capacity.some(player=>player.entered===4&&player.recommended<4));
+    await save(first.revision,false);
+    const {data:complete}=await act("suggest-court-plan",{date,wholeEvent:true});
+    assert.equal(complete.remaining,0);
+    assert.equal(complete.moves.length,98);
+    assert.deepEqual(new Set(complete.moves.map(move=>move.date)),new Set(days));
+    assert.ok(complete.capacity.some(player=>player.entered===4&&player.recommended===4));
+    for(const day of days){
+      const bookings=complete.moves.filter(move=>move.date===day);
+      for(const match of bookings)for(const other of bookings.filter(item=>item.id>match.id&&item.courtId===match.courtId)){
+        const minute=time=>Number(time.slice(0,2))*60+Number(time.slice(3));
+        assert.ok(Math.abs(minute(match.time)-minute(other.time))>=20);
+      }
+    }
+    await act("event-court-plan",{moves:complete.moves,basis:complete.basis,receipt:complete.preview.receipt,confirmed:true});
+    const args=definitions[0];
+    let current=await read(args);
+    const reservations=current.state.matches.filter(match=>match.stage==="knockout");
+    assert.equal(reservations.length,7);
+    assert.ok(reservations.every(match=>match.a===-1&&match.time&&match.courtId));
+    for(const match of current.state.matches.filter(match=>match.stage!=="knockout")){
+      ({data:{run:current}}=await act("score",{...args,revision:current.revision,match:match.id,
+        outcome:{kind:"score",a:11,b:4},completedResult:true,confirmCompletedResult:true}));
+    }
+    ({data:{run:current}}=await act("lock-knockout",{...args,revision:current.revision,mode:"crossover",confirmed:true}));
+    const official=current.state.matches.filter(match=>match.stage==="knockout");
+    assert.equal(official.length,7);
+    assert.ok(official.filter(match=>match.round===1).every(match=>match.a>=0&&match.b>=0));
+    const slot=({id,courtId,date,time})=>({id,courtId,date,time});
+    assert.deepEqual(official.map(slot),reservations.map(slot));
+    const firstRound=official.find(match=>match.round===1);
+    const later=official.find(match=>match.round===2);
+    const {data:board}=await request(run+"?"+new URLSearchParams({event:event.id,view:"schedule"}),{cookie:organiser});
+    const rejected=await act("event-court-plan",{basis:board.basis,preview:true,
+      moves:[{id:args.division+":"+firstRound.id,courtId:firstRound.courtId,date:later.date,time:later.time}]},422);
+    assert.match(rejected.data.error,/rounds in order/);
+    ({data:{run:current}}=await act("score",{...args,revision:current.revision,match:firstRound.id,
+      outcome:{kind:"score",a:11,b:4},completedResult:true,confirmCompletedResult:true}));
+    const semi=current.state.matches.find(match=>match.round===2&&match.stage==="knockout"&&(match.a>=0||match.b>=0));
+    assert.ok(semi);
+    assert.deepEqual(slot(semi),slot(reservations.find(match=>match.id===semi.id)));
+    console.log("Whole-event schedule: three days, four divisions, 94 unique players, 98 bookings, player capacity, incomplete windows and stable knockout slots verified.");
+  }finally{if(previous)env.WPU_EXTERNAL_ROSTER_EVENT_ID=previous;else delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;}
 }

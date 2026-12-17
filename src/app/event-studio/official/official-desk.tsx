@@ -111,6 +111,7 @@ export default function OfficialDesk({account}:{account:string}){
     </section>:<section className="es-run-card" aria-label="Assigned match">
       <h2>{match.names.join(" vs ")}</h2><p>{match.title} · {match.divisionName}</p>
       <p>{displayDate(match.day)} · {match.time} · {match.court} · {match.timezone}</p>
+      <p>Match code · {match.matchCode}</p>
       <p><strong>{statuses[match.status]}</strong>{match.flag?" · Desk update: "+officialFlagLabel[match.flag]:null}</p>
       {match.note&&<p className="es-message">From the desk · {match.note}</p>}
       {match.outcome&&<p>{outcomeText(match.outcome)}</p>}{match.report&&<p>Reported · {outcomeText(match.report)}</p>}

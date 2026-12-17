@@ -42,6 +42,25 @@ try{
  await button("End the test entry window").click();
  await role("Organiser","Test Organiser");
  await page.goto(base+"/event-studio");
+ // Preserve the approved photographic chooser rather than replacing it with generic actions.
+ const eventHome=page.locator(".es-workspace-home");
+ await eventHome.getByRole("heading",{name:"Your events",exact:true}).waitFor();
+ await eventHome.getByRole("button",{name:/^Multi-division tournament/}).waitFor();
+ assert.equal(await eventHome.locator(".es-multi-start-art i").count(),3);
+ const checkArt=async (selector,labels)=>{
+   const cards=eventHome.locator(selector);
+   assert.deepEqual(await cards.locator("strong").allTextContents(),labels);
+   for(const card of await cards.all()){
+     const art=await card.evaluate(el=>getComputedStyle(el,"::before").backgroundImage);
+     assert.match(art,/images\/event-studio\/.*\.webp/,"Event choice must retain photographic artwork");
+     const bounds=await card.boundingBox();
+     assert.ok(bounds && bounds.width>=44 && bounds.height>=44);
+   }
+ };
+ await checkArt(".es-home-tournaments .es-template",["Singles","Doubles","Teams"]);
+ if(await eventHome.locator(".es-home-community").count()){
+   await checkArt(".es-home-community .es-template",["Clinic","Social","Festival"]);
+ }
  await page.getByRole("button",{name:/Solo Test Cup/}).click();
  const studioApi=base+"/api/event-studio";
  const {events}=await (await page.request.get(studioApi)).json();
@@ -139,7 +158,21 @@ try{
  await page.getByRole("heading",{name:"All pools",exact:true}).waitFor();
  await page.getByRole("navigation",{name:"Draw stage"}).getByRole("button",{name:"Pools",exact:true}).getAttribute("aria-pressed").then(active=>assert.equal(active,"true"));
  await view("Overview","home");
- await page.getByRole("button",{name:"Open courts",exact:true}).click();
+ // The shared mobile shortcut must navigate via the same view state, without modifying the fixture.
+ const shortcut=page.getByRole("button",{name:"Go to court board",exact:true});
+ if(width<=640){
+   await shortcut.waitFor();
+   const target=await shortcut.boundingBox();
+   assert.ok(target && target.width>=44 && target.height>=44,"Court board shortcut has a 44px minimum touch target");
+   await shortcut.click();
+   await shortcut.waitFor({state:"hidden"});
+   assert.equal(await page.getByLabel("View",{exact:true}).inputValue(),"courts");
+   await view("Overview","home");
+ }else{
+   assert.equal(await shortcut.count(),0,"No duplicate visible desktop court board control");
+ }
+ assert.equal(await page.locator("[data-waypoint-experience]").getAttribute("data-waypoint-experience"),"2.1");
+ await page.getByRole("button",{name:"Open Courts",exact:true}).click();
  await page.getByText("Assign courts",{exact:true}).first().click();
  await button("Preview court assignments").click();
  await page.getByRole("region",{name:"Schedule preview",exact:true}).waitFor();
@@ -269,7 +302,7 @@ try{
  await page.getByText("Court times saved. The match list is up to date.",{exact:true}).waitFor();
  await view("Overview","home");
  await scoreNext(5);
- await button("Review results").click();
+ await button("Open Results").click();
  await page.getByRole("checkbox",{name:/checked the match outcomes/}).check();
  await button("Publish verified results").click();
  await page.getByRole("link",{name:"View public results"}).waitFor();

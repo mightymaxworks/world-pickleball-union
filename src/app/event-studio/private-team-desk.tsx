@@ -16,6 +16,11 @@ type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView};
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
 export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,send,resultsOnly=false,onDraw}:{event:string;initialMatch?:{fixture:string;line:string};revision:number;resultsOnly?:boolean;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+  const [swap,setSwap]=useState<[string,string]>(["",""]);
+  const [reviewSwap,setReviewSwap]=useState(false);
+  const slots=run.openingPositions??[];
+  const pair=swap.map(id=>slots.find(slot=>slot.id===id));
+  const swapReady=!!pair[0]&&!!pair[1]&&swap[0]!==swap[1]&&pair[0].qualifier.place===pair[1].qualifier.place;
   const [confirmResults,setConfirmResults]=useState(false);
   const [selection,setSelection]=useState(initialMatch?.fixture);
   const [reviewNote,setReviewNote]=useState("");
@@ -30,6 +35,7 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
   const mayReviewPool=!!open&&open.stage==="pool"&&open.verified&&run.format==="pools-knockout"&&run.phase!=="pool";
   const previous=rows.filter(f=>f.stage!==run.phase);
   const pending=run.pending;
+  const poolMatchup=(fixture:BoardFixture)=>fixture.stage==="pool"&&fixture.teams.every(team=>run.poolLabels?.[team])?fixture.teams.map(team=>run.poolLabels?.[team]).join(" vs "):"";
   const picked=open?.slots.find(s=>s.id===scoring);
   const nameFor=(f:BoardFixture,side:"a"|"b",match:string)=>{
     const name=f.teams[side==="a"?0:1],member=run.teams.find(t=>t.name===name)?.members;
@@ -38,9 +44,10 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
   const rosterName=(team:string,id:number)=>run.teams.find(t=>t.name===team)?.members?.find(p=>p.id===id)?.name??"Player "+id;
   const body=(f:BoardFixture)=>({fixture:f.id});
   return <section className="es-fields" aria-label="Private team tournament desk">
+    {open&&poolMatchup(open)&&<p>{poolMatchup(open)}</p>}
     <h3>{resultsOnly?"Verified team results":open?open.teams.join(" vs "):"Run team ties"}</h3>
     <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · {run.publication?.revision?"Published results available":"Private results"}</p>
-    {!resultsOnly&&!open&&counts.length>0&&!!run.standings&&<EditGroups key={event} entries={run.teams.map(team=>({id:team.name,name:team.name}))}
+    {!resultsOnly&&!open&&counts.length>0&&!!run.standings&&<EditGroups key={event} entries={run.teams.map(team=>({id:team.name,name:team.name,code:run.poolLabels?.[team.name]}))}
       groups={Object.values(run.standings??{}).map(group=>group.map(row=>row.team))}
       counts={counts} maxSize={16} revision={revision} locked={run.groupsLocked} busy={busy} scoring={run.scoring} team
       standing={(id,index)=>{
@@ -151,7 +158,7 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
         <div className="es-reg-actions"><button type="button" className="es-secondary" onClick={()=>setConfirm(undefined)}>Cancel</button>
           <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("advance",{},"Next round created.").then(ok=>{if(ok)setConfirm(undefined);})}>Create {nextTeamRound(run.phase,run.poolCount)}</button></div>
       </div>:<button className="es-primary" type="button" onClick={()=>setConfirm("advance")}>Review next round</button>)}
-      <ul className="es-team-list">{current.map(f=><li key={f.id}><h4>{f.teams.join(" vs ")}</h4>
+      <ul className="es-team-list">{current.map(f=><li key={f.id}><h4>{f.teams.join(" vs ")}</h4>{poolMatchup(f)&&<p>{poolMatchup(f)}</p>}
         <p>{f.verified?"Verified":f.lineupsLocked?"Lineups locked":"Waiting for lineups"}</p>
         <button type="button" className="es-secondary" onClick={()=>setSelection(f.id)} aria-label={"Open "+f.teams.join(" vs ")}>Open tie</button>
       </li>)}</ul>
@@ -164,6 +171,23 @@ export default function PrivateTeamDesk({event,initialMatch,revision,run,busy,se
         <table className="es-team-standings"><thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Points</th></tr></thead>
           <tbody>{standings.map(row=><tr key={row.team}><th scope="row">{row.team}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.points}</td></tr>)}</tbody></table>
       </details>)}
+      {!!slots.length&&<details>
+        <summary>Swap team qualifiers</summary>
+        <div className="es-fields">
+          {(["First position","Second position"] as const).map((label,i)=><label key={label}>{label}
+            <select value={swap[i]} onChange={e=>{const value=e.currentTarget.value;setSwap(i===0?[value,swap[1]]:[swap[0],value]);setReviewSwap(false);}}>
+              <option value="">Choose a position</option>
+              {slots.map(slot=><option key={slot.id} value={slot.id}>{slot.label} · {slot.name??"Pool "+slot.qualifier.pool+" · "+(slot.qualifier.place===1?"Winner":"Runner-up")}</option>)}
+            </select>
+          </label>)}
+          {reviewSwap&&swapReady&&<p role="status">{pair.map((slot,i)=>slot!.label+" receives Pool "+pair[1-i]!.qualifier.pool+
+            " "+(pair[1-i]!.qualifier.place===1?"winner":"runner-up")).join(". ")}.</p>}
+          {reviewSwap?<button type="button" className="es-primary" disabled={busy||!swapReady}
+            onClick={()=>void send("swap-opening-qualifiers",{first:swap[0],second:swap[1],confirmed:true},"Team knockout draw updated.")
+              .then(ok=>{if(ok){setSwap(["",""]);setReviewSwap(false);}})}>Save team draw</button>:
+            <button type="button" className="es-secondary" disabled={!swapReady||busy} onClick={()=>setReviewSwap(true)}>Review swap</button>}
+        </div>
+      </details>}
       {!!run.bracket?.length&&<DrawLadder label="Team knockout bracket" stackOnMobile matches={run.bracket.map(({fixture,...node})=>({...node,action:fixture&&
         <button type="button" className="es-secondary" onClick={()=>setSelection(fixture)}>Open {node.label.toLowerCase()}</button>}))}/>}
     </>}

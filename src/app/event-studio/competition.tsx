@@ -101,7 +101,7 @@ export function DivisionRuleSummary({division}:{division:Division}){
   return <dl className="es-rule-summary">
     {division.format==="pools"&&<>
       <div><dt>Who advances</dt><dd>{division.poolAdvance===1?"Pool winners":"Top two from each pool"}</dd></div>
-      <div><dt>Knockout draw</dt><dd>{division.knockoutSeeding==="seeded"?"Seeded + random":"Full random"}</dd></div>
+      <div><dt>Knockout draw</dt><dd>{division.knockoutSeeding==="seeded"?"Seeded + random":division.knockoutSeeding==="crossover"?"Fixed A–D / B–C crossover":"Full random"}</dd></div>
     </>}
     {stages.map(stage=><div key={stage}><dt>{stage==="pool"?"Pool matches":"Knockout matches"}</dt><dd>{seriesLabel(division.matchFormats?.[stage]??1)} · {gameRuleLabel(division.matchFormats?.rules?.[stage]??{target:division.startingScore?.gameTo??11})}</dd></div>)}
     {(division.format==="pools"||division.format==="round-robin")&&<div><dt>Standings</dt>
@@ -115,12 +115,14 @@ export function DivisionRules({division:d,change,saveScoring,scoringBusy=false}:
   return <section className="es-fields es-division-rules" aria-label="Division rules">
     <h3>Division rules</h3>
     {d.format==="pools"&&<div className="es-comp-edit-row">
-      <label>Who advances?<select value={d.poolAdvance??2} onChange={e=>change({poolAdvance:e.target.value==="1"?1:2})}>
+      <label>Who advances?<select value={d.poolAdvance??2} onChange={e=>change(e.target.value==="1"?{poolAdvance:1,...(d.knockoutSeeding==="crossover"?{knockoutSeeding:"random"}:{})}:{poolAdvance:2})}>
         <option value={2}>Top two from each pool</option><option value={1}>Pool winners only</option>
       </select></label>
-      <label>Knockout draw<select value={d.knockoutSeeding??"random"} onChange={e=>change({knockoutSeeding:e.target.value==="seeded"?"seeded":"random"})}>
+      <label>Knockout draw<select value={d.knockoutSeeding??"random"} onChange={e=>change({knockoutSeeding:e.target.value==="seeded"?"seeded":e.target.value==="crossover"?"crossover":"random"})}>
         <option value="random">Full random</option><option value="seeded">Seeded + random</option>
+        {(d.poolAdvance??2)===2&&<option value="crossover">Fixed A–D / B–C crossover</option>}
       </select></label>
+      {d.knockoutSeeding==="crossover"&&<p>Use four pools. A first plays D second, B first plays C second, C first plays B second, and D first plays A second.</p>}
     </div>}
     <details className="es-group-editor-section"><summary>Match scoring <small>{stages.map(stage=>
       (stage==="pool"?"Pools":"Knockout")+" · "+seriesLabel(d.matchFormats?.[stage]??1)+" · "+gameRuleLabel(d.matchFormats?.rules?.[stage]??{target:d.startingScore?.gameTo??11})

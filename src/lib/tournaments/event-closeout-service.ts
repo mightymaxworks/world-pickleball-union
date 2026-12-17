@@ -43,7 +43,7 @@ return `WITH event AS (
   ORDER BY CAST(d.key AS INTEGER)
 ), current AS (
   SELECT e.id,json_object('publication',e.published_revision,'divisions',
-    (SELECT json_group_array(json(division)) FROM divisions)) AS basis_json
+    json((SELECT json_group_array(json(division)) FROM divisions))) AS basis_json
   FROM event e
 ), previous AS (
   SELECT c.edition,c.basis_json,c.signed_at FROM wpu_event_closeouts c

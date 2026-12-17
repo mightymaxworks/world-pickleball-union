@@ -62,17 +62,36 @@ Start a new fictional event in [My Event Studio](https://worldpickleball.world/e
 
 Use a fresh unlisted organiser tournament with singles and doubles. Enter the same verified Passport in both divisions.
 
-1. In [Event Studio](https://worldpickleball.world/event-studio?workspace=mine), open **Schedule → Set up courts**. Save two courts, their opening hours, match duration and minimum rest. Publish the event page. Confirm its signed-out **Match-day schedule** shows that times are pending.
-2. Open **Schedule → Publish the schedule → Preview provisional programme**. Confirm that this preview displays approximate playing windows only. Publish it and check the signed-out public page.
-3. Check in players and lock both draws. Open **Schedule → Build the schedule**. Alternatively, follow **Open schedule** from Draw. Choose **Suggest a schedule**, then confirm. Check both divisions, overlap, shared-player rest and the saved court names. The spectator page should still show the provisional programme, and player Passports should have no fixture times.
+1. In [Event Studio](https://worldpickleball.world/event-studio?workspace=mine), open **Court board → Venue setup**. Save two courts, their opening hours, match duration and minimum rest. Publish the event page. Confirm its signed-out **Match-day schedule** shows that times are pending.
+2. Open **Court board → Publish schedule → Preview provisional programme**. Confirm that this preview displays approximate playing windows only. Publish it and check the signed-out public page.
+3. Check in players and lock both draws. Open **Court board**. Alternatively, follow **Open court board** from Draw. Choose **Suggest a schedule**, then confirm. Check both divisions, overlap, shared-player rest and the saved court names. The spectator page should still show the provisional programme, and player Passports should have no fixture times.
 4. Choose **Move match** for a scheduled match. Check the suggested court and time. Open **Other times** to choose manually, or close the panel to keep the existing booking.
-5. Open **Publish the schedule → Preview detailed fixtures**. Confirm publication. Check the same times on the signed-out event page, venue court board and in both divisions in Player Passport. Move a future match and check the published times update. Check **Event day → Schedule** for **Now**, **Up next** and **Running late?**. Repeat on a phone without coaching.
+5. Open **Publish schedule → Preview detailed fixtures**. Confirm publication. Check the same times on the signed-out event page, venue court board and in both divisions in Player Passport. Move a future match and check the published times update. Check **Event day → Court board** for **Now**, **Up next** and **Running late?**. Repeat on a phone without coaching.
 
 Older tournaments that already have visible fixtures retain their existing public schedule. The new publication flow keeps a fresh managed event’s venue plan and fixture times private until the appropriate publication step.
 
+### Court board navigation and knockout configuration
+
+1. On a fresh event with the schedule workspace, open **Overview → Open court board**. Then open **More → Venue setup**. Confirm the heading says **Venue setup**. Choose **Back to court board**. Open Venue setup again and then use the **Court board** workspace tab, or its equivalent in the mobile View menu. Both routes should land on the board even when Venue setup was last open.
+2. Save a schedule, search the match desk by one match code, and move that match. Confirm the code is the same in the schedule, match desk, referee’s assigned match and verified export. For a pool with four entries, check that D1–D4 stay beside their entries as standings are updated.
+3. On a fresh singles or doubles event with four pools and two qualifiers per pool, use **Fixed A–D / B–C crossover** and check all four opening pairings. On a separate random draw, use **Swap qualifiers**, check the preview and lock the draw. Try an illegal same-pool matchup or protected seed move. Save one valid change to the locked draw before scheduling; the control should disappear after knockout bookings exist.
+
+### Multi-day scheduling release check
+
+The [Court board navigation mockup](../design/WPU-Court-Board-Navigation.html) is the reference for the workspace entry points.
+
+1. Use the disposable three-day fixture in the external-roster HTTP suite. It creates 94 people, four divisions, eight courts and 98 fixtures. Two players enter all four divisions. Restrict the last day to one 20-minute slot and use **Review whole event**. Inspect the uncovered matches and the share of each player's entered divisions that the proposal covers. Open the full set of courts and verify a new review can cover all 98 fixtures.
+2. Commit the reviewed proposal. Change a court by dragging the match to a court heading on desktop, or selecting **Move** from the card on a phone. Verify a review appears before anything is saved. Repeat using the keyboard. Open **Other times** to choose an exact legal slot.
+3. Verify four quarterfinals, two semifinals and a final are reserved for the first division. Enter its pool results and lock the knockout draw. Compare the booking IDs, dates, courts and times with the reservations. Score one quarterfinal and verify the feeder fills its semifinal without changing the slot. Try delaying a feeder past its dependent round and verify that the review flags the order conflict.
+4. On a four-pool team fixture, use **Swap team qualifiers**, check the proposed tie changes, then save. Verify that the same move is blocked once affected ties have lineup setup, court bookings or a started match. Existing booked team lines participate in shared-court conflict checks. Whole-event recommendations create singles and doubles bookings. Team lines continue to use team fixture scheduling.
+
+### Remove an unused published division
+
+On a disposable published event with two divisions, remove the unregistered division from the saved draft. In **Event day → Results → Event closeout**, verify that its row says **Removed from draft · Still published**. Open **Review programme changes** and publish the draft. Confirm the row disappears and the retained division remains public. Existing registration safeguards continue to apply.
+
 ### Manshi Cup
 
-From the published Manshi Cup Overview in [Event Studio](https://worldpickleball.world/event-studio?event=6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7&step=live), choose **Open schedule**. The court board is visible immediately. Use the court selector on a phone. Open **More → Set up courts** when venue hours need editing.
+From the published Manshi Cup Overview in [Event Studio](https://worldpickleball.world/event-studio?event=6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7&step=live), choose **Open court board**. The court board is visible immediately. Use the court selector on a phone. Open **More → Venue setup** when venue hours need editing.
 
 1. In **Plan schedule**, select the original event day. Click **Review suggested schedule** and check the dates, times and courts. For the 14-match fixture, choose **Save 14 bookings**. Existing bookings and started matches stay in place.
 2. Tap an upcoming match on the board, choose **Move match**, and review the single recommended time. Use **Other times** for a manual choice. Confirm and verify the new booking on the board.

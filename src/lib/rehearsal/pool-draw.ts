@@ -1,10 +1,10 @@
-export type DrawMode="seeded"|"random"|"manual";
+export type DrawMode="seeded"|"random"|"manual"|"crossover";
 export type PoolMethod="snake"|"pots"|"manual";
 export type Qualifier={pool:number;place:1|2;points?:number};
 export type Seat=string|null;
 export type Layout={seats:Seat[];split:boolean;mixed:number;byeLot?:boolean;byePolicy?:"seeded-priority"};
 export type DrawCheck={layout?:Layout;reason?:string;uncertain?:boolean};
-export const drawModes:Record<DrawMode,string>={seeded:"Seeded + Random",random:"Full Random",manual:"Full Manual"};
+export const drawModes:Record<DrawMode,string>={seeded:"Seeded + Random",random:"Full Random",manual:"Full Manual",crossover:"Fixed A–D / B–C crossover"};
 export const qualifierKey=(q:Qualifier)=>q.pool+":"+q.place;
 export const poolLabel=(index:number)=>index<26?String.fromCharCode(65+index):String(index+1);
 export const slotLabel=(key:string)=>{const [pool,place]=key.split(":").map(Number);return poolLabel(pool)+place;};
@@ -282,6 +282,11 @@ function neutralByes(qs:readonly Qualifier[],n:number,w:number,seed:string){
 
 export function buildBracket(qs:readonly Qualifier[],mode:Exclude<DrawMode,"manual">,seed:string):DrawCheck{
   if(qs.length<2)return {reason:"At least two eligible qualifiers are needed for a knockout."};
+  if(mode==="crossover"){
+    const seats=["0:1","3:2","1:1","2:2","2:1","1:2","3:1","0:2"];
+    const invalid=qs.length!==8||validateBracket(qs,seats).length>0;
+    return invalid?{reason:"This crossover needs four pools with two qualifiers each."}:{layout:{seats,split:true,mixed:4}};
+  }
   const priority=mode==="seeded"?seedPriority(qs,seed):undefined, fixed=priority?.fixed??new Map<number,string>();
   if(completePairField(qs)){
     const seats=drawComplete(qs,fixed,seed);

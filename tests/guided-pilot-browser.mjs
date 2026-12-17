@@ -123,7 +123,7 @@ export async function verifyCompletedResultBrowser({base,host,event}){
     await page.goto(base+"/event-studio?event="+event.id+"&step=live");
     const matches=page.getByRole("region",{name:"Matches",exact:true});
     await matches.getByText("Court unassigned",{exact:true}).first().waitFor();
-    await matches.getByLabel("Find a player").fill("test entrant");
+    await matches.getByLabel("Find a match").fill("test entrant");
     await matches.getByRole("button",{name:"Record result",exact:true}).first().click();
     const editor=page.getByRole("dialog",{name:"Enter score"});
     await editor.getByRole("spinbutton").nth(0).fill("11");
@@ -134,7 +134,7 @@ export async function verifyCompletedResultBrowser({base,host,event}){
     await matches.getByRole("button",{name:"Scored",exact:true}).click();
     await matches.getByRole("button",{name:"Correct score",exact:true}).waitFor();
     await matches.getByText("Court unassigned",{exact:true}).waitFor();
-    assert.equal(await matches.getByLabel("Find a player").inputValue(),"test entrant");
+    assert.equal(await matches.getByLabel("Find a match").inputValue(),"test entrant");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }finally{await browser.close();}
 }
@@ -153,7 +153,7 @@ export async function verifyFlexibleScoringBrowser({base,host,event,stage}){
     const standings=page.locator("#es-score-standings");
     await matches.waitFor();
     if(stage==="exception")await standings.waitFor();
-    await matches.getByLabel("Find a player").fill("test entrant");
+    await matches.getByLabel("Find a match").fill("test entrant");
     await matches.getByRole("button",{name:"Record result",exact:true}).first().click();
     const editor=page.getByRole("dialog",{name:"Enter score"});
     const fill=async(game,a,b)=>{
@@ -190,7 +190,7 @@ export async function verifyFlexibleScoringBrowser({base,host,event,stage}){
     await standings.getByText("1 of 1 matches scored",{exact:false}).waitFor();
     await standings.getByText(stage==="exception"?"21–5":"54–38",{exact:true}).waitFor();
     if(stage==="series")await page.getByRole("group",{name:"Match desk view"}).getByRole("button",{name:"Matches"}).click();
-    assert.equal(await matches.getByLabel("Find a player").inputValue(),"test entrant");
+    assert.equal(await matches.getByLabel("Find a match").inputValue(),"test entrant");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }finally{await browser.close();}
 }

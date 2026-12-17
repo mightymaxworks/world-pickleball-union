@@ -120,7 +120,7 @@ try{
     assert.equal((await publicPage.goto(decoded.data)).status(),200);
     await publicPage.getByRole("heading",{name:title,exact:true}).waitFor();
     await publicPage.getByText("Registration not open",{exact:true}).waitFor();
-    await button("Live").click();
+    await button("Event day").click();
     const doublesReadiness=liveReadiness.getByRole("listitem").filter({hasText:"Club doubles"});
     await doublesReadiness.getByText("Not set up",{exact:true}).waitFor();
     await doublesReadiness.getByText("Set up Passport registration or add an organiser roster before going live.",{exact:true}).waitFor();
@@ -152,6 +152,24 @@ try{
     assert.equal(await page.getByRole("combobox",{name:"Division",exact:true}).count(),0);
     assert.deepEqual(writes,["publish","save-setups","open"]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+    const listed=await (await ctx.request.get(base+"/api/event-studio")).json();
+    const saved=listed.events.find(item=>item.id===event.id);
+    const removed=await ctx.request.post(base+"/api/event-studio",{headers:{Origin:base},data:{
+      action:"save",id:event.id,revision:saved.revision,
+      draft:{...saved.draft,divisions:saved.draft.divisions.filter(division=>division.id!==singles)},
+    }});
+    assert.equal(removed.status(),200,await removed.text());
+    await page.goto(base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"}));
+    if(width===390)await page.getByLabel("View",{exact:true}).selectOption("results");
+    else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Results/}).click();
+    const closeout=page.getByRole("region",{name:"Event closeout"});
+    const singlesRow=closeout.getByRole("listitem").filter({hasText:"Men’s Singles"});
+    await singlesRow.getByText("Removed from draft · Still published",{exact:true}).waitFor();
+    await closeout.getByRole("button",{name:"Review programme changes",exact:true}).click();
+    await button("Publish changes").click();
+    await button("Publish event").click();
+    await closeout.getByRole("listitem").filter({hasText:"Club doubles"}).waitFor();
+    await singlesRow.waitFor({state:"hidden"});
     console.log(width+"px · Publish → saved share kit and decoded compressed posters → signed-out public page → division setup and explicit opening → working signup link → live check-in.");
     await visitor.close();await ctx.close();
   }

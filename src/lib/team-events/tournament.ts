@@ -1,6 +1,6 @@
 import { outcomePoints } from "../tournaments/round-robin.ts";
 import { leagueStandings, poolPoints, type LeagueScoring } from "../tournaments/league.ts";
-import { lotOrder } from "../rehearsal/pool-draw.ts";
+import { allSplit, lotOrder, validateBracket } from "../rehearsal/pool-draw.ts";
 import { groupPairKey } from "../tournaments/group-edits.ts";
 import { hasRecordedRallyPoint } from "../tournaments/rally-score.ts";
 import { teamRallyConfig } from "./team-officiating.ts";
@@ -138,6 +138,40 @@ function addBracketStage(t:Tournament,nodes:BracketNode[]):Tournament{
   if(fixtures.some(f=>!f))return t;
   return {...t,fixtures:[...t.fixtures,...fixtures.filter(f=>f!==null)]};
 }
+export function teamOpeningPositions(t:Tournament){
+  const start=t.plan?.[0]?.stage;
+  const nodes=t.plan?.filter(node=>node.stage===start)??[];
+  if(t.format!=="pools-knockout"||nodes.length!==4||nodes.some(node=>node.origins.some(origin=>!origin.qualifier)))return [];
+  return nodes.flatMap(node=>node.origins.map((origin,side)=>({
+    id:node.id+":"+side, label:node.label, qualifier:origin.qualifier!,
+    name:bracketSide(t,origin)?.name,
+  })));
+}
+
+export function canSwapTeamOpening(t:Tournament){
+  const ids=new Set(teamOpeningPositions(t).map(position=>position.id.split(":")[0]));
+  return !!ids.size&&t.fixtures.every(f=>f.stage==="pool"||ids.has(f.id)&&!f.state.locked&&!f.state.started.length&&
+    !f.state.verified&&!f.state.decider&&[f.state.submitted,f.state.courts,f.state.scores,f.state.officiating??{}].every(record=>!Object.keys(record).length));
+}
+
+export function swapTeamOpening(t:Tournament,first:string,second:string):Tournament|undefined{
+  const positions=teamOpeningPositions(t);
+  const a=positions.findIndex(position=>position.id===first),b=positions.findIndex(position=>position.id===second);
+  if(a<0||b<0||a===b||!canSwapTeamOpening(t)||positions[a].qualifier.place!==positions[b].qualifier.place)return;
+  const qualifiers=positions.map(({qualifier})=>({pool:fourPoolNames.indexOf(qualifier.pool),place:qualifier.place}));
+  const seats=qualifiers.map(q=>q.pool+":"+q.place);
+  [seats[a],seats[b]]=[seats[b],seats[a]];
+  if(validateBracket(qualifiers,seats).length||!allSplit(qualifiers,seats))return;
+  const replacement=new Map(positions.map((position,i)=>[position.id,positions[i===a?b:i===b?a:i].qualifier]));
+  const plan=t.plan!.map((node):BracketNode=>({...node,origins:node.origins.map((origin,side)=>{
+    const qualifier=replacement.get(node.id+":"+side);
+    return qualifier?{qualifier}:origin;
+  }) as BracketNode["origins"]}));
+  const existing=new Set(t.fixtures.filter(f=>f.stage!=="pool").map(f=>f.id));
+  const next={...t,plan,fixtures:t.fixtures.filter(f=>f.stage==="pool")};
+  return existing.size?addBracketStage(next,plan.filter(node=>existing.has(node.id))):next;
+}
+
 export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules,format:TeamFormat,count:TeamPoolCount=defaultTeamPoolCount(format),scoring?:LeagueScoring):Tournament{
   const issue=teamFieldIssue(seedOrder.map(team=>team.name),format);
   if(issue)throw Error(issue);

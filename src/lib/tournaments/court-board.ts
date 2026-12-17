@@ -1,3 +1,4 @@
+import { scheduleParticipants } from "./live-pools.ts";
 import {venueMinute} from "../scheduling/court-recommendations.ts";
 import { participantOverlap,unresolvedCrossEntry } from "../scheduling/participant-overlap.ts";
 import { isCalendarDate } from "../events/competition.ts";
@@ -44,7 +45,7 @@ export function readCourtEdit(raw:Record<string,unknown>):CourtEdit|null{
 }
 
 const fail=(error:string)=>({ok:false as const,error});
-export const courtMatchLocked=(state:RunState,match:Match)=>!!(match.outcome||match.startedAt||match.stage!=="knockout"&&state.pools?.knockout);
+export const courtMatchLocked=(state:RunState,match:Match)=>!!(match.outcome||match.startedAt||match.finishedAt||match.officialReport||match.stage!=="knockout"&&state.pools?.knockout);
 export const MAX_COURT_BATCH=100;
 export type CourtBatchSlot={match:string;court:string;courtId?:string;date?:string;time:string};
 export type CourtBatch={slots:CourtBatchSlot[];minutes?:RunState["courtMinutes"]};
@@ -149,7 +150,7 @@ function validateCourtChanges(state:RunState,changed:Map<string,Match>,check:Che
   const rule=check.plan?.rules.find(r=>r.division===check.division);
   const matches=state.matches.map(m=>changed.get(m.id)??m);
   const overlaps=(s:number,e:number,ns:number,ne:number,rest=0)=>s<ne+rest&&ns<e+rest;
-  const players=(s:RunState,m:Match)=>[m.a,m.b].flatMap(i=>check.players?.get(s.pairs[i]?.id)??[]);
+  const players=(s:RunState,m:Match)=>scheduleParticipants(s,m).flatMap(i=>check.players?.get(s.pairs[i]?.id)??[]);
   const rest=rule?.rest??check.plan?.timing?.rest??0;
   function completedEnd(match:Match){
     if(!check.observedTimezone||!match.outcome||!match.finishedAt)return;
@@ -172,7 +173,9 @@ function validateCourtChanges(state:RunState,changed:Map<string,Match>,check:Che
     for(const n of matches){
       if(n.id===m.id||!n.time||!n.court)continue;
       const otherLength=durationFor(n);
-      const shared=[m.a,m.b].some(i=>i>=0&&(i===n.a||i===n.b));
+      const unresolvedSameRound=m.stage==="knockout"&&n.stage==="knockout"&&m.round===n.round&&
+        (m.a<0||m.b<0||n.a<0||n.b<0);
+      const shared=!unresolvedSameRound&&scheduleParticipants(state,m).some(i=>scheduleParticipants(state,n).includes(i));
       const ordered=stage(n)!==stage(m)||m.stage==="knockout"&&m.round!==n.round;
       const nDay=dayOf(n,check.day),sameResource=day===nDay&&sameScheduledCourt(check.plan,m,n);
       if(!ordered&&(!shared||Math.abs(absolute(nDay,0)-absolute(day,0))>1440)&&!sameResource)continue;
@@ -181,7 +184,7 @@ function validateCourtChanges(state:RunState,changed:Map<string,Match>,check:Che
       if(finished!==undefined&&finished<=begin&&(!ordered||stage(m)!==stage(n)&&m.stage==="knockout"||m.stage==="knockout"&&m.round>n.round))continue;
       if(ordered){
         const first=stage(n)!==stage(m)?m.stage!=="knockout":m.round<n.round;
-        if(first?end>ns:ne>begin)return fail("Keep pool play and knockout rounds in order.");
+        if(first?end>ns:ne>begin)return fail("Keep pool play and knockout rounds in order. This change overlaps "+(first?"a later":"an earlier")+" "+(n.stage==="knockout"?"knockout round":"pool fixture")+" at "+n.time+". Review the affected rounds before moving it.");
       }
       if(sameResource&&overlaps(begin,end,ns,ne))return fail(m.time+" · "+m.court+" is already booked for another match.");
       if(shared&&overlaps(begin,end,ns,ne,rest))return fail("A pair is already playing or needs more rest at that time.");

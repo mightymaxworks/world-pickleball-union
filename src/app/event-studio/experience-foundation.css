@@ -1,0 +1,113 @@
+/* Waypoint Experience 2.1: shared visual roles; the host supplies brand tokens.
+ * Do not use these brand roles for score, warning or match-status semantics.
+ * Existing score, court, rehearsal and permission states remain authoritative. */
+[data-waypoint-experience="2.1"]:has(.es-connected) {
+  --wp-ink: var(--waypoint-ink, var(--wpu-navy, #0b2a66));
+  --wp-action: var(--waypoint-action, var(--wpu-lime, #c6ff3d));
+  --wp-focus: var(--waypoint-focus, var(--wpu-blue, #2b6fff));
+  --wp-on-dark: var(--waypoint-on-dark, #fff);
+  --wp-active: var(--waypoint-active, #1d3d75);
+  --wp-surface: #fff;
+  --wp-canvas: #f5f7fb;
+  --wp-line: #d7dfed;
+  --wp-info: #edf3ff;
+  --wp-radius: .875rem;
+  --wp-target: 44px;
+  --es-paper: var(--wp-surface);
+  --es-ink: var(--wp-ink);
+  --es-border: var(--wp-line);
+  background: var(--wp-canvas);
+  color: var(--wp-ink);
+}
+
+[data-waypoint-experience="2.1"] .es-connected[data-guided] {
+  --es-ink: var(--wp-ink);
+  --es-line: var(--wp-line);
+  --es-pale: var(--wp-canvas);
+  --es-lime: var(--wp-action);
+  box-shadow: 0 10px 30px #0b2a6610;
+}
+[data-waypoint-experience="2.1"] .es-connected[data-guided] :is(.es-connected-head,.es-connected-nav) {
+  background: var(--wp-ink);
+  color: var(--wp-on-dark);
+}
+[data-waypoint-experience="2.1"] .es-connected[data-guided] .es-connected-title {
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+/* Active navigation is marked by text, a contrasting surface and an underline. */
+[data-waypoint-experience="2.1"] .es-connected[data-guided] .es-connected-nav nav button {
+  color: var(--wp-on-dark);
+  min-height: var(--wp-target);
+}
+[data-waypoint-experience="2.1"] .es-connected[data-guided] .es-connected-nav nav button[aria-current="page"] {
+  background: var(--wp-active);
+  color: var(--wp-on-dark);
+  border-bottom-color: var(--wp-action);
+}
+[data-waypoint-experience="2.1"] .es-connected[data-guided] .es-connected-body {
+  background: var(--wp-canvas);
+}
+[data-waypoint-experience="2.1"] .es-connected[data-guided] :is(.es-connected-surface,.es-court-summary-card,.es-pool-card,.es-division-format-card,.es-run-card) {
+  background: var(--wp-surface);
+  border-color: var(--wp-line);
+}
+[data-waypoint-experience="2.1"] .es-connected[data-guided] .es-connected-guide,
+[data-waypoint-experience="2.1"] .es-connected .wpu-work-next {
+  background: var(--wp-info);
+  color: var(--wp-ink);
+  border-color: var(--wp-line);
+  border-inline-start: 4px solid var(--wp-ink);
+  border-radius: var(--wp-radius);
+}
+[data-waypoint-experience="2.1"] .es-connected[data-guided] .es-connected-guide .es-secondary {
+  background: var(--wp-ink);
+  color: var(--wp-on-dark);
+  border-color: var(--wp-ink);
+}
+/* Do not alter the semantic palettes of status, rehearsal or score indicators. */
+[data-waypoint-experience="2.1"] .es-connected :is(.es-primary,.es-secondary,.es-back,.es-connected-options summary) {
+  min-height: var(--wp-target);
+}
+[data-waypoint-experience="2.1"] .es-connected :is(button,a,input,textarea,select,summary):focus-visible {
+  outline: 3px solid var(--wp-focus);
+  outline-offset: 3px;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.es-connected-head,.es-connected-nav) :is(button,a,input,select,summary):focus-visible {
+  outline: 3px solid var(--wp-action);
+  outline-offset: 3px;
+}
+/* Keep the existing photo/initials fallback and compact pool avatars. */
+[data-waypoint-experience="2.1"] .es-connected .es-player-avatar {
+  background: #e3ebfb;
+  color: var(--wp-ink);
+}
+[data-waypoint-experience="2.1"] .es-connected .wp-court-shortcut { display: none; }
+@media (max-width: 640px) {
+  [data-waypoint-experience="2.1"] .es-connected-nav .wp-court-shortcut {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: var(--wp-target);
+    border: 1px solid var(--wp-action);
+    border-radius: .65rem;
+    background: transparent;
+    color: var(--wp-on-dark);
+    font-size: 1rem;
+    font-weight: 750;
+  }
+  [data-waypoint-experience="2.1"] .es-connected-nav .wp-court-shortcut:hover:not(:disabled) {
+    background: var(--wp-action);
+    color: var(--wp-ink);
+  }
+  [data-waypoint-experience="2.1"] .es-connected[data-guided] .es-connected-title {
+    font-size: clamp(1.2rem, 5vw, 1.45rem);
+  }
+  [data-waypoint-experience="2.1"] .es-connected-nav :is(.es-connected-mobile-view,.es-connected-div) select {
+    font-size: 1rem;
+    min-height: var(--wp-target);
+  }
+}
