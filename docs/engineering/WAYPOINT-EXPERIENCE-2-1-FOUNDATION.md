@@ -9,14 +9,14 @@ The current WPU main baseline is `8d582910916abe5e9d392c673c855d53806326e5`. Int
 ## Design contract
 
 - Host palette: existing WPU navy (#0B2A66), lime (#C6FF3D), blue (#2B6FFF), light neutral surfaces. The shared CSS exposes overrideable `--waypoint-ink`, `--waypoint-action`, `--waypoint-focus` and `--waypoint-on-dark`; keep the existing instance brand adapter. Other hosts can override these without copying tournament code. Validate their contrast and branding before rollout.
-- Scope: Event Studio only under `data-waypoint-experience="2.1"`. Existing detailed screens and controls still use their business semantics. Practice/live and warning/success colors must not be repurposed as branding.
+- Scope: connected Event Studio only under `data-waypoint-experience="2.1"`. The approved current Your events overview (multi-division banner, Singles, Doubles, Teams, Clinic, Social, Festival, existing photography, saved events and mobile layout) is explicitly retained; no foundation styling applies in the lobby. Existing detailed screens and controls still use their business semantics. Practice/live and warning/success colors must not be repurposed as branding.
 - Desktop retains the existing progress navigation and all actions; a contrasting active step and focus treatment show location.
 - Phone retains the native View selector and division selector, with a 44px minimum one-tap Court board shortcut when not on that view and not blocked by setup. The shortcut goes through the existing guarded onView callback, never saves data, and disappears in the active court view. It is not a duplicate desktop action.
 - Player photos and initials remain in all existing player labels; no new player data or synthetic identities are added to production.
 
 ## Acceptance gates
 
-Run the existing [launch test guide](WPU-TOURNAMENT-LAUNCH-TEST-GUIDE.md) on the exact integration revision. Require full Solo browser journeys at 390px and 1440px, plus the existing mixed-division, team, scheduling, authorisation, public, ranking/officiating, two-instance and build checks. The Solo test now checks the one-tap phone navigation, minimum hit target, absence of a duplicate desktop action, and the rendered foundation. Keep the existing court preview/save/scoring/closeout checks; do not skip failures.
+Run the existing [launch test guide](WPU-TOURNAMENT-LAUNCH-TEST-GUIDE.md) on the exact integration revision. Require full Solo browser journeys at 390px and 1440px, plus the existing mixed-division, team, scheduling, authorisation, public, ranking/officiating, two-instance and build checks. The Solo test now checks the preserved photographic event chooser (including community types when enabled), one-tap phone navigation, minimum hit target, absence of a duplicate desktop action, and the rendered foundation. Keep the existing court preview/save/scoring/closeout checks; do not skip failures.
 
 Run against disposable, fictional fixture data only. Do not open, write, delete, re-import, simulate, publish or score the real Manshi Cup or Harbour events as part of validation. No production migration or deployment is authorised by local/static test evidence. Record CI run links and tested SHA; verify the running revision separately if a release is approved.
 
@@ -24,4 +24,4 @@ Human 8/88 acceptance remains separate from automated checks: test 320/390px pho
 
 ## Following phases
 
-After integration and green gates: organiser home and multi-division setup; visual people/pools/draw editor; shared schedule/court board; fast scoring and officiating; public experience and accessibility/human acceptance. Carry the approved blueprint through these screens incrementally. Do not claim parity with the full mockup from this foundation alone.
+After integration and green gates: retain the organiser home as approved, improve multi-division setup; visual people/pools/draw editor; shared schedule/court board; fast scoring and officiating; public experience and accessibility/human acceptance. Carry the approved blueprint through these screens incrementally. Do not claim parity with the full mockup from this foundation alone.
