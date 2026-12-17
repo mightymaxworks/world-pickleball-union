@@ -33,8 +33,9 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
   const counts=teamGroupCounts(run.format,run.teams.length);
   const rows=run.fixtures??[];
   const current=rows.filter(f=>f.stage===run.phase);
-  const verifiedFinal=rows.find(f=>f.stage==="final"&&f.verified&&run.champion&&f.teams.includes(run.champion));
-  const podium=run.publication?.ready?verifiedTeamPlacings(run.champion,verifiedFinal?.teams):[];
+  const verifiedFinal=rows.find(f=>f.stage==="final"&&!f.placement&&f.verified&&run.champion&&f.teams.includes(run.champion));
+  const bronze=rows.find(f=>f.placement==="third-place"&&f.verified);
+  const podium=run.publication?.ready?verifiedTeamPlacings(run.champion,verifiedFinal?.teams,bronze?.winner?{teams:bronze.teams,winner:bronze.winner}:undefined):[];
   const currentDone=current.length>0&&current.every(f=>f.verified);
   const open=rows.find(f=>f.id===selection);
   const editable=open?.stage===run.phase;
@@ -53,6 +54,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
   const visibleSlots=open?.slots.filter(slot=>!focusedMatch||showWholeTie||slot.id===focusedMatch)??[];
   return <section className="es-fields" aria-label="Private team tournament desk">
     {open&&poolMatchup(open)&&<p>{poolMatchup(open)}</p>}
+    {open?.placement==="third-place"&&<p><strong>Third-place playoff</strong></p>}
     <h3>{resultsOnly?"Verified team results":open?open.teams.join(" vs "):"Run team ties"}</h3>
     <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · {run.publication?.revision?"Published results available":"Private results"}</p>
     {!resultsOnly&&!overview&&!open&&counts.length>0&&!!run.standings&&<EditGroups key={event} entries={run.teams.map(team=>({id:team.name,name:team.name,code:run.poolLabels?.[team.name]}))}
@@ -167,9 +169,9 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
       {currentDone&&!run.champion&&run.format!=="round-robin"&&run.phase!=="final"&&run.phase!=="registration"&&(confirm==="advance"?<div className="es-fields">
         <p>All ties in this stage are verified. Review the results before creating the next round.</p>
         <div className="es-reg-actions"><button type="button" className="es-secondary" onClick={()=>setConfirm(undefined)}>Cancel</button>
-          <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("advance",{},"Next round created.").then(ok=>{if(ok)setConfirm(undefined);})}>Create {nextTeamRound(run.phase,run.poolCount)}</button></div>
+          <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("advance",{},"Next round created.").then(ok=>{if(ok)setConfirm(undefined);})}>Create {run.phase==="semi"&&run.thirdPlace?"final and third-place playoff":nextTeamRound(run.phase,run.poolCount)}</button></div>
       </div>:<button className="es-primary" type="button" onClick={()=>setConfirm("advance")}>Review next round</button>)}
-      <ul className="es-team-list">{current.map(f=><li key={f.id}><h4>{f.teams.join(" vs ")}</h4>{poolMatchup(f)&&<p>{poolMatchup(f)}</p>}
+      <ul className="es-team-list">{current.map(f=><li key={f.id}><h4>{f.teams.join(" vs ")}</h4>{f.stage==="final"&&<p><strong>{f.placement==="third-place"?"Third-place playoff":"Final"}</strong></p>}{poolMatchup(f)&&<p>{poolMatchup(f)}</p>}
         <p>{f.verified?"Verified":f.lineupsLocked?"Lineups locked":"Waiting for lineups"}</p>
         <button type="button" className="es-secondary" onClick={()=>setSelection(f.id)} aria-label={"Open "+f.teams.join(" vs ")}>Open tie</button>
       </li>)}</ul>
