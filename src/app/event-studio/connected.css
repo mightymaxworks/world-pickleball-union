@@ -1128,3 +1128,29 @@
 .manshi-board-match>strong{font-size:.95rem;line-height:1.35}
 .manshi-board-match>strong>span{font-size:inherit}
 .manshi-board-court[data-selected=false]{display:block}
+
+/* Role desks share host colours without changing sporting or status semantics. */
+.es-role-desk{
+  --es-ink:var(--waypoint-ink,var(--wpu-navy,#0b2a66));
+  --es-dark:var(--waypoint-ink,var(--wpu-navy,#0b2a66));
+  --es-paper:#fff;--es-border:#d7dfed;--es-soft:#475569;
+  --es-lime:var(--waypoint-action,var(--wpu-lime,#c6ff3d));
+  background:#f5f7fb;
+}
+.es-role-desk .es-shell{max-width:68rem}
+.es-role-desk .es-gate{padding:clamp(1rem,3vw,2rem);justify-items:stretch;gap:1rem;min-width:0}
+.es-role-desk .es-gate h1{font-size:clamp(1.5rem,3.75vw,2.5rem);line-height:1.15;letter-spacing:-.035em;overflow-wrap:anywhere}
+.es-role-desk .es-gate h2{font-size:clamp(1.05rem,2vw,1.35rem);line-height:1.3;overflow-wrap:anywhere}
+.es-role-desk .es-gate :is(section,form,fieldset,li,div){min-width:0;max-width:100%}
+.es-role-desk .es-gate :is(p,strong,h3,label){overflow-wrap:anywhere}
+.es-role-desk :is(.es-primary,.es-secondary,.es-back){min-height:44px}
+.es-role-desk .es-primary{border-color:var(--es-lime)}
+.es-role-desk .es-next-official{border-inline-start:4px solid var(--es-ink);background:#edf3ff;margin-bottom:.85rem}
+.es-role-desk .es-role-match-names{color:var(--es-ink)}
+.es-role-desk .es-run-matches>li,.es-role-desk .es-team-list>li{background:white;border-color:var(--es-border);gap:.55rem}
+.es-role-desk .es-team-list>li[data-lineup-task=true]{border-inline-start:4px solid var(--es-ink)}
+.es-role-desk .es-role-task-count{background:#edf3ff;border-radius:.65rem;padding:.75rem}
+.es-role-desk .es-team-schedule{display:grid;gap:.6rem}
+.es-lineup-progress{display:grid;gap:.35rem}
+.es-lineup-progress progress{width:100%;height:.66rem;accent-color:var(--es-ink)}
+@media(max-width:640px){.es-role-desk :is(.es-next-official,.es-team-list>li)>.es-primary{width:100%}}
