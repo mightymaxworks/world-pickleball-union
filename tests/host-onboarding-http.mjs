@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {defaultPlan} from "../src/lib/scheduling/planner.ts";
 import {newDivision} from "../src/lib/events/competition.ts";
+import {matchReference} from "../src/lib/tournaments/match-reference.ts";
 
 export async function verifyHostOnboarding({request,signIn,staff,staffToken,query}){
   const [host,outsider]=await Promise.all([signIn("first-host","First Host",63),signIn("unrelated-host","Other Host",64)]);
@@ -419,6 +420,54 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     assert.match(live,/class="wpu-public-court"/,"Spectator display uses court cards");
     assert.match(live,/data-status="In play"/,"Current court state is explicit");
     assert.doesNotMatch(live,/First Event Referee|Test Entrant 1/);
+    assert.match(live,/Find a match/,"Published schedule has a direct find action");
+    if(base&&inlineTrial){
+      const {chromium}=await import("playwright");
+      const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+      try{
+        const publicPage=await browser.newPage({viewport:{width:390,height:850}});
+        publicPage.setDefaultTimeout(14000);
+        const route="/events/"+event.slug;
+        await publicPage.goto(base+route+"?view=courts");
+        const find=publicPage.getByRole("searchbox",{name:"Find a match",exact:true});
+        const schedule=publicPage.getByRole("region",{name:"Venue court board",exact:true});
+        const search=publicPage.getByRole("search",{name:"Find scheduled matches",exact:true});
+        const code=matchReference(event.slug,division.id,fixture.id);
+        await find.fill(code.toLowerCase());
+        await schedule.getByText("1 matching match",{exact:true}).waitFor();
+        const result=schedule.locator(".wpu-match-times li");
+        assert.equal(await result.count(),1,"Exact public match code finds a single booking");
+        await result.getByText(code,{exact:true}).waitFor();
+        await result.getByText("Live score 1–0 · Not a result",{exact:true}).waitFor();
+        for(const width of [320,390,1440]){
+          await publicPage.setViewportSize({width,height:850});
+          const geometry=await search.evaluate(el=>({fits:el.scrollWidth<=el.clientWidth+1,
+            targets:[...el.querySelectorAll("input,select,button")].every(e=>{const b=e.getBoundingClientRect();return b.height>=44&&b.left>=-1&&b.right<=innerWidth+1;})}));
+          assert.ok(geometry.fits&&geometry.targets,"Search fits "+width+"px: "+JSON.stringify(geometry));
+        }
+        await publicPage.setViewportSize({width:390,height:850});
+        await Promise.all([
+          publicPage.waitForResponse(r=>new URL(r.url()).pathname===route&&r.request().method()==="GET"),
+          schedule.getByRole("button",{name:"Refresh schedule",exact:true}).click()
+        ]);
+        await schedule.getByRole("button",{name:"Refresh schedule",exact:true}).waitFor();
+        assert.equal(await find.inputValue(),code.toLowerCase(),"Refresh preserves the spectator's search");
+        await find.fill("First Event Referee");
+        await schedule.getByText(/No matches found/).waitFor();
+        await find.fill("Test Entrant 1");
+        await schedule.getByText(/No matches found/).waitFor();
+        assert.equal(await result.count(),0);
+        await search.getByRole("button",{name:"Clear filters",exact:true}).click();
+        await schedule.getByText("Up next",{exact:true}).first().waitFor();
+        assert.equal(await find.inputValue(),"");
+        assert.equal(await find.evaluate(el=>document.activeElement===el),true,"Clear returns keyboard focus to Find a match");
+        await publicPage.goto(base+route+"#match-day");
+        await publicPage.getByRole("searchbox",{name:"Find a match",exact:true}).fill(code);
+        await publicPage.getByText("1 matching match",{exact:true}).waitFor();
+        console.log("Public match search: exact code, current live score, hidden identity exclusion, refresh, clear and 320/390/1440px controls verified.");
+      }finally{await browser.close();}
+    }
+
     for(let n=0;n<(inlineTrial?14:10);n++)await send("rally-edit",{rally:{type:"rally",winner:"a"}});
     await send("rally-submit");
     run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
