@@ -104,7 +104,7 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
 // This runs in the synthetic Harbour closeout only, after confirmed recovery.
 // The organiser starts and scores an actual line without navigating away from
 // the court board; server-side checks still run with the same revision guards.
-export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams,beforeScore,width=1440}){
+export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams,beforeScore,next,width=1440}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
     const page=await browser.newPage({viewport:{width,height:900}});
@@ -134,10 +134,33 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     const inputs=desk.getByRole("group",{name:"Game 1",exact:true}).getByRole("spinbutton");
     await inputs.nth(0).fill("11");
     await inputs.nth(1).fill("8");
-    await desk.getByRole("button",{name:"Save score",exact:true}).click();
-    await panel.getByRole("status").filter({hasText:"Score saved."}).waitFor();
-    await desk.getByText(/won/, {exact:false}).first().waitFor();
-    await panel.getByRole("button",{name:"Close",exact:true}).click();
+    if(next){
+      const rapid=desk.getByRole("button",{name:"Save & next",exact:true});
+      await rapid.waitFor();
+      assert.ok((await rapid.boundingBox()).height>=44);
+      assert.match(await desk.locator("#es-next-score-match").innerText(),new RegExp(next.divisionName));
+      // Invalid result must stay in this panel and must not advance.
+      await inputs.nth(0).fill("3");
+      await rapid.click();
+      await desk.getByRole("alert").waitFor();
+      await inputs.nth(0).fill("11");
+      const writes=[];
+      page.on("request",req=>{if(req.method()==="POST"&&req.url().includes("/api/event-studio/"))writes.push(req.postDataJSON());});
+      await rapid.click();
+      const following=page.getByRole("dialog",{name:"Enter score",exact:true});
+      await following.getByText(next.divisionName,{exact:false}).first().waitFor();
+      assert.match(await following.innerText(),new RegExp(next.time));
+      const nextScores=following.getByRole("group",{name:"Game 1",exact:true}).getByRole("spinbutton");
+      assert.equal(await nextScores.nth(0).inputValue(),"");
+      assert.equal(await nextScores.nth(1).inputValue(),"");
+      assert.deepEqual(writes.map(w=>w.action),["score"],"Exactly one explicit score, no automatic next-match write");
+      await following.getByRole("button",{name:"Close",exact:true}).click();
+    }else{
+      await desk.getByRole("button",{name:"Save score",exact:true}).click();
+      await panel.getByRole("status").filter({hasText:"Score saved."}).waitFor();
+      await desk.getByText(/won/, {exact:false}).first().waitFor();
+      await panel.getByRole("button",{name:"Close",exact:true}).click();
+    }
     await panel.waitFor({state:"detached"});
     await board.waitFor();
     assert.equal(await court.inputValue(),courtValue);
@@ -150,7 +173,52 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     assert.ok(await reopened.getByRole("button",{name:"Correct score",exact:true}).count()>0);
     await reopened.getByRole("button",{name:"Close",exact:true}).click();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
-    console.log("Team match started and scored from the shared court board at "+width+"px; board retained court filter and refreshed the finished match.");
+    console.log("Team match scored from shared court board at "+width+"px; "+(next?"Save & next crossed into "+next.divisionName+" without writing its scores; ":"")+"board retained court filter and refreshed the finished match.");
   }finally{await browser.close();}
 }
 
+
+// A real isolated individual score; only the announced next booking is opened.
+export async function verifyIndividualRapidScoring({base,cookie,event,source,next}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:850}});
+    page.setDefaultTimeout(18000);
+    const split=cookie.indexOf("=");
+    await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
+    await page.goto(base+"/event-studio?event="+event);
+    await page.getByRole("button",{name:"Event day",exact:true}).click();
+    await page.getByLabel("View",{exact:true}).selectOption("courts");
+    const board=page.getByRole("region",{name:"All division courts"});
+    const cards=board.getByRole("region",{name:"Court cards"});
+    await cards.getByLabel("Event day").selectOption(source.day);
+    const court=cards.getByRole("combobox",{name:"Court",exact:true});
+    await court.selectOption({label:source.court});
+    const lane=cards.getByRole("article",{name:source.court,exact:true});
+    await lane.locator('.manshi-board-slot[data-time="'+source.time+'"] .manshi-board-match').filter({hasText:source.divisionName}).click();
+    const desk=page.getByRole("dialog",{name:"Enter score",exact:true});
+    const input=desk.getByRole("group",{name:"Game 1",exact:true}).getByRole("spinbutton");
+    await input.nth(0).fill("11");await input.nth(1).fill("8");
+    const rapid=desk.getByRole("button",{name:"Save & next",exact:true});
+    assert.match(await desk.locator("#es-next-score-match").innerText(),new RegExp(next.time));
+    assert.ok((await rapid.boundingBox()).height>=44);
+    const writes=[];
+    page.on("request",req=>{if(req.method()==="POST"&&req.url().includes("/api/event-studio/"))writes.push(req.postDataJSON());});
+    await rapid.click();
+    const following=page.getByRole("dialog",{name:next.team?"Team match":"Enter score",exact:true});
+    await following.getByText(next.divisionName,{exact:false}).first().waitFor();
+    await (next.team?following:following.locator(".es-connected-surface").first()).getByText(next.time,{exact:false}).first().waitFor();
+    assert.deepEqual(writes.map(w=>w.action),["score"]);
+    if(next.team)await following.getByRole("button",{name:"Start match",exact:true}).waitFor();
+    else{
+      const nextInput=following.getByRole("group",{name:"Game 1",exact:true}).getByRole("spinbutton");
+      assert.equal(await nextInput.nth(0).inputValue(),"");assert.equal(await nextInput.nth(1).inputValue(),"");
+    }
+    await page.setViewportSize({width:320,height:780});
+    assert.ok(await following.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+    await following.getByRole("button",{name:"Close",exact:true}).click();
+    assert.equal(await court.evaluate(el=>el.selectedOptions[0].text),source.court);
+    assert.equal(await cards.getByLabel("Event day").inputValue(),source.day);
+    console.log("Mobile individual Save & next retained court/day and opened "+next.divisionName+" without writing it.");
+  }finally{await browser.close();}
+}

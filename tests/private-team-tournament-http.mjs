@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { newDivision } from "../src/lib/events/competition.ts";
+import {nextScoreBooking} from "../src/lib/tournaments/rapid-score-queue.ts";
 import { emptyDraft } from "../src/lib/events/model.ts";
 import { clubRules,newFixture,suggestLineup } from "../src/lib/team-events/fixture.ts";
 
@@ -339,7 +340,19 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     clockControl.set(at(first.start));
     assert.match((await cmd("start",{fixture:"A1",match:"m1"},organiser,422)).error,/match in play/);
     clockControl.set(at(first.start+5));
-    await live(singles,"score",{match:active.id,outcome:outcome(11,8)});
+    if(tournamentDay&&process.env.WPU_QA_HARBOUR_STUDIO_BROWSER==="1"){
+      const {verifyIndividualRapidScoring}=await import("./harbour-studio-browser.mjs");
+      const schedule=livePath+"?"+new URLSearchParams({event:id,view:"schedule"});
+      const {data:{matches}}=await request(schedule,{cookie:organiser});
+      const source=matches.find(m=>m.division===singles.id&&m.match===active.id);
+      const next=nextScoreBooking(source,matches);
+      assert.ok(next,"Isolated singles fixture has a scheduled next booking");
+      await verifyIndividualRapidScoring({base,cookie:organiser,event:id,source,next});
+      const {data:{run:scored}}=await request(livePath+"?"+new URLSearchParams(liveBody(singles,"",{})),{cookie:organiser});
+      runs.set(singles.id,scored);
+      const {data:{matches:after}}=await request(schedule,{cookie:organiser});
+      assert.equal(after.find(m=>m.id===next.id).state,next.state);
+    }else await live(singles,"score",{match:active.id,outcome:outcome(11,8)});
     assert.equal(runs.get(singles.id).state.matches.find(m=>m.id===active.id).finishedAt,at(first.start+5));
     assert.match((await cmd("start",{fixture:"A1",match:"m1"},organiser,422)).error,/needs more rest/);
     assert.match((await cmd("shift-court",{fixture:"A1",match:"m1",delay:5,preview:true},organiser,409)).error,/rest|conflict/);
@@ -365,10 +378,27 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     clockControl.set(at(first.start+20));
     if(tournamentDay&&process.env.WPU_QA_HARBOUR_STUDIO_BROWSER==="1"){
       const {verifyTeamCourtScoring}=await import("./harbour-studio-browser.mjs");
-      await verifyTeamCourtScoring({cookie:organiser,base,event:id,team:teamDivision,first:fixture("A1").courts.m1,teams:fixture("A1").teams,
+      // Isolated QA: place this line after earlier bookings, followed by an
+      // ordinary doubles match. This makes the cross-division handoff deterministic.
+      const schedule=livePath+"?"+new URLSearchParams({event:id,view:"schedule"});
+      const {data:{matches}}=await request(schedule,{cookie:organiser});
+      const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5));
+      const end=Math.max(...matches.filter(m=>m.day===date&&m.time).map(m=>minutes(m.time)+m.minutes));
+      const tail=end+20;
+      await cmd("move-match",{fixture:"A1",match:"m1",court:first.court,day:first.day,start:tail});
+      const teamBooking=fixture("A1").courts.m1;
+      const nextTime=clock(teamBooking.start+teamBooking.minutes+15);
+      await live(doubles,"match-court",{match:double.id,court:"Court "+first.court,time:nextTime,shiftLater:false,confirmed:true});
+      const {data:{matches:queued}}=await request(schedule,{cookie:organiser});
+      const next=queued.find(m=>m.division===doubles.id&&m.match===double.id);
+      assert.ok(next?.scoreQueueReady);
+      await verifyTeamCourtScoring({cookie:organiser,base,event:id,team:teamDivision,first:teamBooking,teams:fixture("A1").teams,next,
         beforeScore:async()=>{await getRun();assert.ok(fixture("A1").started.includes("m1"));await cmd("shift-court",{...shift,preview:true},organiser,409);}});
       await getRun();
       assert.deepEqual(fixture("A1").scores.m1,outcome(11,8));
+      const {data:{matches:after}}=await request(schedule,{cookie:organiser});
+      assert.equal(after.find(m=>m.id===next.id).state,"Upcoming","Handoff alone must not start or score the next match");
+      await live(doubles,"match-court",{match:double.id,court:double.court,time:double.time,shiftLater:false,confirmed:true});
     }else {
       await cmd("start",{fixture:"A1",match:"m1"});
       await cmd("shift-court",{...shift,preview:true},organiser,409);
