@@ -197,3 +197,7 @@ See the [shared platform delivery gates](WPU-TOURNAMENT-LAUNCH-PIPELINE.md#share
 ### Match-day court panel: team lines
 
 In a managed integrated event, opening a scheduled team match from the shared court board opens a focused modal for that line; the board, selected court and day remain mounted. Organisers see team/line, players, current booking, substitution and referee controls, start and score actions, with an optional disclosure for all lines in the tie and tie verification once every line is scored. A finished match is reviewable from the board. The existing advanced Draw and Results views remain available. The modal uses the existing authenticated revision-checked team commands; the shared schedule refreshes after success. This slice does not change booking or sport rules, enable courtless team scores or introduce team placement playoffs.
+
+
+### Operational navigation requirement (2026-12-18)
+The selected division is a visible primary work context, separate from workflow navigation. Where the surface covers one division, switching must retain the current task rather than return to an unrelated landing page. The event-wide court board remains explicit. Actionable status and progress indicators open the relevant focused task, not a generic dashboard. Use existing permission, revision and explicit confirmation boundaries, 44px targets, visible selected state and keyboard focus.
