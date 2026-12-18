@@ -154,3 +154,12 @@ Keep the graphical Event Studio lobby, WPU instance colours, player avatars and 
 5. Referee, captain and team operator handoffs; verify and correct scores inside the operational workspace.
 6. Full desktop/mobile visual parity, overflow/accessibility checks and independent 8/88 trials.
 7. Fresh isolated singles/doubles/team/odd-entry/round-robin/multi-division tournaments; record exact-head test evidence and verify WPU deployment before requesting human acceptance. Existing production events are read-only.
+
+
+### Phase 5A — direct actions and division navigation (2026-12-18)
+
+- Put division selection in a dedicated band before workflow navigation. For two to four divisions, show full-name, one-tap choices, with the current choice indicated visually and programmatically. Larger events use the prominent native selector. A shared court board remains event-wide rather than secretly filtering the programme.
+- Event Day publication, registration and scoring status labels are controls: open the publication review, relevant registration management/settings, and the scoring readiness checklist or match desk. Incomplete scores focus the outstanding match list (or the next draw, if qualifiers are pending). Outstanding court assignments open a focused list for the selected division, with explicit return to the full board.
+- These navigational actions cannot publish, authorise live play, schedule or save a score; they reuse existing review and revision-protected commands.
+- Acceptance: fresh synthetic Harbour and Manshi mobile/desktop journeys test 44px choices, selection synchronization, unchanged workflow context, keyboard focus, safe publication review, locked/live scoring status, and no horizontal overflow. Production deployment and independent organiser acceptance remain separate gates.
+- Continue with shared scheduling/delay recovery, officials and captains, full graphical parity/accessibility, then complete fresh-event and independent 8/88 acceptance.

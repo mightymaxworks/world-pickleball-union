@@ -18,9 +18,18 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     const view=page.getByLabel("View",{exact:true});
     await view.selectOption("entries");
     await page.getByRole("region",{name:"Teams and check-in"}).waitFor();
-    await division.selectOption(doubles.id);
+    const switcher=page.getByRole("region",{name:"Switch division",exact:true});
+    const quick=switcher.getByRole("group",{name:"Quick division switch"});
+    const doublesButton=quick.getByRole("button",{name:doubles.name,exact:true});
+    const teamButton=quick.getByRole("button",{name:team.name,exact:true});
+    assert.ok((await doublesButton.boundingBox()).height>=44,"Touch target is at least 44px");
+    await doublesButton.click();
     await page.getByRole("region",{name:"Teams and check-in"}).waitFor({state:"detached"});
-    await division.selectOption(team.id);
+    assert.equal(await division.inputValue(),doubles.id);
+    assert.equal(await doublesButton.getAttribute("aria-pressed"),"true");
+    assert.equal(await view.inputValue(),"entries");
+    await teamButton.click();
+    assert.equal(await division.inputValue(),team.id);
     await page.getByRole("button",{name:"Event day",exact:true}).click();
     await view.selectOption("home");
     const teamDesk=page.getByRole("region",{name:"Private team tournament desk"});
@@ -36,6 +45,7 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     await page.getByRole("region",{name:"Private team tournament desk"}).waitFor({state:"detached"});
     await view.selectOption("courts");
     await division.waitFor({state:"detached"});
+    await switcher.waitFor({state:"detached"});
     const timeline=page.getByRole("region",{name:"All division courts",exact:true});
     const court=timeline.getByRole("combobox",{name:"Court",exact:true});
     await court.selectOption("Court "+first.court);
@@ -126,3 +136,4 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     console.log("Team match started and scored from the shared court board at "+width+"px; board retained court filter and refreshed the finished match.");
   }finally{await browser.close();}
 }
+

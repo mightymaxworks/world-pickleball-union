@@ -100,7 +100,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
   const checked=state?.run.teams.filter(t=>t.checkedIn).length??0;
   return panel(<section className="es-connected-surface es-fields" aria-labelledby="team-pilot-title">
     {onCourtClose?<h2 id="team-pilot-title">{divisionName}</h2>:<div><h2 id="team-pilot-title">{view==="overview"?"Team event setup":view==="draw"?"Team draw":view==="results"?"Team results":view==="rehearse"?"Team rehearsal":view==="liveOverview"?"Team overview":"Teams and check-in"}</h2>
-      <p>Private pilot · {state?.run.teams.length??teamNames.length} teams · {state?.run.publication?.revision?"A verified results edition is public.":"Nothing is published here."}</p></div>}
+      <p>{state?.run.teams.length??teamNames.length} teams · {state?.run.publication?.revision?"Verified results published":"Results not published"}</p></div>}
     {error&&<p role="alert" className="es-error">{error} <button type="button" className="es-back" onClick={()=>{setError("");setReload(x=>x+1);}}>Reload setup</button></p>}
     {message&&<p role="status" className="es-message">{message}</p>}
     {view==="players"&&inviteLink&&<div className="es-fields">
@@ -281,3 +281,4 @@ function TeamRoster({event,team,busy,send}:{event:string;team:TeamRow;busy:boole
     </div>}
   </div>;
 }
+
