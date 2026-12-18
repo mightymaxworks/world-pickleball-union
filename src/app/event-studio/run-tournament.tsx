@@ -42,7 +42,7 @@ import RunStandings from "./run-standings";
 import LeagueTable from "./league-table";
 import EditGroups from "./edit-groups";
 import WorkspacePanel from "./workspace-panel";
-import MatchActions,{type MatchBoardActions} from "./match-actions";
+import MatchActions,{QuickMatchActions,type MatchBoardActions} from "./match-actions";
 import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { matchReference, poolEntryLabels } from "@/lib/tournaments/match-reference";
 import { formatClock, lastSlotEnd, knockoutMatches, checkLiveKnockout, canAdjustLiveKnockout, reviewLiveKnockoutAdjustment, liveKnockoutQualifiers, groupScoresLocked, livePoolCounts, livePoolTables, poolName, suggestedLivePoolCount, type LiveDrawMode } from "@/lib/tournaments/live-pools";
@@ -310,6 +310,10 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
         action={<button className="es-primary" type="button" onClick={()=>setView("results")}>Review results</button>}/>:
       readyMatch&&<WorkspaceNext title="Courts are assigned" detail="Open Courts to start the next match or enter its score."
         action={<button className="es-primary" type="button" onClick={()=>setView("courts")}>Open courts</button>}/>);
+  const activeBoardActions=currentMatch?.id===initialMatch&&currentMatch&&boardActions?{...boardActions,
+    move:!courtMatchLocked(run.state,currentMatch)?boardActions.move:undefined,
+    delay:!courtMatchLocked(run.state,currentMatch)?boardActions.delay:undefined,
+    estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined;
   const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} busy={busy} onClose={closeMatch}>
       <div className="es-connected-surface">
         <p><strong><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"}/></strong></p>
@@ -324,6 +328,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
         {!courtMatchLocked(run.state,currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="court"} disabled={busy} onClick={()=>setMatchTask("court")}>{currentMatch.court?"Change court":"Assign court"}</button>}
         {canManageOfficial(currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="official"} disabled={busy} onClick={()=>setMatchTask("official")}>Official</button>}
       </div>
+      <QuickMatchActions board={activeBoardActions} busy={busy} close={closeMatch}/>
       {matchFeedback&&<p role="status">{matchFeedback}</p>}
       {matchTask==="court"&&!courtMatchLocked(run.state,currentMatch)?<MatchCourtEditor key={currentMatch.id+":"+run.revision} match={currentMatch} state={run.state} busy={busy} check={checkCourt}
         savedCourts={run.venueCourts.filter(court=>run.venueWindows.some(window=>window.date===(currentMatch.date??run.eventDate)&&window.court===court.id))} editVenue={editVenue}
@@ -341,7 +346,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
         <button className="es-secondary" type="button" disabled={busy} onClick={()=>void send({action:"start-match",match:currentMatch.id})}>Start match</button>}
       {score(currentMatch)}
       </>:<p>{currentMatch.outcome&&currentMatch.stage!=="knockout"&&pools?.knockout?"Pool scores are locked because the knockout draw has been confirmed. The recorded result is shown above.":currentMatch.a<0||currentMatch.b<0?"Waiting for the players to qualify from earlier matches.":"This match cannot be scored here. The draw or match is locked."}</p>}
-      <MatchActions key={currentMatch.id} code={codeForMatch(currentMatch)} board={currentMatch.id===initialMatch&&boardActions?{...boardActions,move:courtMatchLocked(run.state,currentMatch)?undefined:boardActions.move,delay:courtMatchLocked(run.state,currentMatch)?undefined:boardActions.delay,estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined} busy={busy} close={closeMatch}/>
+      <MatchActions key={currentMatch.id} code={codeForMatch(currentMatch)} board={activeBoardActions} busy={busy} close={closeMatch}/>
     </WorkspacePanel>;
   const completedPodium=matches.length>0&&complete===matches.length&&(!poolKnockout||!!pools?.knockout)?individualPodium(publicRun(run.state,pools?tables.map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...row})=>({pair:entry.pair,...row}))})):undefined)):[];
   const resultsPanel=<section className="es-run-card" id="es-selected-division-results" tabIndex={-1}>

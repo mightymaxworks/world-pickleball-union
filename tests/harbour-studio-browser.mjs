@@ -57,8 +57,9 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     const cardDetails=page.getByRole("dialog",{name:"Team match",exact:true});
     await cardDetails.getByRole("region",{name:"Private team tournament desk"}).waitFor();
     for(const name of teams)assert.ok((await cardDetails.innerText()).includes(name));
-    await cardDetails.getByText("Match options",{exact:true}).click();
     await cardDetails.getByRole("button",{name:"Delay team match",exact:true}).waitFor();
+    await cardDetails.getByText("Match options",{exact:true}).click();
+    await cardDetails.getByRole("button",{name:"Copy match code",exact:true}).waitFor();
     assert.equal(await cards.getByRole("button",{name:/Review (whole event|suggested schedule)/}).count(),0,"Historical Harbour does not acquire suggestion access");
     await cardDetails.getByRole("button",{name:"Close",exact:true}).click();
     await timeline.getByRole("button",{name:"Detailed timeline",exact:true}).click();

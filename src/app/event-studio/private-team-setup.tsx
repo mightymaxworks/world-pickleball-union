@@ -5,7 +5,7 @@ import {gameRuleLabel} from "@/lib/events/starting-score";
 import {seriesLabel} from "@/lib/tournaments/round-robin";
 import {useEffect,useState,type ReactNode} from "react";
 import WorkspacePanel from "./workspace-panel";
-import MatchActions,{type MatchBoardActions} from "./match-actions";
+import MatchActions,{QuickMatchActions,type MatchBoardActions} from "./match-actions";
 import {categories, clubRules, manshiRules, MAX_TEAM_LINES, MAX_TEAM_PLAYERS, parseTeamRules, rulesIssue, slotName, type MatchSlot, type Rules} from "@/lib/team-events/fixture";
 import {defaultTeamFormat,defaultTeamNames,defaultTeamPoolCount,MAX_TEAM_FIELD,teamFieldIssue,teamFormatDetail,teamFormats,teamThirdPlaceAvailable,type TeamFormat,type TeamPoolCount} from "@/lib/team-events/tournament";
 import type {TeamPublicationView} from "@/lib/team-events/publication";
@@ -96,7 +96,9 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
     }catch{setError("Couldn’t confirm the change. Reload team setup before trying again.");return false;}
     finally{setBusy(false);}
   }
-  const panel=(content:ReactNode)=>onCourtClose?<WorkspacePanel title="Team match" busy={busy} onClose={onCourtClose}>{content}{boardActions&&state&&<MatchActions code={boardActions.matchCode} board={boardActions} busy={busy} close={onCourtClose}/>}</WorkspacePanel>:content;
+  const activeTie=state?.run.fixtures?.find(f=>f.id===initialMatch?.fixture);
+  const activeBoardActions=boardActions&&initialMatch&&activeTie?.started.includes(initialMatch.line)?{...boardActions,delay:undefined,move:undefined}:boardActions;
+  const panel=(content:ReactNode)=>onCourtClose?<WorkspacePanel title="Team match" busy={busy} onClose={onCourtClose}>{content}{activeBoardActions&&state&&<><QuickMatchActions board={activeBoardActions} busy={busy} close={onCourtClose}/><MatchActions code={activeBoardActions.matchCode} board={activeBoardActions} busy={busy} close={onCourtClose}/></>}</WorkspacePanel>:content;
   if(state===undefined&&!error)return panel(<p role="status">{onCourtClose?"Loading team match…":"Loading team setup…"}</p>);
   const checked=state?.run.teams.filter(t=>t.checkedIn).length??0;
   return panel(<section className="es-connected-surface es-fields" aria-labelledby="team-pilot-title">
