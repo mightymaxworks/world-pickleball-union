@@ -16,7 +16,16 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     if(await alternate.isVisible())await alternate.click();
     await page.getByRole("button",{name:"Court free",exact:true}).click();
     await page.getByText("Court free · Score needed",{exact:true}).waitFor();
-    await page.getByRole("button",{name:"Report game scores",exact:true}).click();
+    // Returning to the landing page must not hide an incomplete score.
+    await page.getByRole("button",{name:"All assigned matches",exact:true}).click();
+    const nextAction=page.getByRole("region",{name:"Next referee action",exact:true});
+    await nextAction.getByRole("heading",{name:"Score needed",exact:true}).waitFor();
+    const report=nextAction.getByRole("button",{name:"Report this score",exact:true});
+    assert.ok((await report.boundingBox()).height>=44);
+    await page.setViewportSize({width:1440,height:900});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+    await page.setViewportSize({width:390,height:800});
+    await report.click();
     const scores=page.getByRole("spinbutton",{name:/Game 1 score for/});
     await scores.nth(0).fill("11");
     await scores.nth(1).fill("7");
@@ -56,3 +65,4 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     return firstReceipt;
   }finally{await browser.close();}
 }
+
