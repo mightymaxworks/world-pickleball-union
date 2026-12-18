@@ -5,10 +5,10 @@ import {officialFlagLabel,outcomeText,type Match} from "@/lib/tournaments/round-
 type OfficialControlMatch=Pick<Match,"id"|"finishedAt"|"officialReport"> & {
   official?:{name:string};rally?:{device?:string|boolean};officialFlag?:Pick<NonNullable<Match["officialFlag"]>,"kind">;
 };
-export default function OfficialMatchControls({match,busy,send}:{match:OfficialControlMatch;busy:boolean;send:(data:Record<string,unknown>)=>void}){
+export default function OfficialMatchControls({match,busy,send,expanded=false}:{match:OfficialControlMatch;busy:boolean;expanded?:boolean;send:(data:Record<string,unknown>)=>void}){
   const [passport,setPassport]=useState("");
-  return <details>
-    <summary>{match.official?"Match official · "+match.official.name:"Assign a match official"}</summary>
+  const title=match.official?"Match official · "+match.official.name:"Assign a match official";
+  const content=<>
     <p>Use their WPU Passport ID. The assignment follows this match if it moves.</p>
     <Link href="/event-studio/official" target="_blank" rel="noopener">Open My matches for officials</Link>
     {!match.officialReport&&<form className="es-fields" onSubmit={e=>{e.preventDefault();send({action:"official-assign",match:match.id,playerCode:passport});}}>
@@ -22,7 +22,8 @@ export default function OfficialMatchControls({match,busy,send}:{match:OfficialC
       <strong>{officialFlagLabel[match.officialFlag.kind]}</strong>
       <button className="es-secondary" type="button" disabled={busy} onClick={()=>send({action:"official-clear-flag",match:match.id})}>Clear court update</button>
     </div>}
-  </details>;
+  </>;
+  return expanded?<section className="es-run-card" aria-label="Official assignment"><h3>{title}</h3>{content}</section>:<details><summary>{title}</summary>{content}</details>;
 }
 
 export function OfficialScoreReview({match,busy,send}:{match:Pick<Match,"id"|"officialReport">;busy:boolean;send:(data:Record<string,unknown>)=>void}){
@@ -43,3 +44,4 @@ export function OfficialScoreReview({match,busy,send}:{match:Pick<Match,"id"|"of
       </form>}
   </section>;
 }
+
