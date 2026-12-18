@@ -53,6 +53,10 @@ export default function OfficialDesk({account}:{account:string}){
   const match=fixtures?.find(m=>key(m)===selected);
   const next=ready.find(m=>m.status==="playing")??ready.find(m=>m.status==="court-free")??ready.find(m=>m.status==="upcoming");
   const reportNext=next?.status==="court-free"&&!next.rally?.held;
+  function openFixture(m:OfficialFixture){
+    setSelected(key(m));
+    setEditing(!pending&&m.status==="court-free"&&!m.rally?.held);
+  }
   function clearPending(){
     try{localStorage.removeItem(storageKey);}catch{}
     setPending(undefined);
@@ -109,14 +113,17 @@ export default function OfficialDesk({account}:{account:string}){
         <p className="es-role-match-names"><strong><PlayerLabel name={next.names[0]}/> vs <PlayerLabel name={next.names[1]}/></strong></p>
         <p>{displayDate(next.day)} · {next.time} · {next.court} · {next.divisionName}</p>
         {next.note&&<p className="es-message">From the desk · {next.note}</p>}
-        <button type="button" disabled={busy} className="es-primary" onClick={()=>{setSelected(key(next));setEditing(!!reportNext);}}>{reportNext?"Report this score":"Open "+next.court+" match"}</button>
+        <button type="button" disabled={busy} className="es-primary" onClick={()=>openFixture(next)}>{reportNext?"Report this score":"Open "+next.court+" match"}</button>
       </section>}
       {!fixtures?<p role="status">Loading your assignments…</p>:!fixtures.length?<p>No matches assigned. Give your WPU Passport ID to the tournament desk.</p>:
-        <ul className="es-run-matches">{fixtures.map(m=><li key={key(m)}><div><strong>{m.names.join(" vs ")}</strong>
+        <ul className="es-run-matches">{fixtures.map(m=><li key={key(m)}><div>
+          <button type="button" className="es-role-match-title" aria-label={"Manage "+m.names.join(" vs ")} disabled={busy} onClick={()=>openFixture(m)}>
+            <PlayerLabel name={m.names[0]}/> <span className="es-role-versus">vs</span> <PlayerLabel name={m.names[1]}/>
+          </button>
           <p>{m.title} · {m.divisionName}</p><p>{displayDate(m.day)} · {m.time} · {m.court} · {statuses[m.status]}</p></div>
-          <button type="button" className="es-secondary" onClick={()=>{setSelected(key(m));setEditing(false);}}>Open match</button></li>)}</ul>}
+          <button type="button" className="es-secondary" disabled={busy} onClick={()=>openFixture(m)}>{m.status==="court-free"&&!m.rally?.held?"Report score":"Open match"}</button></li>)}</ul>}
     </section>:<section className="es-run-card" aria-label="Assigned match">
-      <h2>{match.names.join(" vs ")}</h2><p>{match.title} · {match.divisionName}</p>
+      <h2 className="es-role-match-names"><PlayerLabel name={match.names[0]}/> <span className="es-role-versus">vs</span> <PlayerLabel name={match.names[1]}/></h2><p>{match.title} · {match.divisionName}</p>
       <p>{displayDate(match.day)} · {match.time} · {match.court} · {match.timezone}</p>
       <p>Match code · {match.matchCode}</p>
       <p><strong>{statuses[match.status]}</strong>{match.flag?" · Desk update: "+officialFlagLabel[match.flag]:null}</p>

@@ -4,6 +4,7 @@ import {useEffect,useState} from "react";
 import {lineupCandidates,lineupIssues,newFixture,seats,slotName,type Lineup,type Team} from "@/lib/team-events/fixture";
 import type {privateView} from "@/lib/team-events/private-run";
 import MatchDayTimes from "../match-day-times";
+import PlayerLabel from "../player-label";
 import type { MatchDayRow } from "@/lib/tournaments/match-day";
 import {teamFormats} from "@/lib/team-events/tournament";
 
@@ -106,11 +107,15 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
           save={lineup=>void send("submit-lineup",{fixture:open.id,lineup})}/>:active.length>0&&<ul className="es-team-list">
           {active.map(f=>{
             const side=f.teams[0]===viewer.team?"a":"b";
-            return <li key={f.id} data-lineup-task={needsLineup(f)||undefined}><h2>vs {f.teams[side==="a"?1:0]}</h2>
+            const opponent=f.teams[side==="a"?1:0];
+            const canChoose=viewer.captain&&!f.lineupsLocked&&!closed(f);
+            return <li key={f.id} data-lineup-task={needsLineup(f)||undefined}><h2>{canChoose?
+              <button type="button" className="es-role-match-title" disabled={pending} onClick={()=>setEditing(f.id)}>vs <PlayerLabel name={opponent}/></button>:
+              <>vs <PlayerLabel name={opponent}/></>}</h2>
               <p>{f.lineupsLocked?"Lineups locked":f.lineups?.[side]?"Lineup submitted":"Lineup needed"}</p>
               {!f.lineupsLocked&&f.lineups?.[side]&&<p>Waiting for the organiser to lock both lineups. Your picks stay hidden from the other team until then.</p>}
               {f.deadline&&<p>{!f.lineupsLocked&&closed(f)?"Submissions closed":"Lineup deadline"} · {new Date(f.deadline).toLocaleString()}</p>}
-              {viewer.captain&&!f.lineupsLocked&&!closed(f)&&<button className="es-primary" onClick={()=>setEditing(f.id)}>{f.lineups?.[side]?"Edit lineup":"Choose lineup"}</button>}
+              {canChoose&&<button className="es-primary" disabled={pending} onClick={()=>setEditing(f.id)}>{f.lineups?.[side]?"Edit lineup":"Choose lineup"}</button>}
               {f.lineupsLocked&&<ReserveRequests tie={f} roster={roster} team={viewer.team} captain={viewer.captain}
                 rules={data.run.rules} busy={pending} send={body=>void send("request-substitution",{fixture:f.id,...body})}/>}
             </li>;

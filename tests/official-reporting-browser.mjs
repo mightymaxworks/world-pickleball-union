@@ -9,7 +9,17 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
     page.setDefaultTimeout(12000);
     await page.goto(base+"/event-studio/official");
-    await page.getByRole("button",{name:"Open match",exact:true}).click();
+    const card=page.getByRole("button",{name:/^Manage /});
+    await card.waitFor();
+    assert.ok(await card.locator(".es-player-avatar").count()>0,"Assigned match card includes player identities");
+    assert.ok((await card.boundingBox()).height>=44);
+    await page.setViewportSize({width:320,height:780});
+    await page.evaluate(()=>document.documentElement.style.fontSize="200%");
+    assert.ok(await card.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+    await page.evaluate(()=>document.documentElement.style.fontSize="");
+    await page.setViewportSize({width:390,height:800});
+    await card.focus();await page.keyboard.press("Enter");
     await page.getByRole("button",{name:"Start match",exact:true}).click();
     await page.getByText("Match started. The desk can see that the court is occupied.").waitFor();
     const alternate=page.getByText("Enter a finished score or free the court",{exact:true});
@@ -25,7 +35,8 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     await page.setViewportSize({width:1440,height:900});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
     await page.setViewportSize({width:390,height:800});
-    await report.click();
+    // The actual card also opens the score form in one activation.
+    await card.click();
     const scores=page.getByRole("spinbutton",{name:/Game 1 score for/});
     await scores.nth(0).fill("11");
     await scores.nth(1).fill("7");
