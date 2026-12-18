@@ -180,7 +180,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,ra
   const [scoreTab,setScoreTab]=useState<"matches"|"standings">("matches");
   const [matchFeedback,setMatchFeedback]=useState("");
   const [editing,setEditing]=useState<string|null>(initialMatch??null);
-  const [matchTask,setMatchTask]=useState<"score"|"court">("score");
+  const [matchTask,setMatchTask]=useState<"score"|"court"|"official">("score");
   const [panelResults,setPanelResults]=useState(false);
   const [inlineResults,setInlineResults]=useState(false);
   function closeMatch(){setEditing(null);setMatchTask("score");onPanelClose?.();}
@@ -259,6 +259,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,ra
   const completedEntry=(m:Match)=>m.completedResult===true||mayRecordCompleted(m)&&(!m.court||!!overviewScoringLocked);
   const canEnter=(m:Match)=>(!m.outcome||m.stage==="knockout"||!pools?.knockout)&&
     (completedEntry(m)||!!m.court&&!overviewScoringLocked);
+  const canManageOfficial=(m:Match)=>canEnter(m)&&!!m.court&&!!m.time&&!completedEntry(m)&&!m.outcome&&(!run.format||isManagedPilotEvent(eventId??""));
   const scoreLabel=(m:Match)=>m.outcome?"Correct score":m.officialReport?"Review report":completedEntry(m)?"Record result":"Enter score";
   const result=knockout.filter(m=>!m.placement).at(-1);
   const standingsPool=matchPool!=="all"&&matchPool!=="knockout"?Number(matchPool):scorePool??0;
@@ -307,20 +308,22 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,ra
         action={<button className="es-primary" type="button" onClick={()=>setView("results")}>Review results</button>}/>:
       readyMatch&&<WorkspaceNext title="Courts are assigned" detail="Open Courts to start the next match or enter its score."
         action={<button className="es-primary" type="button" onClick={()=>setView("courts")}>Open courts</button>}/>);
-  const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?"Correct a score":currentMatch.officialReport?"Review reported score":"Enter score"} busy={busy} onClose={closeMatch}>
+  const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?"Correct a score":currentMatch.officialReport?"Review reported score":"Enter score"} busy={busy} onClose={closeMatch}>
       <div className="es-connected-surface">
         <p><strong><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"}/></strong></p>
         <p>{run.name} · {stageLabel(currentMatch)} · {currentMatch.court&&currentMatch.time?currentMatch.time+" · "+currentMatch.court:"Court unassigned"}</p>
       </div>
       {error&&<p className="es-error" role="alert">{error}</p>}
-      <div className="es-reg-actions" role="group" aria-label="Match actions">
-        {canEnter(currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="score"} disabled={busy} onClick={()=>setMatchTask("score")}>Score</button>}
+      <div className="es-reg-actions es-match-actions" role="group" aria-label="Match actions">
+        {canEnter(currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="score"||matchTask==="official"&&!canManageOfficial(currentMatch)} disabled={busy} onClick={()=>setMatchTask("score")}>Score</button>}
         {!courtMatchLocked(run.state,currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="court"} disabled={busy} onClick={()=>setMatchTask("court")}>{currentMatch.court?"Change court":"Assign court"}</button>}
+        {canManageOfficial(currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="official"} disabled={busy} onClick={()=>setMatchTask("official")}>Official</button>}
       </div>
       {matchFeedback&&<p role="status">{matchFeedback}</p>}
       {matchTask==="court"&&!courtMatchLocked(run.state,currentMatch)?<MatchCourtEditor key={currentMatch.id+":"+run.revision} match={currentMatch} state={run.state} busy={busy} check={checkCourt}
         savedCourts={run.venueCourts.filter(court=>run.venueWindows.some(window=>window.date===(currentMatch.date??run.eventDate)&&window.court===court.id))} editVenue={editVenue}
-        apply={edit=>void send({action:"match-court",...edit,confirmed:true},()=>{setMatchTask("score");setMatchFeedback("Court schedule updated · "+edit.time+" on "+edit.court+".");})}/>:canEnter(currentMatch)?<>
+        apply={edit=>void send({action:"match-court",...edit,confirmed:true},()=>{setMatchTask("score");setMatchFeedback("Court schedule updated · "+edit.time+" on "+edit.court+".");})}/>:matchTask==="official"&&canManageOfficial(currentMatch)?
+      <OfficialMatchControls key={currentMatch.id} match={currentMatch} busy={busy} expanded send={command=>void send(command)}/>:canEnter(currentMatch)?<>
       {completedEntry(currentMatch)&&<p>Enter the final score from a match that has already been played.</p>}
       {setupDiffers&&scoringInSetup&&setup&&<div className="es-connected-help">
         <strong>Different rules are saved in Prepare</strong>
@@ -332,7 +335,6 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,ra
       {isManagedPilotEvent(eventId??"")&&currentMatch.time&&currentMatch.court&&!completedEntry(currentMatch)&&!currentMatch.startedAt&&!currentMatch.outcome&&
         <button className="es-secondary" type="button" disabled={busy} onClick={()=>void send({action:"start-match",match:currentMatch.id})}>Start match</button>}
       {score(currentMatch)}
-      {currentMatch.court&&currentMatch.time&&!completedEntry(currentMatch)&&!currentMatch.outcome&&(!run.format||isManagedPilotEvent(eventId??""))&&<OfficialMatchControls key={currentMatch.id} match={currentMatch} busy={busy} send={command=>void send(command)}/>}
       </>:<p>This match cannot be scored here. The draw or match is locked.</p>}
     </WorkspacePanel>;
   const completedPodium=matches.length>0&&complete===matches.length&&(!poolKnockout||!!pools?.knockout)?individualPodium(publicRun(run.state,pools?tables.map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...row})=>({pair:entry.pair,...row}))})):undefined)):[];
@@ -445,7 +447,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,ra
           </div>
         </div>
         {!visible.length&&<p role="status">No matches in this view.</p>}
-        <ul className="es-result-matches">{visible.map(m=><li key={m.id}>
+        <ul className="es-result-matches">{visible.map(m=><li key={m.id} data-match-id={m.id}>
           <div className="es-result-match-top"><span>{stageLabel(m)}{poolMatchup(m)&&" · "+poolMatchup(m)}</span>
             <WorkspaceStatus tone={m.outcome?"ready":"neutral"}>{m.outcome?"Scored":m.officialReport?"Awaiting verification":"Needs score"}</WorkspaceStatus>
           </div>
