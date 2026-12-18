@@ -23,15 +23,32 @@ export default function EventAttention({event,refresh,availableDivisions,busy,on
   const key=JSON.stringify([event,refresh,retry]);
   useEffect(()=>{
     const abort=new AbortController();
-    fetch("/api/event-studio/run?"+new URLSearchParams({event,view:"attention"}),{
-      signal:abort.signal,cache:"no-store",
-    }).then(async response=>{
-      if(!response.ok)throw new Error("Attention unavailable");
-      const data=await response.json() as {attention:AttentionSnapshot;eventBlock?:string|null};
-      if(!Array.isArray(data.attention?.tasks)||!Array.isArray(data.attention?.unknownDivisionIds))throw new Error("Invalid attention response");
-      if(!abort.signal.aborted)setResult({key,data:data.attention,eventBlock:data.eventBlock});
-    }).catch(()=>{if(!abort.signal.aborted)setResult({key,error:true});});
-    return ()=>abort.abort();
+    let running=false;
+    const load=async()=>{
+      if(running||abort.signal.aborted)return;
+      running=true;
+      try{
+        const response=await fetch("/api/event-studio/run?"+new URLSearchParams({event,view:"attention"}),{
+          signal:abort.signal,cache:"no-store",
+        });
+        if(!response.ok)throw new Error("Attention unavailable");
+        const data=await response.json() as {attention:AttentionSnapshot;eventBlock?:string|null};
+        if(!Array.isArray(data.attention?.tasks)||!Array.isArray(data.attention?.unknownDivisionIds))throw new Error("Invalid attention response");
+        if(!abort.signal.aborted)setResult({key,data:data.attention,eventBlock:data.eventBlock});
+      }catch{if(!abort.signal.aborted)setResult({key,error:true});}
+      finally{running=false;}
+    };
+    const refreshVisible=()=>{if(!document.hidden)void load();};
+    void load();
+    const timer=window.setInterval(refreshVisible,15000);
+    document.addEventListener("visibilitychange",refreshVisible);
+    window.addEventListener("focus",refreshVisible);
+    return ()=>{
+      abort.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange",refreshVisible);
+      window.removeEventListener("focus",refreshVisible);
+    };
   },[event,key]);
   const current=result?.key===key?result:undefined;
   const snapshot=current?.data;
