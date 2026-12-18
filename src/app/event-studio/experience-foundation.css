@@ -1,7 +1,7 @@
 /* Waypoint Experience 2.1: shared visual roles; the host supplies brand tokens.
  * Do not use these brand roles for score, warning or match-status semantics.
  * Existing score, court, rehearsal and permission states remain authoritative. */
-[data-waypoint-experience="2.1"]:has(.es-connected) {
+[data-waypoint-experience="2.1"]:is(.es-role-desk,:has(.es-connected)) {
   --wp-ink: var(--waypoint-ink, var(--wpu-navy, #0b2a66));
   --wp-action: var(--waypoint-action, var(--wpu-lime, #c6ff3d));
   --wp-focus: var(--waypoint-focus, var(--wpu-blue, #2b6fff));
@@ -310,4 +310,51 @@
 }
 [data-waypoint-experience="2.1"] :is(.es-division-switcher,.es-day-status) :is(button,select):focus-visible {
   outline:3px solid var(--wp-focus); outline-offset:2px;
+}
+
+/* Phase 7D: the captain and referee use the same interaction and typography
+ * roles as the organiser. Names remain data, not oversized display headings. */
+[data-waypoint-experience="2.1"].es-role-desk {
+  font-family:var(--wp-type-body);
+  font-size:var(--wp-type-data);
+  line-height:1.45;
+}
+[data-waypoint-experience="2.1"].es-role-desk .es-gate {
+  grid-template-columns:minmax(0,1fr);
+}
+[data-waypoint-experience="2.1"].es-role-desk :is(button,a,input,textarea,select,summary):focus-visible {
+  outline:3px solid var(--wp-focus);outline-offset:2px;
+}
+[data-waypoint-experience="2.1"].es-role-desk :is(.es-primary,.es-secondary,.es-back,.es-role-match-title,summary) {
+  min-height:var(--wp-target);min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;
+}
+[data-waypoint-experience="2.1"].es-role-desk .es-role-match-title {
+  display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;width:100%;
+  text-align:start;border:1px solid var(--wp-line);border-radius:.6rem;
+  padding:.5rem;background:var(--wp-info);color:var(--wp-ink);
+  font:inherit;font-weight:600;line-height:1.4;
+}
+[data-waypoint-experience="2.1"].es-role-desk .es-role-match-title:hover:not(:disabled) {
+  border-color:var(--wp-focus);
+}
+[data-waypoint-experience="2.1"].es-role-desk .es-role-match-names {
+  font-family:var(--wp-type-body);font-size:1rem;font-weight:600;line-height:1.4;letter-spacing:normal;
+}
+[data-waypoint-experience="2.1"].es-role-desk :is(.es-player-label,.es-player-label-part) {
+  font-family:var(--wp-type-body);font-size:inherit;font-weight:500;min-width:0;max-width:100%;
+  white-space:normal;overflow-wrap:anywhere;line-height:1.4;
+}
+[data-waypoint-experience="2.1"].es-role-desk .es-player-avatar {
+  background:#e3ebfb;color:var(--wp-ink);
+}
+[data-waypoint-experience="2.1"].es-role-desk .es-role-versus {
+  color:var(--es-soft);font-weight:500;
+}
+[data-waypoint-experience="2.1"].es-role-desk .es-score-sides {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+}
+@media(max-width:640px){
+  [data-waypoint-experience="2.1"].es-role-desk .es-shell {padding:12px}
+  [data-waypoint-experience="2.1"].es-role-desk .es-gate {padding:14px}
+  [data-waypoint-experience="2.1"].es-role-desk :is(.es-run-card,.es-team-list>li,.es-run-matches>li) {padding:12px}
 }

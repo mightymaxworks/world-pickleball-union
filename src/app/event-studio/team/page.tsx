@@ -6,6 +6,7 @@ import {privateTeamPilotEnabled} from "@/lib/team-events/private-service";
 import TeamDesk from "./team-desk";
 import "../studio.css";
 import "../connected.css";
+import "../experience-foundation.css";
 
 export const dynamic="force-dynamic";
 export const metadata:Metadata={title:"My team · WPU",robots:{index:false,follow:false}};

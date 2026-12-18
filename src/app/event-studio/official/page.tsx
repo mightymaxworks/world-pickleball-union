@@ -4,6 +4,7 @@ import {signedInAccount} from "@/lib/control/http";
 import OfficialDesk from "./official-desk";
 import "../studio.css";
 import "../connected.css";
+import "../experience-foundation.css";
 
 export const dynamic="force-dynamic";
 export const metadata:Metadata={title:"WPU Match Officials",robots:{index:false,follow:false}};
