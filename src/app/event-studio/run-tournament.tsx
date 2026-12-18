@@ -952,8 +952,9 @@ export default function RunTournament({event,active=true,division,view,onView,on
     finally{setBusy(false);lock.current=false;}
   }
   const hasSharedBoard=(divisions?.length??0)>1||(run?.venueDays.length??0)>1;
+  const showSharedBoard=active&&connected&&view==="courts"&&!!id&&(sharedTimeline||allCourts&&hasSharedBoard);
   return <section className="es-comp es-run-workspace">
-    {!overviewInHeader&&!(redesignedCourtBoard&&view==="courts")&&<header className="es-reg-head"><p className="es-kicker">Event day</p><h1>{connected?view==="matches"?"Overview":view==="players"?"Players":view==="courts"?"Courts":view==="knockout"||view==="pools"?"Draw":"Results":"Live desk"}</h1><p>{connected?view==="courts"&&allCourts?"Confirmed changes affect the real event schedule.":"Changes here affect this real division. Publishing is a separate action.":"Check in pairs, schedule matches, score play and publish verified results."}</p></header>}
+    {!overviewInHeader&&!showSharedBoard&&!(redesignedCourtBoard&&view==="courts")&&<header className="es-reg-head"><p className="es-kicker">Event day</p><h1>{connected?view==="matches"?"Overview":view==="players"?"Players":view==="courts"?"Courts":view==="knockout"||view==="pools"?"Draw":"Results":"Live desk"}</h1><p>{connected?view==="courts"&&allCourts?"Confirmed changes affect the real event schedule.":"Changes here affect this real division. Publishing is a separate action.":"Check in pairs, schedule matches, score play and publish verified results."}</p></header>}
     {error&&<p className="es-error" role="alert">{error}</p>}{message&&!(connected&&view==="courts"&&/^(Score saved|Court schedule updated|Match marked in play)/.test(message))&&!(connected&&view==="pools"&&/^(Swap saved|Pair moved)/.test(message))&&<p className="es-message" role="status">{message}</p>}
     {error&&retryDivision&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>{
       setError("");setRetryDivision(false);setMessage("");setReload(n=>n+1);
@@ -988,7 +989,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
       <button className="es-secondary" type="button" aria-pressed={allCourts} onClick={()=>onAllCourts?.(true)}>All divisions</button>
     </div>}
     {active&&connected&&view==="courts"&&id&&(sharedTimeline||allCourts&&hasSharedBoard)&&
-      <EventCourtBoard key={id} focusDivision={courtFocus?selected:undefined} onClearFocus={()=>onCourtFocus?.(false)} design={event?{title:event.draft.title,venue:event.draft.venue}:undefined} compactReview={redesignedCourtBoard} integrated={integratedCourts} beforePlay={beforePlay} guidedAllocation={guidedAllocation} onVenue={scheduleJourney?onEditVenue:undefined} onCheckDraw={scheduleJourney?onCheckDraw:undefined} eventDivisions={scheduleJourney?event?.draft.divisions:undefined} openMatch={(division,match,team,actions)=>{
+      <EventCourtBoard key={id} focusDivision={courtFocus?selected:undefined} onClearFocus={()=>onCourtFocus?.(false)} design={event?{venue:event.draft.venue}:undefined} compactReview={redesignedCourtBoard} integrated={integratedCourts} beforePlay={beforePlay} guidedAllocation={guidedAllocation} onVenue={scheduleJourney?onEditVenue:undefined} onCheckDraw={scheduleJourney?onCheckDraw:undefined} eventDivisions={scheduleJourney?event?.draft.divisions:undefined} openMatch={(division,match,team,actions)=>{
         if(team){setFromCourt(undefined);onOpenTeamMatch?.(division,team.fixture,team.match,actions);return;}
         onCloseTeamMatch?.();
         if(beforePlay){setFromCourt({division,match,direct:false});onSelectDivision?.(division);onView?.("matches");return;}
@@ -1006,7 +1007,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
   </section>;
 }
 
-function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrated,canSeed,beforePlay,onVenue,onCheckDraw,eventDivisions,guidedAllocation,design,compactReview,focusDivision,onClearFocus}:{compactReview:boolean;focusDivision?:string;onClearFocus:()=>void;design?:{title:string;venue:string};guidedAllocation:boolean;eventDivisions?:readonly {id:string;name:string;kind:string}[];beforePlay:boolean;onVenue?:()=>void;onCheckDraw?:()=>void;event:string;integrated:boolean;canSeed:boolean;reload:number;onChanged:()=>void;openDivision:(id:string)=>void;openMatch?:(division:string,match:string,team?:{fixture:string;match:string},actions?:MatchBoardActions)=>void}){
+function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrated,canSeed,beforePlay,onVenue,onCheckDraw,eventDivisions,guidedAllocation,design,compactReview,focusDivision,onClearFocus}:{compactReview:boolean;focusDivision?:string;onClearFocus:()=>void;design?:{venue:string};guidedAllocation:boolean;eventDivisions?:readonly {id:string;name:string;kind:string}[];beforePlay:boolean;onVenue?:()=>void;onCheckDraw?:()=>void;event:string;integrated:boolean;canSeed:boolean;reload:number;onChanged:()=>void;openDivision:(id:string)=>void;openMatch?:(division:string,match:string,team?:{fixture:string;match:string},actions?:MatchBoardActions)=>void}){
   type Board=Awaited<ReturnType<typeof eventScheduleBoard>>;
   type Slot=Board["matches"][number];
   const guided=useContext(GuidedStudioContext);
@@ -1144,7 +1145,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
         {m.ready&&canPlace&&<button type="button" className="es-secondary" onClick={()=>beginPlacement(m)}>Find a court</button>}
       </li>)}</ul>
     </>}
-  </section>:<section className="es-run-card" aria-label="All division courts">
+  </section>:<section className="es-run-card es-shared-court-card" aria-label="All division courts">
     {notice&&<p className="es-message" role="status">{notice}</p>}
     {error?<p className="es-error" role="alert">{error}</p>:!board?<p role="status">Loading court bookings…</p>:<>
       {canSeed&&!board.matches.length&&<div className="es-fields">
@@ -1169,11 +1170,14 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
             matches.filter(m=>m.time&&m.court).length+" scheduled":d.kind==="team"?"Schedule team ties in the team desk":"Waiting for a locked draw"}</li>;
         })}
       </ul>}
-      <div className="es-court-presentation" role="group" aria-label="Court board view">
-        <button className="es-secondary" type="button" aria-pressed={presentation==="cards"} onClick={()=>setPresentation("cards")}>Court cards</button>
-        <button className="es-secondary" type="button" aria-pressed={presentation==="timeline"} onClick={()=>{setPresentation("timeline");setShowTimeline(true);}}>Detailed timeline</button>
-      </div>
-      {presentation==="cards"?<ManshiCourtBoard title={design?.title??"Event"} venue={design?.venue??""} board={board} day={selected??""}
+      <header className="es-shared-board-head">
+        <div><h1>Court board</h1><p>{design?.venue?design.venue+" · ":""}Venue time</p></div>
+        <div className="es-court-presentation" role="group" aria-label="Court board view">
+          <button className="es-secondary" type="button" aria-pressed={presentation==="cards"} onClick={()=>setPresentation("cards")}>Court cards</button>
+          <button className="es-secondary" type="button" aria-pressed={presentation==="timeline"} onClick={()=>{setPresentation("timeline");setShowTimeline(true);}}>Detailed timeline</button>
+        </div>
+      </header>
+      {presentation==="cards"?<ManshiCourtBoard board={board} day={selected??""}
         beforePlay={beforePlay} initialPlan={beforePlay||compactReview} courtFilter={courtFilter} onCourtFilter={setCourtFilter}
         onDay={value=>{setDay(value);setNotice("");}} onVenue={onVenue} onCheckDraw={onCheckDraw}
         onPractice={board.basis&&canPlace&&board.matches.some(m=>m.movable)?()=>setRehearsal(board):undefined}

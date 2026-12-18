@@ -1169,3 +1169,63 @@
 .es-work-panel .es-match-more .es-reg-actions{flex-wrap:wrap}
 .es-work-panel .es-match-actions button,.es-work-panel .es-match-more button{min-height:44px;white-space:normal}
 .es-connected .es-ladder-open-match{width:auto;max-width:100%;padding-inline:.3rem}
+
+/* Phase 7D.2 — the shared Court Board is a working surface, not a second
+   landing page. Keep explicit launch and publication safety; remove only
+   repeated, non-actionable copy once the actual shared board is mounted. */
+.es-connected[data-workspace-view=courts][data-mode=live]:has(.es-shared-board-head) .es-connected-guide:not(:has(button)){
+  display:none
+}
+.es-connected[data-workspace-view=courts][data-mode=live]:has(.es-shared-board-head) .es-studio-status-row:not(:has(.es-guide-save)){
+  display:none
+}
+.es-connected[data-workspace-view=courts][data-mode=live]:has(.es-shared-board-head) .es-board-status{display:none}
+.es-connected[data-workspace-view=courts][data-mode=live]:has(.es-shared-board-head) .es-launch-checklist{
+  margin-block:.25rem .65rem;padding:.65rem .75rem
+}
+@media(min-width:900px){
+  .es-connected[data-workspace-view=courts][data-mode=live]:has(.es-shared-board-head) .es-launch-checklist:has(>button){
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.65rem
+  }
+  .es-connected[data-workspace-view=courts][data-mode=live]:has(.es-shared-board-head) .es-launch-checklist>button{margin:0;min-height:44px}
+  .es-connected[data-workspace-view=courts][data-mode=live]:has(.es-shared-board-head) .es-launch-checklist>p[role=alert]{grid-column:1/-1}
+}
+.es .es-shared-court-card{padding:.75rem;gap:.65rem}
+.es-shared-board-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem 1rem;flex-wrap:wrap;min-width:0}
+.es-shared-board-head>div{min-width:0;max-width:100%}
+.es .es-shared-board-head h1{font-size:clamp(1.35rem,3vw,1.85rem);line-height:1.2;letter-spacing:-.025em;margin:0;color:var(--wp-ink,#102944)}
+.es .es-shared-board-head p{font-size:.95rem;color:var(--mb-muted,#435968);margin:.15rem 0 0;overflow-wrap:anywhere}
+.es-shared-board-head .es-court-presentation{margin:0;gap:.3rem}
+.es-shared-board-head .es-court-presentation button{white-space:normal;min-width:0;flex:1 1 auto}
+.manshi-board .manshi-board-tools{
+  display:flex;align-items:end;justify-content:flex-start;gap:.45rem .65rem;flex-wrap:wrap;
+  margin:0 0 .6rem;padding:.6rem;border:1px solid var(--mb-line);border-radius:.75rem;background:var(--mb-paper)
+}
+.manshi-board .manshi-board-modes{flex-wrap:wrap;flex:0 1 auto;max-width:100%;min-width:0;padding:3px}
+.manshi-board .manshi-board-modes button{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.manshi-board-filters{display:flex;align-items:end;flex:1 1 15rem;min-width:0;gap:.35rem .55rem;flex-wrap:wrap}
+.manshi-board .manshi-board-filter{
+  display:grid;flex:1 1 9rem;min-width:0;gap:.15rem;font-weight:650;font-size:.94rem;margin:0
+}
+.manshi-board .manshi-board-filter select{display:block;min-width:0;max-width:100%;width:100%;font-size:1rem;min-height:44px}
+.manshi-board-tool-actions{display:flex;flex:0 1 auto;flex-wrap:wrap;gap:.35rem;min-width:0;max-width:100%;align-items:center}
+.manshi-board-tool-actions:empty{display:none}
+.manshi-board-tool-actions>button{min-height:44px;white-space:normal;max-width:100%}
+.manshi-board .manshi-board-next{padding:.65rem .75rem;gap:.5rem;margin-bottom:.45rem;border-radius:.75rem}
+.manshi-board .manshi-board-next h2{font-size:1.1rem;line-height:1.3}
+.manshi-board .manshi-board-next p{margin-top:.18rem;font-size:.94rem;line-height:1.4}
+.manshi-board .manshi-board-next[data-actionable=false]{background:transparent;border-color:var(--mb-line)}
+.manshi-board .manshi-board-next .es-reg-actions:empty{display:none}
+.manshi-board .manshi-board-section-head{margin:0 0 .5rem;display:flex;align-items:center}
+.manshi-board .manshi-board-section-head ul{font-size:.94rem;gap:.25rem .7rem}
+.es-shared-court-card :is(button,select,summary):focus-visible{outline:2px solid var(--wp-focus,#2b6fff);outline-offset:2px}
+@media(max-width:720px){
+  .es .es-shared-court-card{padding:.5rem;gap:.5rem}
+  .es-shared-board-head .es-court-presentation,.manshi-board .manshi-board-modes,.manshi-board-tool-actions{width:100%}
+  .manshi-board .manshi-board-tools{padding:.45rem;gap:.4rem}
+  .manshi-board-filter{flex-basis:8rem}
+  .manshi-board-tool-actions>button{flex:1 1 auto}
+}
+.manshi-board .manshi-board-modes{background:var(--wp-ink,#102944);border-color:var(--wp-ink,#102944)}
+.manshi-board .manshi-board-modes button{color:var(--wp-on-dark,#fff)}
+.manshi-board .manshi-board-modes button[aria-pressed=true]{background:var(--wp-surface,#fff);color:var(--wp-ink,#102944)}
