@@ -163,3 +163,10 @@ Keep the graphical Event Studio lobby, WPU instance colours, player avatars and 
 - These navigational actions cannot publish, authorise live play, schedule or save a score; they reuse existing review and revision-protected commands.
 - Acceptance: fresh synthetic Harbour and Manshi mobile/desktop journeys test 44px choices, selection synchronization, unchanged workflow context, keyboard focus, safe publication review, locked/live scoring status, and no horizontal overflow. Production deployment and independent organiser acceptance remain separate gates.
 - Continue with shared scheduling/delay recovery, officials and captains, full graphical parity/accessibility, then complete fresh-event and independent 8/88 acceptance.
+
+### Phase 5B — shared graphical court board (2026-12-18)
+
+- Use the same graphical **Court cards** presentation wherever the existing all-division/shared schedule is available, regardless of whether the event has the legacy imported-event design flag. The visible court/day selectors and **Detailed timeline** use the same live snapshot and retain selection across views.
+- Show saved bookings even without venue opening hours; identify missing hours instead of implying that booked courts are unavailable. In match-day mode open the eligible match desk directly, or select a booking for its code, division, delay and move actions. Use player labels and WPU host colour roles.
+- Retain the detailed timeline, advisory/start map, rehearsal, Harbour-only setup controls and manual booking fallback. Suggestion, drag-preview, team-delay and scoring access are still governed by their existing permissions and server validation. No API, data or publication-policy migration.
+- Automated gates: fresh synthetic Harbour team and individual bookings, multi-day Manshi-style singles/doubles, imported and managed events, mobile and desktop day/court retention, preview before mutation, no horizontal overflow, and immutable real-event records. Full selected-division screen parity and independent 8/88 acceptance are subsequent gates.
