@@ -36,7 +36,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
   const firstReady=needsCourt.find(m=>m.ready);
   const inPlay=dateMatches.filter(m=>m.state==="In play").length;
   const status=!canSchedule&&!dateMatches.length?"Set up court hours":!board.matches.length?"Lock the draw to schedule matches":
-    live?(inPlay?inPlay+(inPlay===1?" match in play":" matches in play"):dateMatches.length?"Match day schedule":"No matches scheduled this day"):
+    live?(inPlay?inPlay+(inPlay===1?" match in play":" matches in play"):needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):dateMatches.length?"Match day schedule":"No matches scheduled this day"):
     needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):
     dateMatches.length?dateMatches.length+(dateMatches.length===1?" match scheduled":" matches scheduled"):"No matches scheduled this day";
   const planningHint=!canSchedule?dateMatches.length?"Existing bookings are shown. Add court hours before assigning new matches.":"Add court opening hours for the selected day.":!board.matches.length?"Fixtures appear here after check-in and draw lock.":
@@ -68,7 +68,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
         !live&&canSchedule&&needsCourt.length>0&&onSuggest?<button className="es-primary" type="button" onClick={wholeEvent&&onWholeEvent?onWholeEvent:onSuggest}>{wholeEvent&&onWholeEvent?"Review whole event":"Review suggested schedule"}</button>:
         firstReady&&canPlace&&(!onSuggest||live)&&<button className="es-primary" type="button" onClick={()=>onPlace(firstReady)}>Find a court</button>}
       {!live&&canSchedule&&firstReady&&onSuggest&&<button type="button" className="es-secondary" onClick={()=>onPlace(firstReady)}>Find a court</button>}
-      {!live&&canSchedule&&needsCourt.length>1&&onSuggest&&<button type="button" className="es-secondary" onClick={onSuggest}>Suggest a schedule</button>}
+      {canPlace&&needsCourt.length>1&&onSuggest&&<button type="button" className="es-secondary" onClick={onSuggest}>Suggest a schedule</button>}
       </div>
     </section>
     <div className="manshi-board-section-head">
