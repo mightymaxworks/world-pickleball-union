@@ -9,7 +9,7 @@ export const GuidedStudioContext=createContext(false);
 
 export default function ConnectedWorkspace({title,division,divisions,mode,view,rehearsalNeedsSetup,progress,visibility,publication,busy,onBack,onMode,onView,onDivision,onNewton,canEditPage,onPreview,onReview,onSettings,onDelete,milestones,showNewton=true,guided=false,guidedJourney=false,scheduleNavigation=false,venueSetupOpen=false,guide,onGuide,saveStatus,eventDay,launch,children}:{
   title:string;division:string;divisions:readonly {id:string;name:string}[];mode:Mode;view:View;rehearsalNeedsSetup?:boolean;progress:string;visibility:string;publication?:{label:string;href?:string};busy:boolean;
-  onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;guided?:boolean;guidedJourney?:boolean;scheduleNavigation?:boolean;venueSetupOpen?:boolean;guide?:GuideStep;onGuide?:(target:GuideDestination)=>void;saveStatus?:string;eventDay?:{page:string;registration?:string;scoring?:string;scoringReady?:boolean;onShare?:()=>void;counts:{label:string;value:string;view:View}[]};launch?:ReactNode;children:ReactNode;
+  onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;guided?:boolean;guidedJourney?:boolean;scheduleNavigation?:boolean;venueSetupOpen?:boolean;guide?:GuideStep;onGuide?:(target:GuideDestination)=>void;saveStatus?:string;eventDay?:{page:string;registration?:string;scoring?:string;scoringReady?:boolean;onPage:()=>void;onRegistration?:()=>void;onScoring?:()=>void;onCount?:(view:View)=>void;onShare?:()=>void;counts:{label:string;value:string;view:View}[]};launch?:ReactNode;children:ReactNode;
 }){
   const options=useRef<HTMLDetailsElement>(null);
   const shownView=displayedWorkspaceView(view);
@@ -44,6 +44,15 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
         </div>
       </details>
     </header>
+    {divisions.length>0&&<section className="es-division-switcher" aria-label="Switch division">
+      {divisions.length>1?<><label className="es-division-select"><span>Switch division</span><select aria-label="Division" value={division} disabled={busy}
+        onChange={e=>onDivision(e.target.value)}>{divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        {divisions.length<=4&&<div className="es-division-shortcuts" role="group" aria-label="Quick division switch">
+          {divisions.map(d=><button type="button" key={d.id} aria-pressed={division===d.id} disabled={busy} onClick={()=>{if(division!==d.id)onDivision(d.id);}}>
+            <span>{d.name}</span>{division===d.id&&<span className="es-division-selected" aria-hidden="true">✓</span>}
+          </button>)}
+        </div>}</>:<div className="es-division-single"><span>Division</span><strong>{divisions[0].name}</strong></div>}
+    </section>}
     <div className="es-connected-nav">
       {guidedJourney&&<div className="es-event-stages" role="group" aria-label="Tournament stage">
         <button type="button" disabled={busy} aria-pressed={mode==="prepare"} onClick={()=>onMode("prepare")}>Get ready</button>
@@ -61,20 +70,15 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
           {boardViews.map(v=><option key={v.view} value={v.view}>{v.label}</option>)}
         </select>
       </label>
-      {divisions.length>0&&<div className="es-connected-scope">
-        {divisions.length>1?<label className="es-connected-div"><span>Division</span><select aria-label="Division" value={division} disabled={busy}
-          onChange={e=>onDivision(e.target.value)}>{divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>:
-          divisions.length===1&&<span className="es-connected-single">{divisions[0].name}</span>}
-      </div>}
       {shownView!=="courts"&&!rehearsalNeedsSetup&&!venueSetupOpen&&<button className="wp-court-shortcut" type="button" aria-label="Go to court board" disabled={busy} onClick={()=>onView("courts")}>Court board</button>}
       {(!guidedJourney||mode==="rehearse")&&!eventDay&&<span className="es-connected-state">{mode==="rehearse"?"Practice only":mode==="live"?"Real event":visibility}</span>}
     </div>
     <div className="es-connected-body">
       {eventDay&&<div className="es-day-status" aria-label="Event status">
-        <span>{eventDay.page}</span>
-        {eventDay.registration&&<span>{eventDay.registration}</span>}
-        {eventDay.scoring&&<span data-ready={eventDay.scoringReady||undefined}>{eventDay.scoring}</span>}
-        {eventDay.onShare&&<button className="es-secondary" type="button" onClick={eventDay.onShare}>Share event</button>}
+        <button className="es-status-action" type="button" disabled={busy} onClick={eventDay.onPage}><span>{eventDay.page}</span><span aria-hidden="true">›</span></button>
+        {eventDay.registration&&(eventDay.onRegistration?<button className="es-status-action" type="button" disabled={busy} onClick={eventDay.onRegistration}><span>{eventDay.registration}</span><span aria-hidden="true">›</span></button>:<span>{eventDay.registration}</span>)}
+        {eventDay.scoring&&(eventDay.onScoring?<button className="es-status-action" data-ready={eventDay.scoringReady||undefined} type="button" disabled={busy} onClick={eventDay.onScoring}><span>{eventDay.scoring}</span><span aria-hidden="true">›</span></button>:<span data-ready={eventDay.scoringReady||undefined}>{eventDay.scoring}</span>)}
+        {eventDay.onShare&&<button className="es-secondary" type="button" disabled={busy} onClick={eventDay.onShare}>Share event</button>}
       </div>}
       {publication&&!guidedJourney&&!eventDay&&<div className="es-publication-status" aria-label="Public event page status">
         <strong>{publication.label}</strong>
@@ -93,7 +97,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
       </aside>}
       {launch}
       {!!eventDay?.counts.length&&<section className="es-studio-milestones es-day-counts" aria-label="Division progress">
-        {eventDay.counts.map(item=><button key={item.label} type="button" disabled={busy} onClick={()=>onView(item.view)}>
+        {eventDay.counts.map(item=><button key={item.label} type="button" disabled={busy} onClick={()=>eventDay.onCount?eventDay.onCount(item.view):onView(item.view)}>
           <span>{item.label}</span><strong>{item.value}</strong>
         </button>)}
       </section>}
@@ -106,3 +110,4 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
     </div>
   </div></GuidedStudioContext.Provider>;
 }
+
