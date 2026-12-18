@@ -22,6 +22,8 @@ import type { PracticeScoreHandle } from "./rehearsal";
 import LaunchReadiness from "./launch-readiness";
 import EventLaunch from "./event-launch";
 import RunTournament from "./run-tournament";
+import EventAttention from "./event-attention";
+import type { AttentionTask } from "@/lib/events/attention";
 import SchedulePlanner from "./schedule-planner";
 import SchedulePublishing from "./schedule-publishing";
 import LiveCourtRehearsal from "./live-court-rehearsal";
@@ -699,6 +701,16 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       openPracticeMatch={()=>{if(!rehearsalScore.current?.open())return false;chooseView("home");return true;}}
       startRehearsal={target=>{chooseMode("rehearse");if(!scheduleDirty)chooseView(target);}}
       reviewLive={()=>{chooseMode("live");chooseView("home");}}/>;
+  function openAttentionTask(task:AttentionTask){
+    if(busy||savingDraft||dirty||scheduleDirty||!toolbarDivisions.some(d=>d.id===task.divisionId))return;
+    const target=task.kind==="courts"?"courts":task.kind==="knockout"?"draw":task.kind==="scores"?"home":"results";
+    if(integrated)setDivision(task.divisionId);else setLiveDivision(task.divisionId);
+    setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
+    if(target==="courts"&&scheduleWorkspace)openCourtBoard();else chooseView(target);
+    if(task.kind==="courts")setCourtFocus(true);
+    if(task.kind==="knockout")setLiveDrawStages(previous=>({...previous,[task.divisionId]:"pools"}));
+    if(task.kind==="scores")setScoreFocus(previous=>({division:task.divisionId,nonce:(previous?.nonce??0)+1,filter:"pending"}));
+  }
   return <ConnectedWorkspace title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions} mode={mode}
     view={workspaceView} rehearsalNeedsSetup={rehearsalNeedsSetup} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
     publication={{label:status,href:isPublic?"/events/"+current.slug:undefined}}
@@ -757,6 +769,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       setEditingDrawFormat(undefined);setCourtFocus(false);setScoreFocus(undefined);
       setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
     }} onNewton={()=>setNewton(x=>!x)}>
+    {dayOverview&&mode==="live"&&isPublic&&<EventAttention key={current.id} event={current.id}
+      refresh={[launchRefreshKey,teamRefresh,selectedLiveDivision,liveProgress?.correction,liveProgress?.published,liveProgress?.awaitingKnockout].join(":")}
+      availableDivisions={toolbarDivisions} busy={busy||savingDraft||dirty||scheduleDirty} onTask={openAttentionTask}/>}
     {dayShare&&isPublic&&<WorkspacePanel title="Share event" onClose={()=>setDayShare(false)}>
       <EventShare event={current.id} slug={current.slug} workspace={entryWorkspace} inPanel/>
     </WorkspacePanel>}
