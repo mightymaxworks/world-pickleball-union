@@ -54,8 +54,10 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     const cardLane=cards.getByRole("article",{name:"Court "+first.court,exact:true});
     const booking=cardLane.locator('.manshi-board-match[data-match-state="Upcoming"]').filter({hasText:team.name}).first();
     await booking.click();
-    const cardDetails=page.getByRole("dialog",{name:"Match details",exact:true});
+    const cardDetails=page.getByRole("dialog",{name:"Team match",exact:true});
+    await cardDetails.getByRole("region",{name:"Private team tournament desk"}).waitFor();
     for(const name of teams)assert.ok((await cardDetails.innerText()).includes(name));
+    await cardDetails.getByText("Match options",{exact:true}).click();
     await cardDetails.getByRole("button",{name:"Delay team match",exact:true}).waitFor();
     assert.equal(await cards.getByRole("button",{name:/Review (whole event|suggested schedule)/}).count(),0,"Historical Harbour does not acquire suggestion access");
     await cardDetails.getByRole("button",{name:"Close",exact:true}).click();
@@ -76,7 +78,7 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     await review.getByText("Nothing has changed yet.",{exact:false}).waitFor();
     await review.getByRole("button",{name:"Close",exact:true}).click();
     const beforeCourt=await court.inputValue();
-    await teamRow.getByRole("button",{name:"Open match",exact:true}).click();
+    await teamRow.getByRole("button",{name:/^Manage /}).click();
     const matchPanel=page.getByRole("dialog",{name:"Team match",exact:true});
     const matchDesk=matchPanel.getByRole("region",{name:"Private team tournament desk"});
     await matchDesk.getByRole("heading",{name:teams.join(" vs "),exact:true}).waitFor();
@@ -121,14 +123,13 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     const lane=board.getByRole("article",{name:courtValue,exact:true});
     const time=Math.floor(first.start/60).toString().padStart(2,"0")+":"+String(first.start%60).padStart(2,"0");
     const row=lane.locator('.manshi-board-slot[data-time="'+time+'"]').filter({has:page.getByText(team.name,{exact:true})});
-    await row.getByRole("button",{name:"Open match",exact:true}).click();
+    await row.locator(".manshi-board-match").click();
     const panel=page.getByRole("dialog",{name:"Team match",exact:true});
     const desk=panel.getByRole("region",{name:"Private team tournament desk"});
     await desk.getByRole("heading",{name:teams.join(" vs "),exact:true}).waitFor();
     await desk.getByRole("button",{name:"Start match",exact:true}).click();
     await panel.getByRole("status").filter({hasText:"Match started."}).waitFor();
     await beforeScore();
-    await desk.getByRole("button",{name:"Enter score",exact:true}).click();
     const inputs=desk.getByRole("group",{name:"Game 1",exact:true}).getByRole("spinbutton");
     await inputs.nth(0).fill("11");
     await inputs.nth(1).fill("8");
@@ -139,7 +140,13 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     await panel.waitFor({state:"detached"});
     await board.waitFor();
     assert.equal(await court.inputValue(),courtValue);
-    await row.locator('.manshi-board-match[data-match-state="Finished"]').waitFor({state:"attached"});
+    const finished=row.locator('.manshi-board-match[data-match-state="Finished"]');
+    await finished.waitFor({state:"attached"});
+    await finished.click();
+    const reopened=page.getByRole("dialog",{name:"Team match",exact:true});
+    await reopened.getByText(/won · 11[–-]8/).waitFor();
+    assert.ok(await reopened.getByRole("button",{name:"Correct score",exact:true}).count()>0);
+    await reopened.getByRole("button",{name:"Close",exact:true}).click();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
     console.log("Team match started and scored from the shared court board at "+width+"px; board retained court filter and refreshed the finished match.");
   }finally{await browser.close();}
