@@ -74,9 +74,16 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
   }
 
   const viewer=data?.run.viewer;
-  const active=data?.run.fixtures?.filter(f=>f.stage===data.run.phase&&viewer&&f.teams.includes(viewer.team)&&!f.verified)??[];
-  const open=active.find(f=>f.id===editing);
   const closed=(tie:Fixture)=>!!tie.deadline&&now>=Date.parse(tie.deadline);
+  const needsLineup=(tie:Fixture)=>!!viewer?.captain&&!tie.lineupsLocked&&!closed(tie)&&
+    !tie.lineups?.[tie.teams[0]===viewer.team?"a":"b"];
+  const active=data?.run.fixtures?.filter(f=>f.stage===data.run.phase&&viewer&&f.teams.includes(viewer.team)&&!f.verified)??[];
+  // Put a captain's tasks first; preserve input order for completed and player-only ties.
+  active.sort((a,b)=>Number(needsLineup(b))-Number(needsLineup(a))||
+    (needsLineup(a)&&needsLineup(b)?(a.deadline?Date.parse(a.deadline):Number.MAX_SAFE_INTEGER)-
+      (b.deadline?Date.parse(b.deadline):Number.MAX_SAFE_INTEGER):0));
+  const open=active.find(f=>f.id===editing);
+  const lineupTasks=active.filter(needsLineup).length;
   const roster=data?.run.teams.find(t=>t.name===viewer?.team)?.members??[];
   return <section className="es-gate es-fields" aria-labelledby="team-desk-heading">
     <h1 id="team-desk-heading">{viewer?.team??(invite?"Join "+invite.team:"My team")}</h1>
@@ -92,17 +99,14 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
       {viewer&&data&&<>
         <p>{teamFormats[data.run.format]} · {viewer.captain?"You’re the captain":"Team player"}</p>
         <button type="button" className="es-secondary" disabled={pending} onClick={()=>{setError("");setReload(x=>x+1);}}>Refresh team desk</button>
-        {!!data.run.matchDay?.rows.length&&<section aria-label="Team match schedule"><h2>Confirmed team matches</h2>
-          <p>Venue time · {data.run.matchDay.timezone.replaceAll("_"," ")}</p>
-          <MatchDayTimes rows={data.run.matchDay.rows} personal/>
-        </section>}
+        {viewer.captain&&lineupTasks>0&&!open&&<p className="es-role-task-count"><strong>{lineupTasks} {lineupTasks===1?"lineup to submit":"lineups to submit"}</strong> · Choose the earliest deadline first.</p>}
         {!active.length&&<p>{data.run.phase==="registration"?"Your next tie will appear after the organiser locks the draw.":"No upcoming ties for your team in this stage."}</p>}
         {open&&viewer.captain&&!open.lineupsLocked&&!closed(open)?<LineupEditor key={open.id+":"+data.revision} tie={open} roster={roster} team={viewer.team}
           rules={data.run.rules} busy={pending} close={()=>setEditing(undefined)}
           save={lineup=>void send("submit-lineup",{fixture:open.id,lineup})}/>:active.length>0&&<ul className="es-team-list">
           {active.map(f=>{
             const side=f.teams[0]===viewer.team?"a":"b";
-            return <li key={f.id}><h2>vs {f.teams[side==="a"?1:0]}</h2>
+            return <li key={f.id} data-lineup-task={needsLineup(f)||undefined}><h2>vs {f.teams[side==="a"?1:0]}</h2>
               <p>{f.lineupsLocked?"Lineups locked":f.lineups?.[side]?"Lineup submitted":"Lineup needed"}</p>
               {!f.lineupsLocked&&f.lineups?.[side]&&<p>Waiting for the organiser to lock both lineups. Your picks stay hidden from the other team until then.</p>}
               {f.deadline&&<p>{!f.lineupsLocked&&closed(f)?"Submissions closed":"Lineup deadline"} · {new Date(f.deadline).toLocaleString()}</p>}
@@ -112,6 +116,11 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
             </li>;
           })}
         </ul>}
+        {!(open&&viewer.captain&&!open.lineupsLocked&&!closed(open))&&!!data.run.matchDay?.rows.length&&
+          <section className="es-team-schedule" aria-label="Team match schedule"><h2>Confirmed team matches</h2>
+            <p>Venue time · {data.run.matchDay.timezone.replaceAll("_"," ")}</p>
+            <MatchDayTimes rows={data.run.matchDay.rows} personal/>
+          </section>}
       </>}
     </>}
   </section>;
@@ -126,10 +135,13 @@ function LineupEditor({tie,roster,team,rules,busy,close,save}:{
   const [tried,setTried]=useState(false);
   const own={name:team,players:roster.filter(p=>!p.reserve)},opponent={name:tie.teams[side==="a"?1:0],players:[]};
   const state=newFixture({...rules,minRoster:1},side==="a"?{a:own,b:opponent}:{a:opponent,b:own});
-  const complete=tie.slots.every(s=>Array.from({length:seats(s)},(_,i)=>lineup[s.id]?.[i]).every(Boolean));
+  const positions=tie.slots.reduce((sum,slot)=>sum+seats(slot),0);
+  const chosen=tie.slots.reduce((sum,slot)=>sum+Array.from({length:seats(slot)},(_,i)=>lineup[slot.id]?.[i]).filter(Boolean).length,0);
+  const complete=chosen===positions;
   const issues=lineupIssues(state,side,lineup);
   return <form className="es-fields" noValidate onSubmit={e=>{e.preventDefault();setTried(true);if(!issues.length)save(lineup);}}>
     <h2>Choose your lineup</h2>
+    <div className="es-lineup-progress"><p aria-live="polite">{chosen} of {positions} positions selected</p><progress aria-label="Lineup positions selected" value={chosen} max={Math.max(1,positions)}/></div>
     {tie.deadline&&<p>Lineup deadline · {new Date(tie.deadline).toLocaleString()}</p>}
     <p>Only eligible starters are shown. The other team won’t see your lineup until the organiser locks both.</p>
     {tie.slots.map((slot,index)=><fieldset className="es-fields" key={slot.id}>
@@ -193,3 +205,4 @@ function ReserveRequests({tie,roster,team,captain,rules,busy,send}:{
     </details>}
   </div>;
 }
+
