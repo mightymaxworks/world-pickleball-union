@@ -33,14 +33,16 @@ function subscribeToWidth(listener:()=>void){
 const isCompact=()=>window.matchMedia(compactQuery).matches;
 const serverWidth=()=>false;
 
-export default function CourtTimeline({items,advisory,label="Court timeline",dropCourts,onDropMatch}:{
-  items:TimelineItem[];advisory?:ReactNode;label?:string;dropCourts?:{id:string;name:string}[];onDropMatch?:(match:string,court:string)=>void;
+export default function CourtTimeline({items,advisory,label="Court timeline",dropCourts,onDropMatch,courtFilter,onCourtFilter,courtChoices}:{
+  courtFilter?:string;onCourtFilter?:(court:string)=>void;courtChoices?:{id:string;name:string}[];items:TimelineItem[];advisory?:ReactNode;label?:string;dropCourts?:{id:string;name:string}[];onDropMatch?:(match:string,court:string)=>void;
 }){
   const guided=useContext(GuidedStudioContext);
-  const [court,setCourt]=useState("");
+  const [ownCourt,setOwnCourt]=useState("");
+  const court=courtFilter??ownCourt;
+  const setCourt=onCourtFilter??setOwnCourt;
   const compact=useSyncExternalStore(subscribeToWidth,isCompact,serverWidth);
   const keyFor=(item:TimelineItem)=>item.courtId??item.court;
-  const labels=new Map([...items.map(item=>[keyFor(item),item.court] as const),...(dropCourts??[]).map(court=>[court.id,court.name] as const)]);
+  const labels=new Map([...items.map(item=>[keyFor(item),item.court] as const),...(courtChoices??[]).map(court=>[court.id,court.name] as const),...(dropCourts??[]).map(court=>[court.id,court.name] as const)]);
   const courts=[...labels.keys()].sort((a,b)=>labels.get(a)!.localeCompare(labels.get(b)!,undefined,{numeric:true}));
   const explicit=courts.includes(court);
   const chosen=explicit?court:"";
@@ -56,7 +58,7 @@ export default function CourtTimeline({items,advisory,label="Court timeline",dro
     {advisory}
     {!items.length&&<p>No scheduled matches in this view.</p>}
     {guided&&!compact&&courts.length>1&&<CourtStartMap lanes={courts.map(id=>({id,name:labels.get(id)!,items:byCourt.get(id)??[]}))}
-      onCourt={id=>setCourt(previous=>previous===id?"":id)}/>}
+      onCourt={id=>setCourt(court===id?"":id)}/>}
     {courts.length>1&&<div className="es-court-timeline-toolbar">
       <label><span>Court</span><select value={chosen} onChange={e=>setCourt(e.target.value)}>
         <option value="">All courts</option>
@@ -90,3 +92,4 @@ export default function CourtTimeline({items,advisory,label="Court timeline",dro
     </div>
   </section>;
 }
+
