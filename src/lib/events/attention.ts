@@ -36,3 +36,39 @@ export function deriveAttention(divisions: readonly AttentionDivision[]): Attent
   tasks.sort((a, b) => a.priority - b.priority || a.divisionId.localeCompare(b.divisionId) || a.kind.localeCompare(b.kind));
   return { tasks, unknownDivisionIds };
 }
+
+/** Adapt the existing organiser-scoped, published-programme closeout snapshot.
+ * Unlike per-division desk requests, this covers the entire programme in one read.
+ * Unsupported divisions remain explicitly unknown; no inferred counts for teams.
+ */
+export type AttentionCloseoutDivision = {
+  id: string; name: string; kind: string; total: number;
+  missingScores: number; missingCourts: number;
+  locked: number; block: string | null;
+};
+
+export function deriveCloseoutAttention(divisions: readonly AttentionCloseoutDivision[]): AttentionSnapshot {
+  const tasks: AttentionTask[] = [];
+  const unknownDivisionIds: string[] = [];
+  for (const d of divisions) {
+    if (d.block === "unsupported" || d.block === "setup" || d.block === "roster" ||
+        !d.locked || !Number.isSafeInteger(d.total) || d.total < 0 ||
+        !Number.isSafeInteger(d.missingScores) || d.missingScores < 0 ||
+        d.missingScores > d.total || !Number.isSafeInteger(d.missingCourts) || d.missingCourts < 0) {
+      unknownDivisionIds.push(d.id); continue;
+    }
+    const add = (kind: AttentionKind, count: number, priority: number) => {
+      if (count > 0) tasks.push({ id: d.id + ":" + kind, divisionId: d.id,
+        divisionName: d.name, kind, count, priority });
+    };
+    if (d.kind !== "team") add("courts", d.missingCourts, 10);
+    if (d.block === "correction") add("correction", 1, 15);
+    if (d.block === "draw") add("knockout", 1, 20);
+    add("scores", d.missingScores, 30);
+    if (d.block === "publish" && d.total > 0 && !d.missingScores && !d.missingCourts) add("publish", 1, 40);
+    if (d.block === "scores" && !d.missingScores && (!d.missingCourts || d.kind === "team"))
+      unknownDivisionIds.push(d.id);
+  }
+  tasks.sort((a, b) => a.priority - b.priority || a.divisionId.localeCompare(b.divisionId) || a.kind.localeCompare(b.kind));
+  return { tasks, unknownDivisionIds };
+}
