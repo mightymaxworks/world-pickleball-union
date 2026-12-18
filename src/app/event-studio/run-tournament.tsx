@@ -315,7 +315,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
         <p><strong><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"}/></strong></p>
         <p>{run.name} · {stageLabel(currentMatch)}{poolMatchup(currentMatch)&&" · "+poolMatchup(currentMatch)}</p>
         <p>{displayDate(currentMatch.date??run.eventDate)} · {currentMatch.court&&currentMatch.time?currentMatch.time+" · "+currentMatch.court:"Court unassigned"}</p>
-        <p>{seriesLabel(matchBestOf(run.state,currentMatch))} · {gameRuleLabel(currentMatch.gameRules??{target:run.state.startingScore?.gameTo??11})}</p>
+        {(matchTask!=="score"||!canEnter(currentMatch)||currentMatch.officialReport)&&<p>{seriesLabel(matchBestOf(run.state,currentMatch))} · {gameRuleLabel(currentMatch.gameRules??{target:run.state.startingScore?.gameTo??11})}</p>}
         {currentMatch.outcome?<RecordedWinner match={currentMatch} pairs={pairs}/>:<WorkspaceStatus tone="neutral">{currentMatch.officialReport?"Awaiting score verification":matchInPlay(currentMatch)?"In play":"Needs score"}</WorkspaceStatus>}
       </div>
       {error&&<p className="es-error" role="alert">{error}</p>}
@@ -340,7 +340,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
       {isManagedPilotEvent(eventId??"")&&currentMatch.time&&currentMatch.court&&!completedEntry(currentMatch)&&!currentMatch.startedAt&&!currentMatch.outcome&&
         <button className="es-secondary" type="button" disabled={busy} onClick={()=>void send({action:"start-match",match:currentMatch.id})}>Start match</button>}
       {score(currentMatch)}
-      </>:<p>This match cannot be scored here. The draw or match is locked.</p>}
+      </>:<p>{currentMatch.outcome&&currentMatch.stage!=="knockout"&&pools?.knockout?"Pool scores are locked because the knockout draw has been confirmed. The recorded result is shown above.":currentMatch.a<0||currentMatch.b<0?"Waiting for the players to qualify from earlier matches.":"This match cannot be scored here. The draw or match is locked."}</p>}
       <MatchActions key={currentMatch.id} code={codeForMatch(currentMatch)} board={currentMatch.id===initialMatch&&boardActions?{...boardActions,move:courtMatchLocked(run.state,currentMatch)?undefined:boardActions.move,delay:courtMatchLocked(run.state,currentMatch)?undefined:boardActions.delay,estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined} busy={busy} close={closeMatch}/>
     </WorkspacePanel>;
   const completedPodium=matches.length>0&&complete===matches.length&&(!poolKnockout||!!pools?.knockout)?individualPodium(publicRun(run.state,pools?tables.map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...row})=>({pair:entry.pair,...row}))})):undefined)):[];
@@ -1211,7 +1211,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
         advisory={hasAdvisory?<CourtAdvisory event={event} day={selected} reload={reload} onChanged={onChanged} onDelay={(id,minutes)=>{
         const target=board.matches.find(m=>m.id===id&&m.movable);if(target){setNotice("");setSuggestedDelay(minutes);setDelay(target);}
       }}/>:undefined} items={board.matches.flatMap(s=>s.day===selected&&s.court&&s.time?[{...s,court:s.court,time:s.time,
-        division:integrated?s.divisionName:s.division,note:s.deskNote,open:!beforePlay&&canOpenBooking(s)?()=>openBooking(s):undefined,delay:s.movable||s.team?.canDelay?()=>{setNotice("");setSuggestedDelay(15);setDelay(s);}:undefined,action:<>
+        division:integrated?s.divisionName:s.division,note:s.deskNote,open:beforePlay?s.movable&&canPlace?()=>beginPlacement(s):undefined:canOpenBooking(s)?()=>openBooking(s):undefined,delay:s.movable||s.team?.canDelay?()=>{setNotice("");setSuggestedDelay(15);setDelay(s);}:undefined,action:<>
           {!integrated&&<small>{s.divisionName}</small>}
           {s.stream&&<a href={s.stream.url} target="_blank" rel="noreferrer">Watch</a>}
           {s.team?.canDelay&&<button className="es-secondary" type="button" onClick={()=>{setNotice("");setSuggestedDelay(15);setDelay(s);}}>Delay team match</button>}

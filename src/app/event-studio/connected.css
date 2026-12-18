@@ -1161,7 +1161,7 @@
 .es-work-panel .es-match-actions button:focus-visible{outline:2px solid var(--wp-ink,#112b58);outline-offset:3px}
 
 /* The matchup itself opens the shared action desk. Keep touch targets and long bilingual names readable. */
-.es-connected .es-match-title{display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;min-height:44px;width:100%;font:inherit;font-weight:650;color:var(--wp-ink,#112b58);background:transparent;border:1px solid transparent;border-radius:.4rem;padding:.4rem .2rem;cursor:pointer}
+.es-connected .es-match-title{display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;min-height:44px;width:100%;font:inherit;font-weight:650;color:var(--wp-ink,#112b58);background:#f7faf8;border:1px solid #d8e2df;border-radius:.4rem;padding:.4rem .5rem;cursor:pointer}
 .es-connected .es-match-title:hover{background:#edf3f0;border-color:#c8d7d5}
 .es-connected .es-match-title:focus-visible{outline:2px solid var(--wp-ink,#112b58);outline-offset:2px}
 .es-work-panel .es-match-more{margin-top:1rem;border-top:1px solid #d8dfdf;overflow-wrap:anywhere}
