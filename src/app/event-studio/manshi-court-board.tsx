@@ -22,6 +22,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
   const [copiedCode,setCopiedCode]=useState("");
   function openBooking(match:Match){
     if(!beforePlay&&onOpenMatch&&canOpenMatch(match)){onOpenMatch(match);return;}
+    if(beforePlay&&match.movable&&canPlace){onPlace(match);return;}
     setCopiedCode("");setDetailsId(match.id);
   }
   const [dragging,setDragging]=useState<Match>();

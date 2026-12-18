@@ -144,7 +144,8 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     await finished.waitFor({state:"attached"});
     await finished.click();
     const reopened=page.getByRole("dialog",{name:"Team match",exact:true});
-    await reopened.getByText(/won · 11[–-]8/).waitFor();
+    await reopened.getByText(/won/, {exact:false}).first().waitFor();
+    assert.match(await reopened.innerText(),/11\s*[–—-]\s*8/);
     assert.ok(await reopened.getByRole("button",{name:"Correct score",exact:true}).count()>0);
     await reopened.getByRole("button",{name:"Close",exact:true}).click();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);

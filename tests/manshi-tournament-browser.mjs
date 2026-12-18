@@ -113,6 +113,11 @@ export async function verifyManshiScheduleBrowser({base,organiser,title,nextDay,
       await directDesk.getByText("Match options",{exact:true}).click();
       await directDesk.getByRole("button",{name:"Copy match code",exact:true}).waitFor();
       assert.ok(await directDesk.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+      if(width===390){
+        await page.setViewportSize({width:320,height:780});
+        assert.ok(await directDesk.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+        await page.setViewportSize({width,height:900});
+      }
       await page.keyboard.press("Escape");
       await directDesk.waitFor({state:"detached"});
       assert.equal(await board.getByLabel("Event day").inputValue(),nextDay);

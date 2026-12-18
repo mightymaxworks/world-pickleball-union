@@ -1168,3 +1168,4 @@
 .es-work-panel .es-match-more>summary{cursor:pointer;min-height:44px;padding:.65rem 0;font-weight:650;color:var(--wp-ink,#112b58)}
 .es-work-panel .es-match-more .es-reg-actions{flex-wrap:wrap}
 .es-work-panel .es-match-actions button,.es-work-panel .es-match-more button{min-height:44px;white-space:normal}
+.es-connected .es-ladder-open-match{width:auto;max-width:100%;padding-inline:.3rem}

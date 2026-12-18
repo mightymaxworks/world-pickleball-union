@@ -281,7 +281,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
   function openMatchCourt(id:string){setMatchTask("court");setEditing(id);}
   function score(m:Match){
     const completed=completedEntry(m);
-    const next=connected&&!completed&&!m.outcome&&!m.officialReport&&m.court&&m.time?matches.filter(other=>other.id!==m.id&&other.stage===m.stage&&other.court===m.court&&(other.date??run.eventDate)===(m.date??run.eventDate)&&!!other.time&&other.time>m.time!&&!other.outcome&&!other.officialReport&&!other.rally&&canEnter(other)).sort((a,b)=>a.time!.localeCompare(b.time!))[0]:undefined;
+    const next=connected&&!completed&&!m.outcome&&!m.officialReport&&m.court&&m.time?matches.filter(other=>other.id!==m.id&&other.stage===m.stage&&(other.courtId??other.court)===(m.courtId??m.court)&&(other.date??run.eventDate)===(m.date??run.eventDate)&&!!other.time&&other.time>m.time!&&!other.outcome&&!other.officialReport&&!other.rally&&canEnter(other)).sort((a,b)=>a.time!.localeCompare(b.time!))[0]:undefined;
     if(m.officialReport)return <OfficialScoreReview key={m.officialReport.id} match={m} busy={busy} send={command=>void send(command,()=>{if(command.action==="score")finishScore(m);else closeMatch();setScorePool(m.pool);})}/>;
     return <ScoreEditor key={JSON.stringify([m.id,matchBestOf(run.state,m),m.gameRules,m.outcome])} finalResult names={[pairs[m.a],pairs[m.b]]} gameRules={m.gameRules} format={matchBestOf(run.state,m)} allowException={!m.rally&&!m.acceptedOfficialReceipt} recordedException={!!m.scoreException} previous={m.outcome} busy={busy} completedResult={completed} confirmCompletedResult={completed&&!run.state.completedResultsConfirmed} nextLabel={next?pairs[next.a]+" vs "+pairs[next.b]+" · "+next.time:undefined} onSave={(outcome,reason,confirmed,exception,advance)=>{setVerified(undefined);send({action:"score",match:m.id,outcome,reason,...(exception?{scoreException:exception.format,exceptionReason:exception.reason}:{}),...(completed?{completedResult:true,confirmCompletedResult:confirmed}:{})},()=>{
       if(advance&&next){setEditing(next.id);setMatchTask("score");}else finishScore(m);setScorePool(m.pool);
@@ -341,7 +341,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
         <button className="es-secondary" type="button" disabled={busy} onClick={()=>void send({action:"start-match",match:currentMatch.id})}>Start match</button>}
       {score(currentMatch)}
       </>:<p>This match cannot be scored here. The draw or match is locked.</p>}
-      <MatchActions key={currentMatch.id} code={codeForMatch(currentMatch)} board={currentMatch.id===initialMatch?boardActions:undefined} busy={busy} close={closeMatch}/>
+      <MatchActions key={currentMatch.id} code={codeForMatch(currentMatch)} board={currentMatch.id===initialMatch&&boardActions?{...boardActions,move:courtMatchLocked(run.state,currentMatch)?undefined:boardActions.move,delay:courtMatchLocked(run.state,currentMatch)?undefined:boardActions.delay,estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined} busy={busy} close={closeMatch}/>
     </WorkspacePanel>;
   const completedPodium=matches.length>0&&complete===matches.length&&(!poolKnockout||!!pools?.knockout)?individualPodium(publicRun(run.state,pools?tables.map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...row})=>({pair:entry.pair,...row}))})):undefined)):[];
   const resultsPanel=<section className="es-run-card" id="es-selected-division-results" tabIndex={-1}>
@@ -628,7 +628,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
             </li>)}</ul>
           </section>;
         })}
-      </>:<DrawLadder slots={run.state.standaloneKnockout.seats.length} matches={buildMatchLadder(pairs,run.state.standaloneKnockout,knockout,true,{date:run.eventDate,timezone:run.timezone},m=>
+      </>:<DrawLadder onOpenMatch={connected?openScore:undefined} slots={run.state.standaloneKnockout.seats.length} matches={buildMatchLadder(pairs,run.state.standaloneKnockout,knockout,true,{date:run.eventDate,timezone:run.timezone},m=>
         m.court&&m.a>=0&&m.b>=0?<button type="button" className="es-secondary" onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":"Enter score"}</button>:undefined)}/>}
       {!knockout.some(m=>m.startedAt||m.outcome&&!m.completedResult)&&<RunSchedule busy={busy} scheduled={knockout.every(m=>m.time&&m.court)} send={send}
         stage="knockout" run={run} check={checkSchedule} editVenue={editVenue}/>}
@@ -655,7 +655,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
         {pools.knockout?.receipt&&<details><summary>Knockout draw receipt</summary><pre>{JSON.stringify(pools.knockout.receipt,null,2)}</pre></details>}
         <p>{Object.keys(preview.entries).length} qualifiers · {preview.seats.length} places · {preview.seats.filter(x=>!x).length} byes</p>
         <details open={review||undefined}><summary>Who advances</summary><ul className="es-run-matches">{tables.map((t,i)=><li key={t.name}><strong>{poolName(i)}</strong><p>{t.rows.slice(0,t.advances).map(r=>r.entry.name).join(" · ")}</p></li>)}</ul></details>
-        {connected?<DrawLadder slots={preview.seats.length} note={"Times shown in "+run.timezone+". Actual start appears when the match is started in Live."} matches={buildMatchLadder(pairs,preview,pools.knockout&&!adjustment?.draw?knockout:knockoutMatches({...run.state,pools:{...pools,knockout:preview}}),!!pools.knockout&&!adjustment?.draw,{date:run.eventDate,timezone:run.timezone},m=>
+        {connected?<DrawLadder onOpenMatch={connected&&!!pools.knockout&&!adjustment?.draw?openScore:undefined} slots={preview.seats.length} note={"Times shown in "+run.timezone+". Actual start appears when the match is started in Live."} matches={buildMatchLadder(pairs,preview,pools.knockout&&!adjustment?.draw?knockout:knockoutMatches({...run.state,pools:{...pools,knockout:preview}}),!!pools.knockout&&!adjustment?.draw,{date:run.eventDate,timezone:run.timezone},m=>
           m.court&&m.a>=0&&m.b>=0?<button type="button" className="es-secondary" onClick={()=>openScore(m.id)}>{m.outcome?"Correct score":m.officialReport?"Review report":"Enter score"}</button>:undefined,(m,pair)=>{
             const entry=roundPoints?.entries[pair];
             return entry?.match===m.id?<RoundRankingLine entry={entry}/>:undefined;
