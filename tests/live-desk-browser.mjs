@@ -21,6 +21,8 @@ export async function verifyLiveDesk({cookie}){
    await board.getByRole("combobox",{name:"Court",exact:true}).selectOption("Court 4");
    await board.getByText("Shared Doubles",{exact:true}).first().waitFor();
    await board.getByRole("combobox",{name:"Court",exact:true}).selectOption("Court 1");
+   await board.getByRole("button",{name:"Detailed timeline",exact:true}).click();
+   assert.equal(await board.getByRole("combobox",{name:"Court",exact:true}).inputValue(),"Court 1");
    await board.getByRole("button",{name:"Open division",exact:true}).first().click();
    await page.getByRole("combobox",{name:"Division",exact:true}).waitFor();
    await page.getByLabel("View",{exact:true}).selectOption("entries");
@@ -35,3 +37,4 @@ export async function verifyLiveDesk({cookie}){
    console.log("Mobile live desk shows both disciplines and opens the saved singles workspace and delay preview.");
  } finally{await browser.close();}
 }
+

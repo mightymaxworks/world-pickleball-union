@@ -1109,3 +1109,22 @@
 .es .es-score-sides input{width:100%;min-width:0;min-height:56px;margin-top:auto;padding:.5rem .35rem;text-align:center;font-size:clamp(1.25rem,5vw,1.6rem);font-weight:650;font-variant-numeric:tabular-nums;border:1px solid #A9B9D1;background:#F6F8FC;color:#0B2A66;border-radius:.6rem}
 .es .es-score-sides input:focus-visible{outline:2px solid #2B6FFF;outline-offset:2px}
 @media(max-width:320px){.es .es-score-sides{gap:.4rem}.es .es-score-game{padding:.45rem}.es .es-score-sides input{padding:.3rem .15rem}}
+
+
+/* Shared court board: one schedule, two presentations. */
+.es-court-presentation{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.9rem}
+.es-court-presentation button{min-height:44px}
+.es-court-presentation button[aria-pressed=true]{background:var(--wp-ink,#102944);color:var(--wp-on-dark,#fff);border-color:var(--wp-ink,#102944)}
+.manshi-board{--mb-navy:var(--wp-ink,#102944);--mb-lime:var(--wp-action,#d5f699);--mb-paper:var(--wp-surface,#fffffc);--mb-line:var(--wp-line,#d5dfd9)}
+.manshi-board h1{font-size:clamp(1.5rem,3vw,2.2rem)}
+.manshi-board h2{font-size:clamp(1.125rem,2vw,1.5rem)}
+.manshi-board-hero h1{color:var(--wp-on-dark,#fff)}
+.manshi-board :is(h1,h2,h3,p,strong,small,span){overflow-wrap:anywhere}
+.manshi-board-court-filter{display:flex;align-items:center;gap:.5rem;margin-bottom:.75rem;font-weight:700;flex-wrap:wrap}
+.manshi-board-court-filter select{min-height:44px;max-width:100%;min-width:min(12rem,100%);border:1px solid var(--mb-line);border-radius:.5rem;padding:.4rem .6rem;background:var(--mb-paper);color:var(--mb-ink)}
+.manshi-board-booking{flex-wrap:wrap}
+.manshi-board-booking>small{flex:0 1 auto;max-width:100%}
+.manshi-board-booking .manshi-board-match{min-height:44px;flex-basis:10rem}
+.manshi-board-match>strong{font-size:.95rem;line-height:1.35}
+.manshi-board-match>strong>span{font-size:inherit}
+.manshi-board-court[data-selected=false]{display:block}

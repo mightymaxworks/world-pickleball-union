@@ -49,6 +49,18 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     const timeline=page.getByRole("region",{name:"All division courts",exact:true});
     const court=timeline.getByRole("combobox",{name:"Court",exact:true});
     await court.selectOption("Court "+first.court);
+    const cards=timeline.getByRole("region",{name:"Court cards",exact:true});
+    await cards.waitFor();
+    const cardLane=cards.getByRole("article",{name:"Court "+first.court,exact:true});
+    const booking=cardLane.locator('.manshi-board-match[data-match-state="Upcoming"]').filter({hasText:team.name}).first();
+    await booking.click();
+    const cardDetails=page.getByRole("dialog",{name:"Match details",exact:true});
+    for(const name of teams)assert.ok((await cardDetails.innerText()).includes(name));
+    await cardDetails.getByRole("button",{name:"Delay team match",exact:true}).waitFor();
+    assert.equal(await cards.getByRole("button",{name:/Review (whole event|suggested schedule)/}).count(),0,"Historical Harbour does not acquire suggestion access");
+    await cardDetails.getByRole("button",{name:"Close",exact:true}).click();
+    await timeline.getByRole("button",{name:"Detailed timeline",exact:true}).click();
+    assert.equal(await court.inputValue(),"Court "+first.court);
     const lane=timeline.getByRole("article",{name:"Court "+first.court,exact:true});
     await lane.locator("details").filter({has:page.getByText(team.name,{exact:true})}).first().locator("summary").click();
     const teamRow=lane.locator("li.es-timeline-match").filter({has:page.getByText(team.name,{exact:true})}).first();
@@ -102,17 +114,13 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     if(width<640)await page.getByLabel("View",{exact:true}).selectOption("courts");
     else await nav.getByRole("button",{name:/^(Courts|Court board|Schedule)/}).click();
     const board=page.getByRole("region",{name:"All division courts",exact:true});
-    const full=page.getByRole("button",{name:"View full court board",exact:true});
-    if(await full.count()&&await full.isVisible())await full.click();
-    await board.waitFor();
+    await board.getByRole("region",{name:"Court cards",exact:true}).waitFor();
     const court=board.getByRole("combobox",{name:"Court",exact:true});
     const courtValue="Court "+first.court;
     await court.selectOption(courtValue);
     const lane=board.getByRole("article",{name:courtValue,exact:true});
     const time=Math.floor(first.start/60).toString().padStart(2,"0")+":"+String(first.start%60).padStart(2,"0");
-    const row=lane.locator('li.es-timeline-match[data-time="'+time+'"]').filter({has:page.getByText(team.name,{exact:true})});
-    await row.waitFor({state:"attached"});
-    if(!await row.isVisible())await row.locator("xpath=ancestor::details[1]/summary").click();
+    const row=lane.locator('.manshi-board-slot[data-time="'+time+'"]').filter({has:page.getByText(team.name,{exact:true})});
     await row.getByRole("button",{name:"Open match",exact:true}).click();
     const panel=page.getByRole("dialog",{name:"Team match",exact:true});
     const desk=panel.getByRole("region",{name:"Private team tournament desk"});
@@ -131,7 +139,7 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     await panel.waitFor({state:"detached"});
     await board.waitFor();
     assert.equal(await court.inputValue(),courtValue);
-    await lane.locator('li.es-timeline-match[data-time="'+time+'"][data-state="Finished"]').filter({has:page.getByText(team.name,{exact:true})}).waitFor({state:"attached"});
+    await row.locator('.manshi-board-match[data-match-state="Finished"]').waitFor({state:"attached"});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
     console.log("Team match started and scored from the shared court board at "+width+"px; board retained court filter and refreshed the finished match.");
   }finally{await browser.close();}

@@ -241,10 +241,13 @@ export async function verifyManshiCourtBoard({base,organiser,event}){
     const phone=await open(390);
     const court1=phone.getByRole("article",{name:"Court 1",exact:true});
     const court2=phone.getByRole("article",{name:"Court 2",exact:true});
-    assert.equal(await court2.isVisible(),false);
-    await phone.getByRole("button",{name:"Court 2",exact:true,pressed:false}).click();
+    await court2.waitFor();
+    const filter=phone.getByRole("combobox",{name:"Court",exact:true});
+    await filter.selectOption({label:"Court 2"});
     assert.equal(await court1.isVisible(),false);
-    await phone.getByRole("button",{name:"Court 1",exact:true,pressed:false}).click();
+    await filter.selectOption({label:"Court 1"});
+    assert.equal(await court2.isVisible(),false);
+    await filter.selectOption("");
     await phone.getByRole("button",{name:"Review suggested schedule",exact:true}).click();
     await phone.getByRole("button",{name:"Save 14 bookings",exact:true}).click();
     await phone.getByRole("heading",{name:"14 matches scheduled",exact:true}).waitFor();
@@ -277,8 +280,7 @@ export async function verifyManshiCourtBoard({base,organiser,event}){
         time:slot.querySelector("time").textContent,
         label:slot.querySelector("button").textContent,
       })).sort((a,b)=>b.time.localeCompare(a.time))[0]);
-      const selector=phone.getByRole("button",{name:last.court,exact:true,pressed:false});
-      if(await selector.count())await selector.click();
+      await filter.selectOption({label:last.court});
       await phone.getByRole("article",{name:last.court,exact:true}).locator(".manshi-board-match").filter({hasText:last.label}).click();
       await phone.getByRole("button",{name:"Delay from this match",exact:true}).click();
       delay=phone.getByRole("dialog",{name:last.court+" is running late",exact:true});
@@ -288,7 +290,8 @@ export async function verifyManshiCourtBoard({base,organiser,event}){
     await reviewDelay.waitFor();
     await delay.getByRole("button",{name:/Apply (?:[0-9]+-minute delay|to live schedule)/}).click();
     await delay.waitFor({state:"hidden"});
-    assert.match(await phone.locator(".manshi-board-feedback").innerText(),/match(?:es)? moved/);
+    assert.match(await phone.getByRole("region",{name:"All division courts"}).getByRole("status").filter({hasText:/match(?:es)? moved/}).innerText(),/match(?:es)? moved/);
     assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }finally{await browser.close();}
 }
+
