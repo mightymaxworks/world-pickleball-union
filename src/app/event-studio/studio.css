@@ -699,3 +699,13 @@
 .wpu-public-court .wpu-match-times time{font-size:1.2em;color:#0B2A66}
 .wpu-public-court details{border-top:1px solid #D7DFED;margin-top:.5rem}
 .wpu-public-court summary{cursor:pointer;min-height:44px;display:list-item;line-height:1.35;padding:.7rem 0;font-size:.9rem;font-weight:650;color:#0B2A66}
+
+/* Public schedule search: the existing permitted published rows only. */
+.wpu-match-search{display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;padding:.75rem;border:1px solid #d7dfed;border-radius:.75rem;background:#f7f9fc;margin:.75rem 0 1rem;min-width:0}
+.wpu-match-search label{display:grid;gap:.2rem;flex:1 1 9rem;min-width:0;font-weight:650;overflow-wrap:anywhere}
+.wpu-match-search label.wpu-match-search-query{flex:2 1 17rem}
+.wpu-match-search :is(input,select){width:100%;min-width:0;max-width:100%;min-height:44px;border:1px solid #a8b7ca;border-radius:.5rem;padding:.45rem .6rem;background:white;color:var(--wpu-navy,#112b58);font:inherit;font-weight:400}
+.wpu-match-search button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.wpu-match-search :is(input,select,button):focus-visible{outline:2px solid var(--wpu-navy,#112b58);outline-offset:2px}
+.wpu-match-search-count{font-weight:650;margin:.6rem 0}
+@media(max-width:600px){.wpu-match-search label.wpu-match-search-query{flex-basis:100%}.wpu-match-search button{width:100%}}

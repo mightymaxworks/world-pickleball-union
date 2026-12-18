@@ -7,7 +7,7 @@ export default function MatchDayTimes({rows,personal=false}:{rows:MatchDayRow[];
     <div><strong><time dateTime={row.date+"T"+row.time}>{row.time}</time> · {row.court}</strong>
       {row.publicLabel&&<span><strong>{row.publicLabel}</strong></span>}
       <span>{row.division}{row.detail?" · "+row.detail:""}</span>{row.matchCode&&<span>{row.matchCode}</span>}</div>
-    <div><span>{status[row.status]}</span>{row.liveScore&&<span>Live score {row.liveScore} · Not a result</span>}{personal&&<span>{displayDate(row.date)}</span>}</div>
+    <div><span>{status[row.status]}</span>{row.liveScore&&<span>{"Live score "+row.liveScore+" · Not a result"}</span>}{personal&&<span>{displayDate(row.date)}</span>}</div>
     {personal&&row.previous&&<p><strong>Schedule changed</strong> · Was {row.previous.time} · {row.previous.court}
       {row.previous.date!==row.date?" · "+displayDate(row.previous.date):""}</p>}
   </li>)}</ul>;
