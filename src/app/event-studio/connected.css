@@ -1154,3 +1154,8 @@
 .es-lineup-progress{display:grid;gap:.35rem}
 .es-lineup-progress progress{width:100%;height:.66rem;accent-color:var(--es-ink)}
 @media(max-width:640px){.es-role-desk :is(.es-next-official,.es-team-list>li)>.es-primary{width:100%}}
+
+/* Match action navigation: keep the selected task obvious in the shared panel. */
+.es-work-panel .es-match-actions{margin-block:.65rem;gap:.45rem}
+.es-work-panel .es-match-actions button[aria-pressed=true]{background:var(--wp-ink,#112b58);border-color:var(--wp-ink,#112b58);color:var(--wp-on-dark,#fff)}
+.es-work-panel .es-match-actions button:focus-visible{outline:2px solid var(--wp-ink,#112b58);outline-offset:3px}
