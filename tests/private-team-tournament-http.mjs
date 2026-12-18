@@ -61,7 +61,8 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
   if(process.env.WPU_QA_TEAM_FIELD_HTTP==="1"){
     const field=["Test Pines","Test Lake","Test Hill","Test Dock","Test Ridge"],rules=clubRules();
     await cmd("create",{format:"single-elimination",teamNames:["Duplicate","duplicate"],rules},organiser,422);
-    await cmd("create",{format:"single-elimination",teamNames:field,rules});
+    await cmd("create",{format:"single-elimination",teamNames:field,rules,thirdPlace:true});
+    assert.equal(run.thirdPlace,true);
     const captains=new Map();
     for(const [i,name] of field.entries()){
       const {invite}=await cmd("invite",{team:name});
@@ -78,11 +79,14 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
     const order=[field[4],...field.slice(0,4)];
     await cmd("configure",{teamNames:order,rules});
     assert.deepEqual(run.teams.map(t=>t.name),order);
+    assert.equal(run.thirdPlace,true);
     await cmd("lock-registration");
     assert.deepEqual(run.fixtures.map(f=>f.teams),[[order[3],order[4]]]);
     assert.ok(run.bracket.flatMap(n=>n.sides).filter(side=>side.source?.includes("Bye")).length===3);
     await reopen();
     await getRun();
+    assert.equal(run.thirdPlace,true);
+    assert.equal(run.fixtures.some(f=>f.placement==="third-place"),false);
     for(const stage of ["quarter","semi","final"]){
       for(const f of run.fixtures.filter(f=>f.stage===stage)){
         const sides=Object.fromEntries(f.teams.map((name,i)=>[i?"b":"a",{name,players:team(name).members.filter(p=>!p.reserve)}]));
@@ -95,13 +99,22 @@ export async function verifyPrivateTeam({request,signIn,organiser,organisation,q
           await cmd("score",{fixture:f.id,match:slot.id,outcome:outcome(11,5)});
         }
         await cmd("verify",{fixture:f.id});
+        if(stage==="final"&&!f.placement)assert.equal(run.champion,undefined);
       }
       if(stage!=="final")await cmd("advance");
     }
     assert.equal(run.champion,order[0]);
-    assert.equal(run.fixtures.length,4);
+    assert.equal(run.fixtures.length,5);
+    const bronze=run.fixtures.find(f=>f.placement==="third-place");
+    const losers=run.fixtures.filter(f=>f.stage==="semi").map(f=>f.teams.find(name=>name!==f.winner));
+    assert.deepEqual(bronze.teams,losers);
+    assert.equal(bronze.verified,true);
+    assert.equal(bronze.winner,losers[0]);
+    await reopen();
+    await getRun();
+    assert.equal(fixture(bronze.id).winner,losers[0]);
     assert.equal((await query("SELECT published_revision FROM wpu_studio_events WHERE id=?",id))[0].published_revision,null);
-    console.log("Saved five-team field: seeding, 15 Passport registrations, storage reopen and verified final passed.");
+    console.log("Saved five-team field: seeding, 15 Passport registrations, storage reopen, verified final and bronze playoff passed.");
     return;
   }
   const outsider=(await signIn("team-outsider","Test Outsider",100)).cookie;

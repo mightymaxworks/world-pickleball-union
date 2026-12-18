@@ -54,6 +54,7 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
       await setup.getByRole("textbox",{name:"Seed "+i,exact:true}).fill("Fictional Team "+i);
     }
     await setup.getByLabel("Number of pools").selectOption("4");
+    await setup.getByLabel("Play a third-place playoff").check();
     await setup.getByLabel("Points for a win").selectOption("4");
     await setup.getByLabel("Points for a loss").selectOption("1");
     await setup.getByLabel("When pool points are tied").selectOption("head-to-head");
@@ -66,6 +67,10 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
     await page.reload();
     await setup.getByText(/4 pools of 4, 3, 3, 3/).waitFor();
     await setup.getByText("Overall point difference first",{exact:true}).waitFor();
+    await setup.getByText("Third-place playoff:",{exact:false}).waitFor();
+    await setup.getByRole("button",{name:"Change team rules",exact:true}).click();
+    assert.equal(await setup.getByLabel("Play a third-place playoff").isChecked(),true);
+    await setup.getByRole("button",{name:"Cancel",exact:true}).click();
     await setup.getByRole("button",{name:"Rehearse these rules",exact:true}).click();
     const practice=page.getByRole("region",{name:"Team tournament rehearsal"});
     await practice.getByRole("button",{name:"Open tournament draw",exact:true}).click();
@@ -75,6 +80,7 @@ export async function verifyPrivateTeamSetupBrowser(base,event,organiser){
     await practice.getByRole("button",{name:"Simulate pool stage",exact:true}).click();
     await practice.getByRole("button",{name:"Create quarterfinals",exact:true}).click();
     await practice.getByText("Quarterfinals",{exact:true}).first().waitFor();
+    await practice.getByText("Third-place playoff",{exact:true}).first().waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
     console.log("13 teams saved four pools, reopened with the saved count, and rehearsed the quarterfinal at "+width+" px.");
   } finally {await browser.close();}
@@ -228,3 +234,4 @@ export async function verifyTeamOverviewPublication({base,event,auth,division,ch
     console.log("Verified team Overview podium and same-view publication on "+width+"px.");
   }finally{await browser.close();}
 }
+

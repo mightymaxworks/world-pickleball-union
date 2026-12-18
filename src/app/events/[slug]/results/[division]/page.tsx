@@ -45,7 +45,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
           </table></div>)}
       </details>}
       <section className="es-run-card"><h2>Team ties</h2>
-        {team.result.ties.map(tie=><details key={tie.id}><summary>{stageLabels[tie.stage]} · {tie.teams.join(" vs ")} · {tie.wins.a}–{tie.wins.b}</summary>
+        {team.result.ties.map(tie=><details key={tie.id}><summary>{tie.placement==="third-place"?"Third-place playoff":stageLabels[tie.stage]} · {tie.teams.join(" vs ")} · {tie.wins.a}–{tie.wins.b}</summary>
           <p>Winner · {tie.teams[tie.winner==="a"?0:1]}</p>
           <ul>{tie.matches.map(m=><li key={m.id}>{m.label} · {matchReference(slug,division,tie.id+"/"+m.id)} · {outcomeText(m.outcome)} · {tie.teams[outcomeWinner(m.outcome)==="a"?0:1]}</li>)}</ul>
           {tie.decider&&<p>Deciding game · {outcomeText(tie.decider)}</p>}

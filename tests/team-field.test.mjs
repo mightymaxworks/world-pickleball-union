@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {clubRules,suggestLineup} from "../src/lib/team-events/fixture.ts";
+import {clubRules,suggestLineup,fixtureResult} from "../src/lib/team-events/fixture.ts";
 import {advanceTournament,canSwapTeamOpening,swapTeamOpening,teamOpeningPositions,currentStage,knockoutBracket,newSeededTournament,practiceSeedOrder,simulateStage,standings,teamFixtureCount,teamGroupScoresLocked,tournamentWinner} from "../src/lib/team-events/tournament.ts";
 import {createPrivateRun,deserializePrivateRun,privateView,readTeamField,runCommand,serializePrivateRun} from "../src/lib/team-events/private-run.ts";
-import {buildTeamResult} from "../src/lib/team-events/publication.ts";
+import {buildTeamResult,teamResultCsv} from "../src/lib/team-events/publication.ts";
 import {groupScoresLocked,livePoolCounts,poolMatches,reviseLiveGroups,startLivePools} from "../src/lib/tournaments/live-pools.ts";
+import {teamPodium} from "../src/lib/tournaments/result-podium.ts";
 
 const rules=clubRules();
 const namesFor=n=>Array.from({length:n},(_,i)=>"Team "+(i+1));
@@ -201,4 +202,60 @@ test("team opening swaps keep pool winners separate and close once a tie has sta
   assert.equal(ready.fixtures.filter(f=>f.stage==="quarter").length,4);
   ready.fixtures.find(f=>f.stage==="quarter").state.started.push("match");
   assert.equal(canSwapTeamOpening(ready),false);
+});
+
+test("optional team bronze playoff uses verified semifinal losers across byes and pool formats",()=>{
+  for(const [n,format,count] of [[4,"single-elimination",2],[5,"single-elimination",2],[7,"single-elimination",2],[16,"single-elimination",2],[6,"pools-knockout",2],[13,"pools-knockout",4]]){
+    const names=namesFor(n),teams=practiceSeedOrder(names,rules);
+    let t=newSeededTournament(teams,rules,format,count,undefined,true);
+    assert.equal(t.thirdPlace,true);
+    assert.deepEqual(knockoutBracket(t).find(n=>n.id==="BRONZE").sides.map(s=>s.name),["Loser of Semifinal 1","Loser of Semifinal 2"]);
+    while(currentStage(t)!=="semi"){
+      assert.ok(!t.fixtures.some(f=>f.id==="BRONZE"));
+      const scored=simulateStage(t),next=advanceTournament(scored);
+      assert.notEqual(next,scored);t=next;
+    }
+    assert.equal(advanceTournament(t),t);
+    t=simulateStage(t);
+    const semis=t.fixtures.filter(f=>f.stage==="semi");
+    const losers=semis.map(f=>f.state.sides[fixtureResult(f.state).clinched==="a"?"b":"a"].name);
+    const finalists=semis.map(f=>f.state.sides[fixtureResult(f.state).clinched].name);
+    t=advanceTournament(t);
+    const bronze=t.fixtures.find(f=>f.id==="BRONZE");
+    assert.equal(bronze.placement,"third-place");
+    assert.deepEqual(Object.values(bronze.state.sides).map(s=>s.name),losers);
+    assert.deepEqual(Object.values(t.fixtures.find(f=>f.id==="F1").state.sides).map(s=>s.name),finalists);
+    assert.equal(t.fixtures.length,teamFixtureCount(format,n,count,true));
+    const completed=simulateStage(t);
+    const partial={...completed,fixtures:completed.fixtures.map(f=>f.id==="BRONZE"?bronze:f)};
+    const org={organiser:true,person:"org"};
+    const run=createPrivateRun("2027-02-01",rules,format,names,format==="single-elimination"?undefined:count,undefined,true);
+    const meta={revision:1,replaces:null,division:"qa",name:"Synthetic medal test",timezone:"UTC"};
+    assert.equal(tournamentWinner(partial),undefined);
+    assert.equal(buildTeamResult({...run,tournament:partial},meta),null);
+    const reopened=deserializePrivateRun(serializePrivateRun({...run,tournament:completed}));
+    const edition=buildTeamResult(reopened,meta);
+    assert.ok(edition);
+    const places=teamPodium(edition);
+    assert.deepEqual(places.map(x=>x.place),[1,2,3,4]);
+    assert.equal(new Set(places.map(x=>x.name)).size,4);
+    assert.deepEqual(places.slice(2).map(x=>x.name),losers);
+    assert.match(teamResultCsv(edition),/"BRONZE","third-place"/);
+    assert.equal(privateView(reopened,org).fixtures.find(f=>f.id==="BRONZE").winner,places[2].name);
+  }
+});
+test("team bronze is opt-in, persists after setup edits and cannot be enabled for invalid or locked draws",()=>{
+  const org={organiser:true,person:"org"},names=namesFor(5);
+  const old=createPrivateRun("2027-02-01",rules,"single-elimination",names);
+  assert.equal(privateView(old,org).thirdPlace,false);
+  assert.throws(()=>createPrivateRun(old.eventDate,rules,"round-robin",names,undefined,undefined,true),/third.place/i);
+  assert.throws(()=>createPrivateRun(old.eventDate,rules,"single-elimination",namesFor(3),undefined,undefined,true),/third.place/i);
+  let run=runCommand(old,org,{action:"configure",rules,thirdPlace:true});
+  run=runCommand(run,org,{action:"configure",rules,teamNames:[...names].reverse()});
+  assert.equal(privateView(deserializePrivateRun(serializePrivateRun(run)),org).thirdPlace,true);
+  const t=newSeededTournament(practiceSeedOrder(names,rules),rules,"single-elimination",2,undefined,true);
+  assert.throws(()=>runCommand({...run,tournament:t},org,{action:"configure",rules,thirdPlace:false}),/locked/);
+  run=runCommand(run,org,{action:"configure",rules,thirdPlace:false});
+  assert.equal(privateView(run,org).thirdPlace,false);
+  assert.equal(finish(make(5,"single-elimination")).fixtures.length,4);
 });

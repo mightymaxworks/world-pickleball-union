@@ -158,7 +158,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     if(cmd.format!==undefined&&!isTeamFormat(cmd.format))throw new RunError(422,"Choose a competition format.");
     const format=isTeamFormat(cmd.format)?cmd.format:defaultTeamFormat;
     const names=cmd.teamNames===undefined?undefined:readTeamField(cmd.teamNames,format);
-    next=createPrivateRun(ctx.eventDate,rules,format,names,cmd.poolCount,cmd.poolScoring);
+    next=createPrivateRun(ctx.eventDate,rules,format,names,cmd.poolCount,cmd.poolScoring,cmd.thirdPlace);
   }else if(action==="publish-results"){
     if(!isTeamAcceptanceEvent(event)||!ctx.published||!ctx.teamDivision)
       throw new RunError(409,"Publish the programme with exactly one team division in the acceptance event first.");

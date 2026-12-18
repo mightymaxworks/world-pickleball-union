@@ -13,15 +13,15 @@ const score=(fixture:TournamentFixture)=>{
   return complete?wins.a+"–"+wins.b+(fixture.state.verified?" · Verified":" · Awaiting verification"):"";
 };
 
-export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,names,poolCount=defaultTeamPoolCount(format),scoring,view,onView,onExit}:{rules?:Rules;format?:TeamFormat;names?:string[];poolCount?:TeamPoolCount;scoring?:import("@/lib/tournaments/league").LeagueScoring;view:View;onView:(v:View)=>void;onExit:()=>void}) {
+export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,names,poolCount=defaultTeamPoolCount(format),scoring,thirdPlace=false,view,onView,onExit}:{rules?:Rules;format?:TeamFormat;names?:string[];poolCount?:TeamPoolCount;thirdPlace?:boolean;scoring?:import("@/lib/tournaments/league").LeagueScoring;view:View;onView:(v:View)=>void;onExit:()=>void}) {
   const [event,setEvent]=useState(()=>!names||(poolCount===defaultTeamPoolCount(format)&&names.length===6&&names.every((name,i)=>name===defaultTeamNames[i]))?
-    {...newTournament(pools,rules,format),...(scoring?{scoring}:{})}:newSeededTournament(practiceSeedOrder(names,rules??manshiRules()),rules??manshiRules(),format,poolCount,scoring));
+    {...newTournament(pools,rules,format,thirdPlace),...(scoring?{scoring}:{})}:newSeededTournament(practiceSeedOrder(names,rules??manshiRules()),rules??manshiRules(),format,poolCount,scoring,thirdPlace));
   const [selected,setSelected]=useState<string>();
   const [notice,setNotice]=useState("");
   const stage=currentStage(event), winner=tournamentWinner(event), finished=!!winner||!!event.groupedRoundRobin&&stageReady(event,"pool");
   const roundRobin=format==="round-robin", groupKeys=competitionPools(format,event), title=teamFormats[format];
   const count=names?.length??6;
-  const nextLabel=nextTeamRound(stage,poolCount);
+  const nextLabel=stage==="semi"&&event.thirdPlace?"final and third-place playoff":nextTeamRound(stage,poolCount);
   const played=event.fixtures.filter(f=>f.state.verified).length;
   const opened=event.fixtures.find(f=>f.id===selected);
 
@@ -66,7 +66,7 @@ export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,
       <div><p className="es-kicker">Team event rehearsal</p><h1>{title}</h1><p>{count} teams · {teamFormatDetail(format,count,poolCount)}</p></div>
       <button className="es-secondary" type="button" onClick={onExit}>Division rehearsal</button>
     </header>
-    <p className="es-team-result" role="status"><strong>{winner?winner.name+" wins the tournament":roundRobin?title:stageLabels[stage]}</strong><span>{played} of {teamFixtureCount(format,count,poolCount)} fixtures verified · Fictional rosters</span></p>
+    <p className="es-team-result" role="status"><strong>{winner?winner.name+" wins the tournament":roundRobin?title:stageLabels[stage]}</strong><span>{played} of {teamFixtureCount(format,count,poolCount,thirdPlace)} fixtures verified · Fictional rosters</span></p>
     {notice&&<p className="es-message es-team-notice" role="status">{notice}</p>}
     {view==="home"&&<section className="es-connected-surface">
       <h2>Run the team tournament</h2>
@@ -112,7 +112,7 @@ export default function TeamTournamentRehearsal({rules,format=defaultTeamFormat,
     </section>}
     {view==="results"&&<section aria-label="Tournament results">
       <h2>Tournament results</h2>
-      <p>{winner?<><strong>{winner.name} wins the tournament.</strong> Tournament verified in rehearsal. Nothing was published.</>:<>{event.groupedRoundRobin?(finished?"All pool standings are verified.":"Finish the pool fixtures to verify the standings."):roundRobin?"The winner appears here after all round-robin fixtures are verified.":"Champion appears here after the final is verified."}</>}</p>
+      <p>{winner?<><strong>{winner.name} wins the tournament.</strong> Tournament verified in rehearsal. Nothing was published.</>:<>{event.groupedRoundRobin?(finished?"All pool standings are verified.":"Finish the pool fixtures to verify the standings."):roundRobin?"The winner appears here after all round-robin fixtures are verified.":event.thirdPlace?"Complete and verify the final and the third-place playoff.":"Champion appears here after the final is verified."}</>}</p>
       <ol className="es-team-list">{event.fixtures.filter(f=>f.state.verified).map(card)}</ol>
       {!finished&&<div className="es-reg-actions"><button type="button" className="es-primary" onClick={()=>onView("draw")}>Back to draw</button></div>}
     </section>}
