@@ -318,6 +318,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     delay:!courtMatchLocked(run.state,currentMatch)?boardActions.delay:undefined,
     estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined;
   const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} busy={busy} onClose={closeMatch}>
+      {activeBoardActions?.previousScore&&<p className="es-message" role="status">Score saved · {activeBoardActions.previousScore}</p>}
       <div className="es-connected-surface">
         <p><strong><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"}/></strong></p>
         <p>{run.name} · {stageLabel(currentMatch)}{poolMatchup(currentMatch)&&" · "+poolMatchup(currentMatch)}</p>
@@ -1105,10 +1106,10 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
     focusedHeading.current?.scrollIntoView({block:"nearest"});
   },[hasFocusedBoard,focusDivision]);
   const canOpenBooking=(match:Slot)=>!!openMatch&&(match.team?(integrated||coPilot&&match.state!=="Finished"):match.ready);
-  function openBooking(match:Slot,snapshot=board){
+  function openBooking(match:Slot,snapshot=board,previousScore?:string){
     const next=!beforePlay&&match.scoreQueueReady&&snapshot?nextScoreBooking(match,snapshot.matches):undefined;
     openMatch?.(match.division,match.match,match.team,{
-      matchCode:match.matchCode,
+      matchCode:match.matchCode,previousScore,
       nextScore:next&&canOpenBooking(next)?{
         label:next.title+" · "+next.divisionName+" · "+next.time,
         advance:async()=>{
@@ -1119,7 +1120,7 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
             setBoard(fresh);
             const target=confirmedNextScoreBooking(match,next,fresh.matches);
             if(!target||!canOpenBooking(target))return false;
-            openBooking(target,fresh);
+            openBooking(target,fresh,match.title);
             return true;
           }catch{return false;}
         },

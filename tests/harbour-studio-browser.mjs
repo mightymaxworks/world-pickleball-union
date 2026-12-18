@@ -150,6 +150,7 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
       const following=page.getByRole("dialog",{name:"Enter score",exact:true});
       await following.getByText(next.divisionName,{exact:false}).first().waitFor();
       assert.match(await following.innerText(),new RegExp(next.time));
+      await following.getByRole("status").filter({hasText:"Score saved ·"}).waitFor();
       const nextScores=following.getByRole("group",{name:"Game 1",exact:true}).getByRole("spinbutton");
       assert.equal(await nextScores.nth(0).inputValue(),"");
       assert.equal(await nextScores.nth(1).inputValue(),"");
@@ -209,6 +210,7 @@ export async function verifyIndividualRapidScoring({base,cookie,event,source,nex
     await following.getByText(next.divisionName,{exact:false}).first().waitFor();
     await (next.team?following:following.locator(".es-connected-surface").first()).getByText(next.time,{exact:false}).first().waitFor();
     assert.deepEqual(writes.map(w=>w.action),["score"]);
+    await following.getByRole("status").filter({hasText:"Score saved ·"}).waitFor();
     if(next.team)await following.getByRole("button",{name:"Start match",exact:true}).waitFor();
     else{
       const nextInput=following.getByRole("group",{name:"Game 1",exact:true}).getByRole("spinbutton");

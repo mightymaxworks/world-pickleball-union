@@ -99,7 +99,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
   }
   const activeTie=state?.run.fixtures?.find(f=>f.id===initialMatch?.fixture);
   const activeBoardActions=boardActions&&initialMatch&&activeTie?.started.includes(initialMatch.line)?{...boardActions,delay:undefined,move:undefined}:boardActions;
-  const panel=(content:ReactNode)=>onCourtClose?<WorkspacePanel title="Team match" busy={busy} onClose={onCourtClose}>{content}{activeBoardActions&&state&&<><QuickMatchActions board={activeBoardActions} busy={busy} close={onCourtClose}/><MatchActions code={activeBoardActions.matchCode} board={activeBoardActions} busy={busy} close={onCourtClose}/></>}</WorkspacePanel>:content;
+  const panel=(content:ReactNode)=>onCourtClose?<WorkspacePanel title="Team match" busy={busy} onClose={onCourtClose}>{boardActions?.previousScore&&<p className="es-message" role="status">Score saved · {boardActions.previousScore}</p>}{content}{activeBoardActions&&state&&<><QuickMatchActions board={activeBoardActions} busy={busy} close={onCourtClose}/><MatchActions code={activeBoardActions.matchCode} board={activeBoardActions} busy={busy} close={onCourtClose}/></>}</WorkspacePanel>:content;
   if(state===undefined&&!error)return panel(<p role="status">{onCourtClose?"Loading team match…":"Loading team setup…"}</p>);
   const checked=state?.run.teams.filter(t=>t.checkedIn).length??0;
   return panel(<section className="es-connected-surface es-fields" aria-labelledby="team-pilot-title">

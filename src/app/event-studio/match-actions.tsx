@@ -14,6 +14,7 @@ export type MatchBoardActions={
   openDivision:()=>void;
   stream?:string;
   nextScore?:{label:string;advance:()=>Promise<boolean>};
+  previousScore?:string;
 };
 
 export function QuickMatchActions({board,busy,close}:{board?:MatchBoardActions;busy:boolean;close:()=>void}){
