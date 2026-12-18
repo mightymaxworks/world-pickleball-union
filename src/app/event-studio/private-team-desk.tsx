@@ -27,7 +27,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
   const [confirmResults,setConfirmResults]=useState<number>();
   const [selection,setSelection]=useState(initialMatch?.fixture);
   const [reviewNote,setReviewNote]=useState("");
-  const [scoring,setScoring]=useState<string>(()=> {
+  const [scoring,setScoring]=useState<string|undefined>(()=> {
     const tie=run.fixtures?.find(f=>f.id===initialMatch?.fixture);
     return focusedMatch&&tie?.stage===run.phase&&tie?.lineupsLocked&&tie.started.includes(focusedMatch)&&!tie.scores[focusedMatch]&&!tie.officials?.[focusedMatch]?.held&&!tie.officials?.[focusedMatch]?.report?focusedMatch:undefined;
   });
