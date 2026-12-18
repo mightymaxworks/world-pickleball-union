@@ -1229,3 +1229,24 @@
 .manshi-board .manshi-board-modes{background:var(--wp-ink,#102944);border-color:var(--wp-ink,#102944)}
 .manshi-board .manshi-board-modes button{color:var(--wp-on-dark,#fff)}
 .manshi-board .manshi-board-modes button[aria-pressed=true]{background:var(--wp-surface,#fff);color:var(--wp-ink,#102944)}
+/* Keep paired mode choices on one row on the smallest phones. Labels may
+   wrap inside their own touch target instead of creating a second button row. */
+@media(max-width:720px){
+  .es-shared-board-head .es-court-presentation,
+  .manshi-board .manshi-board-modes{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem
+  }
+  .es-shared-board-head .es-court-presentation button,
+  .manshi-board .manshi-board-modes button{
+    width:100%;min-width:0;padding:.35rem .3rem;overflow-wrap:anywhere;white-space:normal
+  }
+  .manshi-board-tool-actions{flex-wrap:nowrap}
+  .manshi-board-tool-actions>button{flex:1 1 0;min-width:0;overflow-wrap:anywhere;padding-inline:.35rem}
+  .manshi-board-tool-actions>details{flex:0 0 auto}
+  .manshi-board .manshi-board-section-head ul{margin:0}
+}
+@media(max-width:360px){
+  .manshi-board .manshi-board-tools{padding:.3rem;gap:.3rem;margin-bottom:.4rem}
+  .manshi-board .manshi-board-next{padding:.4rem .5rem;margin-bottom:.35rem}
+  .es-shared-board-head{gap:.35rem}
+}
