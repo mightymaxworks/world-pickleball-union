@@ -3,6 +3,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import RallyDesk from "./rally-desk";
 import ScoreEditor from "../score-editor";
+import PlayerLabel from "../player-label";
 import {officialFlagLabel,outcomeText,type Outcome,type OfficialFlag} from "@/lib/tournaments/round-robin";
 import type {OfficialFixture} from "@/lib/tournaments/official-reporting";
 import {displayDate} from "@/lib/events/model";
@@ -46,9 +47,12 @@ export default function OfficialDesk({account}:{account:string}){
     const timer=window.setInterval(()=>{if(!document.hidden&&!lock.current)void load(true);},12000);
     return ()=>window.clearInterval(timer);
   },[load,storageKey]);
-  const ready=fixtures?.filter(m=>m.status==="playing"||m.status==="upcoming")??[];
+  // A completed-but-unreported match is an outstanding task, not history.
+  // The server still controls which fixtures this account can see and update.
+  const ready=fixtures?.filter(m=>m.status==="playing"||m.status==="court-free"||m.status==="upcoming")??[];
   const match=fixtures?.find(m=>key(m)===selected);
-  const next=ready.find(m=>m.status==="playing")??ready[0];
+  const next=ready.find(m=>m.status==="playing")??ready.find(m=>m.status==="court-free")??ready.find(m=>m.status==="upcoming");
+  const reportNext=next?.status==="court-free"&&!next.rally?.held;
   function clearPending(){
     try{localStorage.removeItem(storageKey);}catch{}
     setPending(undefined);
@@ -100,10 +104,13 @@ export default function OfficialDesk({account}:{account:string}){
         <button type="button" className="es-secondary" disabled={busy} onClick={clearPending}>Discard saved copy</button></details>
     </section>}
     {!match?<section aria-label="Assigned matches">
-      {next&&<div className="es-run-card es-next-official"><h2>{next.status==="playing"?"Match in progress":"Your next match"}</h2>
-        <p><strong>{next.names.join(" vs ")}</strong></p><p>{next.time} · {next.court} · {next.divisionName}</p>
-        <button type="button" className="es-primary" onClick={()=>{setSelected(key(next));setEditing(false);}}>Open {next.court} match</button>
-      </div>}
+      {next&&!pending&&<section className="es-run-card es-next-official" aria-label="Next referee action">
+        <h2>{next.status==="playing"?"Match in progress":next.status==="court-free"?"Score needed":"Your next match"}</h2>
+        <p className="es-role-match-names"><strong><PlayerLabel name={next.names[0]}/> vs <PlayerLabel name={next.names[1]}/></strong></p>
+        <p>{displayDate(next.day)} · {next.time} · {next.court} · {next.divisionName}</p>
+        {next.note&&<p className="es-message">From the desk · {next.note}</p>}
+        <button type="button" disabled={busy} className="es-primary" onClick={()=>{setSelected(key(next));setEditing(!!reportNext);}}>{reportNext?"Report this score":"Open "+next.court+" match"}</button>
+      </section>}
       {!fixtures?<p role="status">Loading your assignments…</p>:!fixtures.length?<p>No matches assigned. Give your WPU Passport ID to the tournament desk.</p>:
         <ul className="es-run-matches">{fixtures.map(m=><li key={key(m)}><div><strong>{m.names.join(" vs ")}</strong>
           <p>{m.title} · {m.divisionName}</p><p>{displayDate(m.day)} · {m.time} · {m.court} · {statuses[m.status]}</p></div>
@@ -138,3 +145,4 @@ export default function OfficialDesk({account}:{account:string}){
     </section>}
   </>;
 }
+

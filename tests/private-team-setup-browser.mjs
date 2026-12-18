@@ -111,7 +111,13 @@ export async function verifyCaptainBrowser(base,event,auth,invite,fixture,lineup
       await page.goto(path);
       await page.getByText(/You’re the captain/).waitFor();
       const target=page.getByRole("listitem").filter({has:page.getByRole("heading",{name:"vs "+fixture.teams[1],exact:true})});
-      await target.getByRole("button",{name:"Choose lineup"}).click();
+      assert.equal(await target.getAttribute("data-lineup-task"),"true");
+      const action=target.getByRole("button",{name:"Choose lineup"});
+      assert.ok((await action.boundingBox()).height>=44);
+      await action.click();
+      const progress=page.getByRole("progressbar",{name:"Lineup positions selected",exact:true});
+      await progress.waitFor();
+      assert.equal(await progress.evaluate(el=>el.value),0);
       await page.getByRole("button",{name:"Submit lineup"}).click();
       await page.getByRole("status").filter({hasText:"Fill every player position"}).waitFor();
       const selects=page.getByRole("combobox");
@@ -121,6 +127,8 @@ export async function verifyCaptainBrowser(base,event,auth,invite,fixture,lineup
         await selects.nth(i++).selectOption(String(id));
       }
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+      assert.equal(await progress.evaluate(el=>el.value),i);
+      assert.equal(await progress.evaluate(el=>el.max),i);
       await page.getByRole("button",{name:"Submit lineup"}).click();
       await page.getByRole("status").filter({hasText:"Lineup submitted."}).waitFor();
       await page.reload();
@@ -234,4 +242,5 @@ export async function verifyTeamOverviewPublication({base,event,auth,division,ch
     console.log("Verified team Overview podium and same-view publication on "+width+"px.");
   }finally{await browser.close();}
 }
+
 

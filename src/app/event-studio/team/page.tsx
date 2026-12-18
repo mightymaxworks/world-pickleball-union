@@ -14,5 +14,6 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{eve
   const {event}=await searchParams;
   if(!isEventId(event)||!privateTeamPilotEnabled(event))notFound();
   const account=await signedInAccount().catch(()=>null);
-  return <main className="es"><div className="es-shell"><TeamDesk key={event} event={event} signedIn={!!account}/></div></main>;
+  return <main className="es es-role-desk" data-waypoint-experience="2.1"><div className="es-shell"><TeamDesk key={event} event={event} signedIn={!!account}/></div></main>;
 }
+
