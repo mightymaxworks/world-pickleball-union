@@ -22,6 +22,7 @@ import type { PracticeScoreHandle } from "./rehearsal";
 import LaunchReadiness from "./launch-readiness";
 import EventLaunch from "./event-launch";
 import RunTournament from "./run-tournament";
+import type {MatchBoardActions} from "./match-actions";
 import SchedulePlanner from "./schedule-planner";
 import SchedulePublishing from "./schedule-publishing";
 import LiveCourtRehearsal from "./live-court-rehearsal";
@@ -100,7 +101,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [schedulePreview,setSchedulePreview]=useState<{plan:string;version:number;initial?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean}}>();
   const [editingDrawFormat,setEditingDrawFormat]=useState<string>();
   const [teamRefresh,setTeamRefresh]=useState(0);
-  const [courtTeamMatch,setCourtTeamMatch]=useState<{division:string;fixture:string;line:string}>();
+  const [courtTeamMatch,setCourtTeamMatch]=useState<{division:string;fixture:string;line:string;actions?:MatchBoardActions}>();
   const [liveDivisions,setLiveDivisions]=useState<WorkspaceDivision[]>();
   const [practiceStarted,setPracticeStarted]=useState(false);
   const [practiceDay,setPracticeDay]=useState<number|null>(null);
@@ -886,7 +887,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament key={current.id} event={current} scheduleJourney={scheduleOpen} guidedAllocation={scheduleWorkspace} redesignedCourtBoard={realSchedule} beforePlay={mode==="prepare"}
       onCheckDraw={()=>{chooseMode("live");chooseView("entries");}} onReviewProgramme={openReview}
       active={connectedRun} scoreFocus={scoreFocus} overviewInHeader={dayOverview} suppressOverviewPrompt={dayOverview&&(showGuide||readyForChecklist)} overviewScoringLocked={dayOverview&&scoreReady===false} onEditVenue={()=>{if(scheduleWorkspace)openVenueSetup();else{chooseMode("prepare");chooseView("courts");}}} harbourTools={testEvent} integratedCourts={integrated} teamSelected={teamSelected} teamRefresh={teamRefresh} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={integrated?divisionId:liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{if(integrated)setDivision(id);else setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
-      onOpenTeamMatch={(id,fixture,line)=>{if(!integrated){setDivision(id);chooseView("draw");}setCourtTeamMatch({division:id,fixture,line});}}
+      onOpenTeamMatch={(id,fixture,line,actions)=>{if(!integrated){setDivision(id);chooseView("draw");}setCourtTeamMatch({division:id,fixture,line,actions});}}
       onRehearse={snapshot=>{
         setLiveCourtCopy(previous=>({number:(previous?.number??0)+1,snapshot}));
         setLiveCourtProposal(undefined);setCourtProposal(undefined);setCourtImpact(undefined);setShowCourtImpact(false);setNewton(false);
@@ -903,7 +904,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       key={current.id+":"+courtTeamMatch.fixture+":"+courtTeamMatch.line} event={current.id}
       divisionName={draft.divisions.find(d=>d.id===courtTeamMatch.division)?.name??"Team event"} initialMatch={courtTeamMatch}
       published={isPublic} managedTest={managedPilot} ready={!dirty&&!savingDraft&&!busy} view="liveOverview"
-      onCourtClose={()=>setCourtTeamMatch(undefined)} onChanged={()=>setTeamRefresh(n=>n+1)}
+      boardActions={courtTeamMatch.actions} onCourtClose={()=>setCourtTeamMatch(undefined)} onChanged={()=>setTeamRefresh(n=>n+1)}
       onPlayers={()=>{setDivision(courtTeamMatch.division);chooseView("entries");}} onDraw={()=>{setDivision(courtTeamMatch.division);chooseView("draw");}}
       onRehearse={()=>{}}/>}
     {liveCourtCopy&&<LiveCourtRehearsal key={liveCourtCopy.number} snapshot={liveCourtCopy.snapshot}

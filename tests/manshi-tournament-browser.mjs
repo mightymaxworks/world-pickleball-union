@@ -105,13 +105,29 @@ export async function verifyManshiScheduleBrowser({base,organiser,title,nextDay,
       await cards.getByRole("article",{name:"Centre Court"}).getByText("Men’s Singles",{exact:true}).waitFor();
       const hasCourtFilter=await cards.getByRole("combobox",{name:"Court",exact:true}).count()>0;
       if(hasCourtFilter)await cards.getByRole("combobox",{name:"Court",exact:true}).selectOption({label:"Centre Court"});
+      const cardBooking=cards.getByRole("article",{name:"Centre Court"}).locator(".manshi-board-match").filter({hasText:"Men’s Singles"}).first();
+      await cardBooking.click();
+      const directDesk=page.getByRole("dialog",{name:/Enter score|Correct a score|Review reported score/});
+      await directDesk.waitFor();
+      await directDesk.getByRole("group",{name:"Match actions"}).getByRole("button",{name:"Score",exact:true}).waitFor();
+      await directDesk.getByText("Match options",{exact:true}).click();
+      await directDesk.getByRole("button",{name:"Copy match code",exact:true}).waitFor();
+      assert.ok(await directDesk.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+      if(width===390){
+        await page.setViewportSize({width:320,height:780});
+        assert.ok(await directDesk.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+        await page.setViewportSize({width,height:900});
+      }
+      await page.keyboard.press("Escape");
+      await directDesk.waitFor({state:"detached"});
+      assert.equal(await board.getByLabel("Event day").inputValue(),nextDay);
       await board.getByRole("button",{name:"Detailed timeline",exact:true}).click();
       assert.equal(await board.getByLabel("Event day").inputValue(),nextDay);
       if(hasCourtFilter)assert.equal(await board.getByRole("combobox",{name:"Court",exact:true}).evaluate(s=>s.selectedOptions[0].text),"Centre Court");
       const article=board.getByRole("article",{name:"Centre Court"});
       await article.getByText("Men’s Singles",{exact:true}).waitFor();
       const boardDate=await board.getByLabel("Event day").inputValue();
-      const open=article.getByRole("button",{name:"Open match",exact:true}).first();
+      const open=article.getByRole("button",{name:/^Manage /}).first();
       await open.click();
       const matchDesk=page.getByRole("dialog",{name:/Enter score|Correct a score|Review reported score/});
       await matchDesk.waitFor();

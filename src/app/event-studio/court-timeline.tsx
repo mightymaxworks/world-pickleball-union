@@ -5,21 +5,23 @@ import { GuidedStudioContext } from "./connected-workspace";
 import PlayerLabel from "./player-label";
 import { useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 
-export type TimelineItem={id:string;time:string;end?:string;court:string;courtId?:string;title:string;division?:string;note?:string;movable?:boolean;state:"Upcoming"|"In play"|"Finished"|"Awaiting score";action?:ReactNode;delay?:()=>void};
+export type TimelineItem={id:string;time:string;end?:string;court:string;courtId?:string;title:string;division?:string;note?:string;movable?:boolean;state:"Upcoming"|"In play"|"Finished"|"Awaiting score";action?:ReactNode;open?:()=>void;delay?:()=>void};
 
 const fixtureDragType="application/x-wpu-fixture";
 
 function MatchLine({item,next=false,guided=false,drag=false}:{item:TimelineItem;next?:boolean;guided?:boolean;drag?:boolean}){
+  const title=item.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>);
+  const dragProps={draggable:!!drag&&item.movable===true,onDragStart:(e:React.DragEvent<HTMLElement>)=>{
+    if(!drag||!item.movable)return;
+    e.dataTransfer.setData(fixtureDragType,item.id);e.dataTransfer.effectAllowed="move";
+  }};
   return <li className="es-timeline-match" data-state={item.state} data-time={item.time}>
     <div className="es-court-match-heading">
       <time dateTime={item.time}>{item.time}</time>{item.end&&<span>–{item.end}</span>}
       <span className="es-court-fixture-state">{next?"Up next":guided&&item.state==="In play"?"In play · locked":item.state}</span>
     </div>
     {item.division&&<small>{item.division}{item.note?" · "+item.note:""}</small>}
-    <strong draggable={!!drag&&item.movable===true} onDragStart={e=>{
-      if(!drag||!item.movable)return;
-      e.dataTransfer.setData(fixtureDragType,item.id);e.dataTransfer.effectAllowed="move";
-    }}>{item.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>)}</strong>
+    {item.open?<button type="button" className="es-match-title" aria-label={"Manage "+item.title} onClick={item.open} {...dragProps}>{title}</button>:<strong {...dragProps}>{title}</strong>}
     {item.action&&<div className="es-court-match-tools">{item.action}</div>}
   </li>;
 }
