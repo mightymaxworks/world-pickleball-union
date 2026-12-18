@@ -54,9 +54,9 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
       {board.days.length>0&&<div><label htmlFor="manshi-board-date">Event day</label> <select id="manshi-board-date" value={day} onChange={e=>onDay(e.currentTarget.value)}>
         {board.days.map(date=><option key={date} value={date}>{displayDate(date)}</option>)}
       </select></div>}
-      {(onVenue||onPractice)&&<details><summary>More</summary><div>
+      {onPractice&&<button className="es-secondary" type="button" onClick={onPractice}>Rehearse across divisions</button>}
+      {onVenue&&<details><summary>More</summary><div>
         {onVenue&&<button type="button" onClick={onVenue}>Venue setup</button>}
-        {onPractice&&<button type="button" onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");onPractice();}}>Rehearse across divisions</button>}
       </div></details>}
     </div>
     <section className="manshi-board-next" aria-label="Next scheduling job">
