@@ -19,7 +19,13 @@ export async function verifyManshiBrowser({base,organiser,title,expectAlternativ
       await navigate("courts","Courts");
       await page.getByRole("button",{name:"All divisions",exact:true}).click();
       const board=page.getByRole("region",{name:"All division courts"});
-      await board.getByText("Men’s Singles",{exact:true}).first().waitFor();
+      const cards=board.getByRole("region",{name:"Court cards",exact:true});
+      await cards.getByText("Men’s Singles",{exact:true}).first().waitFor();
+      await cards.getByLabel("Court",{exact:true}).selectOption({label:"Court 1"});
+      await board.getByRole("button",{name:"Detailed timeline",exact:true}).click();
+      assert.equal(await board.getByLabel("Court",{exact:true}).evaluate(s=>s.selectedOptions[0].text),"Court 1");
+      await board.getByLabel("Court",{exact:true}).selectOption("");
+
       const court=board.getByRole("article",{name:"Court 1",exact:true});
       if(width===1440){
         const map=board.getByRole("region",{name:"Start times across courts"});
@@ -90,6 +96,13 @@ export async function verifyManshiScheduleBrowser({base,organiser,title,nextDay,
       await page.getByRole("button",{name:"All divisions",exact:true}).click();
       const board=page.getByRole("region",{name:"All division courts"});
       await board.getByLabel("Event day").selectOption(nextDay);
+      const cards=board.getByRole("region",{name:"Court cards",exact:true});
+      await cards.getByRole("article",{name:"Centre Court"}).getByText("Men’s Singles",{exact:true}).waitFor();
+      const hasCourtFilter=await cards.getByLabel("Court",{exact:true}).count()>0;
+      if(hasCourtFilter)await cards.getByLabel("Court",{exact:true}).selectOption({label:"Centre Court"});
+      await board.getByRole("button",{name:"Detailed timeline",exact:true}).click();
+      assert.equal(await board.getByLabel("Event day").inputValue(),nextDay);
+      if(hasCourtFilter)assert.equal(await board.getByLabel("Court",{exact:true}).evaluate(s=>s.selectedOptions[0].text),"Centre Court");
       const article=board.getByRole("article",{name:"Centre Court"});
       await article.getByText("Men’s Singles",{exact:true}).waitFor();
       const boardDate=await board.getByLabel("Event day").inputValue();
