@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { rehearsalLabels, rehearsalSteps, type Readiness, type RehearsalStep } from "@/lib/events/launch-readiness";
 import type { Mode, PracticeProgress, View } from "@/lib/events/workspace";
 import WorkspacePanel from "./workspace-panel";
 
 const endpoint="/api/event-studio/run";
-export default function LaunchReadiness({event,mode,view,busy,refresh,practice,openView,openPracticeMatch,startRehearsal,reviewLive,guided,onLaunched,secondary=false,onScoring}:{
+export default function LaunchReadiness({event,mode,view,busy,refresh,practice,openView,openPracticeMatch,startRehearsal,reviewLive,guided,onLaunched,secondary=false,onScoring,openRequest=0}:{
   event:string;mode:Mode;view:View;busy:boolean;refresh:string;practice?:PracticeProgress;
-  openView:(view:View)=>void;openPracticeMatch:()=>boolean;startRehearsal:(target:View)=>void;reviewLive:()=>void;guided:boolean;onLaunched?:()=>void;secondary?:boolean;onScoring?:(value:{event:string;ready:boolean|null;refresh:string})=>void;
+  openView:(view:View)=>void;openPracticeMatch:()=>boolean;startRehearsal:(target:View)=>void;reviewLive:()=>void;guided:boolean;onLaunched?:()=>void;secondary?:boolean;openRequest?:number;onScoring?:(value:{event:string;ready:boolean|null;refresh:string})=>void;
 }){
   const [status,setStatus]=useState<Readiness|null>();
   const [problem,setProblem]=useState("");
@@ -17,6 +17,15 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
   const [confirmed,setConfirmed]=useState(false);
   const [retry,setRetry]=useState(0);
   const [loaded,setLoaded]=useState("");
+  const detailsRef=useRef<HTMLDetailsElement>(null),checklistRef=useRef<HTMLElement>(null);
+  const handledRequest=useRef(0);
+  useEffect(()=>{
+    if(!openRequest||openRequest===handledRequest.current||mode!=="live"||!checklistRef.current)return;
+    handledRequest.current=openRequest;
+    if(detailsRef.current)detailsRef.current.open=true;
+    checklistRef.current.focus({preventScroll:true});
+    checklistRef.current.scrollIntoView({block:"nearest"});
+  },[openRequest,mode,status,secondary]);
   const active=mode==="rehearse"||mode==="live";
   useEffect(()=>{
     if(!active)return;
@@ -69,7 +78,7 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
       <>You can go straight to review. <button type="button" className="es-secondary" onClick={reviewLive}>Open Live readiness</button></>}
     {!guided&&next&&<> <a href="#es-rehearsal-setup">Set up rehearsal</a></>}
   </p>;
-  const checklist=<section className="es-launch-checklist" aria-label={rehearsal?"Rehearsal checklist":"Live launch readiness"}>
+  const checklist=<section ref={checklistRef} tabIndex={-1} className="es-launch-checklist" aria-label={rehearsal?"Rehearsal checklist":"Live launch readiness"}>
     <header><div><h2>{rehearsal?"Rehearsal checklist":"Before live play"}</h2>
       <p>{rehearsal?"Private practice only. Complete the three checks to unlock Go Live review.":"You can check in players and prepare the real draw and courts. Starting or scoring a real match requires Go Live confirmation."}</p></div>
       <span aria-live="polite">{3-incomplete.length} of 3 complete</span></header>
@@ -97,5 +106,6 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
       <button className="es-primary" type="button" disabled={controlsDisabled||!confirmed||incomplete.length>0||status.blockers.length>0} onClick={()=>void save("confirm-launch")}>Go Live</button>
     </WorkspacePanel>}
   </section>;
-  return secondary&&!rehearsal?<details className="es-day-readiness"><summary>Scoring checklist · {3-incomplete.length} of 3 rehearsal checks</summary>{checklist}</details>:checklist;
+  return secondary&&!rehearsal?<details ref={detailsRef} className="es-day-readiness"><summary>Scoring checklist · {3-incomplete.length} of 3 rehearsal checks</summary>{checklist}</details>:checklist;
 }
+
