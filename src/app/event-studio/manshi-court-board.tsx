@@ -10,8 +10,8 @@ import PlayerLabel from "./player-label";
 type Board=Awaited<ReturnType<typeof eventScheduleBoard>>;
 type Match=Board["matches"][number];
 
-export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay,initialPlan,courtFilter,onCourtFilter,onSuggest,onWholeEvent,onDropMatch,onVenue,onPractice,onCheckDraw,onPlace,onDelay,onOpenMatch,canOpenMatch,onEstimate,onOpenDivision}:{
-  title:string;venue:string;board:Board;day:string;onDay:(day:string)=>void;beforePlay:boolean;initialPlan:boolean;courtFilter:string;onCourtFilter:(court:string)=>void;onSuggest?:()=>void;onWholeEvent?:()=>void;onDropMatch?:(match:Match,court:string)=>void;
+export default function ManshiCourtBoard({board,day,onDay,beforePlay,initialPlan,courtFilter,onCourtFilter,onSuggest,onWholeEvent,onDropMatch,onVenue,onPractice,onCheckDraw,onPlace,onDelay,onOpenMatch,canOpenMatch,onEstimate,onOpenDivision}:{
+  board:Board;day:string;onDay:(day:string)=>void;beforePlay:boolean;initialPlan:boolean;courtFilter:string;onCourtFilter:(court:string)=>void;onSuggest?:()=>void;onWholeEvent?:()=>void;onDropMatch?:(match:Match,court:string)=>void;
   onVenue?:()=>void;onPractice?:()=>void;onCheckDraw?:()=>void;onPlace:(match:Match)=>void;
   onDelay:(match:Match)=>void;onOpenMatch?:(match:Match)=>void;canOpenMatch:(match:Match)=>boolean;onEstimate:(match:Match)=>void;onOpenDivision:(match:Match)=>void;
 }){
@@ -41,30 +41,35 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
   const firstReady=needsCourt.find(m=>m.ready);
   const inPlay=dateMatches.filter(m=>m.state==="In play").length;
   const status=!canSchedule&&!dateMatches.length?"Set up court hours":!board.matches.length?"Lock the draw to schedule matches":
-    live?(inPlay?inPlay+(inPlay===1?" match in play":" matches in play"):needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):dateMatches.length?"Match day schedule":"No matches scheduled this day"):
+    live?(inPlay?inPlay+(inPlay===1?" match in play":" matches in play"):needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):dateMatches.length?dateMatches.length+(dateMatches.length===1?" match scheduled":" matches scheduled"):"No matches scheduled this day"):
     needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):
     dateMatches.length?dateMatches.length+(dateMatches.length===1?" match scheduled":" matches scheduled"):"No matches scheduled this day";
   const planningHint=!canSchedule?dateMatches.length?"Existing bookings are shown. Add court hours before assigning new matches.":"Add court opening hours for the selected day.":!board.matches.length?"Fixtures appear here after check-in and draw lock.":
     live?canDelay?"If play is running late, open the delay on the affected court.":"Tap a match to manage its score and court.":
     needsCourt.length?onSuggest?"Review the proposed times across your courts.":"Select a ready match to assign a court.":onDropMatch?"Choose Move on a booking, or drag it to another court.":"Open a booking to manage it.";
+  const actionable=!canSchedule||!board.matches.length||needsCourt.length>0||(!live&&beforePlay&&!!onWholeEvent&&canSchedule);
   return <section className="manshi-board" aria-label="Court cards">
-    <header className="manshi-board-hero">
-      <div><p>{title}</p><h1>Court board</h1><p>{venue?venue+" · ":""}Venue time</p></div>
+    <div className="manshi-board-tools" role="group" aria-label="Court card filters">
       <div className="manshi-board-modes" role="group" aria-label="Court board mode">
         <button type="button" aria-pressed={!live} onClick={()=>setMode(false)}>Plan schedule</button>
         <button type="button" aria-pressed={live} onClick={()=>setMode(true)}>Match day</button>
       </div>
-    </header>
-    <div className="manshi-board-tools">
-      {board.days.length>0&&<div><label htmlFor="manshi-board-date">Event day</label> <select id="manshi-board-date" value={day} onChange={e=>onDay(e.currentTarget.value)}>
+      <div className="manshi-board-filters">
+      {board.days.length>0&&<div className="manshi-board-filter"><label htmlFor="manshi-board-date">Event day</label><select id="manshi-board-date" value={day} onChange={e=>onDay(e.currentTarget.value)}>
         {board.days.map(date=><option key={date} value={date}>{displayDate(date)}</option>)}
       </select></div>}
+      {courts.length>1&&<label className="manshi-board-filter manshi-board-court-filter">Court <select aria-label="Court" value={selectedCourt} onChange={e=>onCourtFilter(e.currentTarget.value)}>
+        <option value="">All courts</option>{courts.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+      </select></label>}
+      </div>
+      <div className="manshi-board-tool-actions">
       {onPractice&&<button className="es-secondary" type="button" onClick={onPractice}>Rehearse across divisions</button>}
       {onVenue&&<details><summary>More</summary><div>
         {onVenue&&<button type="button" onClick={onVenue}>Venue setup</button>}
       </div></details>}
+      </div>
     </div>
-    <section className="manshi-board-next" aria-label="Next scheduling job">
+    <section className="manshi-board-next" data-actionable={actionable?"true":"false"} aria-label="Next scheduling job">
       <div><h2>{status}</h2><p>{planningHint}</p></div>
       <div className="es-reg-actions">
       {!canSchedule&&onVenue?<button className="es-primary" type="button" onClick={onVenue}>Set up venue courts</button>:
@@ -77,12 +82,8 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
       </div>
     </section>
     <div className="manshi-board-section-head">
-      <div><h2>Courts</h2><p>{day&&displayDate(day)}</p></div>
       <ul aria-label="Court board legend"><li data-state="available">Open court time</li><li data-state="scheduled">Scheduled</li>{live&&<li data-state="playing">In play</li>}</ul>
     </div>
-    {courts.length>1&&<label className="manshi-board-court-filter">Court <select aria-label="Court" value={selectedCourt} onChange={e=>onCourtFilter(e.currentTarget.value)}>
-      <option value="">All courts</option>{courts.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-    </select></label>}
     <div className="manshi-board-lanes">{visibleCourts.map(c=>{
       const booked=dateMatches.filter(m=>(m.courtId??m.court)===c.id).sort((a,b)=>a.time!.localeCompare(b.time!));
       const window=dayWindows.find(w=>w.court===c.id);

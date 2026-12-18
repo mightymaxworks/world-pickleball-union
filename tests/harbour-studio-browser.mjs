@@ -1,6 +1,30 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
+// Measure the working surface itself, not a fixed page scroll position that
+// depends on event status, title length or the required launch checklist.
+async function verifyCompactCourtBoard(page,board,width){
+  const header=board.locator(".es-shared-board-head");
+  const cards=board.getByRole("region",{name:"Court cards",exact:true});
+  const lane=cards.locator(".manshi-board-court").first();
+  await lane.waitFor();
+  assert.equal(await board.getByRole("heading",{name:"Court board",exact:true}).count(),1);
+  const filters=cards.getByRole("group",{name:"Court card filters",exact:true});
+  await filters.getByRole("combobox",{name:"Event day",exact:true}).waitFor();
+  await filters.getByRole("combobox",{name:"Court",exact:true}).waitFor();
+  const metrics=await board.evaluate(el=>{
+    const header=el.querySelector(".es-shared-board-head").getBoundingClientRect(),lane=el.querySelector(".manshi-board-court").getBoundingClientRect();
+    const targets=[...el.querySelectorAll(".es-court-presentation button,.manshi-board-tools button,.manshi-board-tools select,.manshi-board-tools summary")].filter(e=>e.getClientRects().length);
+    return {laneDocumentY:Math.round(lane.top+scrollY),laneFromHeader:Math.round(lane.top-header.top),smallest:Math.min(...targets.map(e=>e.getBoundingClientRect().height)),allTargetsInside:targets.every(e=>{const b=e.getBoundingClientRect();return b.left>=-1&&b.right<=innerWidth+1;})};
+  });
+  assert.ok(metrics.smallest>=44,"Board navigation targets are at least 44px");
+  assert.ok(metrics.allTargetsInside,"Board toolbar must fit at "+width+"px");
+  assert.ok(metrics.laneFromHeader<=(width>=1000?360:650),"Court lanes should sit directly under the compact board controls: "+JSON.stringify(metrics));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  assert.ok(await header.getByRole("button",{name:"Detailed timeline",exact:true}).isVisible());
+  console.log("Compact court board "+width+"px: "+JSON.stringify(metrics));
+}
+
 export async function verifyHarbourStudio({cookie,base,event,team,singles,doubles,first,teams}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
@@ -51,6 +75,15 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     await court.selectOption("Court "+first.court);
     const cards=timeline.getByRole("region",{name:"Court cards",exact:true});
     await cards.waitFor();
+    await verifyCompactCourtBoard(page,timeline,390);
+    await page.setViewportSize({width:320,height:800});
+    await verifyCompactCourtBoard(page,timeline,320);
+    await page.evaluate(()=>document.documentElement.style.fontSize="200%");
+    const toolbar=cards.getByRole("group",{name:"Court card filters",exact:true});
+    const zoomed=await toolbar.evaluate(el=>({fits:el.scrollWidth<=el.clientWidth+1,targets:[...el.querySelectorAll("button,select,summary")].filter(e=>e.getClientRects().length).every(e=>{const b=e.getBoundingClientRect();return b.width>0&&b.height>=44&&b.right<=innerWidth+1&&b.left>=-1;})}));
+    assert.ok(zoomed.fits&&zoomed.targets,"Enlarged-text court toolbar reflows: "+JSON.stringify(zoomed));
+    await page.evaluate(()=>document.documentElement.style.fontSize="");
+    await page.setViewportSize({width:390,height:850});
     const cardLane=cards.getByRole("article",{name:"Court "+first.court,exact:true});
     const booking=cardLane.locator('.manshi-board-match[data-match-state="Upcoming"]').filter({hasText:team.name}).first();
     await booking.click();
@@ -118,6 +151,7 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     else await nav.getByRole("button",{name:/^(Courts|Court board|Schedule)/}).click();
     const board=page.getByRole("region",{name:"All division courts",exact:true});
     await board.getByRole("region",{name:"Court cards",exact:true}).waitFor();
+    await verifyCompactCourtBoard(page,board,width);
     const court=board.getByRole("combobox",{name:"Court",exact:true});
     const courtValue="Court "+first.court;
     await court.selectOption(courtValue);

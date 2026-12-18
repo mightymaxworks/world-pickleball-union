@@ -17,7 +17,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
     label:scheduleNavigation&&item.view==="courts"&&mode!=="rehearse"?"Court board":guidedJourney&&item.view==="courts"&&mode!=="rehearse"?"Schedule":guidedJourney&&item.view==="entries"?(mode==="prepare"?"Entries":mode==="live"?"Check-in":"Players"):item.label,
     detail:milestones.find(m=>m.view===(item.view==="draw"?"groups":item.view))?.detail}));
   function select(action:()=>void){if(options.current)options.current.open=false;action();}
-  return <GuidedStudioContext.Provider value={guided}><div className="es-connected" data-mode={mode} data-event-day={eventDay?"true":undefined} data-guided={guided?"true":undefined} data-journey={guidedJourney?"true":undefined}>
+  return <GuidedStudioContext.Provider value={guided}><div className="es-connected" data-mode={mode} data-workspace-view={shownView} data-event-day={eventDay?"true":undefined} data-guided={guided?"true":undefined} data-journey={guidedJourney?"true":undefined}>
     <header className="es-connected-head">
       {guided&&<div className="es-studio-brand"><span aria-hidden="true">WPU</span><span>Event Studio</span></div>}
       <div className="es-connected-main">
