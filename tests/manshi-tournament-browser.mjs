@@ -55,11 +55,18 @@ export async function verifyManshiBrowser({base,organiser,title,expectAlternativ
       }else await panel.getByRole("button",{name:"Close",exact:true}).click();
       await board.getByRole("button",{name:"Open division",exact:true}).first().click();
       const select=page.getByRole("combobox",{name:"Division",exact:true});
-      await select.selectOption({label:"Men’s Singles"});
+      const switcher=page.getByRole("region",{name:"Switch division",exact:true});
+      const singlesButton=switcher.getByRole("button",{name:"Men’s Singles",exact:true});
+      await singlesButton.click();
+      assert.equal(await singlesButton.getAttribute("aria-pressed"),"true");
       await navigate("entries","Players");
       await page.getByText("8 players are locked in this division.",{exact:true}).waitFor();
-      await select.selectOption({label:"Open Doubles"});
+      const doublesButton=switcher.getByRole("button",{name:"Open Doubles",exact:true});
+      await doublesButton.click();
       await page.getByText("8 pairs are locked in this division.",{exact:true}).waitFor();
+      assert.equal(await doublesButton.getAttribute("aria-pressed"),"true");
+      assert.equal(await select.evaluate(el=>el.selectedOptions[0].text),"Open Doubles");
+      assert.ok((await doublesButton.boundingBox()).height>=44);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
       await page.context().close();
     }
@@ -402,8 +409,17 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     await mode("Event day").click();
     await page.getByLabel("View",{exact:true}).selectOption("home");
     await page.getByText("Court scoring locked",{exact:true}).waitFor();
-    const showChecklist=page.getByText(/^Scoring checklist ·/);
-    if(await showChecklist.isVisible())await showChecklist.click();
+    const status=page.getByRole("button",{name:"Court scoring locked",exact:true});
+    await status.click();
+    const liveReadiness=page.getByRole("region",{name:"Live launch readiness",exact:true});
+    await liveReadiness.waitFor();
+    assert.equal(await liveReadiness.evaluate(el=>document.activeElement===el),true);
+    const publication=page.getByRole("button",{name:/^Page (private|published)/});
+    await publication.click();
+    await page.getByRole("heading",{name:"Public event page",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Close review",exact:true}).click();
+    await status.waitFor();
+    await status.click();
     await page.getByRole("button",{name:"Continue rehearsal",exact:true}).click();
     await page.getByText(/You’ll go straight there after setup/).filter({hasText:"Courts"}).waitFor();
     await page.getByRole("button",{name:"Start rehearsal",exact:true}).click();
@@ -425,7 +441,12 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     await review.getByRole("button",{name:"Go Live",exact:true}).click();
     await page.getByText("Court scoring enabled",{exact:true}).waitFor();
     assert.equal(await page.getByText("Court scoring locked",{exact:true}).count(),0);
+    await page.getByRole("button",{name:"Court scoring enabled",exact:true}).click();
+    const matchesHeading=page.locator("#es-result-desk-heading");
+    await matchesHeading.waitFor();
+    assert.equal(await matchesHeading.evaluate(el=>document.activeElement===el),true);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     console.log("Mobile checklist: draw, courts, manual score, persisted progress and explicit Go Live confirmed.");
   }finally{await browser.close();}
 }
+
