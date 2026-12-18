@@ -6,7 +6,7 @@ import PlayerLabel from "./player-label";
 
 export type MatchScoreException={format:ScoreFormat;reason:string};
 
-export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCancel,onSave,reportOnly=false,completedResult=false,confirmCompletedResult=false,allowException=false,recordedException=false,finalResult=false}:{names:[string,string];previous?:Outcome;format?:MatchFormat;gameRules?:GameRules;busy:boolean;reportOnly?:boolean;completedResult?:boolean;confirmCompletedResult?:boolean;allowException?:boolean;recordedException?:boolean;finalResult?:boolean;onCancel:()=>void;onSave:(outcome:Outcome,reason:string,confirmed?:boolean,exception?:MatchScoreException)=>void}) {
+export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCancel,onSave,reportOnly=false,completedResult=false,confirmCompletedResult=false,allowException=false,recordedException=false,finalResult=false,nextLabel}:{names:[string,string];previous?:Outcome;format?:MatchFormat;gameRules?:GameRules;busy:boolean;reportOnly?:boolean;completedResult?:boolean;confirmCompletedResult?:boolean;allowException?:boolean;recordedException?:boolean;finalResult?:boolean;nextLabel?:string;onCancel:()=>void;onSave:(outcome:Outcome,reason:string,confirmed?:boolean,exception?:MatchScoreException,next?:boolean)=>void}) {
   const [kind,setKind]=useState<"games"|"walkover">(previous?.kind==="walkover"?"walkover":"games");
   const [rows,setRows]=useState<[string,string][]>(()=>previous&&previous.kind!=="walkover"?outcomeGames(previous).map(([a,b])=>[String(a),String(b)]):[["",""]]);
   const [winner,setWinner]=useState<"a"|"b"| "">(previous?.kind==="walkover"?previous.winner:"");
@@ -47,7 +47,7 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
     if(override&&kind==="games"&&(!parseGameSettings(actual.settings)||!exceptionReason.trim())){
       setError("Confirm the scoring format used and enter a reason.");return;
     }
-    onSave(outcome,reason.trim(),confirmed,override&&kind==="games"?{format:actual,reason:exceptionReason.trim()}:undefined);
+    onSave(outcome,reason.trim(),confirmed,override&&kind==="games"?{format:actual,reason:exceptionReason.trim()}:undefined,(e.nativeEvent as SubmitEvent).submitter?.getAttribute("value")==="next");
   }}>
     <fieldset className="es-fields es-setup-fields" disabled={busy}>
       <legend>{seriesLabel(bestOf)+" · "+gameRuleLabel(effectiveRules)}</legend>
@@ -94,6 +94,7 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
     </p>}
     {error&&<p className="es-error" role="alert">{error}</p>}
     <div className="es-reg-actions"><button className="es-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-      <button className="es-primary" type="submit" disabled={busy}>{override&&kind==="games"?"Save score as played":previous?"Save correction":reportOnly?"Submit result":"Save score"}</button></div>
+      <button className="es-primary" type="submit" disabled={busy}>{override&&kind==="games"?"Save score as played":previous?"Save correction":reportOnly?"Submit result":"Save score"}</button>{nextLabel&&<button className="es-secondary" type="submit" value="next" disabled={busy} aria-describedby="es-next-score-match">Save &amp; next</button>}</div>
+    {nextLabel&&<p id="es-next-score-match">Next: {nextLabel}</p>}
   </form>;
 }

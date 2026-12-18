@@ -7,7 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 export type LadderSide={name:string;source?:string;from?:string;seed?:number;score?:number|string;won?:boolean;projection?:ReactNode};
 export type LadderMatch={id:string;label:string;round:string;position?:number;sides:[LadderSide,LadderSide];status:string;timing?:LadderTiming;meta?:string;action?:ReactNode};
 
-export default function DrawLadder({matches,label="Knockout ladder",slots,note,revealMatch,stackOnMobile=false}:{matches:LadderMatch[];label?:string;slots?:number;note?:string;revealMatch?:string;stackOnMobile?:boolean}){
+export default function DrawLadder({matches,label="Knockout ladder",slots,note,revealMatch,stackOnMobile=false,onOpenMatch}:{matches:LadderMatch[];label?:string;slots?:number;note?:string;revealMatch?:string;stackOnMobile?:boolean;onOpenMatch?:(id:string)=>void}){
   const prefix=useId();
   const [selection,setSelection]=useState<{index:number;hint?:string}>({index:0});
   const track=useRef<HTMLDivElement>(null);
@@ -89,7 +89,7 @@ export default function DrawLadder({matches,label="Knockout ladder",slots,note,r
       {rounds.map((r,i)=><section className="es-ladder-round" data-current={active===i} key={r} aria-label={r} id={prefix+"-round-"+i} tabIndex={-1}>
         <h4>{r}</h4>
         <ol>{matches.filter(m=>m.round===r).map(m=><li key={m.id} className="es-ladder-match" data-bye={m.status==="Bye"||undefined} id={anchors.get(m.id)} tabIndex={-1}>
-          <header><strong>{m.label}</strong><span>{m.status}</span></header>
+          <header>{onOpenMatch&&m.status!=="Bye"&&m.status!=="Preview"?<button type="button" className="es-match-title es-ladder-open-match" aria-label={"Manage "+m.label+": "+m.sides.map(side=>side.name).join(" vs ")} onClick={()=>onOpenMatch(m.id)}>{m.label}</button>:<strong>{m.label}</strong>}<span>{m.status}</span></header>
           <ol>{m.sides.map((side,i)=>{
             const feeder=matches.find(match=>match.id===side.from),anchor=feeder&&anchors.get(feeder.id);
             const source=side.source&&(feeder&&anchor?

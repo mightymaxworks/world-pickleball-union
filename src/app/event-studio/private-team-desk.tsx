@@ -27,7 +27,10 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
   const [confirmResults,setConfirmResults]=useState<number>();
   const [selection,setSelection]=useState(initialMatch?.fixture);
   const [reviewNote,setReviewNote]=useState("");
-  const [scoring,setScoring]=useState<string>();
+  const [scoring,setScoring]=useState<string|undefined>(()=> {
+    const tie=run.fixtures?.find(f=>f.id===initialMatch?.fixture);
+    return focusedMatch&&tie?.stage===run.phase&&tie?.lineupsLocked&&tie.started.includes(focusedMatch)&&!tie.scores[focusedMatch]&&!tie.officials?.[focusedMatch]?.held&&!tie.officials?.[focusedMatch]?.report?focusedMatch:undefined;
+  });
   const [showWholeTie,setShowWholeTie]=useState(false);
   const [confirm,setConfirm]=useState<"advance"|"lock-lineups">();
   const counts=teamGroupCounts(run.format,run.teams.length);
@@ -145,11 +148,11 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
               match={officialMatch} busy={busy} send={sendOfficial}/>}
             {editable&&official?.report&&<OfficialScoreReview key={official.report.id} match={officialMatch} busy={busy} send={sendOfficial}/>}
             {editable&&court&&<div className="es-reg-actions">
-              {!open.started.includes(slot.id)&&<button type="button" className="es-secondary" disabled={busy||waiting} onClick={()=>void send("start",{...body(open),match:slot.id},"Match started.")}>Start match</button>}
+              {!open.started.includes(slot.id)&&<button type="button" className="es-secondary" disabled={busy||waiting} onClick={()=>void send("start",{...body(open),match:slot.id},"Match started.").then(ok=>{if(ok&&focusedMatch===slot.id)setScoring(slot.id);})}>Start match</button>}
               {open.started.includes(slot.id)&&!official?.held&&!official?.report&&scoring!==slot.id&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>setScoring(slot.id)}>{score?"Correct score":"Enter score"}</button>}
             </div>}
             {mayReviewPool&&!pending&&score&&scoring!==slot.id&&<button type="button" className="es-secondary" onClick={()=>setScoring(slot.id)}>Propose score correction</button>}
-            {!pending&&!official?.report&&!official?.held&&(editable||mayReviewPool)&&picked?.id===slot.id&&<ScoreEditor key={slot.id} names={names} previous={score} format={slot.bestOf} gameRules={teamLineGameRules(slot)} busy={busy}
+            {!pending&&!official?.report&&!official?.held&&(editable&&!!court&&open.started.includes(slot.id)||mayReviewPool)&&picked?.id===slot.id&&<ScoreEditor key={slot.id} names={names} previous={score} format={slot.bestOf} gameRules={teamLineGameRules(slot)} busy={busy}
               onCancel={()=>setScoring(undefined)} onSave={(outcome,reason)=>void send(score?"correct-score":"score",{...body(open),match:slot.id,outcome,reason},mayReviewPool?"Correction ready to review.":"Score saved.").then(ok=>{if(ok)setScoring(undefined);})}/>}
           </li>;
         })}</ol>

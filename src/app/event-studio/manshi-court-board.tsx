@@ -20,6 +20,11 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
   const [detailsId,setDetailsId]=useState<string>();
   const details=board.matches.find(m=>m.id===detailsId);
   const [copiedCode,setCopiedCode]=useState("");
+  function openBooking(match:Match){
+    if(!beforePlay&&onOpenMatch&&canOpenMatch(match)){onOpenMatch(match);return;}
+    if(beforePlay&&!live&&match.movable&&canPlace){onPlace(match);return;}
+    setCopiedCode("");setDetailsId(match.id);
+  }
   const [dragging,setDragging]=useState<Match>();
   const courts=[...new Map([...board.courts.map(c=>[c.id,{id:c.id,name:c.name}] as const),
     ...board.matches.flatMap(m=>m.day===day&&m.court&&m.time?[[m.courtId??m.court,{id:m.courtId??m.court,name:m.court}] as const]:[])]).values()].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
@@ -40,8 +45,8 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
     needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):
     dateMatches.length?dateMatches.length+(dateMatches.length===1?" match scheduled":" matches scheduled"):"No matches scheduled this day";
   const planningHint=!canSchedule?dateMatches.length?"Existing bookings are shown. Add court hours before assigning new matches.":"Add court opening hours for the selected day.":!board.matches.length?"Fixtures appear here after check-in and draw lock.":
-    live?canDelay?"If play is running late, open the delay on the affected court.":"Tap a match to see its details.":
-    needsCourt.length?onSuggest?"Review the proposed times across your courts.":"Select a ready match to assign a court.":onDropMatch?"Choose Move on a booking, or drag it to another court.":"Open a booking to review its details.";
+    live?canDelay?"If play is running late, open the delay on the affected court.":"Tap a match to manage its score and court.":
+    needsCourt.length?onSuggest?"Review the proposed times across your courts.":"Select a ready match to assign a court.":onDropMatch?"Choose Move on a booking, or drag it to another court.":"Open a booking to manage it.";
   return <section className="manshi-board" aria-label="Court cards">
     <header className="manshi-board-hero">
       <div><p>{title}</p><h1>Court board</h1><p>{venue?venue+" · ":""}Venue time</p></div>
@@ -106,7 +111,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
             <time>{time}</time>
             {match?<div className="manshi-board-booking"><button className="manshi-board-match" data-match-state={match.state} data-state={match.state==="In play"?"playing":"scheduled"} type="button" draggable={!!onDropMatch&&!live&&match.movable}
               onDragStart={e=>{if(!match.movable||!onDropMatch)return;e.dataTransfer.setData("text/plain",match.id);e.dataTransfer.effectAllowed="move";setDragging(match);}}
-              onDragEnd={()=>setDragging(undefined)} onClick={()=>{setCopiedCode("");setDetailsId(match.id);}}>
+              onDragEnd={()=>setDragging(undefined)} onClick={()=>openBooking(match)}>
               <strong>{match.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>)}</strong><span>{match.divisionName}</span><span>{match.state==="Upcoming"?match.stageLabel:match.state}{match.poolMatchup&&" · "+match.poolMatchup}</span>
             </button>
             {match.movable&&canPlace?<button type="button" className="es-secondary" aria-label={"Move "+match.title} onClick={()=>onPlace(match)}>Move</button>:
@@ -120,7 +125,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
     })}</div>
     {!!unassigned.length&&<details className="manshi-board-waiting">
       <summary>Matches without a court · {unassigned.length}</summary><ul>{unassigned.map(m=><li key={m.id}>
-        <button type="button" onClick={()=>setDetailsId(m.id)}><strong>{m.title}</strong><span>{m.divisionName} · {m.stageLabel}</span></button>
+        <button type="button" onClick={()=>openBooking(m)}><strong>{m.title}</strong><span>{m.divisionName} · {m.stageLabel}</span></button>
       </li>)}</ul>
     </details>}
     {details&&<WorkspacePanel title="Match details" className="manshi-board-modal" onClose={()=>setDetailsId(undefined)}>
