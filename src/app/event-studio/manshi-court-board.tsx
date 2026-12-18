@@ -75,7 +75,7 @@ export default function ManshiCourtBoard({title,venue,board,day,onDay,beforePlay
       <div><h2>Courts</h2><p>{day&&displayDate(day)}</p></div>
       <ul aria-label="Court board legend"><li data-state="available">Open court time</li><li data-state="scheduled">Scheduled</li>{live&&<li data-state="playing">In play</li>}</ul>
     </div>
-    {courts.length>1&&<label className="manshi-board-court-filter">Court <select value={selectedCourt} onChange={e=>onCourtFilter(e.currentTarget.value)}>
+    {courts.length>1&&<label className="manshi-board-court-filter">Court <select aria-label="Court" value={selectedCourt} onChange={e=>onCourtFilter(e.currentTarget.value)}>
       <option value="">All courts</option>{courts.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
     </select></label>}
     <div className="manshi-board-lanes">{visibleCourts.map(c=>{
