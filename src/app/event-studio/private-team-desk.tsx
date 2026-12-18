@@ -10,6 +10,7 @@ import {CountbackSummary} from "./pool-scoring-settings";
 import {poolPointsRule} from "@/lib/tournaments/league";
 import DrawLadder from "./draw-ladder";
 import ScoreEditor from "./score-editor";
+import type {MatchBoardActions} from "./match-actions";
 import EditGroups from "./edit-groups";
 import ResultPodium from "./result-podium";
 import {verifiedTeamPlacings} from "@/lib/tournaments/result-podium";
@@ -18,7 +19,7 @@ import PlayerLabel from "./player-label";
 type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView};
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
-export default function PrivateTeamDesk({event,divisionName,initialMatch,revision,run,busy,send,resultsOnly=false,overview=false,focusedMatch,onDraw}:{event:string;divisionName:string;initialMatch?:{fixture:string;line:string};revision:number;resultsOnly?:boolean;overview?:boolean;focusedMatch?:string;onDraw?:()=>void;run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string)=>Promise<boolean>}){
+export default function PrivateTeamDesk({event,divisionName,initialMatch,revision,run,busy,send,resultsOnly=false,overview=false,focusedMatch,onDraw,nextScore}:{event:string;divisionName:string;initialMatch?:{fixture:string;line:string};revision:number;resultsOnly?:boolean;overview?:boolean;focusedMatch?:string;onDraw?:()=>void;nextScore?:MatchBoardActions["nextScore"];run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string,onSaved?:()=>void|Promise<void>)=>Promise<boolean>}){
   const [swap,setSwap]=useState<[string,string]>(["",""]);
   const [reviewSwap,setReviewSwap]=useState(false);
   const slots=run.openingPositions??[];
@@ -32,6 +33,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
     return focusedMatch&&tie?.stage===run.phase&&tie?.lineupsLocked&&tie.started.includes(focusedMatch)&&!tie.scores[focusedMatch]&&!tie.officials?.[focusedMatch]?.held&&!tie.officials?.[focusedMatch]?.report?focusedMatch:undefined;
   });
   const [showWholeTie,setShowWholeTie]=useState(false);
+  const [queueMessage,setQueueMessage]=useState("");
   const [confirm,setConfirm]=useState<"advance"|"lock-lineups">();
   const counts=teamGroupCounts(run.format,run.teams.length);
   const rows=run.fixtures??[];
@@ -109,6 +111,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
     {open?<>
       {!focusedMatch&&<button className="es-back" type="button" onClick={()=>{setSelection(undefined);setScoring(undefined);setConfirm(undefined);}}>Back to team ties</button>}
       {focusedMatch&&<><p>{divisionName} · {open.slots.filter(slot=>!!open.scores[slot.id]).length} of {open.slots.length} matches scored</p>
+        {queueMessage&&<p role="status">{queueMessage}</p>}
         {open.slots.length>1&&<button className="es-secondary" type="button" aria-expanded={showWholeTie} onClick={()=>{setScoring(undefined);setShowWholeTie(value=>!value);}}>{showWholeTie?"Show selected match only":"Show all matches in this tie"}</button>}</>}
       {!open.lineupsLocked&&<div className="es-fields">
         <p>{open.teams.map((t,i)=>t+(open.lineups?.[i===0?"a":"b"]?" submitted":" hasn’t submitted")).join(" · ")}</p>
@@ -134,6 +137,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
           };
           const requests=open.substitutions.filter(p=>p.match===slot.id);
           const waiting=requests.some(p=>p.status==="pending");
+          const next=!score&&!official&&!waiting&&!pending&&editable&&focusedMatch===slot.id?nextScore:undefined;
           return <li key={slot.id}><h4>{slotName(slot)}</h4><p><PlayerLabel name={names[0]}/> <span className="es-run-versus">vs</span> <PlayerLabel name={names[1]}/></p>
             <p>{court?"Court "+court.court+" · Day "+(court.day+1)+" · "+at(court.start):"No court assigned"}</p>
             {score&&<p><strong>{names[outcomeWinner(score)==="a"?0:1]} won</strong> · {outcomeText(score)}</p>}
@@ -153,7 +157,9 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
             </div>}
             {mayReviewPool&&!pending&&score&&scoring!==slot.id&&<button type="button" className="es-secondary" onClick={()=>setScoring(slot.id)}>Propose score correction</button>}
             {!pending&&!official?.report&&!official?.held&&(editable&&!!court&&open.started.includes(slot.id)||mayReviewPool)&&picked?.id===slot.id&&<ScoreEditor key={slot.id} names={names} previous={score} format={slot.bestOf} gameRules={teamLineGameRules(slot)} busy={busy}
-              onCancel={()=>setScoring(undefined)} onSave={(outcome,reason)=>void send(score?"correct-score":"score",{...body(open),match:slot.id,outcome,reason},mayReviewPool?"Correction ready to review.":"Score saved.").then(ok=>{if(ok)setScoring(undefined);})}/>}
+              nextLabel={next?.label} onCancel={()=>setScoring(undefined)} onSave={(outcome,reason,_confirmed,_exception,advance)=>void send(score?"correct-score":"score",{...body(open),match:slot.id,outcome,reason},mayReviewPool?"Correction ready to review.":"Score saved.",async()=>{
+                setScoring(undefined);if(advance&&next&&!await next.advance())setQueueMessage("Score saved. The next booking changed or could not be loaded. Close to check the court board.");
+              })}/>}
           </li>;
         })}</ol>
         {editable&&Object.keys(open.scores).length===open.slots.length&&(()=>{

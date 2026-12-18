@@ -29,6 +29,7 @@ import ResultPodium from "./result-podium";
 import {individualPodium} from "@/lib/tournaments/result-podium";
 import OfficialMatchControls,{OfficialScoreReview} from "./official-match-controls";
 import { canUpdateMatchRules, configuredMatchFormat, knockoutRuleKey, knockoutRuleLabels, matchBestOf, matchInPlay, officialFlagLabel, outcomeText, outcomeWinner, publicRun, standings, type Match, seriesLabel, type MatchFormats } from "@/lib/tournaments/round-robin";
+import {nextScoreBooking,confirmedNextScoreBooking} from "@/lib/tournaments/rapid-score-queue";
 import type { eventScheduleBoard, runWorkspace } from "@/lib/tournaments/service";
 import { displayDate, type EventRecord } from "@/lib/events/model";
 import CourtPlanHelper from "./court-plan-helper";
@@ -59,7 +60,7 @@ function RecordedWinner({match,pairs}:{match:Match;pairs:string[]}){
 type CheckCourt=(edit:CourtEdit)=>Promise<{changes:CourtChange[]}|{error:string}>;
 type ScheduleDraft={stage?:"knockout";date:string;start:string;minutes:number;courtIds:string[]};
 type CheckSchedule=(draft:ScheduleDraft)=>Promise<{changes:CourtChange[];receipt:string}|{error:string}>;
-type Send=(action:Record<string,unknown>,onSaved?:()=>void)=>Promise<DelayResult<undefined>>;
+type Send=(action:Record<string,unknown>,onSaved?:()=>void|Promise<void>)=>Promise<DelayResult<undefined>>;
 
 function CheckIn({run,send,busy}:{run:Run;send:Send;busy:boolean}) {
   const entrants=run.entrantKind==="singles"?"players":"pairs";
@@ -281,9 +282,11 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
   function openMatchCourt(id:string){setMatchTask("court");setEditing(id);}
   function score(m:Match){
     const completed=completedEntry(m);
-    const next=connected&&!completed&&!m.outcome&&!m.officialReport&&m.court&&m.time?matches.filter(other=>other.id!==m.id&&other.stage===m.stage&&(other.courtId??other.court)===(m.courtId??m.court)&&(other.date??run.eventDate)===(m.date??run.eventDate)&&!!other.time&&other.time>m.time!&&!other.outcome&&!other.officialReport&&!other.rally&&canEnter(other)).sort((a,b)=>a.time!.localeCompare(b.time!))[0]:undefined;
+    const boardNext=panelOnly&&m.id===initialMatch&&!completed&&!m.outcome&&!m.official&&!m.rally&&!m.officialReport&&!m.officialFlag?boardActions?.nextScore:undefined;
+    const next=connected&&!panelOnly&&!completed&&!m.outcome&&!m.official&&!m.rally&&!m.officialReport&&!m.officialFlag&&m.court&&m.time?matches.filter(other=>other.id!==m.id&&other.stage===m.stage&&(other.courtId??other.court)===(m.courtId??m.court)&&(other.date??run.eventDate)===(m.date??run.eventDate)&&!!other.time&&other.time>m.time!&&!other.outcome&&!other.official&&!other.officialReport&&!other.rally&&!other.officialFlag&&!other.finishedAt&&canEnter(other)).sort((a,b)=>a.time!.localeCompare(b.time!))[0]:undefined;
     if(m.officialReport)return <OfficialScoreReview key={m.officialReport.id} match={m} busy={busy} send={command=>void send(command,()=>{if(command.action==="score")finishScore(m);else closeMatch();setScorePool(m.pool);})}/>;
-    return <ScoreEditor key={JSON.stringify([m.id,matchBestOf(run.state,m),m.gameRules,m.outcome])} finalResult names={[pairs[m.a],pairs[m.b]]} gameRules={m.gameRules} format={matchBestOf(run.state,m)} allowException={!m.rally&&!m.acceptedOfficialReceipt} recordedException={!!m.scoreException} previous={m.outcome} busy={busy} completedResult={completed} confirmCompletedResult={completed&&!run.state.completedResultsConfirmed} nextLabel={next?pairs[next.a]+" vs "+pairs[next.b]+" · "+next.time:undefined} onSave={(outcome,reason,confirmed,exception,advance)=>{setVerified(undefined);send({action:"score",match:m.id,outcome,reason,...(exception?{scoreException:exception.format,exceptionReason:exception.reason}:{}),...(completed?{completedResult:true,confirmCompletedResult:confirmed}:{})},()=>{
+    return <ScoreEditor key={JSON.stringify([m.id,matchBestOf(run.state,m),m.gameRules,m.outcome])} finalResult names={[pairs[m.a],pairs[m.b]]} gameRules={m.gameRules} format={matchBestOf(run.state,m)} allowException={!m.rally&&!m.acceptedOfficialReceipt} recordedException={!!m.scoreException} previous={m.outcome} busy={busy} completedResult={completed} confirmCompletedResult={completed&&!run.state.completedResultsConfirmed} nextLabel={boardNext?.label??(next?pairs[next.a]+" vs "+pairs[next.b]+" · "+next.time:undefined)} onSave={(outcome,reason,confirmed,exception,advance)=>{setVerified(undefined);send({action:"score",match:m.id,outcome,reason,...(exception?{scoreException:exception.format,exceptionReason:exception.reason}:{}),...(completed?{completedResult:true,confirmCompletedResult:confirmed}:{})},async()=>{
+      if(advance&&boardNext){if(!await boardNext.advance())setMatchFeedback("Score saved. The next booking changed or could not be loaded. Close to check the court board.");return;}
       if(advance&&next){setEditing(next.id);setMatchTask("score");}else finishScore(m);setScorePool(m.pool);
       const roundDone=m.pool!==undefined&&poolMatches.filter(x=>x.pool===m.pool&&x.round===m.round&&x.id!==m.id).every(x=>x.outcome);
       setMatchFeedback(roundDone?poolName(m.pool!)+" · Round "+m.round+" complete.":"Score saved · Standings and progress updated.");
@@ -315,6 +318,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     delay:!courtMatchLocked(run.state,currentMatch)?boardActions.delay:undefined,
     estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined;
   const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} busy={busy} onClose={closeMatch}>
+      {activeBoardActions?.previousScore&&<p className="es-message" role="status">Score saved · {activeBoardActions.previousScore}</p>}
       <div className="es-connected-surface">
         <p><strong><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"}/></strong></p>
         <p>{run.name} · {stageLabel(currentMatch)}{poolMatchup(currentMatch)&&" · "+poolMatchup(currentMatch)}</p>
@@ -800,7 +804,7 @@ function RunSchedule({busy,scheduled,send,stage,run,check,editVenue,initialDay,i
   </form>;
 }
 
-export default function RunTournament({event,active=true,division,view,onView,onProgress,proposal,onProposal,onDivisions,onCourtImpact,onReviewCourtImpact,courtFocus=false,onCourtFocus,onSelectDivision,onRehearse,rehearsalProposal,onRehearsalDismiss,onRehearsalApplied,onManagePlayers,onMilestone,onLaunchChange,unavailable,allCourts=false,onAllCourts,integratedCourts=false,harbourTools=false,teamSelected=false,teamRefresh=0,onOpenTeamMatch,onEditVenue,overviewInHeader=false,suppressOverviewPrompt,overviewScoringLocked,scheduleJourney=false,guidedAllocation=false,beforePlay=false,onCheckDraw,onReviewProgramme,redesignedCourtBoard=false,scoreFocus}:{scoreFocus?:ScoreFocus;onReviewProgramme?:()=>void;redesignedCourtBoard?:boolean;scheduleJourney?:boolean;guidedAllocation?:boolean;beforePlay?:boolean;onCheckDraw?:()=>void;overviewInHeader?:boolean;suppressOverviewPrompt?:boolean;overviewScoringLocked?:boolean;onEditVenue?:()=>void;onOpenTeamMatch?:(division:string,fixture:string,line:string,actions?:MatchBoardActions)=>void;integratedCourts?:boolean;harbourTools?:boolean;teamSelected?:boolean;teamRefresh?:number;onMilestone?:()=>void;onLaunchChange?:()=>void;unavailable?:React.ReactNode;allCourts?:boolean;onAllCourts?:(enabled:boolean)=>void;onManagePlayers?:()=>void;onRehearse?:(snapshot:CourtRehearsalSnapshot)=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;onRehearsalApplied?:()=>void;courtFocus?:boolean;onCourtFocus?:(open:boolean)=>void;event:EventRecord|null;active?:boolean;division?:string;view?:LiveView;onView?:(v:LiveView)=>void;onProgress?:(p:LiveProgress|undefined)=>void;proposal?:CourtProposal;onProposal?:()=>void;onDivisions?:(d:WorkspaceDivision[])=>void;onSelectDivision?:(id:string)=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void}) {
+export default function RunTournament({event,active=true,division,view,onView,onProgress,proposal,onProposal,onDivisions,onCourtImpact,onReviewCourtImpact,courtFocus=false,onCourtFocus,onSelectDivision,onRehearse,rehearsalProposal,onRehearsalDismiss,onRehearsalApplied,onManagePlayers,onMilestone,onLaunchChange,unavailable,allCourts=false,onAllCourts,integratedCourts=false,harbourTools=false,teamSelected=false,teamRefresh=0,onOpenTeamMatch,onCloseTeamMatch,onEditVenue,overviewInHeader=false,suppressOverviewPrompt,overviewScoringLocked,scheduleJourney=false,guidedAllocation=false,beforePlay=false,onCheckDraw,onReviewProgramme,redesignedCourtBoard=false,scoreFocus}:{scoreFocus?:ScoreFocus;onReviewProgramme?:()=>void;redesignedCourtBoard?:boolean;scheduleJourney?:boolean;guidedAllocation?:boolean;beforePlay?:boolean;onCheckDraw?:()=>void;overviewInHeader?:boolean;suppressOverviewPrompt?:boolean;overviewScoringLocked?:boolean;onEditVenue?:()=>void;onOpenTeamMatch?:(division:string,fixture:string,line:string,actions?:MatchBoardActions)=>void;onCloseTeamMatch?:()=>void;integratedCourts?:boolean;harbourTools?:boolean;teamSelected?:boolean;teamRefresh?:number;onMilestone?:()=>void;onLaunchChange?:()=>void;unavailable?:React.ReactNode;allCourts?:boolean;onAllCourts?:(enabled:boolean)=>void;onManagePlayers?:()=>void;onRehearse?:(snapshot:CourtRehearsalSnapshot)=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;onRehearsalApplied?:()=>void;courtFocus?:boolean;onCourtFocus?:(open:boolean)=>void;event:EventRecord|null;active?:boolean;division?:string;view?:LiveView;onView?:(v:LiveView)=>void;onProgress?:(p:LiveProgress|undefined)=>void;proposal?:CourtProposal;onProposal?:()=>void;onDivisions?:(d:WorkspaceDivision[])=>void;onSelectDivision?:(id:string)=>void;onCourtImpact?:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void}) {
   const connected=view!==undefined;
   const managedShared=isManagedPilotEvent(event?.id??"")&&(event?.draft.divisions.filter(d=>d.kind!=="team").length??0)>1;
   const sharedTimeline=(scheduleJourney||integratedCourts||managedShared)&&view==="courts";
@@ -918,7 +922,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
     const data=await result.json();
     return result.ok&&Array.isArray(data.preview)?{changes:data.preview}:{error:data.error??"Couldn’t check this change."};
   };
-  async function send(command:Record<string,unknown>,onSaved?:()=>void):Promise<DelayResult<undefined>>{
+  async function send(command:Record<string,unknown>,onSaved?:()=>void|Promise<void>):Promise<DelayResult<undefined>>{
     if(lock.current||!id||!run)return {error:"A change is already in progress."};
     lock.current=true;setBusy(true);setError("");setRetryDivision(false);setMessage("");
     try{
@@ -936,7 +940,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
       if(command.action==="edit-groups"||command.action==="schedule"||command.action==="proposed-court-move"||command.action==="rehearsal-courts"||command.action==="match-court")onCourtImpact?.(undefined);
       if(command.action==="lock"||command.action==="publish")onMilestone?.();
       onLaunchChange?.();
-      onSaved?.();
+      await onSaved?.();
       setMessage(command.action==="edit-groups"?"Groups updated. Court bookings were kept for unchanged matchups.":command.action==="move-pool"?(command.swap!==undefined?"Swap saved. Pool sizes are unchanged.":"Pair moved. Pool sizes are updated.")+
         (run.state.matches.some(m=>m.court)?" Assign court times again.":""):(command.action==="rehearsal-courts")?"Rehearsal court changes applied to Live.":(command.action==="schedule"||command.action==="proposed-court-move")?"Court times saved. The match list is up to date.":command.action==="publish"?"Verified results published.":command.action==="match-court"?"Court schedule updated.":command.action==="set-match-formats"?"Scoring rules updated for upcoming matches.":command.action==="start-match"?"Match marked in play.":command.action==="score"?"Score saved. Standings or the draw have been updated.":command.action==="lock-knockout"?"Knockout draw locked. Schedule the knockout to start play.":command.action==="adjust-knockout"?"Knockout draw updated.":"Tournament changes saved.");
       return {value:undefined};
@@ -985,9 +989,10 @@ export default function RunTournament({event,active=true,division,view,onView,on
     </div>}
     {active&&connected&&view==="courts"&&id&&(sharedTimeline||allCourts&&hasSharedBoard)&&
       <EventCourtBoard key={id} focusDivision={courtFocus?selected:undefined} onClearFocus={()=>onCourtFocus?.(false)} design={event?{title:event.draft.title,venue:event.draft.venue}:undefined} compactReview={redesignedCourtBoard} integrated={integratedCourts} beforePlay={beforePlay} guidedAllocation={guidedAllocation} onVenue={scheduleJourney?onEditVenue:undefined} onCheckDraw={scheduleJourney?onCheckDraw:undefined} eventDivisions={scheduleJourney?event?.draft.divisions:undefined} openMatch={(division,match,team,actions)=>{
-        if(team){onOpenTeamMatch?.(division,team.fixture,team.match,actions);return;}
+        if(team){setFromCourt(undefined);onOpenTeamMatch?.(division,team.fixture,team.match,actions);return;}
+        onCloseTeamMatch?.();
         if(beforePlay){setFromCourt({division,match,direct:false});onSelectDivision?.(division);onView?.("matches");return;}
-        setLoaded(undefined);setError("");setMessage("");setFromCourt({division,match,direct:true,actions});
+        setLoaded(undefined);setError("");setMessage("");setFromCourt({division,match,direct:true,actions});setReload(n=>n+1);
       }} canSeed={harbourTools&&published!=null} event={id} reload={reload+boardRefresh+teamRefresh} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(sharedTimeline)onView?.(divisions?.find(d=>d.id===division)?.format?"knockout":"pools");else onAllCourts?.(false);}}/>}
     {courtPanelOpen&&!run&&<WorkspacePanel title="Open match" onClose={()=>setFromCourt(undefined)}>{error?<><p role="alert">{error}</p><button type="button" className="es-secondary" onClick={()=>{setError("");setReload(n=>n+1);}}>Try again</button></>:<p role="status">Loading match…</p>}</WorkspacePanel>}
     {(!(active&&connected&&view==="courts"&&id&&(sharedTimeline||allCourts&&hasSharedBoard))||courtPanelOpen)&&run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
@@ -1101,9 +1106,25 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
     focusedHeading.current?.scrollIntoView({block:"nearest"});
   },[hasFocusedBoard,focusDivision]);
   const canOpenBooking=(match:Slot)=>!!openMatch&&(match.team?(integrated||coPilot&&match.state!=="Finished"):match.ready);
-  function openBooking(match:Slot){
+  function openBooking(match:Slot,snapshot=board,previousScore?:string){
+    const next=!beforePlay&&match.scoreQueueReady&&snapshot?nextScoreBooking(match,snapshot.matches):undefined;
     openMatch?.(match.division,match.match,match.team,{
-      matchCode:match.matchCode,
+      matchCode:match.matchCode,previousScore,
+      nextScore:next&&canOpenBooking(next)?{
+        label:next.title+" · "+next.divisionName+" · "+next.time,
+        advance:async()=>{
+          try{
+            const response=await fetch(endpoint+"?"+new URLSearchParams({event,view:"schedule"}),{cache:"no-store"});
+            if(!response.ok)return false;
+            const fresh=await response.json() as Board;
+            setBoard(fresh);
+            const target=confirmedNextScoreBooking(match,next,fresh.matches);
+            if(!target||!canOpenBooking(target))return false;
+            openBooking(target,fresh,match.title);
+            return true;
+          }catch{return false;}
+        },
+      }:undefined,
       move:match.movable&&canPlace?()=>beginPlacement(match):undefined,
       moveLabel:match.time?"Review court move":"Find a court",
       delay:(match.movable||match.team?.canDelay)&&match.time?()=>{setNotice("");setSuggestedDelay(15);setDelay(match);}:undefined,

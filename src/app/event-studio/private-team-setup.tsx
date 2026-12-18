@@ -74,7 +74,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
   function updateRules(values:Partial<Rules>){
     setPreset("custom");setRules(r=>({...r,...values}));
   }
-  async function send(action:string,body:Record<string,unknown>,success?:string){
+  async function send(action:string,body:Record<string,unknown>,success?:string,onSaved?:()=>void|Promise<void>){
     if(busy)return false;
     setBusy(true);setError("");setMessage("");
     try{
@@ -92,13 +92,14 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
       onChanged?.();
       setMessage(result.invite?"Invite link ready. Share it with "+String(body.team)+" players.":success??"Saved.");
       if(action==="create"||action==="configure")setEditing(false);
+      await onSaved?.();
       return true;
     }catch{setError("Couldn’t confirm the change. Reload team setup before trying again.");return false;}
     finally{setBusy(false);}
   }
   const activeTie=state?.run.fixtures?.find(f=>f.id===initialMatch?.fixture);
   const activeBoardActions=boardActions&&initialMatch&&activeTie?.started.includes(initialMatch.line)?{...boardActions,delay:undefined,move:undefined}:boardActions;
-  const panel=(content:ReactNode)=>onCourtClose?<WorkspacePanel title="Team match" busy={busy} onClose={onCourtClose}>{content}{activeBoardActions&&state&&<><QuickMatchActions board={activeBoardActions} busy={busy} close={onCourtClose}/><MatchActions code={activeBoardActions.matchCode} board={activeBoardActions} busy={busy} close={onCourtClose}/></>}</WorkspacePanel>:content;
+  const panel=(content:ReactNode)=>onCourtClose?<WorkspacePanel title="Team match" busy={busy} onClose={onCourtClose}>{boardActions?.previousScore&&<p className="es-message" role="status">Score saved · {boardActions.previousScore}</p>}{content}{activeBoardActions&&state&&<><QuickMatchActions board={activeBoardActions} busy={busy} close={onCourtClose}/><MatchActions code={activeBoardActions.matchCode} board={activeBoardActions} busy={busy} close={onCourtClose}/></>}</WorkspacePanel>:content;
   if(state===undefined&&!error)return panel(<p role="status">{onCourtClose?"Loading team match…":"Loading team setup…"}</p>);
   const checked=state?.run.teams.filter(t=>t.checkedIn).length??0;
   return panel(<section className="es-connected-surface es-fields" aria-labelledby="team-pilot-title">
@@ -119,7 +120,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
       <p>Practise the team competition with sample scores. This won’t change saved matches or public results.</p>
       <button type="button" className="es-primary" onClick={()=>onRehearse(rules,format,teamNames,poolCount,scoring,playThirdPlace)}>Start team rehearsal</button>
     </>:view==="draw"||view==="results"||view==="liveOverview"?locked&&state?<PrivateTeamDesk key={initialMatch?.fixture+":"+initialMatch?.line} initialMatch={initialMatch} event={event} divisionName={divisionName} revision={state.revision} run={state.run} busy={busy} send={send}
-      resultsOnly={view==="results"} overview={view==="liveOverview"} focusedMatch={onCourtClose?initialMatch?.line:undefined} onDraw={onDraw}/>:<>
+      nextScore={onCourtClose?boardActions?.nextScore:undefined} resultsOnly={view==="results"} overview={view==="liveOverview"} focusedMatch={onCourtClose?initialMatch?.line:undefined} onDraw={onDraw}/>:<>
       <p>{state?"Check in all teams and lock the draw to see the ties here.":"Save a private team setup first."}</p>
       {state?<button className="es-primary" type="button" onClick={onPlayers}>Open Teams and check-in</button>:
         onSetup&&<button className="es-primary" type="button" onClick={onSetup}>Open team setup</button>}

@@ -34,6 +34,7 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
     }
     setRows([...rows,["",""]]);setError("");
   }
+  const canAdvance=!!nextLabel&&kind==="games"&&!override&&!previous&&!reportOnly&&!completedResult;
   const first=useRef<HTMLInputElement>(null);
   useEffect(()=>{first.current?.focus({preventScroll:true});},[]);
   return <form className="es-fields es-run-score" onSubmit={e=>{
@@ -94,7 +95,7 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
     </p>}
     {error&&<p className="es-error" role="alert">{error}</p>}
     <div className="es-reg-actions"><button className="es-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-      <button className="es-primary" type="submit" disabled={busy}>{override&&kind==="games"?"Save score as played":previous?"Save correction":reportOnly?"Submit result":"Save score"}</button>{nextLabel&&<button className="es-secondary" type="submit" value="next" disabled={busy} aria-describedby="es-next-score-match">Save &amp; next</button>}</div>
-    {nextLabel&&<p id="es-next-score-match">Next: {nextLabel}</p>}
+      <button className="es-primary" type="submit" disabled={busy}>{override&&kind==="games"?"Save score as played":previous?"Save correction":reportOnly?"Submit result":"Save score"}</button>{canAdvance&&<button className="es-secondary" type="submit" value="next" disabled={busy} aria-describedby="es-next-score-match">Save &amp; next</button>}</div>
+    {canAdvance&&<p id="es-next-score-match">Next: {nextLabel}</p>}
   </form>;
 }
