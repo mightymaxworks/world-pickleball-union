@@ -1,3 +1,4 @@
+import { deriveCloseoutAttention } from "@/lib/events/attention";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import type { PilotMatchProgress } from "@/lib/events/pilot-guide";
 import { approvedHostEvent } from "@/lib/events/host-onboarding";
@@ -64,6 +65,12 @@ export async function GET(request:Request) {
         anotherDivisionBlocked:closeout.divisions.some(d=>d.id!==division.id&&d.block!==null),awaitingKnockout:division.block==="draw",
       };
       return controlJson({progress});
+    }
+    if(q.get("view")==="attention"){
+      if(!await eventCloseoutReady())return controlError(503,"Event attention is temporarily unavailable.");
+      const closeout=await readEventCloseout(ctx.account,ctx.event);
+      if(!closeout)return controlError(404,"Tournament not available in your workspace.");
+      return controlJson({attention:deriveCloseoutAttention(closeout.divisions),eventBlock:closeout.eventBlock});
     }
     if(q.get("view")==="event-closeout"){
       if(!await eventCloseoutReady())return controlError(503,"Event closeout is temporarily unavailable.");
