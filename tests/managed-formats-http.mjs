@@ -111,7 +111,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         await page.getByRole("button",{name:"Confirm schedule",exact:true}).click();
         await page.getByText(/Saved [0-9]+ court bookings/).waitFor();
         await page.setViewportSize({width:1440,height:900});
-        await page.getByRole("button",{name:"View full court board",exact:true}).click();
+        await page.getByRole("button",{name:"Detailed timeline",exact:true}).click();
         const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
         const source=timeline.getByRole("article",{name:"Court 1",exact:true}).locator('[draggable="true"]').first();
         const destination=timeline.locator('[data-drop-court="court-2"]');
@@ -137,6 +137,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         await page.getByRole("button",{name:"Publish detailed fixtures",exact:true}).click();
         await page.getByRole("status").filter({hasText:"Detailed fixtures are public."}).waitFor();
         await steps.getByRole("button",{name:"Court board",exact:true}).click();
+        await page.getByRole("button",{name:"Detailed timeline",exact:true}).click();
         const move=page.getByRole("region",{name:"Match day summary"}).getByRole("button",{name:"Move match",exact:true}).first();
         await move.click();
         const alternatives=page.getByRole("button",{name:"Other times",exact:true});
@@ -234,7 +235,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
       const allDivisions=page.getByRole("button",{name:"All divisions",exact:true});
       if(await allDivisions.count())await allDivisions.click();
       const timeline=page.getByRole("region",{name:"Court timeline",exact:true});
-      const reveal=page.getByRole("button",{name:"View full court board",exact:true});
+      const reveal=page.getByRole("button",{name:"Detailed timeline",exact:true});
       await reveal.or(timeline).first().waitFor();
       if(!await timeline.isVisible())await reveal.click();
       const court=timeline.getByRole("article",{name:"Court 1",exact:true});
@@ -298,3 +299,4 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
   assert.deepEqual(passport.sportingRecord,{records:[],seasons:[]});
   console.log("One approved organiser published a multi-format test event, confirmed mixed partners, rejected venue and shared-player clashes, finished the bracket and signed off both divisions.");
 }
+
