@@ -81,6 +81,26 @@ async function checkReadableData(root,containerSelector){
 }
 try{
  await role("Captain","Taylor Captain");
+ const appearance=page.getByRole("region",{name:"My player image"});
+ await appearance.getByRole("radio",{name:"Automatic avatar",exact:true}).waitFor();
+ assert.ok(await appearance.getByRole("radio",{name:"Automatic avatar",exact:true}).isChecked());
+ await appearance.getByRole("radio",{name:"Avatar 3",exact:true}).check();
+ await appearance.getByRole("button",{name:"Save player image",exact:true}).click();
+ await page.getByText("Your player image has been saved.",{exact:true}).waitFor();
+ const credential=page.locator("#credential .pp-credential-avatar");
+ assert.equal(await credential.getAttribute("src"),"/player-avatars/waypoint-3.webp");
+ await page.reload();
+ await appearance.getByRole("radio",{name:"Avatar 3",exact:true}).waitFor();
+ assert.ok(await appearance.getByRole("radio",{name:"Avatar 3",exact:true}).isChecked());
+ assert.equal(await credential.getAttribute("src"),"/player-avatars/waypoint-3.webp");
+ assert.ok(await appearance.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+ assert.ok(await appearance.locator(".pp-appearance-option").first().evaluate(el=>el.getBoundingClientRect().height>=44));
+ await appearance.getByRole("radio",{name:"Automatic avatar",exact:true}).check();
+ await appearance.getByRole("button",{name:"Save player image",exact:true}).click();
+ await page.getByText("Your player image has been saved.",{exact:true}).waitFor();
+ await page.reload();
+ await appearance.getByRole("radio",{name:"Automatic avatar",exact:true}).waitFor();
+ assert.ok(await appearance.getByRole("radio",{name:"Automatic avatar",exact:true}).isChecked());
  await page.goto(solo); const entryURL=await page.getByRole("link",{name:"free doubles entry"}).getAttribute("href");
  await page.goto(base+entryURL);await addDOB();
  await button("Create pair and invite partner").click();
@@ -490,4 +510,5 @@ try{
  console.log("Solo roles, private previews, confirmed live court changes, tournament UI, corrections and Passport discovery passed at",width);
 }catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(-5500)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}
+
 
