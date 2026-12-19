@@ -1,0 +1,31 @@
+name: Waypoint isolated event scale acceptance
+on:
+  pull_request:
+    paths:
+      - 'tests/event-scale-http.mjs'
+      - 'scripts/wpu-solo-tournament.mjs'
+      - '.github/workflows/waypoint-event-scale.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scale:
+    strategy:
+      fail-fast: false
+      matrix:
+        players: [96, 300]
+    timeout-minutes: 50
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Verify all bookings, rest and publication in isolated native D1
+        env:
+          WPU_QA_NATIVE_D1: '1'
+          WPU_QA_EVENT_SCALE: ${{ matrix.players }}
+        run: npm run solo:tournament -- --verify-external
