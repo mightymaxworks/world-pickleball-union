@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { rehearsalLabels, rehearsalSteps, type Readiness, type RehearsalStep } from "@/lib/events/launch-readiness";
 import type { Mode, PracticeProgress, View } from "@/lib/events/workspace";
 import WorkspacePanel from "./workspace-panel";
@@ -19,7 +19,8 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
   const [loaded,setLoaded]=useState("");
   const detailsRef=useRef<HTMLDetailsElement>(null),checklistRef=useRef<HTMLElement>(null);
   const handledRequest=useRef(0);
-  useEffect(()=>{
+  // Move focus before paint, after the checklist is mounted and its disclosure is open.
+  useLayoutEffect(()=>{
     if(!openRequest||openRequest===handledRequest.current||mode!=="live"||!checklistRef.current)return;
     handledRequest.current=openRequest;
     if(detailsRef.current)detailsRef.current.open=true;
