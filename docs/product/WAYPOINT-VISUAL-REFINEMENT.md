@@ -8,6 +8,13 @@ Reference: approved Waypoint-Experience-2.1-WPU-Visual-Blueprint.pdf, especially
 - Browser acceptance at 320, 390, 768, 1280px on an isolated synthetic match: two identities visible, no horizontal overflow, action geometry, side-by-side vs stacked layout. Continue existing save-and-next, invalid result, no duplicate writes, court context return and correction tests. Do not modify real events.
 - Local verification is structural only until CI browser tests and real-device review. No claim of live status until exact main deployment verified.
 
+## Release V2: readable competition data (candidate)
+- Full operational standings are container-responsive, keeping identity and key metrics readable in a narrow panel on either desktop or phone. Select a player/team entry to expand all original stats (place, played, wins/losses, applicable pool points and games, for/against, difference, countback). Existing standings, advancement and move/swap logic remain unchanged. Keep pool summary tables semantic with local scroll when required to retain columns/actions.
+- Score/fixture cards give player labels full width first, with 48px direct action targets and readable metadata. Knockout scores have separate tabular score chips, names wrap, and feeder/next links retain their targets. No change to draw or score commands.
+- Evidence: four viewport sizes in existing synthetic Solo journey; compact standings use key columns and expose complete details without a POST; long CJK/pinyin labels, fixture geometry, bracket scores/identity separation and no page overflow. A visible instruction before each table explains the entry action. The public rollout's guided flexible-scoring browser test must verify the exact winning entry totals (54–38 for the three-game mobile result and 21–5 for the desktop scoring exception), expand and verify for/against/difference, close the row, and assert no sporting POST. Desktop retains its visible aggregate column. Local structural checks precede CI. Human review and deployed revision are separate gates.
+
+V2 release hardening: the scoring desk opens without translation animation, keeping the panel within the viewport during immediate viewport changes (the exact 768px CI geometry gate observed a 3.28px transient overrun). Retain strict geometry and 48px controls in browser acceptance.
+
 ## Following visual passes and release checks
 | Pass | Scope | Acceptance evidence |
 |---|---|---|

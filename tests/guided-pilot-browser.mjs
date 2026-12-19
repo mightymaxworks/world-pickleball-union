@@ -193,7 +193,33 @@ export async function verifyFlexibleScoringBrowser({base,host,event,stage}){
     await editor.waitFor({state:"hidden"});
     if(stage==="series")await page.getByRole("group",{name:"Match desk view"}).getByRole("button",{name:"Standings"}).click();
     await standings.getByText("1 of 1 matches scored",{exact:false}).waitFor();
-    await standings.getByText(stage==="exception"?"21–5":"54–38",{exact:true}).waitFor();
+    // The winner's totals must be available through the visible compact-table
+    // entry action on mobile, and the wide table must retain the same totals.
+    const expected=stage==="exception"?[21,5]:[54,38];
+    const winner=standings.locator(".es-responsive-standings tbody tr").first();
+    const entry=winner.getByRole("button",{name:/Standings details$/});
+    await standings.getByText("Select an entry to view all statistics.",{exact:true}).first().waitFor();
+    await entry.waitFor();
+    assert.ok((await entry.boundingBox()).height>=47,"Standings details must be a 48px action");
+    const totals=winner.locator(".es-standing-for-against");
+    assert.equal((await totals.textContent()).trim(),expected.join("–"),"Winning entry keeps exact for/against totals");
+    if(stage==="exception")await totals.waitFor({state:"visible"});
+    const detailsWrites=[];
+    const observeDetails=request=>{if(request.method()==="POST"&&new URL(request.url()).pathname.startsWith("/api/event-studio"))detailsWrites.push(request.url());};
+    page.on("request",observeDetails);
+    try{
+      await entry.click();
+      assert.equal(await entry.getAttribute("aria-expanded"),"true");
+      const details=standings.locator(".es-standing-details");
+      await details.waitFor({state:"visible"});
+      for(const [label,value] of [["Points for",expected[0]],["Points against",expected[1]],["Point difference","+"+(expected[0]-expected[1])]]){
+        await details.getByText(label,{exact:true}).locator("..").getByText(String(value),{exact:true}).waitFor({state:"visible"});
+      }
+      await entry.click();
+      await details.waitFor({state:"detached"});
+      assert.equal(await entry.getAttribute("aria-expanded"),"false");
+    }finally{page.off("request",observeDetails);}
+    assert.deepEqual(detailsWrites,[],"Viewing standings does not send sporting commands");
     if(stage==="series")await page.getByRole("group",{name:"Match desk view"}).getByRole("button",{name:"Matches"}).click();
     assert.equal(await matches.getByLabel("Find a match").inputValue(),"test entrant");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
