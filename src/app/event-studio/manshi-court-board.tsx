@@ -42,7 +42,9 @@ export default function ManshiCourtBoard({board,day,onDay,beforePlay,initialPlan
   const firstReady=needsCourt.find(m=>m.ready);
   const dayActivity=courtActivity(dateMatches);
   const inPlay=dayActivity.playing.length;
-  const bookedLabel=dateMatches.length+(dateMatches.length===1?" booking on this day":" bookings on this day");
+  const bookedLabel=dayActivity.upcoming.length===dateMatches.length
+    ?dateMatches.length+(dateMatches.length===1?" match scheduled":" matches scheduled")
+    :dateMatches.length+(dateMatches.length===1?" booking on this day":" bookings on this day");
   const status=!canSchedule&&!dateMatches.length?"Set up court hours":!board.matches.length?"Lock the draw to schedule matches":
     live?(inPlay?inPlay+(inPlay===1?" match in play":" matches in play"):needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):dayActivity.review.length?dayActivity.review.length+(dayActivity.review.length===1?" score awaiting verification":" scores awaiting verification"):dayActivity.awaiting.length?dayActivity.awaiting.length+(dayActivity.awaiting.length===1?" match awaiting score":" matches awaiting scores"):dateMatches.length?bookedLabel:"No matches scheduled this day"):
     needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):
@@ -118,6 +120,7 @@ export default function ManshiCourtBoard({board,day,onDay,beforePlay,initialPlan
             return <div className="manshi-board-slot" data-time={time} key={key}>
             <time>{time}</time>
             {match?<div className="manshi-board-booking"><button className="manshi-board-match" data-match-state={match.state} data-court-status={courtMatchStatus(match)} data-state={match.state==="In play"?"playing":awaitingVerification(match)?"review":match.state==="Awaiting score"?"awaiting":match.state==="Finished"?"finished":"scheduled"} type="button" draggable={!!onDropMatch&&!live&&match.movable}
+              aria-label={directMove?["Move "+match.title,match.divisionName,match.stageLabel,match.poolMatchup,match.matchCode,courtMatchStatus(match),match.deskNote].filter(Boolean).join(" · "):undefined}
               onDragStart={e=>{if(!match.movable||!onDropMatch)return;e.dataTransfer.setData("text/plain",match.id);e.dataTransfer.effectAllowed="move";setDragging(match);}}
               onDragEnd={()=>setDragging(undefined)} onClick={()=>openBooking(match)}>
               <span className="wp-court-booking-meta"><span className="wp-court-status" data-court-status={courtMatchStatus(match)}>{courtMatchStatus(match)}</span><span className="wp-court-code">{match.matchCode}</span></span>
