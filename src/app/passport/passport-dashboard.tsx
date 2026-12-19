@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Passport, PassportProfile } from "@/lib/passport/profile";
-import {avatarChoicePath,type AvatarChoice,type PlayerAppearance} from "@/lib/passport/appearance-choice";
+import {playerAppearancePath,type AvatarChoice,type PlayerAppearance} from "@/lib/passport/appearance-choice";
 import PlayerAppearancePicker from "./player-appearance";
 import { regionLabel, residenceCountries } from "@/lib/passport/regions";
 
@@ -74,7 +74,7 @@ function Credential({ passport, titleId }: { passport: Passport; titleId: string
       </div>
       <div className="pp-credential-person">
         <div className="pp-credential-identity">
-          <Image className="pp-credential-avatar" src={avatarChoicePath(passport.appearance?.avatarChoice??null,passport.playerCode)} width={128} height={128} alt="" unoptimized/>
+          <Image className="pp-credential-avatar" src={playerAppearancePath(passport.appearance,passport.playerCode)} width={128} height={128} alt="" unoptimized/>
           <div><p className="pp-eyebrow">Global player passport</p>
           <h2 id={titleId}>{passport.name}</h2></div>
         </div>
@@ -133,18 +133,19 @@ export default function PassportDashboard() {
     setState({ kind: "signed-out" });
   }
 
-  async function update(area: "profile" | "privacy" | "appearance", changes: Partial<Draft> | { organiserDiscovery: boolean } | {avatarChoice:AvatarChoice}) {
+  async function update(area: "profile" | "privacy" | "appearance", changes: Partial<Draft> | { organiserDiscovery: boolean } | {avatarChoice:AvatarChoice} | Blob) {
     setBusy(area);
     setNotice(null);
     try {
-      const response = await fetch("/api/passport", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(changes),
+      const photo=changes instanceof Blob;
+      const response = await fetch(photo?"/api/passport/photo":"/api/passport", {
+        method: photo?"POST":"PATCH",
+        headers: { "Content-Type": photo?"image/jpeg":"application/json" },
+        body: photo?changes:JSON.stringify(changes),
       });
       if (response.status === 401) { signInRequired(); return; }
       if (!response.ok) {
-        const message = response.status === 400 ? (await response.json()).error : null;
+        const message = [400,409,413,415].includes(response.status) ? (await response.json()).error : null;
         throw new Error(message || "Your changes could not be saved. Please try again.");
       }
       const result = await response.json() as { profile?: PassportProfile; visibility?: Passport["visibility"];appearance?:PlayerAppearance };
@@ -221,7 +222,7 @@ export default function PassportDashboard() {
           <WorkspaceNext title="Your tournament entries" detail="Check your partner, payment and confirmation in one place."
             action={<Link className="pp-button pp-primary" href="/passport/entries">View my entries</Link>} />
           <nav className="pp-nav" aria-label="Passport sections">
-            <a href="#credential">Credential</a><a href="#profile">My profile</a><a href="#sporting-record">Sporting record</a>
+            <a href="#credential">Credential</a><a href="#profile">My profile</a>{passport.appearance&&<a href="#player-image">Player image</a>}<a href="#sporting-record">Sporting record</a>
           </nav>
           <div className="pp-grid">
             <div className="pp-stack">
@@ -235,7 +236,7 @@ export default function PassportDashboard() {
                 </div>
               </section>
 
-              {passport.appearance&&<><PlayerAppearancePicker appearance={passport.appearance} playerCode={passport.playerCode} busy={busy!==null} saving={busy==="appearance"} onSave={avatarChoice=>void update("appearance",{avatarChoice})}/>
+              {passport.appearance&&<><PlayerAppearancePicker key={passport.appearance.photoVersion??String(passport.appearance.avatarChoice)} appearance={passport.appearance} playerCode={passport.playerCode} busy={busy!==null} saving={busy==="appearance"} onSave={avatarChoice=>void update("appearance",{avatarChoice})} onPhoto={photo=>void update("appearance",photo)}/>
                 {fieldNotice("appearance")}</>}
 
               <section className="pp-panel" id="profile" aria-labelledby="pp-profile-title">

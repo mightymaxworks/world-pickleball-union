@@ -44,6 +44,18 @@ jobs:
           audit all --include=dev
           audit production --omit=dev
           git diff --exit-code -- package.json package-lock.json
+      - name: Enforce critical and high advisory release gate
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const all=JSON.parse(readFileSync('advisory-reports/all.json','utf8')).metadata.vulnerabilities;
+          const production=JSON.parse(readFileSync('advisory-reports/production.json','utf8')).metadata.vulnerabilities;
+          if(all.critical||all.high||production.critical||production.high){
+            throw new Error('Critical or high dependency advisories block this release; review the inventory artifact.');
+          }
+          console.log('No critical/high advisories in either inventory; lower-severity advisories remain tracked.');
+          NODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:

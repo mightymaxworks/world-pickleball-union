@@ -300,7 +300,7 @@ export async function verifyEventCourtHandoff({base,organiser,title,moves}){
   }finally{await browser.close();}
 }
 
-export async function verifyManshiCloseout({base,organiser,title,slug,division}){
+export async function verifyManshiCloseout({base,organiser,title,slug,division,scoreReview}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
     for(const width of [390,1440]){
@@ -343,6 +343,7 @@ export async function verifyManshiCloseout({base,organiser,title,slug,division})
         assert.ok((await publicPortraits.first().boundingBox()).width>=56);
         assert.equal(await publicPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
         assert.equal(await publicPodium.locator('img[src^="/player-photos/"]').count(),0,"Public fallback must not disclose a private photo.");
+        assert.equal(await publicPage.getByText(scoreReview.reason,{exact:true}).count(),0,"Review reason must remain private.");
       }finally{await publicPage.close();}
       await page.getByText("Recent corrections",{exact:true}).click();
       await page.getByText("Verified final score slip",{exact:false}).waitFor();
@@ -356,10 +357,37 @@ export async function verifyManshiCloseout({base,organiser,title,slug,division})
         assert.equal(await download.failure(),null);
         assert.ok(download.suggestedFilename().endsWith("."+extension));
       }
+      const reviewList=page.getByRole("region",{name:"Score review requests"});
+      const originalReview=reviewList.getByRole("listitem").filter({hasText:scoreReview.reason});
+      await originalReview.getByText("Receipt "+scoreReview.id.slice(0,8).toUpperCase(),{exact:false}).waitFor();
+      await originalReview.getByRole("button",{name:"Open match",exact:true}).click();
+      const desk=page.getByRole("dialog",{name:"Correct a score"});
+      await desk.getByRole("region",{name:"Recorded score review request"}).filter({hasText:scoreReview.reason}).waitFor();
+      const game=desk.getByRole("group",{name:"Game 1",exact:true});
+      await game.getByRole("spinbutton").nth(0).fill(String(scoreReview.proposed.a));
+      await game.getByRole("spinbutton").nth(1).fill(String(scoreReview.proposed.b));
+      await desk.getByLabel("Correction reason").fill("Phone QA review request");
+      const submitReview=desk.getByRole("button",{name:"Request official review"});
+      await submitReview.waitFor();
+      assert.equal(await desk.getByRole("button",{name:"Save correction"}).isEnabled(),false);
+      assert.ok((await submitReview.boundingBox()).height>=44);
+      if(width===390){
+        await page.setViewportSize({width:320,height:780});
+        assert.ok(await desk.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
+        await page.setViewportSize({width,height:900});
+        await submitReview.click();
+        const summary=page.getByRole("dialog",{name:"Match result"});
+        await summary.getByRole("region",{name:"Recorded score review request"}).filter({hasText:"Phone QA review request"}).waitFor();
+        await summary.getByRole("button",{name:"Close",exact:true}).click();
+        await reviewList.getByText("Phone QA review request",{exact:false}).waitFor();
+      }else{
+        await desk.getByRole("region",{name:"Recorded score review request"}).filter({hasText:"Phone QA review request"}).waitFor();
+        await desk.getByRole("button",{name:"Close",exact:true}).click();
+      }
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
       await page.close();
     }
-    console.log("Event closeout and the second receipt passed on phone and desktop, alongside the division downloads.");
+    console.log("Event closeout, score review request and the second receipt passed on phone and desktop, alongside the division downloads.");
   }finally{await browser.close();}
 }
 
