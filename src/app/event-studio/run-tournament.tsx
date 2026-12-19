@@ -183,7 +183,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
   const [scoreTab,setScoreTab]=useState<"matches"|"standings">("matches");
   const [matchFeedback,setMatchFeedback]=useState("");
   const [editing,setEditing]=useState<string|null>(initialMatch??null);
-  const [matchTask,setMatchTask]=useState<"score"|"court"|"official">("score");
+  const [matchTask,setMatchTask]=useState<"score"|"court"|"official"|"summary">("score");
   const [panelResults,setPanelResults]=useState(false);
   const [inlineResults,setInlineResults]=useState(false);
   function closeMatch(){setEditing(null);setMatchTask("score");onPanelClose?.();}
@@ -287,7 +287,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     const next=connected&&!panelOnly&&!completed&&!m.outcome&&!m.official&&!m.rally&&!m.officialReport&&!m.officialFlag&&m.court&&m.time?matches.filter(other=>other.id!==m.id&&other.stage===m.stage&&(other.courtId??other.court)===(m.courtId??m.court)&&(other.date??run.eventDate)===(m.date??run.eventDate)&&!!other.time&&other.time>m.time!&&!other.outcome&&!other.official&&!other.officialReport&&!other.rally&&!other.officialFlag&&!other.finishedAt&&canEnter(other)).sort((a,b)=>a.time!.localeCompare(b.time!))[0]:undefined;
     if(m.officialReport)return <OfficialScoreReview key={m.officialReport.id} match={m} busy={busy} send={command=>void send(command,()=>{if(command.action==="score")finishScore(m);else closeMatch();setScorePool(m.pool);})}/>;
     return <ScoreEditor key={JSON.stringify([m.id,matchBestOf(run.state,m),m.gameRules,m.outcome])} finalResult names={[pairs[m.a],pairs[m.b]]} gameRules={m.gameRules} format={matchBestOf(run.state,m)} allowException={!m.rally&&!m.acceptedOfficialReceipt} recordedException={!!m.scoreException} previous={m.outcome} matchCode={codeForMatch(m)} reviewCorrection={m.outcome?outcome=>reviewScoreCorrection(run.state,m.id,outcome):undefined} publicRevision={run.publishedRevision!==null} busy={busy} completedResult={completed} confirmCompletedResult={completed&&!run.state.completedResultsConfirmed} nextLabel={boardNext?.label??(next?pairs[next.a]+" vs "+pairs[next.b]+" · "+next.time:undefined)} onSave={(outcome,reason,confirmed,exception,advance)=>{setVerified(undefined);send({action:"score",match:m.id,outcome,reason,...(m.outcome?{confirmedCorrectionImpact:true}:{}),...(exception?{scoreException:exception.format,exceptionReason:exception.reason}:{}),...(completed?{completedResult:true,confirmCompletedResult:confirmed}:{})},async()=>{
-      if(m.outcome){setMatchFeedback("Correction saved · Standings and the draw have been updated. Published results are unchanged until verified again.");setScorePool(m.pool);return;}
+      if(m.outcome){setMatchFeedback("Correction saved · Standings and the draw have been updated."+(run.publishedRevision!==null?" Published results are unchanged until verified again.":""));setScorePool(m.pool);if(connected)setMatchTask("summary");else closeMatch();return;}
       if(advance&&boardNext){if(!await boardNext.advance())setMatchFeedback("Score saved. The next booking changed or could not be loaded. Close to check the court board.");return;}
       if(advance&&next){setEditing(next.id);setMatchTask("score");}else finishScore(m);setScorePool(m.pool);
       const roundDone=m.pool!==undefined&&poolMatches.filter(x=>x.pool===m.pool&&x.round===m.round&&x.id!==m.id).every(x=>x.outcome);
@@ -319,7 +319,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     move:!courtMatchLocked(run.state,currentMatch)?boardActions.move:undefined,
     delay:!courtMatchLocked(run.state,currentMatch)?boardActions.delay:undefined,
     estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined;
-  const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} busy={busy} onClose={closeMatch}>
+  const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="summary"?"Match result":matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} busy={busy} onClose={closeMatch}>
       {activeBoardActions?.previousScore&&<p className="es-message" role="status">Score saved · {activeBoardActions.previousScore}</p>}
       <div className="es-connected-surface">
         <p><strong><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"} position={currentMatch.a*2}/> vs <PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"} position={currentMatch.b*2}/></strong></p>
@@ -336,7 +336,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
       </div>
       <QuickMatchActions board={activeBoardActions} busy={busy} close={closeMatch}/>
       {matchFeedback&&<p role="status">{matchFeedback}</p>}
-      {matchTask==="court"&&!courtMatchLocked(run.state,currentMatch)?<MatchCourtEditor key={currentMatch.id+":"+run.revision} match={currentMatch} state={run.state} busy={busy} check={checkCourt}
+      {matchTask==="summary"?null:matchTask==="court"&&!courtMatchLocked(run.state,currentMatch)?<MatchCourtEditor key={currentMatch.id+":"+run.revision} match={currentMatch} state={run.state} busy={busy} check={checkCourt}
         savedCourts={run.venueCourts.filter(court=>run.venueWindows.some(window=>window.date===(currentMatch.date??run.eventDate)&&window.court===court.id))} editVenue={editVenue}
         apply={edit=>void send({action:"match-court",...edit,confirmed:true},()=>{setMatchTask("score");setMatchFeedback("Court schedule updated · "+edit.time+" on "+edit.court+".");})}/>:matchTask==="official"&&canManageOfficial(currentMatch)?
       <OfficialMatchControls key={currentMatch.id} match={currentMatch} busy={busy} expanded send={command=>void send(command)}/>:canEnter(currentMatch)?<>

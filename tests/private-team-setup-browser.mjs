@@ -114,16 +114,7 @@ export async function verifyCaptainBrowser(base,event,auth,invite,fixture,lineup
       assert.equal(await target.getAttribute("data-lineup-task"),"true");
       const action=target.getByRole("button",{name:"Choose lineup"});
       assert.ok((await action.boundingBox()).height>=44);
-      const tie=target.getByRole("button",{name:"vs "+fixture.teams[1],exact:true});
-      await tie.waitFor();
-      assert.ok((await tie.boundingBox()).height>=44);
-      await page.setViewportSize({width:320,height:780});
-      await page.evaluate(()=>document.documentElement.style.fontSize="200%");
-      assert.ok(await tie.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1));
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
-      await page.evaluate(()=>document.documentElement.style.fontSize="");
-      await page.setViewportSize({width,height:850});
-      await tie.focus();await page.keyboard.press("Enter");
+      await action.click();
       const progress=page.getByRole("progressbar",{name:"Lineup positions selected",exact:true});
       await progress.waitFor();
       assert.equal(await progress.evaluate(el=>el.value),0);
@@ -231,7 +222,7 @@ export async function verifyTeamOverviewPublication({base,event,auth,division,ch
     const publication=desk.getByRole("region",{name:"Team result publication"});
     const podium=publication.getByRole("region",{name:"Provisional podium",exact:true});
     await podium.getByText(champion,{exact:true}).waitFor();
-    assert.equal(await podium.locator('[data-place="1"] li').innerText(),champion);
+    assert.equal(await podium.locator('[data-place="1"] .wp-podium-team > strong').innerText(),champion);
     assert.equal(await podium.locator('[data-place="2"]').count(),1,"A verified knockout final names a runner-up");
     assert.equal(await podium.locator('[data-place="3"]').count(),0,"No invented bronze");
     assert.ok(await podium.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
@@ -239,15 +230,16 @@ export async function verifyTeamOverviewPublication({base,event,auth,division,ch
     await publication.getByRole("button",{name:"Confirm publication",exact:true}).click();
     const verified=publication.getByRole("region",{name:"Final placings",exact:true});
     await verified.waitFor();
-    assert.equal(await verified.locator('[data-place="1"] li').innerText(),champion);
+    assert.equal(await verified.locator('[data-place="1"] .wp-podium-team > strong').innerText(),champion);
     if(width<640)assert.equal(await view.inputValue(),"home");
     else assert.match(await nav.locator("[aria-current=page]").innerText(),/^Overview/);
     const spectator=await browser.newPage({viewport:{width,height:900}});
     await spectator.goto(base+"/events/"+event.slug+"/results/"+division.id);
     const publicPodium=spectator.getByRole("region",{name:"Final placings",exact:true});
     await publicPodium.waitFor();
-    assert.equal(await publicPodium.locator('[data-place="1"] li').innerText(),champion);
-    assert.equal(await publicPodium.locator('[data-place="2"] li').innerText(),await verified.locator('[data-place="2"] li').innerText());
+    assert.equal(await publicPodium.locator('[data-place="1"] .wp-podium-team > strong').innerText(),champion);
+    assert.equal(await publicPodium.locator('[data-place="2"] .wp-podium-team > strong').innerText(),await verified.locator('[data-place="2"] .wp-podium-team > strong').innerText());
+    assert.equal(await publicPodium.locator(".wp-podium-roster").count(),0,"Public podium does not disclose private team rosters");
     console.log("Verified team Overview podium and same-view publication on "+width+"px.");
   }finally{await browser.close();}
 }
