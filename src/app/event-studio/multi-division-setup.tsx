@@ -22,6 +22,7 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
   const [notice,setNotice]=useState("");
   const [defaults,setDefaults]=useState<MatchFormats>();
   const heading=useRef<HTMLHeadingElement>(null);
+  const divisionPanels=useRef(new Map<string,HTMLDetailsElement>());
   const divisions=draft.divisions;
   const issues=[
     ...publishIssues(draft),
@@ -30,9 +31,16 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
       .map(d=>d.name+" needs a capacity from 4 to 16 teams for the starting pools format."),
   ];
   const defaultFormats=managed?managedFormats:standardFormats;
-  function go(next:number){
+  function go(next:number,divisionId?:string){
     setStep(next);setNotice("");
-    requestAnimationFrame(()=>heading.current?.focus());
+    requestAnimationFrame(()=>{
+      const panel=divisionId?divisionPanels.current.get(divisionId):undefined;
+      if(panel){
+        panel.open=true;
+        panel.querySelector("summary")?.focus({preventScroll:true});
+        panel.scrollIntoView({block:"start"});
+      }else heading.current?.focus();
+    });
   }
   function update(id:string,patch:Partial<Division>){
     onChange("divisions",divisions.map(d=>d.id===id?{...d,...patch}:d));
@@ -82,7 +90,7 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
         <MatchFormatSettings current={defaults} stages={["pool","knockout"]} label="Apply to singles and doubles" onSave={applyRules}/>
       </details>}
       {notice&&<p role="status">{notice}</p>}
-      <div className="es-fields">{divisions.map(d=><details className="es-multi-panel" key={d.id}>
+      <div className="es-fields">{divisions.map(d=><details className="es-multi-panel" key={d.id} ref={el=>{if(el)divisionPanels.current.set(d.id,el);else divisionPanels.current.delete(d.id);}}>
         <summary>{d.name || divisionKinds[d.kind].label}<small>{drawFormats[d.format]} · {d.capacity??"?"} {divisionKinds[d.kind].units}</small></summary>
         <div className="es-fields">
           <label>Division name<input maxLength={MAX_DIVISION_NAME} value={d.name} onChange={e=>update(d.id,{name:e.target.value})}/></label>
@@ -107,14 +115,18 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
       </div>
     </div>}
     {step===3&&<div className="es-fields">
-      <p><strong>{draft.title}</strong> · {displayDate(draft.date)} · {draft.venue}</p>
-      {issues.length>0&&<div className="es-connected-help"><p><strong>Fix these division settings before creating the draft.</strong></p>
+      <div className="es-multi-review-row"><p><strong>{draft.title}</strong> · {displayDate(draft.date)} · {draft.venue}</p><button type="button" className="es-secondary" disabled={busy} onClick={()=>go(0)}>Edit event details</button></div>
+      {issues.length>0&&<div className="es-connected-help"><p><strong>Resolve these items before creating the draft.</strong></p>
         <ul>{issues.map((issue,i)=><li key={i}>{issue}</li>)}</ul></div>}
-      {divisions.map(d=><details className="es-multi-panel" key={d.id}>
-        <summary>{d.name}<small>{drawFormats[d.format]} · {d.capacity??"?"} {divisionKinds[d.kind].units}</small></summary>
-        <p>{describeEntry(d,displayDate)}</p>
-        {d.kind!=="team"&&<DivisionRuleSummary division={d}/>}
-      </details>)}
+      <div className="es-multi-review-row"><h3>Divisions ({divisions.length})</h3><button type="button" className="es-secondary" disabled={busy} onClick={()=>go(1)}>Edit selected divisions</button></div>
+      {divisions.map(d=><div className="es-multi-review-row" key={d.id}>
+        <details className="es-multi-panel">
+          <summary>{d.name||divisionKinds[d.kind].label}<small>{drawFormats[d.format]} · {d.capacity??"?"} {divisionKinds[d.kind].units}</small></summary>
+          <p>{describeEntry(d,displayDate)}</p>
+          {d.kind!=="team"&&<DivisionRuleSummary division={d}/>}
+        </details>
+        <button type="button" className="es-secondary" aria-label={"Edit rules for "+(d.name||divisionKinds[d.kind].label)} disabled={busy} onClick={()=>go(2,d.id)}>Edit rules</button>
+      </div>)}
       <p>The draft is private with registration closed. Next, confirm days and courts, rehearse the schedule and review the page before publishing.</p>
       {error&&<p className="es-error" role="alert">{error}</p>}
       <div className="es-reg-actions">
@@ -124,3 +136,4 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
     </div>}
   </section>;
 }
+

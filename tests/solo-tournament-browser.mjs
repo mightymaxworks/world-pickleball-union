@@ -228,6 +228,42 @@ try{
  await page.getByLabel("Venue",{exact:true}).fill("Fictional Venue QA");
  await page.getByRole("button",{name:/^Fictional Venue QA.*Singapore/}).click();
  await page.getByText("Registered venue selected · 3 courts",{exact:true}).waitFor();
+ // Exercise the actual multi-division review and recovery with no event writes.
+ const wizardWrites=[];
+ const watchWizard=req=>{if(!["GET","HEAD","OPTIONS"].includes(req.method())&&new URL(req.url()).pathname.startsWith("/api/"))wizardWrites.push(req.url());};
+ page.on("request",watchWizard);
+ await page.getByLabel("Tournament name",{exact:true}).fill("Multi-division review QA");
+ await page.getByLabel("First day",{exact:true}).fill("2027-02-06");
+ await button("Choose divisions").click();
+ const categories=page.getByRole("group",{name:"Categories",exact:true});
+ await categories.getByRole("checkbox",{name:"Open Singles",exact:true}).check();
+ await categories.getByRole("checkbox",{name:"Open Doubles",exact:true}).check();
+ await button("Add 2 divisions to draft").click();
+ await button("Set division rules").click();
+ const singlesPanel=page.locator("details.es-multi-panel").filter({has:page.locator("summary").filter({hasText:/^Open singles/})});
+ await singlesPanel.locator(":scope > summary").click();
+ await singlesPanel.getByLabel("Capacity (players)",{exact:true}).fill("1");
+ await button("Review tournament").click();
+ await page.getByText(/Open singles needs a capacity/).waitFor();
+ assert.equal(await button("Create draft and plan courts").isEnabled(),false);
+ const editRules=page.getByRole("button",{name:"Edit rules for Open singles",exact:true});
+ for(const w of [320,390,768,1280]){
+   await page.setViewportSize({width:w,height:950});
+   assert.ok(await editRules.evaluate(el=>{const r=el.getBoundingClientRect();return r.height>=48&&r.width>=48&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1;}),"Review action geometry at "+w);
+ }
+ await page.setViewportSize({width,height:950});
+ await editRules.click();
+ await page.waitForFunction(()=>document.activeElement?.tagName==="SUMMARY"&&document.activeElement.textContent.startsWith("Open singles"));
+ assert.equal(await singlesPanel.evaluate(el=>el.open),true);
+ await singlesPanel.getByLabel("Capacity (players)",{exact:true}).fill("16");
+ await button("Review tournament").click();
+ assert.equal(await button("Create draft and plan courts").isEnabled(),true);
+ await button("Edit event details").click();
+ assert.equal(await page.getByLabel("Tournament name",{exact:true}).inputValue(),"Multi-division review QA");
+ await button("Choose divisions").click();
+ await page.getByRole("heading",{name:"Selected divisions (2)",exact:true}).waitFor();
+ assert.deepEqual(wizardWrites,[],"Review and direct correction are draft-only, without API writes.");
+ page.off("request",watchWizard);
  // Do not create another event. Return to the original isolated fixture.
  const acceptLeave=dialog=>dialog.accept();page.on("dialog",acceptLeave);
  try{await button("Back to your events").click();await eventHome.getByRole("button",{name:/^Multi-division tournament/}).waitFor();}finally{page.off("dialog",acceptLeave);}
@@ -647,5 +683,6 @@ try{
  console.log("Solo roles, private previews, confirmed live court changes, tournament UI, corrections and Passport discovery passed at",width);
 }catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(-5500)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}
+
 
 

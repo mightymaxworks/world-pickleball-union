@@ -722,3 +722,12 @@
 [data-waypoint-experience="2.1"] .es-connected .es-ladder-match :is(.es-ladder-open-match,button.es-ladder-source,footer button) {
   min-height:48px; min-width:48px; max-width:100%; white-space:normal; overflow-wrap:anywhere;
 }
+
+/* V5A: editable review, with one clear route back to the exact division. */
+[data-waypoint-experience="2.1"] .es-multi-wizard .es-multi-review-row{display:flex;align-items:flex-start;flex-wrap:wrap;gap:.5rem;min-width:0}
+[data-waypoint-experience="2.1"] .es-multi-wizard .es-multi-review-row>:is(p,h3,details){flex:1 1 15rem;min-width:0;margin:0;overflow-wrap:anywhere}
+[data-waypoint-experience="2.1"] .es-multi-wizard .es-multi-review-row>button{min-height:48px;min-width:48px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+[data-waypoint-experience="2.1"] .es-multi-wizard .es-multi-panel{scroll-margin-block:1rem}
+[data-waypoint-experience="2.1"] .es-multi-wizard :is(.es-multi-panel summary,.es-multi-list button,.es-fields>.es-primary,.es-reg-actions>button){min-height:48px;min-width:48px}
+@media(max-width:480px){[data-waypoint-experience="2.1"] .es-multi-wizard .es-multi-review-row>button{width:100%}}
+
