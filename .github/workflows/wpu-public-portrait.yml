@@ -1,0 +1,62 @@
+name: Verified public portrait privacy and browser acceptance
+on:
+  pull_request:
+    paths:
+      - 'src/lib/passport/**'
+      - 'src/app/passport/**'
+      - 'src/app/api/passport/**'
+      - 'src/app/api/public/player-portrait/**'
+      - 'src/app/events/**'
+      - 'src/app/event-studio/**'
+      - 'src/lib/tournaments/**'
+      - 'database/wpu-public-portrait-v1.sql'
+      - 'tests/public-portrait*.mjs'
+      - 'tests/solo-tournament-browser.mjs'
+      - 'scripts/wpu-solo-tournament.mjs'
+      - '.github/workflows/wpu-public-portrait.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: public-portrait-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [390, 1440]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/public-portrait.test.mjs tests/public-portrait-d1.test.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify opt-in, public publication and revoke in isolated Solo
+        env:
+          WPU_QA_PUBLIC_PORTRAIT: '1'
+          WPU_QA_PODIUM_EVIDENCE: test-artifacts/public-portrait
+        run: |
+          set -euo pipefail
+          node scripts/wpu-solo-tournament.mjs >/tmp/public-portrait-solo.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/public-portrait-solo.log' EXIT
+          for i in $(seq 1 45); do
+            if curl -fsS http://localhost:3100/_solo >/dev/null; then break; fi
+            kill -0 "$pid"
+            sleep 1
+          done
+          node tests/solo-tournament-browser.mjs ${{ matrix.width }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-portrait-${{ matrix.width }}
+          path: test-artifacts/public-portrait
+          if-no-files-found: warn
+          retention-days: 14

@@ -3,6 +3,8 @@ import {mkdir,readFile} from "node:fs/promises";
 import { chromium } from "playwright";
 const width=Number(process.argv[2]??390), port=Number(process.env.WPU_SOLO_PORT??3100);
 const evidence=process.env.WPU_QA_PODIUM_EVIDENCE;
+const publicPortraitQA=process.env.WPU_QA_PUBLIC_PORTRAIT==="1";
+let portraitPage,portraitURL,privatePortraitURL;
 if(evidence)await mkdir(evidence,{recursive:true});
 const capture=async(region,label)=>{if(evidence)await region.screenshot({path:evidence+"/"+width+"-"+label+".png",animations:"disabled"});};
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535);
@@ -153,6 +155,27 @@ try{
  await page.getByText("Your pair has a spot.",{exact:true}).waitFor();
  await page.goto(solo);
  const result=await page.getByRole("link",{name:"Open the local results page"}).getAttribute("href");
+ if(publicPortraitQA){
+   portraitPage=await browser.newPage({viewport:{width,height:950}});
+   await role("Captain","Taylor Captain",portraitPage);
+   const picker=portraitPage.getByRole("region",{name:"My player image"});
+   await picker.getByLabel("Upload your own photo",{exact:true}).setInputFiles({name:"synthetic.jpg",mimeType:"image/jpeg",buffer:photo});
+   await picker.getByText("Preview · save to update your Passport",{exact:true}).waitFor();
+   await picker.getByRole("button",{name:"Save player image",exact:true}).click();
+   await portraitPage.getByText("Your player image has been saved.",{exact:true}).waitFor();
+   privatePortraitURL=await portraitPage.locator("#credential .pp-credential-avatar").getAttribute("src");
+   assert.match(privatePortraitURL,/^\/api\/passport\/photo\?v=/);
+   const consent=portraitPage.getByRole("region",{name:"Public result photo"});
+   const allow=consent.getByRole("button",{name:"Allow current photo on public results",exact:true});
+   await allow.waitFor();
+   assert.ok(await allow.evaluate(el=>{const r=el.getBoundingClientRect();return r.height>=48&&r.width>=48&&r.right<=innerWidth+1;}));
+   assert.equal(await consent.getByText("Private",{exact:true}).count(),1);
+   assert.equal((await portraitPage.request.post(base+"/api/passport/public-portrait",{headers:{origin:"https://untrusted.example"},data:{share:false}})).status(),403);
+   await allow.click();
+   await consent.getByText("Sharing enabled",{exact:true}).waitFor();
+   await portraitPage.reload();
+   await consent.getByRole("button",{name:"Stop sharing photo",exact:true}).waitFor();
+ }
  await button("End the test entry window").click();
  await role("Organiser","Test Organiser");
  await page.goto(base+"/event-studio");
@@ -596,11 +619,41 @@ try{
  // Signed-out spectator sees exactly the verified edition, not the working draft.
  const publicPage=await browser.newPage({viewport:{width,height:950}});
  const publicPodium=publicPage.getByRole("region",{name:"Final placings",exact:true});
+ const portraitResponses=[];
+ if(publicPortraitQA)publicPage.on("response",r=>{if(new URL(r.url()).pathname.startsWith("/api/public/player-portrait/"))portraitResponses.push(r.status());});
  await publicPage.goto(base+result);
  await publicPodium.waitFor();
  assert.deepEqual(await championNames(publicPodium),provisionalChampion);
  assert.ok(await publicPodium.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
  assert.equal(await publicPage.getByRole("region",{name:"Provisional podium",exact:true}).count(),0);
+ if(publicPortraitQA){
+   const proof=await page.request.get(base+"/_solo/public-portrait-evidence");
+   assert.equal(proof.status(),200,await proof.text());
+   assert.deepEqual(await proof.json(),{consent:{available:true,eligible:true,enabled:true},verifiedSlots:1,projected:1,bytes:true,imageStatus:200,imageType:"image/jpeg"},"Exact synthetic public portrait projection and actual public HTTP delivery");
+   const initial=await publicPage.request.get(base+result);
+   const html=await initial.text();
+   const renderedPath=html.match(/src="(\/api\/public\/player-portrait\/[0-9a-f-]{36})"/)?.[1];
+   assert.ok(renderedPath,"Initial HTML must actually render the authorized photo");
+   const privateBytes=await (await portraitPage.request.get(base+privatePortraitURL)).body();
+   const publicBytes=await (await publicPage.request.get(base+renderedPath)).body();
+   assert.ok(publicBytes.equals(privateBytes),"Public image must be the exact sanitized private JPEG bytes");
+   const decoded=await publicPage.evaluate(async path=>{
+      const img=new Image();img.src=path;
+      try{await img.decode();return {width:img.naturalWidth,height:img.naturalHeight};}catch(e){return {error:e.name};}
+   },renderedPath);
+   assert.ok(decoded.width>0&&decoded.width===decoded.height,"Browser must decode the actual public JPEG: "+JSON.stringify(decoded));
+   const portrait=publicPage.locator('.es-run-matches .es-player-label-part').filter({has:publicPage.getByText("Taylor Captain",{exact:true})}).locator('img[src^="/api/public/player-portrait/"]').first();
+   try{await portrait.waitFor();}catch(e){console.error("Public portrait evidence",{portraitResponses,allProjected:await publicPage.locator('img[src^=\"/api/public/player-portrait/\"]').count(),matchLabels:await publicPage.locator('.es-run-matches .es-player-label-part').allTextContents()});throw e;}
+   await portrait.scrollIntoViewIfNeeded();
+   await portrait.evaluate(img=>img.decode());
+   portraitURL=await portrait.getAttribute("src");
+   assert.match(portraitURL,/^\/api\/public\/player-portrait\/[0-9a-f-]{36}$/);
+   const imageResponse=await publicPage.request.get(base+portraitURL);
+   assert.equal(imageResponse.status(),200);
+   assert.equal(imageResponse.headers()["content-type"],"image/jpeg");
+   assert.match(imageResponse.headers()["cache-control"],/no-store/);
+   assert.equal(await publicPage.locator('.es-player-label-part').filter({has:publicPage.getByText("Jordan Partner",{exact:true})}).locator('img[src^="/api/public/player-portrait/"]').count(),0);
+ }
  await capture(publicPodium,"public-verified");
  const publicShare=publicPage.getByRole("region",{name:"Share verified results",exact:true});
  const shareWrites=[];publicPage.on("request",req=>{if(req.method()!=="GET"&&req.url().includes("/api/"))shareWrites.push(req.url());});
@@ -664,6 +717,15 @@ try{
  await publicPodium.waitFor();
  assert.deepEqual(await championNames(publicPodium),correctedChampion,"Spectator sees corrected champion only after publication");
  await capture(publicPodium,"public-corrected");
+ if(publicPortraitQA){
+   await portraitPage.getByRole("button",{name:"Stop sharing photo",exact:true}).click();
+   await portraitPage.getByText("Your photo is private again.",{exact:true}).waitFor();
+   assert.equal((await publicPage.request.get(base+portraitURL)).status(),404);
+   await publicPage.reload();
+   await publicPodium.waitFor();
+   assert.equal(await publicPage.locator('img[src^="/api/public/player-portrait/"]').count(),0);
+   await portraitPage.close();
+ }
  await publicPage.close();
  await role("Partner","Jordan Partner");
  const history=page.getByRole("region",{name:"Sporting record"});
@@ -683,6 +745,7 @@ try{
  console.log("Solo roles, private previews, confirmed live court changes, tournament UI, corrections and Passport discovery passed at",width);
 }catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(-5500)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}
+
 
 
 
