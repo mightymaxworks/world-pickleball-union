@@ -731,3 +731,9 @@
 [data-waypoint-experience="2.1"] .es-multi-wizard :is(.es-multi-panel summary,.es-multi-list button,.es-fields>.es-primary,.es-reg-actions>button){min-height:48px;min-width:48px}
 @media(max-width:480px){[data-waypoint-experience="2.1"] .es-multi-wizard .es-multi-review-row>button{width:100%}}
 
+
+/* Role desks: a single match card action and accessible destination focus. */
+[data-waypoint-experience="2.1"].es-role-desk :is(.es-primary,.es-secondary,.es-back,.es-role-match-title){min-height:48px;min-width:48px}
+[data-waypoint-experience="2.1"].es-role-desk .es-role-card-action{flex:1 0 100%;font-weight:650;line-height:1.4;text-decoration:underline;text-underline-offset:.15em}
+[data-waypoint-experience="2.1"].es-role-desk :is(section,h1,h2)[tabindex="-1"]:focus{outline:2px solid var(--wp-focus);outline-offset:3px;scroll-margin-block:1rem}
+

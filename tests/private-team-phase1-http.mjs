@@ -76,6 +76,7 @@ export async function verifyTeamPhase1(sandbox,id){
   }else await cmd("set-lineup-deadline",{fixture,deadline});
   const saved=run.fixtures[0].deadline;
   assert.ok(Date.parse(saved)>initial.getTime());
+  if(browser)await browser.verifyDeadlineDisplay(base,id,a,saved);
   const reserve=members(home).find(p=>p.name==="Test Reserve Man").id;
   const ineligible=members(home).find(p=>p.name==="Test Reserve Woman").id;
   await cmd("submit-lineup",{fixture,lineup:{...lineups.a,m1:[reserve]}},a,422);

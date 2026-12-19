@@ -1,6 +1,7 @@
 "use client";
 
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
+import {lineupDeadlineText} from "@/lib/team-events/lineup-deadline-display";
 import {lineupCandidates,lineupIssues,newFixture,seats,slotName,type Lineup,type Team} from "@/lib/team-events/fixture";
 import type {privateView} from "@/lib/team-events/private-run";
 import MatchDayTimes from "../match-day-times";
@@ -22,6 +23,9 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
   const [editing,setEditing]=useState<string>();
   const [reload,setReload]=useState(0);
   const [now,setNow]=useState(()=>Date.now());
+  const tiesHeading=useRef<HTMLHeadingElement>(null);
+  const venueZone=data?.run.matchDay?.timezone;
+  const backToTies=()=>{setEditing(undefined);requestAnimationFrame(()=>tiesHeading.current?.focus());};
   useEffect(()=>{
     const timer=window.setInterval(()=>setNow(Date.now()),1000);
     return ()=>window.clearInterval(timer);
@@ -68,7 +72,7 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
         try{sessionStorage.removeItem(key);}catch{/* The invite still needs a valid server-side code. */}
         setInvite(undefined);
         setMessage("You joined "+String(body.team)+".");
-      }else if(action==="submit-lineup"){setMessage("Lineup submitted.");setEditing(undefined);}
+      }else if(action==="submit-lineup"){setMessage("Lineup submitted.");backToTies();}
       else setMessage("Substitution requested. The current lineup stays until the organiser approves.");
     }catch{setError("Couldn’t confirm the change. Refresh your team before trying again.");}
     finally{setPending(false);}
@@ -87,7 +91,7 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
   const lineupTasks=active.filter(needsLineup).length;
   const roster=data?.run.teams.find(t=>t.name===viewer?.team)?.members??[];
   return <section className="es-gate es-fields" aria-labelledby="team-desk-heading">
-    <h1 id="team-desk-heading">{viewer?.team??(invite?"Join "+invite.team:"My team")}</h1>
+    <h1 id="team-desk-heading" ref={tiesHeading} tabIndex={-1}>{viewer?.team??(invite?"Join "+invite.team:"My team")}</h1>
     {loading?<p role="status">Opening your team…</p>:!signedIn?<>
       <p>Sign in with your WPU Passport to join your team or submit a lineup.</p>
       <a className="es-primary" href={"/join?mode=login&from=team-desk&"+new URLSearchParams({event})}>Sign in</a>
@@ -103,7 +107,7 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
         {viewer.captain&&lineupTasks>0&&!open&&<p className="es-role-task-count"><strong>{lineupTasks} {lineupTasks===1?"lineup to submit":"lineups to submit"}</strong> · Choose the earliest deadline first.</p>}
         {!active.length&&<p>{data.run.phase==="registration"?"Your next tie will appear after the organiser locks the draw.":"No upcoming ties for your team in this stage."}</p>}
         {open&&viewer.captain&&!open.lineupsLocked&&!closed(open)?<LineupEditor key={open.id+":"+data.revision} tie={open} roster={roster} team={viewer.team}
-          rules={data.run.rules} busy={pending} close={()=>setEditing(undefined)}
+          rules={data.run.rules} venueZone={venueZone} busy={pending} close={backToTies}
           save={lineup=>void send("submit-lineup",{fixture:open.id,lineup})}/>:active.length>0&&<ul className="es-team-list">
           {active.map(f=>{
             const side=f.teams[0]===viewer.team?"a":"b";
@@ -114,7 +118,7 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
               <>vs <PlayerLabel name={opponent}/></>}</h2>
               <p>{f.lineupsLocked?"Lineups locked":f.lineups?.[side]?"Lineup submitted":"Lineup needed"}</p>
               {!f.lineupsLocked&&f.lineups?.[side]&&<p>Waiting for the organiser to lock both lineups. Your picks stay hidden from the other team until then.</p>}
-              {f.deadline&&<p>{!f.lineupsLocked&&closed(f)?"Submissions closed":"Lineup deadline"} · {new Date(f.deadline).toLocaleString()}</p>}
+              {f.deadline&&<p>{!f.lineupsLocked&&closed(f)?"Submissions closed":"Lineup deadline"} · <time dateTime={f.deadline}>{lineupDeadlineText(f.deadline,venueZone)}</time></p>}
               {canChoose&&<button className="es-primary" disabled={pending} onClick={()=>setEditing(f.id)}>{f.lineups?.[side]?"Edit lineup":"Choose lineup"}</button>}
               {f.lineupsLocked&&<ReserveRequests tie={f} roster={roster} team={viewer.team} captain={viewer.captain}
                 rules={data.run.rules} busy={pending} send={body=>void send("request-substitution",{fixture:f.id,...body})}/>}
@@ -131,13 +135,15 @@ export default function TeamDesk({event,signedIn}:{event:string;signedIn:boolean
   </section>;
 }
 
-function LineupEditor({tie,roster,team,rules,busy,close,save}:{
+function LineupEditor({tie,roster,team,rules,venueZone,busy,close,save}:{
   tie:Fixture;roster:NonNullable<State["run"]["teams"][number]["members"]>;team:string;
-  rules:State["run"]["rules"];busy:boolean;close:()=>void;save:(lineup:Lineup)=>void;
+  rules:State["run"]["rules"];venueZone?:string;busy:boolean;close:()=>void;save:(lineup:Lineup)=>void;
 }){
   const side:Team=tie.teams[0]===team?"a":"b";
   const [lineup,setLineup]=useState<Lineup>(()=>tie.lineups?.[side]??{});
   const [tried,setTried]=useState(false);
+  const heading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{heading.current?.focus();},[]);
   const own={name:team,players:roster.filter(p=>!p.reserve)},opponent={name:tie.teams[side==="a"?1:0],players:[]};
   const state=newFixture({...rules,minRoster:1},side==="a"?{a:own,b:opponent}:{a:opponent,b:own});
   const positions=tie.slots.reduce((sum,slot)=>sum+seats(slot),0);
@@ -145,9 +151,9 @@ function LineupEditor({tie,roster,team,rules,busy,close,save}:{
   const complete=chosen===positions;
   const issues=lineupIssues(state,side,lineup);
   return <form className="es-fields" noValidate onSubmit={e=>{e.preventDefault();setTried(true);if(!issues.length)save(lineup);}}>
-    <h2>Choose your lineup</h2>
+    <h2 tabIndex={-1} ref={heading}>Choose your lineup</h2>
     <div className="es-lineup-progress"><p aria-live="polite">{chosen} of {positions} positions selected</p><progress aria-label="Lineup positions selected" value={chosen} max={Math.max(1,positions)}/></div>
-    {tie.deadline&&<p>Lineup deadline · {new Date(tie.deadline).toLocaleString()}</p>}
+    {tie.deadline&&<p>Lineup deadline · <time dateTime={tie.deadline}>{lineupDeadlineText(tie.deadline,venueZone)}</time></p>}
     <p>Only eligible starters are shown. The other team won’t see your lineup until the organiser locks both.</p>
     {tie.slots.map((slot,index)=><fieldset className="es-fields" key={slot.id}>
       <legend>{index+1}. {slotName(slot)}</legend>
@@ -210,4 +216,5 @@ function ReserveRequests({tie,roster,team,captain,rules,busy,send}:{
     </details>}
   </div>;
 }
+
 

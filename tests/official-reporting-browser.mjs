@@ -12,7 +12,11 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     const card=page.getByRole("button",{name:/^Manage /});
     await card.waitFor();
     assert.ok(await card.locator(".es-player-avatar").count()>0,"Assigned match card includes player identities");
-    assert.ok((await card.boundingBox()).height>=44);
+    assert.ok((await card.boundingBox()).height>=48);
+    const assigned=page.getByRole("region",{name:"Assigned matches",exact:true});
+    const cardRow=assigned.getByRole("listitem").filter({has:card});
+    assert.equal(await cardRow.getByRole("button").count(),1,"One direct action per assigned match.");
+    await cardRow.getByText(/Venue time · .* · /).waitFor();
     await page.setViewportSize({width:320,height:780});
     await page.evaluate(()=>document.documentElement.style.fontSize="200%");
     assert.ok(await card.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1));
@@ -20,6 +24,7 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     await page.evaluate(()=>document.documentElement.style.fontSize="");
     await page.setViewportSize({width:390,height:800});
     await card.focus();await page.keyboard.press("Enter");
+    await page.waitForFunction(()=>document.activeElement?.matches("h2.es-role-match-names"));
     await page.getByRole("button",{name:"Start match",exact:true}).click();
     await page.getByText("Match started. The desk can see that the court is occupied.").waitFor();
     const alternate=page.getByText("Enter a finished score or free the court",{exact:true});
@@ -28,10 +33,11 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     await page.getByText("Court free · Score needed",{exact:true}).waitFor();
     // Returning to the landing page must not hide an incomplete score.
     await page.getByRole("button",{name:"All assigned matches",exact:true}).click();
+    await page.waitForFunction(()=>document.activeElement?.getAttribute("aria-label")==="Assigned matches");
     const nextAction=page.getByRole("region",{name:"Next referee action",exact:true});
     await nextAction.getByRole("heading",{name:"Score needed",exact:true}).waitFor();
     const report=nextAction.getByRole("button",{name:"Report this score",exact:true});
-    assert.ok((await report.boundingBox()).height>=44);
+    assert.ok((await report.boundingBox()).height>=48);
     await page.setViewportSize({width:1440,height:900});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
     await page.setViewportSize({width:390,height:800});
@@ -76,4 +82,5 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     return firstReceipt;
   }finally{await browser.close();}
 }
+
 
