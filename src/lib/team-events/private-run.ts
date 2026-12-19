@@ -161,15 +161,24 @@ function scheduleFixture(t:Tournament,f:TournamentFixture,preferred?:number):Fix
     const lastDay=preferred===undefined?30:Math.floor(preferred/1440);
     for(let d=Math.floor(earliest/1440);d<=lastDay;d++){
       const opening=Math.max(540,earliest-d*1440);
-      for(let start=opening;start+duration<=1200;start+=5){
-        for(let rotation=0;rotation<f.state.rules.courtCount;rotation++){
-          const courts=Object.fromEntries(Object.entries(allocation.courts).map(([id,s])=>[id,{
-            ...s,day:d,start:start+s.start-540,court:(s.court-1+rotation)%f.state.rules.courtCount+1,
-          }]));
-          try{return checkBookings(t,f,{...f.state,courts});}
-          catch(err){if(!(err instanceof RunError)||err.status!==409)throw err;}
+      // Reserve each line independently. A whole-tie court rotation can leave
+      // usable gaps on other courts, especially across many pool rounds.
+      const courts:FixtureState["courts"]={};
+      for(const [id,s] of Object.entries(allocation.courts)){
+        let placed=false;
+        for(let start=opening;start+s.minutes<=1200&&!placed;start+=5){
+          for(let court=1;court<=f.state.rules.courtCount;court++){
+            const candidate={...courts,[id]:{...s,day:d,start,court}};
+            try{
+              checkBookings(t,f,{...f.state,courts:candidate});
+              Object.assign(courts,candidate);
+              placed=true;break;
+            }catch(err){if(!(err instanceof RunError)||err.status!==409)throw err;}
+          }
         }
+        if(!placed)break;
       }
+      if(Object.keys(courts).length===Object.keys(allocation.courts).length)return {...f.state,courts};
     }
     throw new RunError(422,"No conflict-free court window fits these lineups. Choose another day, start time or more courts.");
   }

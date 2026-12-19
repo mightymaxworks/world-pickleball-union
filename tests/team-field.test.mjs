@@ -332,3 +332,33 @@ test("32-team court allocation packs multiple disjoint ties into the chosen day"
     if(a.players.some(p=>b.players.includes(p)))assert.ok(a.start>=b.start+b.minutes+largeRules.rest||b.start>=a.start+a.minutes+largeRules.rest);
   }
 });
+
+test("32-team four-pool field schedules all 336 match lines in two configured days",()=>{
+  const names=namesFor(32),largeRules={...rules,maxRoster:3,courtCount:8};
+  const field=practiceSeedOrder(names,largeRules),org={organiser:true,person:"org"};
+  let run={...createPrivateRun("2027-02-01",largeRules,"pools-knockout",names),tournament:newSeededTournament(field,largeRules,"pools-knockout")};
+  for(const row of run.registration){
+    row.members=field.find(team=>team.name===row.name).players.map(player=>({...player,person:String(player.id)}));
+    row.captain=row.members[0].person;row.checkedIn=true;
+  }
+  const act=(action,fields,actor=org)=>{run=runCommand(run,actor,{action,...fields});};
+  const round=f=>Number(f.label.match(/Round (\d+)/)[1]);
+  for(const f of [...run.tournament.fixtures].sort((a,b)=>round(a)-round(b))){
+    for(const side of ["a","b"]){
+      const team=run.registration.find(row=>row.name===f.state.sides[side].name);
+      act("submit-lineup",{fixture:f.id,lineup:suggestLineup(f.state,side)},{organiser:false,person:team.captain});
+    }
+    act("lock-lineups",{fixture:f.id});
+    act("schedule",{fixture:f.id,day:round(f)<=4?0:1,start:540});
+  }
+  const slots=run.tournament.fixtures.flatMap(f=>Object.entries(f.state.courts).map(([id,slot])=>({...slot,fixture:f.id,players:["a","b"].flatMap(side=>f.state.submitted[side][id])})));
+  assert.equal(slots.length,336);
+  assert.equal(slots.filter(s=>s.day===0).length,192);
+  assert.equal(slots.filter(s=>s.day===1).length,144);
+  assert.ok(slots.every(s=>s.start>=540&&s.start+s.minutes<=1200));
+  for(const a of slots)for(const b of slots)if(a!==b){
+    const start=a.day*1440+a.start,other=b.day*1440+b.start;
+    if(a.court===b.court)assert.ok(start>=other+b.minutes||other>=start+a.minutes);
+    if(a.players.some(p=>b.players.includes(p)))assert.ok(start>=other+b.minutes+largeRules.rest||other>=start+a.minutes+largeRules.rest);
+  }
+});
