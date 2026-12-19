@@ -319,16 +319,20 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     move:!courtMatchLocked(run.state,currentMatch)?boardActions.move:undefined,
     delay:!courtMatchLocked(run.state,currentMatch)?boardActions.delay:undefined,
     estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined;
-  const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="summary"?"Match result":matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} busy={busy} onClose={closeMatch}>
+  const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="summary"?"Match result":matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} className="es-match-desk" busy={busy} onClose={closeMatch}>
       {run.scoreReviewRequests?.filter(item=>item.match===currentMatch.id).map(item=><section key={item.id} className="es-connected-surface" aria-label="Recorded score review request">
         <strong>Review requested · score unchanged</strong><p>{outcomeText(item.previous)} → {outcomeText(item.proposed)}</p>
         <p>{item.reason}</p><small>Receipt {item.id.slice(0,8).toUpperCase()} · {item.revision===run.revision?"Current source revision":"Earlier source revision; recheck before any decision"}</small>
       </section>)}
       {activeBoardActions?.previousScore&&<p className="es-message" role="status">Score saved · {activeBoardActions.previousScore}</p>}
-      <div className="es-connected-surface">
-        <p><strong><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"} position={currentMatch.a*2}/> vs <PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"} position={currentMatch.b*2}/></strong></p>
-        <p>{run.name} · {stageLabel(currentMatch)}{poolMatchup(currentMatch)&&" · "+poolMatchup(currentMatch)}</p>
-        <p>{displayDate(currentMatch.date??run.eventDate)} · {currentMatch.court&&currentMatch.time?currentMatch.time+" · "+currentMatch.court:"Court unassigned"}</p>
+      <div className="es-connected-surface es-match-context">
+        <p className="es-match-context-stage">{run.name} · {stageLabel(currentMatch)}{poolMatchup(currentMatch)&&" · "+poolMatchup(currentMatch)}</p>
+        <div className="es-matchup" role="group" aria-label="Match players">
+          <div className="es-matchup-side"><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"} position={currentMatch.a*2}/></div>
+          <span className="es-matchup-vs">vs</span>
+          <div className="es-matchup-side"><PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"} position={currentMatch.b*2}/></div>
+        </div>
+        <p className="es-match-context-court">{displayDate(currentMatch.date??run.eventDate)} · <strong>{currentMatch.court&&currentMatch.time?currentMatch.time+" · "+currentMatch.court:"Court unassigned"}</strong></p>
         {(matchTask!=="score"||!canEnter(currentMatch)||currentMatch.officialReport)&&<p>{seriesLabel(matchBestOf(run.state,currentMatch))} · {gameRuleLabel(currentMatch.gameRules??{target:run.state.startingScore?.gameTo??11})}</p>}
         {currentMatch.outcome?<RecordedWinner match={currentMatch} pairs={pairs}/>:<WorkspaceStatus tone="neutral">{currentMatch.officialReport?"Awaiting score verification":matchInPlay(currentMatch)?"In play":"Needs score"}</WorkspaceStatus>}
       </div>

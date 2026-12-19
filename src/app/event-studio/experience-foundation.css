@@ -358,3 +358,101 @@
   [data-waypoint-experience="2.1"].es-role-desk .es-gate {padding:14px}
   [data-waypoint-experience="2.1"].es-role-desk :is(.es-run-card,.es-team-list>li,.es-run-matches>li) {padding:12px}
 }
+
+
+/* Match desk: one action surface, legible bilingual identities, responsive layout.
+ * Do not change match commands, permissions or correction semantics here. */
+[data-waypoint-experience="2.1"] .es-work-panel.es-match-desk {
+  width:min(42rem,100%); padding:clamp(.8rem,2.5vw,1.5rem);
+  background:var(--wp-canvas); color:var(--wp-ink); border-color:var(--wp-line);
+  font-size:1rem; line-height:1.5;
+}
+[data-waypoint-experience="2.1"] .es-match-desk>header {
+  position:sticky; top:0; z-index:2; background:var(--wp-canvas);
+  padding-block:.25rem .65rem; border-bottom:1px solid var(--wp-line);
+}
+[data-waypoint-experience="2.1"] .es-match-desk>header h2 {
+  font-size:clamp(1.2rem,3vw,1.45rem)!important; min-width:0;
+  overflow-wrap:anywhere; font-weight:750;
+}
+[data-waypoint-experience="2.1"] .es-match-desk :is(.es-primary,.es-secondary,summary) {
+  min-height:48px; min-width:48px; max-width:100%;
+  white-space:normal; overflow-wrap:anywhere; line-height:1.35;
+}
+[data-waypoint-experience="2.1"] .es-match-desk .es-match-context {
+  border-radius:1rem; background:var(--wp-surface); padding:1rem;
+  border:1px solid var(--wp-line);
+}
+[data-waypoint-experience="2.1"] .es-match-desk .es-match-context-stage {
+  margin:0 0 .65rem; font-size:.875rem; line-height:1.4; font-weight:600;
+}
+[data-waypoint-experience="2.1"] .es-match-desk .es-match-context-court {
+  margin:.7rem 0 .4rem; font-size:.9rem; line-height:1.45;
+}
+[data-waypoint-experience="2.1"] .es-matchup {
+  display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:stretch; gap:.4rem; min-width:0;
+}
+[data-waypoint-experience="2.1"] .es-matchup-side {
+  display:flex; align-items:center; min-width:0;
+  background:var(--wp-info); border-radius:.65rem; padding:.6rem;
+  color:var(--wp-ink); font-size:.95rem; font-weight:600; line-height:1.4;
+  overflow-wrap:anywhere;
+}
+[data-waypoint-experience="2.1"] .es-matchup-side .es-player-label {
+  display:grid; width:100%; gap:.45rem;
+}
+[data-waypoint-experience="2.1"] .es-matchup-side .es-player-label-part {
+  display:flex; align-items:center; gap:.4rem; width:100%;
+}
+[data-waypoint-experience="2.1"] .es-matchup-side .es-player-avatar {
+  flex:none; width:2rem; height:2rem;
+}
+[data-waypoint-experience="2.1"] .es-matchup-side .es-player-separator {display:none}
+[data-waypoint-experience="2.1"] .es-matchup-vs {
+  align-self:center; color:var(--wp-ink); font-size:.8rem; font-weight:700;
+}
+[data-waypoint-experience="2.1"] .es-match-desk .es-match-actions {
+  display:flex; flex-wrap:wrap; gap:.5rem; margin-block:.8rem;
+}
+[data-waypoint-experience="2.1"] .es-match-desk .es-match-actions button {
+  flex:1 1 7rem;
+}
+[data-waypoint-experience="2.1"] .es-match-desk .es-match-actions button[aria-pressed="true"] {
+  box-shadow:inset 0 -3px var(--wp-action);
+}
+[data-waypoint-experience="2.1"] .es-match-desk .es-score-sides input {
+  min-height:60px; font-size:1.65rem;
+}
+[data-waypoint-experience="2.1"] .es-match-desk .es-score-sides label {
+  font-weight:600; line-height:1.4;
+}
+[data-waypoint-experience="2.1"] .es-match-desk .es-run-score>.es-reg-actions {
+  display:flex; flex-wrap:wrap; align-items:stretch; gap:.5rem;
+}
+[data-waypoint-experience="2.1"] .es-match-desk .es-run-score>.es-reg-actions button[type="submit"] {
+  flex:1 1 9rem;
+}
+@media(max-width:640px){
+  [data-waypoint-experience="2.1"] .es-work-panel.es-match-desk {
+    inset:0; margin:0; width:100%; height:100dvh; max-height:100dvh; border:0;
+    border-radius:0; padding-bottom:max(1rem,env(safe-area-inset-bottom));
+  }
+  [data-waypoint-experience="2.1"] .es-match-desk .es-match-context {padding:.7rem}
+  [data-waypoint-experience="2.1"] .es-matchup {grid-template-columns:minmax(0,1fr);gap:.25rem}
+  [data-waypoint-experience="2.1"] .es-matchup-vs {justify-self:center;line-height:1.1}
+  [data-waypoint-experience="2.1"] .es-matchup-side .es-player-label {
+    display:flex; flex-wrap:wrap; gap:.35rem .65rem;
+  }
+  [data-waypoint-experience="2.1"] .es-matchup-side .es-player-label-part {
+    flex:1 1 8rem;
+  }
+}
+
+/* Match action buttons can inherit an older 44px panel rule. Scope the
+ * override to this desk so the verified 48px geometry cannot be overridden. */
+[data-waypoint-experience="2.1"] .es-work-panel.es-match-desk .es-match-actions>button,
+[data-waypoint-experience="2.1"] .es-work-panel.es-match-desk .es-match-more :is(button,summary),
+[data-waypoint-experience="2.1"] .es-work-panel.es-match-desk>header button {
+  min-height:48px; min-width:48px; box-sizing:border-box;
+}

@@ -234,6 +234,31 @@ export async function verifyIndividualRapidScoring({base,cookie,event,source,nex
     const lane=cards.getByRole("article",{name:source.court,exact:true});
     await lane.locator('.manshi-board-slot[data-time="'+source.time+'"] .manshi-board-match').filter({hasText:source.divisionName}).click();
     const desk=page.getByRole("dialog",{name:"Enter score",exact:true});
+    await desk.waitFor();
+    const startingViewport=page.viewportSize();
+    for(const width of [320,390,768,1280]){
+      await page.setViewportSize({width,height:780});
+      const sides=desk.locator(".es-matchup-side");
+      assert.equal(await sides.count(),2);
+      assert.ok(await sides.first().innerText());
+      assert.ok(await sides.last().innerText());
+      const geometry=await desk.evaluate(el=>{
+        const side=[...el.querySelectorAll(".es-matchup-side")].map(n=>({
+          width:n.clientWidth,scroll:n.scrollWidth,box:n.getBoundingClientRect().toJSON()
+        }));
+        const controls=[...el.querySelectorAll(".es-match-actions button,.es-run-score>.es-reg-actions button")].map(n=>{
+          const box=n.getBoundingClientRect();return {width:box.width,height:box.height,label:n.textContent};
+        });
+        return {panelWidth:el.clientWidth,panelScroll:el.scrollWidth,panelRight:el.getBoundingClientRect().right,viewport:innerWidth,side,controls};
+      });
+      assert.ok(geometry.panelScroll<=geometry.panelWidth+1&&geometry.panelRight<=geometry.viewport+1,JSON.stringify(geometry));
+      assert.ok(geometry.side.every(s=>s.width+1>=s.scroll),JSON.stringify(geometry.side));
+      assert.ok(geometry.controls.length>0&&geometry.controls.every(c=>c.height>=47&&c.width>=47),JSON.stringify(geometry.controls));
+      if(width<=640)assert.ok(geometry.side[1].box.top>=geometry.side[0].box.bottom,"Player names stack on phones");
+      else assert.ok(geometry.side[1].box.left>=geometry.side[0].box.right,"Sides face each other on desktop");
+      console.log("Match desk visual and target acceptance "+width+"px");
+    }
+    await page.setViewportSize(startingViewport);
     const input=desk.getByRole("group",{name:"Game 1",exact:true}).getByRole("spinbutton");
     await input.nth(0).fill("11");await input.nth(1).fill("8");
     const rapid=desk.getByRole("button",{name:"Save & next",exact:true});
