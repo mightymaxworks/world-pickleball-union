@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import PublicPortraitConsent from "./public-portrait-consent";
 import {useEffect,useState} from "react";
 import {avatarChoices,avatarChoicePath,playerAppearancePath,type AvatarChoice,type PlayerAppearance} from "@/lib/passport/appearance-choice";
 import {PLAYER_PHOTO_SIZE,PLAYER_PHOTO_MAX_BYTES,PLAYER_PHOTO_SOURCE_LIMIT} from "@/lib/passport/photo-format";
@@ -67,7 +68,7 @@ export default function PlayerAppearancePicker({appearance,playerCode,busy,savin
             catch(err){setError(err instanceof Error?err.message:"Choose another photo.");}
             finally{setPreparing(false);}
           }}/>
-          <p className="pp-help">JPEG, PNG or WebP, up to 12 MB. A square preview is cropped automatically. Your saved photo is private to your Passport.</p>
+          <p className="pp-help">JPEG, PNG or WebP, up to 12 MB. A square preview is cropped automatically. Your saved photo stays private unless you explicitly allow it on public verified results.</p>
           {appearance.photoVersion&&<p className="pp-help">Choose an avatar or Automatic and save to remove your current photo.</p>}
           {error&&<p role="alert" className="pp-feedback pp-feedback-error">{error}</p>}
         </div>}
@@ -85,5 +86,7 @@ export default function PlayerAppearancePicker({appearance,playerCode,busy,savin
       </fieldset>
       <button type="submit" className="pp-button pp-primary" disabled={busyNow||!changed}>{saving?"Saving…":preparing?"Preparing…":"Save player image"}</button>
     </form>
+    <PublicPortraitConsent key={appearance.photoVersion??"none"} version={appearance.photoVersion??undefined}/>
   </section>;
 }
+

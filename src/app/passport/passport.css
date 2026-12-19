@@ -197,3 +197,9 @@
 .pp-appearance-option img{width:min(100%,5.5rem)}
 .pp-appearance-form>.pp-button{min-height:48px}
 @media(min-width:620px){.pp-appearance-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.pp-appearance-option span{font-size:.9rem}}
+
+/* V4B: one explicit, accessible consent control, scoped to the player image. */
+.pp-public-portrait{margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--pp-border);display:grid;gap:.5rem;min-width:0}
+.pp-public-portrait h3,.pp-public-portrait p{margin:0;overflow-wrap:anywhere}
+.pp-public-portrait .pp-button{min-height:48px;max-width:100%;white-space:normal;text-align:center;justify-self:start}
+

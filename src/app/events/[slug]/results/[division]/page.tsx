@@ -18,6 +18,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { displayDate, isEventId, isEventSlug } from "@/lib/events/model";
+import {publishedPortraits} from "@/lib/passport/public-portrait-service";
 import { publicResultFor } from "@/lib/tournaments/service";
 import RunStandings from "../../../../event-studio/run-standings";
 import "../../../../event-studio/studio.css";
@@ -62,21 +63,22 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
   const published=await publicResultFor(slug,division);
   if(!published)notFound();
   const {matches,pairs,standings,scoring,pools,bracket,format,totalPointTieBreak}=published.result;
+  const identities:Awaited<ReturnType<typeof publishedPortraits>>=await publishedPortraits(slug,division,published.revision,pairs).catch(()=>({}));
   return <main className="es">
     <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link><Link className="es-passport" href="/competitions">WPU Competitions</Link></header>
     <div className="es-shell es-run-results">
       <header className="es-reg-head"><p className="es-kicker">Organiser-verified results</p><h1>{published.name}</h1>
         <p>{published.title} · {displayDate(published.eventDate)} · {pools?(pools.some(pool=>pool.advances>0)?"Pools, then knockout":"Pool standings"):format==="double-elimination"?"Double elimination":bracket?"Single elimination":"Round robin"}</p></header>
-      <ResultPodium entries={individualPodium(published.result)} division={published.name}/>
+      <ResultPodium identities={identities} entries={individualPodium(published.result)} division={published.name}/>
       <VerifiedResultShare path={sharePath} facts={{brand,event:published.title,division:published.name,date:displayDate(published.eventDate),team:false,entries:individualPodium(published.result).map(({place,name})=>({place,name}))}}/>
       {bracket&&format!=="double-elimination"&&<DrawLadder slots={bracket.seats.length} matches={buildMatchLadder(pairs,bracket,matches.filter(m=>m.stage==="knockout"),true)}/>}
       {pools?<details className="es-run-card"><summary>View pool standings</summary>
-        {pools.map(p=><RunStandings key={p.name} title={p.name} rows={p.rows} pairs={pairs} scoring={scoring} advances={p.advances} totalPointTieBreak={totalPointTieBreak}/>)}
-      </details>:!bracket&&<RunStandings rows={standings} pairs={pairs} scoring={scoring}/>}
+        {pools.map(p=><RunStandings key={p.name} title={p.name} rows={p.rows} pairs={pairs} identities={identities} scoring={scoring} advances={p.advances} totalPointTieBreak={totalPointTieBreak}/>)}
+      </details>:!bracket&&<RunStandings rows={standings} pairs={pairs} identities={identities} scoring={scoring}/>}
       <section className="es-run-card"><h2>Match outcomes</h2><ul className="es-run-matches">{matches.map(m=><li key={m.id}>
         <p className="es-kicker">{m.placement?"Third-place playoff":m.bracketPhase?m.bracketPhase+" · Match "+m.bracketNumber:(m.stage==="knockout"?"Knockout · ":m.pool===undefined?"":(pools?.[m.pool]?.name??"Pool")+" · ")+"Round "+m.round}{m.court?" · "+(m.date?displayDate(m.date)+" · ":"")+m.court:""}</p>
         <p>{matchReference(slug,division,m.id)}</p>
-        <strong><PlayerLabel name={pairs[m.a]} position={m.a*2}/> <span className="es-run-versus">vs</span> <PlayerLabel name={pairs[m.b]} position={m.b*2}/></strong>
+        <strong><PlayerLabel name={pairs[m.a]} players={identities[m.a]} position={m.a*2}/> <span className="es-run-versus">vs</span> <PlayerLabel name={pairs[m.b]} players={identities[m.b]} position={m.b*2}/></strong>
         {m.gameRules&&<p>{gameRuleLabel(m.gameRules)}{m.gameRules.start.some(Boolean)?" · Starts "+m.gameRules.start.join("–"):""}</p>}
         {m.outcome&&<MatchWinner name={pairs[m[outcomeWinner(m.outcome)]]} detail={outcomeText(m.outcome)}/>}
       </li>)}</ul></section>
@@ -85,4 +87,5 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
     <footer className="es-footer">Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.</footer>
   </main>;
 }
+
 

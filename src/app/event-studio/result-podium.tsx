@@ -5,13 +5,13 @@ import "./result-podium.css";
 const labels={1:"Champion",2:"Runner-up",3:"Third place",4:"Fourth place"} as const;
 const joint={1:"Joint first",2:"Joint second",3:"Joint third",4:"Joint fourth"} as const;
 
-export default function ResultPodium({entries,division,provisional=false,team=false,rosters}:{entries:readonly PodiumEntry[];division:string;provisional?:boolean;team?:boolean;rosters?:Readonly<Record<string,readonly PlayerIdentity[]>>}){
+export default function ResultPodium({entries,division,provisional=false,team=false,rosters,identities}:{entries:readonly PodiumEntry[];division:string;provisional?:boolean;team?:boolean;rosters?:Readonly<Record<string,readonly PlayerIdentity[]>>;identities?:Readonly<Record<number,readonly PlayerIdentity[]>>}){
   const groups=([1,2,3,4] as const).map(place=>({place,entries:entries.filter(entry=>entry.place===place)})).filter(group=>group.entries.length);
   if(!groups.length)return null;
   const athlete=(entry:PodiumEntry,index:number)=>team?<div className="wp-podium-team">
     <span className="wp-podium-team-mark" aria-hidden="true">🏓</span><strong>{entry.name}</strong>
     {!!rosters?.[entry.name]?.length&&<div className="wp-podium-roster">{rosters[entry.name].map((player,i)=><PlayerLabel key={i} name={player.name} players={[player]} position={i}/>)}</div>}
-  </div>:<PlayerLabel name={entry.name} variant="podium" position={entry.entrantIndex!==undefined?entry.entrantIndex*2:index}/>;
+  </div>:<PlayerLabel name={entry.name} players={entry.entrantIndex!==undefined?identities?.[entry.entrantIndex]:undefined} variant="podium" position={entry.entrantIndex!==undefined?entry.entrantIndex*2:index}/>;
   return <section className="wp-results-podium" aria-label={provisional?"Provisional podium":"Final placings"}>
     <header><div><p>{provisional?"Provisional · not yet public":"Verified placings"}</p><h2>{team?"Team podium":"Final placings"}</h2><span>{division}</span></div>
       <span className="wp-podium-trophy" aria-hidden="true">🏆</span>
@@ -29,3 +29,4 @@ export default function ResultPodium({entries,division,provisional=false,team=fa
     </div>)}
   </section>;
 }
+

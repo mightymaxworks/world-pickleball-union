@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {randomUUID} from "node:crypto";
+import {Miniflare,convertV4MiniflareOptions} from "miniflare";
+import {unstable_splitSqlQuery} from "wrangler";
+import {ownPortraitConsent,setPortraitConsent,publishedPortraits,readPublicPortrait} from "../src/lib/passport/public-portrait-service.ts";
+const names=["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","player-appearance-v1","player-appearance-v2","organisation-foundation-v2","event-studio-v1","event-entries-v1","tournament-run-v1"];
+test("real isolated D1: additive triggers, current publication and token invalidation",async()=>{
+ const worker=new Miniflare(convertV4MiniflareOptions({modules:true,script:"export default {fetch(){return new Response('QA only')}}",compatibilityDate:"2026-11-18",d1Databases:{WPU_DB:"public-portrait-qa"}}));
+ try{
+  const db=await worker.getD1Database("WPU_DB");
+  globalThis[Symbol.for("__cloudflare-context__")]={env:{WPU_DB:db}};
+  const run=async(s,...p)=>(await db.prepare(s).bind(...p).all()).results;
+  const apply=async name=>{const source=readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8");for(const s of unstable_splitSqlQuery(source))if(s.trim())await db.prepare(s).run();};
+  for(const n of names)await apply(n);
+  const version=randomUUID();
+  await run("INSERT INTO wpu_persons(id,display_name,birth_date) VALUES('p','Portrait Athlete','1990-01-01')");
+  await run("INSERT INTO wpu_accounts(id,person_id,auth_subject) VALUES('a','p','sub')");
+  await run("INSERT INTO wpu_auth_emails(account_id,email_normalized,verified_at) VALUES('a','portrait@example.test','2026-01-01')");
+  await run("INSERT INTO wpu_player_profiles(person_id,public_player_code) VALUES('p','private-code')");
+  await run("INSERT INTO wpu_player_appearance_v2(person_id,photo_jpeg,photo_version) VALUES('p','/9j/2Q==',?)",version);
+  await run("INSERT INTO wpu_organisations(id,name,status) VALUES('org','Isolated','verified')");
+  await run("INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id,published_json,published_revision,published_at) VALUES('e','org','fictional','{}','a','{}',1,'2026-01-01')");
+  await run("INSERT INTO wpu_event_registration(event_id,division_id,division_name,kind,capacity,closes_at,fee_minor,currency,terms,contact,division_json,event_date,venue,time_zone,paused) VALUES('e','d','Singles','singles',8,1,0,'USD','','','{}','2026-01-01','Venue','UTC',1)");
+  await run("INSERT INTO wpu_event_entries(id,event_id,division_id,lead_id,status,reserved,created_at) VALUES('entry','e','d','p','confirmed',1,1)");
+  const state=JSON.stringify({pairs:[{id:"entry",label:"Portrait Athlete"}]});
+  const published=JSON.stringify({pairs:["Portrait Athlete"]});
+  await run("INSERT INTO wpu_tournament_runs(event_id,division_id,revision,state_json,public_json,public_revision,actor_account_id,action,detail_json) VALUES('e','d',1,?,?,1,'a','publish','{}')",state,published);
+  const before=await run("SELECT * FROM wpu_tournament_runs");
+  await apply("public-portrait-v1");await apply("public-portrait-v1");
+  assert.deepEqual(await run("SELECT * FROM wpu_tournament_runs"),before);
+  assert.equal((await run("SELECT * FROM wpu_verified_entrant_portrait_slots")).length,0);
+  assert.deepEqual(await ownPortraitConsent("a"),{available:true,eligible:true,enabled:false});
+  assert.equal((await setPortraitConsent("a",true,version)).enabled,true);
+  const token=(await run("SELECT public_token FROM wpu_public_portrait_consent"))[0].public_token;
+  assert.equal(await readPublicPortrait(token),undefined);
+  await run("UPDATE wpu_tournament_runs SET revision=2,public_revision=2,action='publish' WHERE event_id='e' AND division_id='d'");
+  assert.deepEqual(await publishedPortraits("fictional","d",2,["Portrait Athlete"]),{0:[{name:"Portrait Athlete",photo:"/api/public/player-portrait/"+token}]});
+  assert.deepEqual([...await readPublicPortrait(token)],[255,216,255,217]);
+  await setPortraitConsent("a",false);
+  assert.equal(await readPublicPortrait(token),undefined);
+ }finally{delete globalThis[Symbol.for("__cloudflare-context__")];await worker.dispose();}
+});

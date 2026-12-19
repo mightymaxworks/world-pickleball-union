@@ -46,7 +46,7 @@ async function openDatabase(){
 }
 await openDatabase();
 for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","player-appearance-v1","player-appearance-v2",
-  "organisation-foundation-v2","event-studio-v1","venues-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","score-review-requests-v1","event-closeout-v1","private-team-tournament-v1",...(organiserQa||process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(hostQa||organiserQa?["inquiries","control-affiliations-v1","control-affiliations-v2","federation-portal-v1","organisation-intake-v1","federation-activation-v1","tournament-hosts-v1"]:[]),...(organiserQa?["organiser-applications-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[]),...(communityQa?["community-attendance-v1"]:[])]){
+  "organisation-foundation-v2","event-studio-v1","venues-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","score-review-requests-v1","event-closeout-v1","private-team-tournament-v1",...(process.env.WPU_QA_PUBLIC_PORTRAIT==="1"?["public-portrait-v1"]:[]),...(organiserQa||process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(hostQa||organiserQa?["inquiries","control-affiliations-v1","control-affiliations-v2","federation-portal-v1","organisation-intake-v1","federation-activation-v1","tournament-hosts-v1"]:[]),...(organiserQa?["organiser-applications-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[]),...(communityQa?["community-attendance-v1"]:[])]){
   const sql=readFileSync(new URL("../database/"+(name==="inquiries"?name:"wpu-"+name)+".sql",import.meta.url),"utf8");
   if(nativeD1){
     const {unstable_splitSqlQuery}=await import("wrangler");
@@ -133,6 +133,24 @@ const server=createServer(async (req,res)=>{
     if(req.headers.host!==host){res.writeHead(403).end();return;}
     const route=new URL(req.url,base).pathname;
     if(route==="/api/auth/request-code"){res.writeHead(403).end("Use the fake identities on /_solo. This sandbox never sends email.");return;}
+    // Read-only QA diagnostics, exclusively in this loopback synthetic launcher.
+    // No photo, token, account or event identifiers are returned.
+    if(route==="/_solo/public-portrait-evidence"&&req.method==="GET"&&process.env.WPU_QA_PUBLIC_PORTRAIT==="1"&&event&&division){
+      const [current]=await query("SELECT public_revision,public_json FROM wpu_tournament_runs WHERE event_id=? AND division_id=?",event.id,division.id);
+      const [captain]=await query("SELECT a.id,a.person_id FROM wpu_accounts a JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized=?",mail("captain"));
+      const {ownPortraitConsent,publishedPortraits,readPublicPortrait}=await import("../src/lib/passport/public-portrait-service.ts");
+      const consent=captain?await ownPortraitConsent(captain.id):null;
+      const verifiedSlots=current&&captain?await query("SELECT pair_index,seat FROM wpu_verified_entrant_portrait_slots WHERE event_id=? AND division_id=? AND revision=? AND person_id=?",event.id,division.id,current.public_revision,captain.person_id):[];
+      const pairs=current?.public_json?JSON.parse(current.public_json).pairs:[];
+      const identities=current?.public_revision?await publishedPortraits(event.slug,division.id,current.public_revision,pairs):{};
+      const images=Object.values(identities).flat().flatMap(p=>p.photo?[p.photo]:[]);
+      const projected=images.length;
+      const bytes=images[0]?await readPublicPortrait(images[0].split("/").at(-1)):undefined;
+      const image=images[0]?await fetch(base+images[0]):undefined;
+      const imageStatus=image?.status??null, imageType=image?.headers.get("content-type")??null;
+      await image?.arrayBuffer();
+      res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"}).end(JSON.stringify({consent,verifiedSlots:verifiedSlots.length,projected,bytes:!!bytes,imageStatus,imageType}));return;
+    }
     // The role switcher is implemented only in this launcher and cannot use a real identity.
     if(route.startsWith("/_solo")){
       if(phase1Demo){
@@ -339,4 +357,5 @@ try{
   await app.close();
   server.close();
 }
+
 
