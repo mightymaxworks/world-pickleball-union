@@ -38,3 +38,14 @@ test("public team names are opt-in, carried in the published programme, and defa
   assert.equal(publicProgramme(parseDraft({...draft,showPublicTeamNames:true})).showPublicTeamNames,true);
   assert.equal(parseDraft({...draft,showPublicTeamNames:"true"}),null);
 });
+
+import {publishedMatchHref,publishedMatchCode} from "../src/lib/tournaments/published-match-link.ts";
+test("deep link resolves one exact published booking and nothing private or stale",()=>{
+ const current={...booking("Singles"),matchCode:"WPU-EXACT-1"};
+ const row={...current,status:"scheduled"};
+ assert.equal(publishedMatchHref("test-open",current,[row]),"/events/test-open?view=courts&match=WPU-EXACT-1#match-day");
+ assert.equal(publishedMatchHref("test-open",current,[{...row,matchCode:"wpu-exact-1"}]),"/events/test-open?view=courts&match=wpu-exact-1#match-day");
+ for(const rows of [[],[{...row,time:"12:20"}],[{...row,court:"Court 2"}],[{...row,date:"2026-12-28"}],[{...row,status:"complete"}],[row,row],[{...row,matchCode:"WPU-EXACT-10"}]])assert.equal(publishedMatchHref("test-open",current,rows),undefined);
+ assert.equal(publishedMatchCode("WPU-EXACT-1"),"WPU-EXACT-1");
+ for(const value of ["x&view=other","<script>","a".repeat(161),["WPU-EXACT-1"],null])assert.equal(publishedMatchCode(value),undefined);
+});

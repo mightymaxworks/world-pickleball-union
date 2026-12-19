@@ -294,3 +294,9 @@ Use isolated accounts with permitted photo, selected icon, default illustrative 
 ### Phase 7D.3 and Event Day Phase 8 — evidence gate
 
 Compare approved blueprint against all actual desktop/mobile role screens, including end-to-end correction and graphical identity. Record exact-head automated runs, isolated fresh event journey, immutable protected-event read-only evidence, WPU running revision and independent human acceptance separately. First-time users must find their next task, open the exact actionable booking, correct an eligible result, recognize medalists and understand a blocked correction/verification without instructions. Require real user feedback from mobile and desktop, across age/accessibility needs before calling 8/88 human acceptance complete.
+
+
+### Initial implementation batch — automated scope
+
+Local focused unit tests cover exact published link resolution, stale, invalid, duplicate and unavailable references; selection of the right private fixture; locked pool correction that preserves qualifiers, changed qualification blocked, same-winner knockout correction after a final, affected unplayed match and official-owned dependency; avatar precedence and local asset presence; actual sporting medal semantics and locked entrant index. The fresh synthetic managed-format browser case checks the direct player Passport shortcut and query clearing after fixture publication. The fresh synthetic Manshi HTTP case checks allowed and rejected corrections after knockout play, unchanged frozen draw and played knockout results; the closeout browser case checks portrait size/load and public/private distinction at mobile and desktop. Full suite, exact running WPU instance and independent human acceptance must be verified separately before release. A blocked individual review details copy is not an adjudication submission. Public results do not gain private photos or internal identity keys.
+

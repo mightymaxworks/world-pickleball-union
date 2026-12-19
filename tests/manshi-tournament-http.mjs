@@ -490,6 +490,7 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   await request(runApi,{cookie:captains[0].cookie,body:confirmCloseout(fakeBasis),status:404});
   await post(runApi,confirmCloseout(fakeBasis),409);
   for(const d of divisions){
+    let lockedPoolCheck;
     await act(d,"publish",{confirmed:true},422);
     await act(d,"lock-knockout",{confirmed:true},422);
     for(const m of state(d).matches){
@@ -504,6 +505,7 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
       assert.ok(qualifiers().includes(runnerUp)&&!qualifiers().includes(third));
       await act(d,"score",{match:deciding.id,outcome:outcome(deciding,third),reason:"Verified pool score slip"});
       assert.ok(qualifiers().includes(third)&&!qualifiers().includes(runnerUp));
+      lockedPoolCheck={id:deciding.id,third,runnerUp};
     }
     assert.equal((await closeout()).divisions.find(x=>x.id===d.id).block,"draw");
     await act(d,"lock-knockout",{confirmed:true});
@@ -518,6 +520,17 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
         await verifyKnockoutTiming({base,organiser,title:draft.title,match:state(d).matches.find(x=>x.id===id),timezone:event.draft.timezone});
       }
       await act(d,"score",{match:id,outcome:outcome(m,m.a)});
+    }
+    if(lockedPoolCheck){
+      const pool=state(d).matches.find(m=>m.id===lockedPoolCheck.id);
+      const before=structuredClone(state(d));
+      await act(d,"score",{match:pool.id,outcome:outcome(pool,lockedPoolCheck.runnerUp),reason:"Would change played knockout qualification"},409);
+      assert.deepEqual(state(d),before);
+      const fixed=pool.a===lockedPoolCheck.third?{kind:"score",a:11,b:6}:{kind:"score",a:6,b:11};
+      await act(d,"score",{match:pool.id,outcome:fixed,reason:"Same qualifier scorecard correction"});
+      assert.deepEqual(state(d).matches.filter(m=>m.stage==="knockout"),before.matches.filter(m=>m.stage==="knockout"));
+      assert.deepEqual(state(d).pools.knockout,before.pools.knockout);
+      assert.deepEqual(state(d).matches.find(m=>m.id===pool.id).outcome,fixed);
     }
     finals.set(d.id,state(d).matches.at(-1));
     await request("/events/"+event.slug+"/results/"+d.id,{status:404});
@@ -602,7 +615,7 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.doesNotMatch((await request(exportPath(singles,"csv"),{cookie:organiser})).data,/score slip/);
   if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
     const {verifyManshiCloseout}=await import("./manshi-tournament-browser.mjs");
-    await verifyManshiCloseout({base,organiser,title:draft.title});
+    await verifyManshiCloseout({base,organiser,title:draft.title,slug:event.slug,division:singles.id});
   }else await post(runApi,confirmCloseout(republished.basis));
   const second=await closeout();
   assert.equal(second.status,"closed");

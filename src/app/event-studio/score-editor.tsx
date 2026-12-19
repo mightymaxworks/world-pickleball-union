@@ -3,15 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import { gamesWon, outcomeGames, outcomeText, outcomeWinner, parseOutcome, seriesLabel, validGame, type MatchFormat, type Outcome, type GameScore, type ScoreFormat } from "@/lib/tournaments/round-robin";
 import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
+import type {CorrectionImpact} from "@/lib/tournaments/score-correction";
 
 export type MatchScoreException={format:ScoreFormat;reason:string};
 
-export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCancel,onSave,reportOnly=false,completedResult=false,confirmCompletedResult=false,allowException=false,recordedException=false,finalResult=false,nextLabel}:{names:[string,string];previous?:Outcome;format?:MatchFormat;gameRules?:GameRules;busy:boolean;reportOnly?:boolean;completedResult?:boolean;confirmCompletedResult?:boolean;allowException?:boolean;recordedException?:boolean;finalResult?:boolean;nextLabel?:string;onCancel:()=>void;onSave:(outcome:Outcome,reason:string,confirmed?:boolean,exception?:MatchScoreException,next?:boolean)=>void}) {
+export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCancel,onSave,reportOnly=false,completedResult=false,confirmCompletedResult=false,allowException=false,recordedException=false,finalResult=false,nextLabel,reviewCorrection,publicRevision,matchCode}:{names:[string,string];previous?:Outcome;format?:MatchFormat;gameRules?:GameRules;busy:boolean;reportOnly?:boolean;completedResult?:boolean;confirmCompletedResult?:boolean;allowException?:boolean;recordedException?:boolean;finalResult?:boolean;nextLabel?:string;reviewCorrection?:(outcome:Outcome)=>CorrectionImpact;publicRevision?:boolean;matchCode?:string;onCancel:()=>void;onSave:(outcome:Outcome,reason:string,confirmed?:boolean,exception?:MatchScoreException,next?:boolean)=>void}) {
   const [kind,setKind]=useState<"games"|"walkover">(previous?.kind==="walkover"?"walkover":"games");
   const [rows,setRows]=useState<[string,string][]>(()=>previous&&previous.kind!=="walkover"?outcomeGames(previous).map(([a,b])=>[String(a),String(b)]):[["",""]]);
   const [winner,setWinner]=useState<"a"|"b"| "">(previous?.kind==="walkover"?previous.winner:"");
   const [reason,setReason]=useState("");
   const [error,setError]=useState("");
+  const [copyStatus,setCopyStatus]=useState("");
   const [confirmed,setConfirmed]=useState(false);
   const [override,setOverride]=useState(false);
   const scheduled:ScoreFormat={bestOf:format,settings:{
@@ -27,6 +29,8 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
   const required=Math.ceil(bestOf/2);
   const canAdd=rows.length<(allowException?5:bestOf)&&(allowException||games.every(([a,b])=>validGame(a,b,effectiveRules))&&!wins.includes(required));
   const outcome=parseOutcome(kind==="walkover"?{kind,winner}:bestOf===1&&rows.length===1?{kind:"score",a:games[0][0],b:games[0][1]}:{kind:"series",games},bestOf,effectiveRules);
+  const impact=previous&&outcome&&reviewCorrection?reviewCorrection(outcome):undefined;
+  const changed=!!previous&&outcome&&JSON.stringify(previous)!==JSON.stringify(outcome);
   function addGame(){
     if(rows.length>=bestOf||wins.includes(required)){
       setOverride(true);
@@ -43,6 +47,7 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
       setError(allowException&&!override?"Enter a complete result under the scheduled rules, or choose Use different rules for this match.":"Enter valid scores until one side wins enough games.");
       return;
     }
+    if(impact&&!impact.ok){setError(impact.message);return;}
     if(previous&&!reason.trim()){setError("Add a reason for the correction.");return;}
     if(confirmCompletedResult&&!confirmed){setError("Confirm that this match has already been played.");return;}
     if(override&&kind==="games"&&(!parseGameSettings(actual.settings)||!exceptionReason.trim())){
@@ -88,6 +93,17 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
       {confirmCompletedResult&&<label className="es-launch-confirm"><input type="checkbox" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I confirm this match was played and this is an official result.</label>}
       {previous&&<label>Correction reason<input required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
     </fieldset>
+    {previous&&<section className="es-connected-surface es-fields" aria-label="Correction review">
+      <strong>Recorded result · {outcomeText(previous)}</strong>
+      {outcome&&<p>Proposed result · {outcomeText(outcome)}</p>}
+      {impact&&changed&&<p role="status">{impact.message}</p>}
+      {!!impact?.affectedLabels?.length&&<div><strong>Affected fixtures</strong><ul>{impact.affectedLabels.map((label,i)=><li key={i}>{label}</li>)}</ul></div>}
+      {impact&&!impact.ok&&changed&&<div className="es-reg-actions"><button className="es-secondary" type="button" disabled={!reason.trim()} onClick={async()=>{
+        try{await navigator.clipboard.writeText([matchCode??"Match score correction",names.join(" vs "),"Recorded: "+outcomeText(previous),"Proposed: "+outcomeText(outcome!),"Reason: "+reason.trim(),impact.message,...(impact.affectedLabels??[])].join("\n"));setCopyStatus("Review details copied. Send them to the authorized tournament official. Nothing has been submitted.");}catch{setCopyStatus("Could not copy. Share the displayed correction details with the tournament official.");}
+      }}>Copy details for official review</button>{copyStatus&&<p role="status">{copyStatus}</p>}</div>}
+      {publicRevision&&<p>The last verified public result remains unchanged until you verify and publish again.</p>}
+      {!reviewCorrection&&<p>This correction will be processed under the existing match and team review rules.</p>}
+    </section>}
     {outcome&&<MatchWinner name={names[outcomeWinner(outcome)==="a"?0:1]} detail={outcomeText(outcome)} preview/>}
     {finalResult&&<p className="es-score-tally"><strong>{previous?"Official correction":"Official result"}</strong>
       {override&&kind==="games"?" · Saving confirms this score as played, even though it differs from the scheduled rules.":" · Saving confirms the final result."}
@@ -95,7 +111,7 @@ export default function ScoreEditor({names,previous,format=1,gameRules,busy,onCa
     </p>}
     {error&&<p className="es-error" role="alert">{error}</p>}
     <div className="es-reg-actions"><button className="es-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-      <button className="es-primary" type="submit" disabled={busy}>{override&&kind==="games"?"Save score as played":previous?"Save correction":reportOnly?"Submit result":"Save score"}</button>{canAdvance&&<button className="es-secondary" type="submit" value="next" disabled={busy} aria-describedby="es-next-score-match">Save &amp; next</button>}</div>
+      <button className="es-primary" type="submit" disabled={busy||impact?.ok===false}>{override&&kind==="games"?"Save score as played":previous?"Save correction":reportOnly?"Submit result":"Save score"}</button>{canAdvance&&<button className="es-secondary" type="submit" value="next" disabled={busy} aria-describedby="es-next-score-match">Save &amp; next</button>}</div>
     {canAdvance&&<p id="es-next-score-match">Next: {nextLabel}</p>}
   </form>;
 }

@@ -1,7 +1,7 @@
 export type CardMatchTime={date:string;time:string;court:string};
 export type CardMatch=CardMatchTime&{
   key:string;slug:string;event:string;division:string;timezone:string;active:boolean;
-  detail?:string;previous?:CardMatchTime;
+  detail?:string;previous?:CardMatchTime;matchCode?:string;
 };
 
 // Compare venue-local starts as instants, not the clock strings from two venues.

@@ -709,3 +709,11 @@
 .wpu-match-search :is(input,select,button):focus-visible{outline:2px solid var(--wpu-navy,#112b58);outline-offset:2px}
 .wpu-match-search-count{font-weight:650;margin:.6rem 0}
 @media(max-width:600px){.wpu-match-search label.wpu-match-search-query{flex-basis:100%}.wpu-match-search button{width:100%}}
+
+/* Passport links open only a verified public booking; visual priority belongs
+   to the next match itself, not the generic event navigation. */
+.wpu-personal-match-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
+.wpu-personal-match-actions>a,.wpu-personal-match-link{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center;display:inline-flex;align-items:center;justify-content:center}
+.wpu-personal-match-actions>a:focus-visible,.wpu-personal-match-link:focus-visible{outline:2px solid var(--wpu-navy,#112b58);outline-offset:2px}
+.wpu-match-times .wpu-personal-match-link{grid-column:1/-1;justify-self:start}
+@media(max-width:600px){.wpu-personal-match-actions>a,.wpu-match-times .wpu-personal-match-link{width:100%}}
