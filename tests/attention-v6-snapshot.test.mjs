@@ -34,3 +34,26 @@ test("unknown schedule division is surfaced, not opened",()=>{
   assert.equal(view.status,"incomplete-coverage");assert.deepEqual(view.items,[]);
   assert.deepEqual(view.unknownDivisionIds,["unexpected"]);
 });
+
+const courtEvidence={basis:"exact-snapshot",courts:[{id:"court-1"},{id:"court-2"}],days:["2026-12-20","2026-12-21"]};
+const booking=(id,options={})=>row(id,{day:"2026-12-20",courtId:"court-1",minutes:15,...options});
+test("only exact-revision identified upcoming overlaps produce court-booking action",()=>{
+  const a=div({total:1}),b=div({id:"b",name:"Singles",total:1});
+  const view=attentionFromSnapshots([a,b],[booking("same"),booking("same",{division:"b",time:"09:10"})],courtEvidence);
+  assert.equal(view.conflictCoverage,"booked-courts-only");
+  assert.deepEqual(view.items.map(x=>[x.divisionId,x.matchId,x.reason]),[["a","same","court-conflict"],["b","same","court-conflict"]]);
+  const stale=attentionFromSnapshots([a,b],[booking("same"),booking("same",{division:"b",revision:3,time:"09:10"})],courtEvidence);
+  assert.equal(stale.items.length,0);assert.deepEqual(stale.unknownDivisionIds,["b"]);
+});
+test("adjacent, different date/court, unknown duration, provisional, finished and ETA-dependent overlap are not confirmed conflicts",()=>{
+  const a=div();
+  for(const options of [{time:"09:15"},{day:"2026-12-21"},{courtId:"court-2"},{courtId:null},{minutes:undefined},{minutes:0},{reservation:true,ready:false},{state:"Finished"},{state:"In play"},{time:"24:00"},{time:"09:01",courtId:"missing"}]){
+    const v=attentionFromSnapshots([a],[booking("1"),booking("2",options)],courtEvidence);
+    assert.ok(!v.items.some(x=>x.reason==="court-conflict"),JSON.stringify(options));
+  }
+});
+test("two explicit in-play bookings on the same identified court require review without ETA inference",()=>{
+  const view=attentionFromSnapshots([div()],[booking("1",{state:"In play"}),booking("2",{state:"In play",time:"10:00"})],courtEvidence);
+  assert.deepEqual(view.items.map(x=>x.reason),["court-conflict","court-conflict"]);
+  assert.equal(attentionFromSnapshots([div()],[booking("1"),booking("2")],{...courtEvidence,basis:undefined}).conflictCoverage,"not-checked");
+});

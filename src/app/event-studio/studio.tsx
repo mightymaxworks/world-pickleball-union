@@ -695,7 +695,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {label:"Matches scored",value:liveProgress.scored+" of "+liveProgress.matches,view:"results"},
   ]:[];
   const attentionBusy=busy||savingDraft||dirty||scheduleDirty;
-  const canOpenAttention=(item:AttentionItem)=>eligibleDivisions.some(d=>d.id===item.divisionId)&&item.reason!=="court-conflict";
+  const canOpenAttention=(item:AttentionItem)=>eligibleDivisions.some(d=>d.id===item.divisionId);
   function openAttention(item:AttentionItem){
     if(attentionBusy||!canOpenAttention(item))return;
     if(integrated)setDivision(item.divisionId);else setLiveDivision(item.divisionId);

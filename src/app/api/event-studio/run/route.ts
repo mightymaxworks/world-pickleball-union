@@ -92,7 +92,7 @@ export async function GET(request:Request) {
       if(!current||!closeout)return controlError(404,"Tournament not available in your workspace.");
       if(current.publishedRevision!==ctx.record.publishedRevision||closeout.eventBlock)
         return controlError(409,"The published programme changed. Refresh event attention.");
-      return controlJson({attention:attentionFromSnapshots(closeout.divisions,schedule.matches)});
+      return controlJson({attention:attentionFromSnapshots(closeout.divisions,schedule.matches,{basis:schedule.basis,courts:schedule.courts,days:schedule.days})});
     }
     if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,includeSingles)});
     if(q.get("view")==="court-recommendations"){

@@ -271,9 +271,10 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     const valid=m&&!m.outcome&&(reason==="official-report"?Boolean(m.officialReport):
       reason==="official-flag"?Boolean(m.officialFlag)&&!m.officialReport:
       reason==="finished-without-result"?Boolean(m.finishedAt)&&!m.officialReport&&!m.officialFlag:
+      reason==="court-conflict"?m.a>=0&&m.b>=0&&Boolean(m.court&&m.time)&&!m.finishedAt&&!m.officialReport&&!m.officialFlag:
       reason==="plan-booking"?m.a>=0&&m.b>=0&&!m.startedAt&&!m.finishedAt&&!matchInPlay(m)&&!m.officialReport&&!m.officialFlag&&!(m.court&&m.time)&&!courtMatchLocked(run.state,m):false);
     if(!m||!valid){setEditing(null);setMatchFeedback("This task changed. Refresh Event attention to see the current list.");}
-    else{setMatchFeedback("");setEditing(m.id);setMatchTask(reason==="plan-booking"?"court":reason==="official-flag"?(canManageOfficial(m)?"official":"summary"):"score");}
+    else{setMatchFeedback("");setEditing(m.id);setMatchTask(reason==="court-conflict"?(courtMatchLocked(run.state,m)?"summary":"court"):reason==="plan-booking"?"court":reason==="official-flag"?(canManageOfficial(m)?"official":"summary"):"score");}
   }
   const scoreLabel=(m:Match)=>m.outcome?"Correct score":m.officialReport?"Review report":completedEntry(m)?"Record result":"Enter score";
   const result=knockout.filter(m=>!m.placement).at(-1);
@@ -331,7 +332,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     move:!courtMatchLocked(run.state,currentMatch)?boardActions.move:undefined,
     delay:!courtMatchLocked(run.state,currentMatch)?boardActions.delay:undefined,
     estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined;
-  const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="summary"?"Match result":matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} className="es-match-desk" busy={busy} onClose={closeMatch}>
+  const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="summary"?(currentMatch.outcome?"Match result":"Match details"):matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} className="es-match-desk" busy={busy} onClose={closeMatch}>
       {run.scoreReviewRequests?.filter(item=>item.match===currentMatch.id).map(item=><section key={item.id} className="es-connected-surface" aria-label="Recorded score review request">
         <strong>Review requested · score unchanged</strong><p>{outcomeText(item.previous)} → {outcomeText(item.proposed)}</p>
         <p>{item.reason}</p><small>Receipt {item.id.slice(0,8).toUpperCase()} · {item.revision===run.revision?"Current source revision":"Earlier source revision; recheck before any decision"}</small>
