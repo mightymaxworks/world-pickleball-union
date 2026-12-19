@@ -6,7 +6,7 @@ import {createPrivateRun,deserializePrivateRun,privateView,readTeamField,runComm
 import {buildTeamResult,teamResultCsv} from "../src/lib/team-events/publication.ts";
 import {groupScoresLocked,livePoolCounts,poolMatches,reviseLiveGroups,startLivePools} from "../src/lib/tournaments/live-pools.ts";
 import {teamVenueAvailability} from "../src/lib/team-events/venue-availability.ts";
-import {teamBookings,sharedCourtIssue,bookingParticipantOverlap,startRecoveryIssue,moveRecoveryIssue} from "../src/lib/scheduling/shared-courts.ts";
+import {teamBookings,divisionBookings,officialBookingIssue,officialRoleOverlap,changedBookings,sharedCourtIssue,bookingParticipantOverlap,startRecoveryIssue,moveRecoveryIssue} from "../src/lib/scheduling/shared-courts.ts";
 import {externalBookingPlayerKeys} from "../src/lib/scheduling/participant-overlap.ts";
 import {teamPodium} from "../src/lib/tournaments/result-podium.ts";
 
@@ -398,6 +398,9 @@ for(const fieldSize of [6,16,32])test("saved venue allocator uses irregular hour
   assert.ok(booked.every(b=>b.date===date&&b.court!=="Court 1"&&(b.court==="Court 2"?b.start>=462&&b.start+b.minutes<=650:b.court==="Court 3"&&b.start>=1251&&b.start+b.minutes<=1430)));
   assert.ok(booked.some(b=>b.start<540));
   assert.ok(booked.filter(b=>b.players.includes(firstPerson)).every(b=>b.start>=479));
+  const duty=[{...peers[0],players:["unrelated"],official:{account:"ref-account",person:firstPerson}}];
+  const dutyScheduled=runCommand(run,org,{action:"schedule",fixture:fixture.id,day:2,start:423},undefined,undefined,undefined,teamVenueAvailability(run,plan,duty,"UTC"));
+  assert.ok(teamBookings(dutyScheduled).filter(b=>b.players.includes(firstPerson)).every(b=>b.start>=479),"A team player assigned as referee cannot be double booked");
   const completed=[{...peers[0],status:"complete",finishedAt:date+"T08:17:30Z"}];
   const recovered=runCommand(run,org,{action:"schedule",fixture:fixture.id,day:2,start:423},undefined,undefined,undefined,teamVenueAvailability(run,plan,completed,"UTC"));
   assert.ok(teamBookings(recovered).filter(b=>b.players.includes(firstPerson)).every(b=>b.start>=515),"Actual completion rest rounded up");
@@ -452,4 +455,48 @@ test("team identity evidence blocks uncertain cross-division overlap but not unr
   const unrelated={...peer,players:externalBookingPlayerKeys("external-key","unrelated")};
   assert.equal(bookingParticipantOverlap(overlap,unrelated),true);
   assert.equal(bookingParticipantOverlap(linked,{...peer,players:externalBookingPlayerKeys("external-key",linked.players.find(p=>p.startsWith("passport-")))}),true);
+});
+
+test("official duty conflicts compare accounts and verified people across both match types",()=>{
+  const date="2027-02-01",base={date,start:540,minutes:20,rest:7,status:"scheduled"};
+  const a={...base,id:"t/line",division:"teams",court:"Court 1",players:["alice","bob"],official:{account:"ref-account",person:"ref-person"}};
+  const b={...base,id:"s",division:"singles",court:"Court 2",players:["charlie","dana"],official:{account:"ref-account",person:"ref-person"}};
+  assert.match(officialBookingIssue([a],[a,b]),/referee is already booked/i);
+  assert.match(officialBookingIssue([b],[a,b]),/referee is already booked/i);
+  const secondAccount={...b,official:{account:"other-account",person:"ref-person"}};
+  assert.equal(officialRoleOverlap(a,secondAccount),true);
+  const unresolvedAccount={...b,official:{account:"ref-account"}};
+  assert.equal(officialRoleOverlap(a,unresolvedAccount),true);
+  assert.equal(officialBookingIssue([a],[a,{...b,start:560}]),undefined,"Back-to-back duties are allowed");
+  const playing={...b,official:undefined,players:["ref-person","dana"]};
+  assert.match(officialBookingIssue([a],[playing]),/already booked/);
+  assert.match(officialBookingIssue([playing],[a]),/already booked/);
+  assert.match(officialBookingIssue([a],[{...playing,start:560}]),/already booked/);
+  assert.equal(officialBookingIssue([a],[{...playing,start:567}]),undefined);
+  assert.match(officialBookingIssue([{...a,players:["ref-person","bob"]}],[]),/not playing/);
+  assert.equal(officialBookingIssue([a],[{...a,id:"another",players:["x"],official:{account:"unique",person:"unique"}}]),undefined);
+  assert.match(startRecoveryIssue({...a,status:"playing"},[{...playing,status:"playing",start:480}],date+"T09:00:00Z"),/referee is already/);
+  assert.match(startRecoveryIssue(a,[{...playing,status:"complete",finishedAt:date+"T08:58:00Z"}],date+"T09:00:00Z"),/more rest/);
+  assert.match(moveRecoveryIssue([a],[{...playing,status:"complete",finishedAt:date+"T08:58:00Z"}],"UTC"),/shorten/);
+  assert.equal(changedBookings([{...a,official:undefined}],[a]).length,1,"Assignment itself dirties a booking");
+  assert.equal(changedBookings([a],[{...a,official:undefined}]).length,1);
+  assert.equal(officialBookingIssue([a],[{...b,date:"2027-02-02"}]),undefined);
+  assert.equal(officialBookingIssue([a],[{...b,status:"complete"}]),undefined,"Released official duty does not retain a planned reservation");
+  const late={...a,start:1430,minutes:20};
+  assert.match(officialBookingIssue([late],[{...b,date:"2027-02-02",start:0}]),/already booked/);
+});
+
+test("official identity is extracted from actual team and individual state",()=>{
+  const date="2027-02-01",assignment={account:"ref-account",assignedBy:"desk",name:"Ref"};
+  const map=new Map([["ref-account","ref-person"]]);
+  const run={...createPrivateRun(date,rules,"single-elimination",namesFor(2)),tournament:newSeededTournament(practiceSeedOrder(namesFor(2),rules),rules,"single-elimination")};
+  const f=run.tournament.fixtures[0],line=rules.slots[0].id;
+  f.state.courts[line]={day:0,start:540,court:1,minutes:12};
+  f.state.officiating={[line]:{assigned:assignment}};
+  const team=teamBookings(run,map)[0];
+  assert.deepEqual(team.official,{account:"ref-account",person:"ref-person"});
+  const single={pairs:[{id:"a"},{id:"b"}],matches:[{id:"s",a:0,b:1,court:"Court 2",time:"09:00",round:1,official:assignment}],courtMinutes:{play:20}};
+  const booking=divisionBookings("singles",date,single,new Map([["a",["alice"]],["b",["bob"]]]),undefined,map)[0];
+  assert.deepEqual(booking.official,team.official);
+  assert.match(officialBookingIssue([booking],[team]),/already booked/);
 });

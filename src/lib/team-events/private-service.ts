@@ -7,8 +7,8 @@ import { isManagedPilotEvent, isTeamAcceptanceEvent } from "../events/tournament
 import { buildTeamResult } from "./publication.ts";
 import { playerDetails } from "../entries/external-csv.ts";
 import { searchRosterPassports, verifiedRosterPassport } from "../entries/roster-passports.ts";
-import { liveBookingsForTeams, liveCourtRevisionGuard, sharedCourtsEnabled } from "../scheduling/shared-court-service.ts";
-import { changedBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
+import { bookingOfficialPeople, liveBookingsForTeams, liveCourtRevisionGuard, sharedCourtsEnabled } from "../scheduling/shared-court-service.ts";
+import { officialBookingIssue, changedBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { isCalendarDate } from "../events/competition.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
@@ -117,7 +117,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   const allocationShared=clock&&ctx.state&&["schedule","move-match","shift-court"].includes(action)
     ?await liveBookingsForTeams(account,event):null;
   const allocationPlan=allocationShared?.workspace?.revision?allocationShared.workspace.book.plans[0]:undefined;
-  const availability=allocationPlan&&ctx.state?teamVenueAvailability(ctx.state,allocationPlan,allocationShared!.bookings,ctx.timezone):undefined;
+  const availability=allocationPlan&&ctx.state?teamVenueAvailability(ctx.state,allocationPlan,allocationShared!.bookings,ctx.timezone,await bookingOfficialPeople([],[ctx.state])):undefined;
   if(referee||teamRefereeDeskActions.has(action)){
     if(!isManagedPilotEvent(event)||!ctx.published||!ctx.teamDivision||!ctx.actor.organiser||!clock)
       throw new RunError(404,"Team referee scoring isn’t available here.");
@@ -190,15 +190,16 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     next=runCommand(ctx.state!,ctx.actor,cmd,secret,clock,player,availability);
   }
   if(action!=="publish-results")delete next.publicTeamResult;
-  const before=clock&&ctx.state?teamBookings(ctx.state):[];
-  const after=clock?teamBookings(next):[];
-  const changed=changedBookings(before,after);
+  const officials=clock?await bookingOfficialPeople([],ctx.state?[ctx.state,next]:[next]):new Map<string,string>();
+  const before=clock&&ctx.state?teamBookings(ctx.state,officials):[];
+  const after=clock?teamBookings(next,officials):[];
+  const changed=changedBookings(before,after).filter(b=>action!=="team-official-assign"||!!b.official);
   const shared=changed.length?(allocationShared??await liveBookingsForTeams(account,event)):null;
   if(shared){
     const all=[...after,...shared.bookings];
     const issue=(action==="start"||action==="start-match")&&clock?
-      changed.map(slot=>startRecoveryIssue(slot,all,clock)).find(Boolean)??sharedCourtIssue(changed,shared.bookings):
-      sharedCourtIssue(changed,shared.bookings)??moveRecoveryIssue(changed,all,ctx.timezone);
+      changed.map(slot=>startRecoveryIssue(slot,all,clock)).find(Boolean)??officialBookingIssue(changed,all)??sharedCourtIssue(changed,shared.bookings):
+      officialBookingIssue(changed,all)??sharedCourtIssue(changed,shared.bookings)??moveRecoveryIssue(changed,all,ctx.timezone);
     if(issue)throw new RunError(422,issue);
     const plan=shared.workspace?.revision?shared.workspace.book.plans[0]:undefined;
     if(plan)for(const slot of changed){

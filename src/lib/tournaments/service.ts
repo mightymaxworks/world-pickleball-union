@@ -17,8 +17,8 @@ import type { DivisionCloseout } from "./closeout.ts";
 import { createHash } from "node:crypto";
 import { readEventCourtMoves, type EventCourtChange } from "./event-court-plan.ts";
 import { timeMinutes, timeText, parseScheduleBook, type Plan } from "../scheduling/planner.ts";
-import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
-import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
+import { bookingOfficialPeople, divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
+import { officialBookingIssue, officialRoleOverlap, changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { isStandaloneFormat, parseMatchFormats, parseScoreFormat } from "../events/competition.ts";
 import { reviewScoreCorrection } from "./score-correction.ts";
 import {readScoreReviewRequests,submitScoreReviewRequest} from "./score-review-requests.ts";
@@ -537,9 +537,9 @@ export async function suggestCourtPlan(account:string,event:string,includeSingle
         const from=Math.max(rule?.start??0,dayWindows[0].start,clock?.date===date?clock.minute+1:0,feederEnd);
         const last=Math.min(rule?.end??1440,Math.max(...dayWindows.map(w=>w.end)))-minutes;
         const peers=runs.filter(p=>p!==run);
-        const occupied=[...runs.flatMap(p=>divisionBookings(p.division,p.day,p.state,live.players,plan)
+        const occupied=[...runs.flatMap(p=>divisionBookings(p.division,p.day,p.state,live.players,plan,live.officials)
           .filter(b=>b.date===date&&(p!==run||b.id!==match.id))),...team.bookings.filter(b=>b.date===date)];
-        const otherBookings=peers.flatMap(p=>divisionBookings(p.division,p.day,p.state,live.players,plan));
+        const otherBookings=peers.flatMap(p=>divisionBookings(p.division,p.day,p.state,live.players,plan,live.officials));
         let booked=false;
         const first=Math.ceil(from/5)*5;
         const starts=Array.from({length:Math.max(0,Math.floor((last-first)/5)+1)},(_,i)=>first+i*5);
@@ -565,10 +565,10 @@ export async function suggestCourtPlan(account:string,event:string,includeSingle
               {division:run.division,day:run.day,plan,peers,players:live.players});
             if(!checked.ok)continue;
             const state={...run.state,matches:checked.matches,courtMinutes:checked.durations};
-            const own=divisionBookings(run.division,run.day,state,live.players,plan);
+            const own=divisionBookings(run.division,run.day,state,live.players,plan,live.officials);
             const changed=own.filter(c=>c.id===match.id);
-            if(changed.some(c=>active.some(b=>c.date===b.date&&(sameScheduledCourt(plan,c,b)||participantOverlap(c.players,b.players)))))continue;
-            if(sharedCourtIssue(changed,team.bookings)||moveRecoveryIssue(changed,[...own,...otherBookings,...team.bookings],run.timezone))continue;
+            if(changed.some(c=>active.some(b=>c.date===b.date&&(sameScheduledCourt(plan,c,b)||participantOverlap(c.players,b.players)||officialRoleOverlap(c,b)))))continue;
+            if(sharedCourtIssue(changed,team.bookings)||officialBookingIssue(changed,[...own,...otherBookings,...team.bookings])||moveRecoveryIssue(changed,[...own,...otherBookings,...team.bookings],run.timezone))continue;
             moves.push({id,courtId:court.id,date,time});
             run.state=state;booked=true;break;
           }
@@ -655,7 +655,7 @@ export async function applyEventCourtPlan(account:string,event:string,command:Re
     return {...r,state:{...r.state,courtMinutes:{...r.state.courtMinutes,...batch.minutes},
       matches:r.state.matches.map(m=>({...m,...byMatch.get(m.id)}))}};
   });
-  const bookings=revised.flatMap(r=>divisionBookings(r.division,r.day,r.state,live.players,plan));
+  const bookings=revised.flatMap(r=>divisionBookings(r.division,r.day,r.state,live.players,plan,live.officials));
   const changes:EventCourtChange[]=[], process:{division:string;revision:number;state:RunState;detail:{kind:string;changes:EventCourtChange[];notices:unknown[]}}[]=[];
   for(const [division,batch] of edits){
     const orig=all.find(r=>r.division===division)!;
@@ -665,7 +665,7 @@ export async function applyEventCourtPlan(account:string,event:string,command:Re
     const checked=checkCourtBatch(orig.state,batch,{day:orig.day,division,plan,peers:revised.filter(r=>r.division!==division),players:live.players,...(purpose?{observedTimezone:orig.timezone}:{})});
     if(!checked.ok)return fail(preview===true?422:409,orig.name+": "+checked.error);
     const changed=changedBookings(live.bookings.filter(b=>b.division===division),bookings.filter(b=>b.division===division));
-    const issue=sharedCourtIssue(changed,team.bookings)??moveRecoveryIssue(changed,[...bookings,...team.bookings],orig.timezone);
+    const issue=sharedCourtIssue(changed,team.bookings)??officialBookingIssue(changed,[...bookings,...team.bookings])??moveRecoveryIssue(changed,[...bookings,...team.bookings],orig.timezone);
     if(issue)return fail(preview===true?422:409,orig.name+": "+issue);
     const subset=checked.changes.map(({id,a,b,before,after}):EventCourtChange=>({
       id:division+":"+id,division,divisionName:orig.name,title:matchTitle(orig.state,a,b),
@@ -786,7 +786,7 @@ export async function changeEventCourtDelay(account:string,event:string,command:
       label:r.name+" · "+matchTitle(r.state,m.a,m.b),before:m.time!,after:byDivision.get(r.division)!.get(m.id)!,
       ...(!onOriginalCourt?{beforeCourt:m.court!,afterCourt:targetCourt}:{})}))
       .sort((a,b)=>a.before.localeCompare(b.before)||a.id.localeCompare(b.id));
-    const afterBookings=revised.flatMap(r=>divisionBookings(r.division,r.day,r.state,live.players,plan));
+    const afterBookings=revised.flatMap(r=>divisionBookings(r.division,r.day,r.state,live.players,plan,live.officials));
     if(relocate&&current?.date===day){
       const affectedKeys=new Set(changes.map(change=>change.id));
       const moved=afterBookings.filter(b=>affectedKeys.has(b.division+":"+b.id));
@@ -797,7 +797,7 @@ export async function changeEventCourtDelay(account:string,event:string,command:
         const finish=match?.estimatedFinishAt??(match?.startedAt&&playing.minutes
           ?new Date(Date.parse(match.startedAt)+playing.minutes*60000).toISOString():undefined);
         const end=finish&&venueMinute(new Date(Math.ceil(Date.parse(finish)/60000)*60000).toISOString(),originDivision.timezone);
-        if(moved.some(b=>participantOverlap(b.players,playing.players)&&
+        if(moved.some(b=>(participantOverlap(b.players,playing.players)||officialRoleOverlap(b,playing))&&
           (!end||end.date!==day||end.minute<=current.minute||b.start<end.minute+Math.max(b.rest,playing.rest))))
           return {issue:"A player is still in play or needs more rest. Update the finish estimate or wait for their match to finish."} as const;
       }
@@ -811,7 +811,7 @@ export async function changeEventCourtDelay(account:string,event:string,command:
         {day:r.day,division,plan,peers,players:live.players});
       if(!checked.ok)return {issue:checked.error} as const;
       const changed=changedBookings(live.bookings.filter(b=>b.division===division),afterBookings.filter(b=>b.division===division));
-      const issue=sharedCourtIssue(changed,team.bookings)??moveRecoveryIssue(changed,[...afterBookings,...team.bookings],r.timezone);
+      const issue=sharedCourtIssue(changed,team.bookings)??officialBookingIssue(changed,[...afterBookings,...team.bookings])??moveRecoveryIssue(changed,[...afterBookings,...team.bookings],r.timezone);
       if(issue)return {issue} as const;
       processes.push({division,revision:r.revision,state:final.state});
     }
@@ -909,24 +909,25 @@ export async function changeRun(account:string,event:string,division:string,comm
   let planGuard:{event:number;schedule:number;single?:boolean}|null=null;
   let peerGuard:string|null=null, teamGuard:number|null=null;
   const teamCourts=sharedCourtsEnabled(event);
-  const initial=officialActor||state.matches.some(m=>m.finishedAt)||run.hasOrganiserRoster||teamCourts||singlesRunEnabled(event)||await approvedHostEvent(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
+  const initial=command.action==="official-assign"||state.matches.some(m=>m.official)||officialActor||state.matches.some(m=>m.finishedAt)||run.hasOrganiserRoster||teamCourts||singlesRunEnabled(event)||await approvedHostEvent(event)||command.sharedPlacement===true||state.matches.some(m=>m.date||m.courtId)?structuredClone(state):null;
   async function checkEventRecovery(next:RunState,operation=command.action){
     if(!initial||(!initial.matches.some(m=>m.court)&&!next.matches.some(m=>m.court)))return;
-    const [team,players,live]=await Promise.all([
-      teamCourts?teamBookingsForLive(event):{revision:0,bookings:[]},divisionBookingPlayers(event,next),liveBookingsForTeams(account,event),
+    const [team,players,live,officials]=await Promise.all([
+      teamCourts?teamBookingsForLive(event):{revision:0,bookings:[]},divisionBookingPlayers(event,next),liveBookingsForTeams(account,event),bookingOfficialPeople([initial,next]),
     ]);
     const workspace=live.workspace;
     if(teamCourts)teamGuard=team.revision;
     if(workspace&&!planGuard)planGuard={event:workspace.eventRevision,schedule:workspace.revision};
     const plan=workspace?.revision?workspace.book.plans[0]:undefined;
-    const own=divisionBookings(division,run!.eventDate,next,players,plan);
-    const changed=changedBookings(divisionBookings(division,run!.eventDate,initial,players,plan),own);
+    const own=divisionBookings(division,run!.eventDate,next,players,plan,officials);
+    const changed=changedBookings(divisionBookings(division,run!.eventDate,initial,players,plan,officials),own)
+      .filter(b=>operation!=="official-assign"||!!b.official);
     const all=[...own,...team.bookings,...live.bookings.filter(b=>b.division!==division)];
     // Existing planned checks already lease the live peer revisions. Do not
     // replace that lease with a newer snapshot observed during this check.
     if(peerGuard!==null&&peerGuard!==live.peerGuard(division))return "The court schedule changed. Review it again.";
     peerGuard=live.peerGuard(division);
-    const planned=sharedCourtIssue(changed,team.bookings)??(run!.hasOrganiserRoster&&operation==="score"
+    const planned=officialBookingIssue(changed,all)??sharedCourtIssue(changed,team.bookings)??(run!.hasOrganiserRoster&&operation==="score"
       ?sharedCourtIssue(changed,live.bookings.filter(b=>b.division!==division),false):undefined);
     if(operation==="start-match")return changed.map(slot=>startRecoveryIssue(slot,all,new Date().toISOString())).find(Boolean)??planned;
     return planned??(operation==="score"?undefined:moveRecoveryIssue(changed,all,run!.timezone));
@@ -1328,7 +1329,7 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(state.matches.some(match=>match.gameRules?.start.some(score=>score>=match.gameRules!.target)))
       return fail(422,"The points target must be greater than the starting score.");
   }
-  if(["schedule","match-court","rehearsal-courts","start-match","proposed-court-move","score"].includes(String(command.action))){
+  if(["schedule","match-court","rehearsal-courts","start-match","proposed-court-move","score","official-assign"].includes(String(command.action))){
     const issue=await checkEventRecovery(state);
     if(issue)return fail(422,issue);
   }
