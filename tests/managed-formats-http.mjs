@@ -202,10 +202,6 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
   const saveVenue=revision=>request(studio+"/schedule",{cookie,body:{event:event.id,eventRevision:event.revision,revision,privateFixtures:true,book:{plans:[plan]}}});
   const legacyVenue=await saveVenue(0);
   assert.equal(legacyVenue.data.book.publication,undefined,"Adding a venue to an already visible schedule preserves its visibility.");
-  const {readiness}=await get({view:"launch"});
-  await request(runApi,{cookie,body:{event:event.id,action:"save-rehearsal",basis:readiness.basis,steps:["draw","courts","score"]}});
-  const saved=(await get({view:"launch"})).readiness;
-  await request(runApi,{cookie,body:{event:event.id,action:"confirm-launch",basis:saved.basis,launchBasis:saved.launchBasis,confirmed:true}});
   const referee=await signIn("venue-recovery-referee","Court Recovery Official",115);
   const [official]=await query(`SELECT public_player_code AS code FROM wpu_player_profiles p JOIN wpu_accounts a ON a.person_id=p.person_id
     JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized='venue-recovery-referee@solo.wpu.test'`);
@@ -237,6 +233,11 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
   await d.act("match-court",{match:disjoint.id,court:disjoint.court,courtId:"court-1",date:day,time:disjoint.time,shiftLater:false,confirmed:true});
   await s.act("official-assign",{match:conflictingSingle.id,playerCode:""});
   await s.act("official-assign",{match:refereeMatch,playerCode:official.code});
+  // Confirm the actual final court plan only after all fictional scheduling edits.
+  const {readiness}=await get({view:"launch"});
+  await request(runApi,{cookie,body:{event:event.id,action:"save-rehearsal",basis:readiness.basis,steps:["draw","courts","score"]}});
+  const saved=(await get({view:"launch"})).readiness;
+  await request(runApi,{cookie,body:{event:event.id,action:"confirm-launch",basis:saved.basis,launchBasis:saved.launchBasis,confirmed:true}});
   const assignment=async()=>(await request(studio+"/official",{cookie:referee.cookie})).data.fixtures.find(f=>f.id===refereeMatch);
   assert.equal((await assignment()).court,"Court 1");
   const RealDate=globalThis.Date;
