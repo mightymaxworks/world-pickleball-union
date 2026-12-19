@@ -210,24 +210,33 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
   const [official]=await query(`SELECT public_player_code AS code FROM wpu_player_profiles p JOIN wpu_accounts a ON a.person_id=p.person_id
     JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized='venue-recovery-referee@solo.wpu.test'`);
   const refereeMatch=s.run.state.matches.find(m=>m.time==="09:20").id;
-  await s.act("official-assign",{match:refereeMatch,playerCode:official.code});
-  // Use a disjoint doubles match: ordinary court/player checks permit the
-  // proposed slot, but the same assigned referee may not take both duties.
-  const disjoint=d.run.state.matches.find(m=>[m.a,m.b].every(i=>!(/Mixed Player[012](?!\d)/.test(d.run.state.pairs[i].label))));
-  assert.ok(disjoint,"A doubles fixture without singles players exists");
+  // Choose disjoint fixtures by their actual persisted person keys, not
+  // display names or a particular seed order. A pool draw may place the
+  // two entirely non-singles pairs in different groups.
+  const entries=await query("SELECT id,lead_id,partner_id FROM wpu_event_entries WHERE event_id=?",event.id);
+  const byEntry=new Map(entries.map(e=>[e.id,[e.lead_id,e.partner_id].filter(Boolean)]));
+  const participants=(desk,m)=>[m.a,m.b].flatMap(i=>byEntry.get(desk.run.state.pairs[i]?.id)??[]);
+  const candidates=s.run.state.matches.flatMap(sm=>d.run.state.matches
+    .filter(dm=>participants(s,sm).length===2&&participants(d,dm).length===4&&
+      !participants(s,sm).some(id=>participants(d,dm).includes(id)))
+    .map(dm=>({sm,dm})));
+  assert.ok(candidates.length,"The mixed draw contains disjoint singles and doubles fixtures");
+  const {sm:conflictingSingle,dm:disjoint}=candidates[0];
+  const move={match:disjoint.id,court:"Court 2",courtId:"court-2",date:day,time:conflictingSingle.time,shiftLater:false};
+  await s.act("official-assign",{match:conflictingSingle.id,playerCode:official.code});
   await d.act("official-assign",{match:disjoint.id,playerCode:official.code});
-  const blocked=await d.act("match-court",{match:disjoint.id,court:"Court 2",courtId:"court-2",date:day,time:"09:20",shiftLater:false,preview:true},422);
+  const blocked=await d.act("match-court",{...move,preview:true},422);
   assert.match(blocked.error,/referee.*booked/i);
   await d.act("official-assign",{match:disjoint.id,playerCode:""});
-  const {data:permitted}=await request(runApi,{cookie,body:{...registration(doubles),entrantKind:"doubles",action:"match-court",revision:d.run.revision,match:disjoint.id,court:"Court 2",courtId:"court-2",date:day,time:"09:20",shiftLater:false,preview:true}});
+  const {data:permitted}=await request(runApi,{cookie,body:{...registration(doubles),entrantKind:"doubles",action:"match-court",revision:d.run.revision,...move,preview:true}});
   assert.ok(permitted.preview,"Removing the referee restores the conflict-free preview");
-  await d.act("match-court",{match:disjoint.id,court:"Court 2",courtId:"court-2",date:day,time:"09:20",shiftLater:false,confirmed:true});
+  await d.act("match-court",{...move,confirmed:true});
   const assignmentConflict=await d.act("official-assign",{match:disjoint.id,playerCode:official.code},422);
   assert.match(assignmentConflict.error,/referee.*booked/i);
   assert.equal(d.run.state.matches.find(m=>m.id===disjoint.id).official,undefined);
   await d.act("match-court",{match:disjoint.id,court:disjoint.court,courtId:"court-1",date:day,time:disjoint.time,shiftLater:false,confirmed:true});
-
-
+  await s.act("official-assign",{match:conflictingSingle.id,playerCode:""});
+  await s.act("official-assign",{match:refereeMatch,playerCode:official.code});
   const assignment=async()=>(await request(studio+"/official",{cookie:referee.cookie})).data.fixtures.find(f=>f.id===refereeMatch);
   assert.equal((await assignment()).court,"Court 1");
   const RealDate=globalThis.Date;
