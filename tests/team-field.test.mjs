@@ -397,6 +397,9 @@ test("expanded team allocator uses irregular venue hours, reserved courts and cr
   assert.ok(booked.every(b=>b.date===date&&b.court!=="Court 1"&&(b.court==="Court 2"?b.start>=462&&b.start+b.minutes<=650:b.court==="Court 3"&&b.start>=1251&&b.start+b.minutes<=1430)));
   assert.ok(booked.some(b=>b.start<540));
   assert.ok(booked.filter(b=>b.players.includes(firstPerson)).every(b=>b.start>=479));
+  const completed=[{...peers[0],status:"complete",finishedAt:date+"T08:17:30Z"}];
+  const recovered=runCommand(run,org,{action:"schedule",fixture:fixture.id,day:2,start:423},undefined,undefined,undefined,teamVenueAvailability(run,plan,completed,"UTC"));
+  assert.ok(teamBookings(recovered).filter(b=>b.players.includes(firstPerson)).every(b=>b.start>=515),"Actual completion rest rounded up");
   const evening={...plan,windows:[{date,court:"three",start:1251,end:1430}],bookings:[]};
   const eveningAvail=teamVenueAvailability(run,evening,[],"UTC");
   const late=runCommand(run,org,{action:"schedule",fixture:fixture.id,day:2,start:1251},undefined,undefined,undefined,eveningAvail);

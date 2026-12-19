@@ -1,11 +1,13 @@
 import type {Plan} from "../scheduling/planner.ts";
-import {moveRecoveryIssue,sharedCourtIssue,teamBookings,type CourtBooking} from "../scheduling/shared-courts.ts";
+import {sharedCourtIssue,teamBookings,type CourtBooking} from "../scheduling/shared-courts.ts";
+import {participantOverlap} from "../scheduling/participant-overlap.ts";
+import {venueMinute} from "../scheduling/court-recommendations.ts";
 import type {PrivateRun,TeamCourtAvailability} from "./private-run.ts";
 
 /** Only courts understood by the existing numbered team booking model are eligible. */
 export function teamVenueAvailability(run:PrivateRun,plan:Plan,peers:CourtBooking[],timezone:string):TeamCourtAvailability{
   const base=Date.parse(run.eventDate+"T00:00:00Z");
-  const count=run.tournament?.rules.courtCount??run.rules?.courtCount??0;
+  const count=run.tournament?.rules?.courtCount??run.rules?.courtCount??0;
   const courtIds=new Map(plan.courts.flatMap(c=>{
     const match=/^court ([1-9]\d*)$/i.exec(c.name.trim());
     return match&&Number(match[1])<=count?[[Number(match[1]),c.id] as const]:[];
@@ -21,7 +23,8 @@ export function teamVenueAvailability(run:PrivateRun,plan:Plan,peers:CourtBookin
   }).sort((a,b)=>a.day-b.day);
   const people=new Map(run.registration.flatMap(team=>team.members.map(p=>[p.id,p.person] as const)));
   const finished=[...teamBookings(run),...peers].filter(b=>b.status==="complete"&&b.finishedAt);
-  const rest=run.tournament?.rules.rest??run.rules?.rest??0;
+  const rest=run.tournament?.rules?.rest??run.rules?.rest??0;
+  const readyByLine=new Map<string,ReturnType<typeof venueMinute>>();
   return {days,allows(fixture,line,slot,players){
     const date=dateByDay.get(slot.day),court=courtIds.get(slot.court),end=slot.start+slot.minutes;
     if(!date||!court||!plan.windows.some(w=>w.court===court&&w.date===date&&w.start<=slot.start&&end<=w.end)||
@@ -30,6 +33,17 @@ export function teamVenueAvailability(run:PrivateRun,plan:Plan,peers:CourtBookin
     if(peopleInLine.some(p=>!p))return false;
     const booking:CourtBooking={id:fixture+"/"+line,division:"teams",date,court:"Court "+slot.court,
       start:slot.start,minutes:slot.minutes,rest,players:peopleInLine as string[],status:"scheduled"};
-    return !sharedCourtIssue([booking],peers)&&(!finished.length||!moveRecoveryIssue([booking],finished,timezone));
+    if(sharedCourtIssue([booking],peers))return false;
+    // Compute actual completion/rest once per line, not once for each minute/court tried.
+    if(!readyByLine.has(booking.id)){
+      const ready=Math.max(0,...finished.flatMap(b=>{
+        if(b.division===booking.division&&b.id===booking.id||!participantOverlap(b.players,booking.players))return [];
+        const time=Date.parse(b.finishedAt!);
+        return Number.isFinite(time)?[time+Math.max(b.rest,rest)*60000]:[];
+      }));
+      readyByLine.set(booking.id,ready?venueMinute(new Date(Math.ceil(ready/60000)*60000).toISOString(),timezone):undefined);
+    }
+    const ready=readyByLine.get(booking.id);
+    return !ready||ready.date<date||ready.date===date&&ready.minute<=slot.start;
   }};
 }
