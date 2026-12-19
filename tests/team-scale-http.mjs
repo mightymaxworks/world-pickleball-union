@@ -19,12 +19,11 @@ export async function verifyTeamScale({request,signIn,organiser,organisation,que
   const {data:{event:created}}=await request(studio,{cookie:organiser,status:201,body:{action:"create",organisation,draft:{...emptyDraft(),title:"Isolated 32 Team Scale QA "+(pools?"Pools":"Elimination"),date:days[0],timezone:"UTC",venue:"Fictional Scale Courts",divisions:[division]}}});
   assert.ok(!["6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7","efe4f8c4-dbef-4cef-9dcb-8b04e924d732"].includes(created.id));
   enableTestEvent(created.id);
-  const {data:{event}}=await request(studio,{cookie:organiser,body:{action:"publish",id:created.id,revision:created.revision}});
+  const event=created;
   const courts=Array.from({length:8},(_,i)=>({id:"court-"+(i+1),name:"Court "+(i+1)}));
   const plan={...defaultPlan(days[0]),days,courts,windows:days.flatMap(date=>courts.map(c=>({date,court:c.id,start:540,end:1200}))),
     // Team line rules are saved in the private team desk; this venue plan owns court hours only.
     rules:[]};
-  await request(studio+"/schedule",{cookie:organiser,body:{event:event.id,revision:0,book:{plans:[plan]}}});
   let revision=0,run;
   const get=async()=>({data:{revision,run}}=await request(api+"?event="+event.id,{cookie:organiser}));
   async function cmd(action,extra={},cookie=organiser,status=200){
@@ -32,7 +31,11 @@ export async function verifyTeamScale({request,signIn,organiser,organisation,que
     if(status===200)({revision,run}=data);
     return data;
   }
+  // Match the existing organiser lifecycle: save team setup while the programme is private.
   await cmd("create",{format,teamNames:names,rules,thirdPlace:true});
+  await request(studio,{cookie:organiser,body:{action:"publish",id:event.id,revision:event.revision}});
+  await request(studio+"/schedule",{cookie:organiser,body:{event:event.id,revision:0,book:{plans:[plan]}}});
+  await get();
   const captains=new Map();
   for(const [i,name] of names.entries()){
     const {invite}=await cmd("invite",{team:name});
@@ -103,7 +106,30 @@ export async function verifyTeamScale({request,signIn,organiser,organisation,que
       }
       await get();
       await cmd("lock-lineups",{fixture:f.id});
-      await cmd("schedule",{fixture:f.id,day,start:540});
+      if(day===0&&slots.length===0){
+        // The operator must be able to choose a saved venue day without using an API.
+        const chooser=await chromium.launch({headless:true});
+        try{
+          const width=pools?1440:390;
+          const context=await chooser.newContext({viewport:{width,height:850}});
+          const split=organiser.indexOf("=");
+          await context.addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
+          const page=await context.newPage();
+          await page.goto(base+"/event-studio?event="+event.id);
+          const dayMode=page.getByRole("button",{name:"Event day",exact:true});
+          if(await dayMode.isVisible())await dayMode.click();
+          if(width<640)await page.getByLabel("View",{exact:true}).selectOption("draw");
+          else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Draw/}).click();
+          const desk=page.getByRole("region",{name:"Private team tournament desk"});
+          await desk.getByRole("button",{name:"Open "+f.teams.join(" vs "),exact:true}).click();
+          const select=desk.getByLabel("Event day for this tie");
+          await select.selectOption(days[day]);
+          assert.equal(await select.locator("option").count(),5);
+          await desk.getByRole("button",{name:"Find courts",exact:true}).click();
+          await page.getByText("Courts allocated.",{exact:true}).waitFor();
+        }finally{await chooser.close();}
+        await get();
+      }else await cmd("schedule",{fixture:f.id,day,start:540});
       const saved=run.fixtures.find(row=>row.id===f.id);
       for(const slot of saved.slots){
         const booking=saved.courts[slot.id];

@@ -59,8 +59,16 @@ async function runView(account:string,event:string,state:PrivateRun,ctx:Context,
     ready:!!buildTeamResult(state,{revision,replaces:ctx.publicationRevision,division:division.id,name:division.name,timezone:ctx.timezone}),
   }}:{})};
   if(!actor.organiser||!sharedCourtsEnabled(event))return view;
-  const {bookings}=await liveBookingsForTeams(account,event);
-  return {...view,courtBoard:organiserCourtBoard([...teamBookings(state),...bookings],state.streams)};
+  const {bookings,workspace}=await liveBookingsForTeams(account,event);
+  const plan=workspace?.revision?workspace.book.plans[0]:undefined;
+  const scheduleDays=state.registration.length>16&&plan?plan.days.flatMap(date=>{
+    const day=(Date.parse(date+"T00:00:00Z")-Date.parse(state.eventDate+"T00:00:00Z"))/86400000;
+    const windows=plan.windows.filter(w=>w.date===date&&w.end>540&&w.start<1200);
+    return Number.isInteger(day)&&day>=0&&day<=30&&windows.length?
+      [{date,day,opening:Math.max(540,Math.min(...windows.map(w=>w.start)))}]:[];
+  }):undefined;
+  return {...view,courtBoard:organiserCourtBoard([...teamBookings(state),...bookings],state.streams),
+    ...(scheduleDays?.length?{scheduleDays}:{})};
 }
 export async function readPrivateTeamRun(account:string,event:string) {
   const ctx=await load(account,event);
