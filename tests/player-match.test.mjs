@@ -35,3 +35,9 @@ test("next match uses event-local day before time and keeps later days visible",
  assert.equal(later.day,"2026-12-09");
  assert.equal(later.court,"Centre Court");
 });
+
+test("private selection returns a reference only for the exact confirmed upcoming match",()=>{
+ const context={eventDay:"2026-12-08",today:"2026-12-08",reference:id=>"PUBLIC-"+id};
+ assert.equal(nextPlayerMatch({pairs,matches:[pool,{...pool,id:"earlier",time:"09:00"}]},"home",context)?.matchCode,"PUBLIC-earlier");
+ assert.equal(nextPlayerMatch({pairs,matches:[{...pool,b:-1}]},"home",context)?.matchCode,undefined);
+});

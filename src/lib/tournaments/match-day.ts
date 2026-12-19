@@ -13,7 +13,7 @@ import { matchBestOf, type RunState } from "./round-robin.ts";
 
 export type MatchDayRow = {
   key:string; date:string; time:string; court:string; division:string; detail?:string; matchCode?:string;
-  status:CourtBooking["status"]; publicLabel?:string; liveScore?:string; previous?:{date:string;time:string;court:string};
+  status:CourtBooking["status"]; publicLabel?:string; liveScore?:string; personalMatchCode?:string; previous?:{date:string;time:string;court:string};
 };
 const safeSlot=(key:string,division:string,b:CourtBooking):MatchDayRow=>({
   key,date:b.date,time:timeText(b.start),court:b.court,division,status:b.status,
@@ -106,6 +106,8 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
         if(board&&(board.current||board.complete))output.liveScore=board.score.join("–");
       }
       if(!spectator){
+        // A personal reference stays server-side until checked against the public schedule.
+        output.personalMatchCode=matchReference(String(row.slug),teamDivision[0].id,b.id);
         output.detail=slotName(slot)+" · vs "+(own?.name===f.state.sides.a.name?f.state.sides.b.name:f.state.sides.a.name);
         const old=previous.get(b.id), saved=shifted.get(b.id);
         if(old&&saved&&saved.start===b.start&&saved.court===b.court&&saved.date===b.date&&

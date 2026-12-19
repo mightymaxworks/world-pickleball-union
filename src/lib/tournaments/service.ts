@@ -20,6 +20,7 @@ import { timeMinutes, timeText, parseScheduleBook, type Plan } from "../scheduli
 import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive, teamCourtRevisionGuard } from "../scheduling/shared-court-service.ts";
 import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { isStandaloneFormat, parseMatchFormats, parseScoreFormat } from "../events/competition.ts";
+import { reviewScoreCorrection } from "./score-correction.ts";
 import { knockoutMatches, reservableKnockout, checkLiveKnockout, reviewLiveKnockoutAdjustment, groupScoresLocked, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, reviseLiveGroups, startLivePools } from "./live-pools.ts";
 import { poolLabel } from "../rehearsal/pool-draw.ts";
 import { readGroupEdit, sameGroups } from "./group-edits.ts";
@@ -1251,17 +1252,19 @@ export async function changeRun(account:string,event:string,division:string,comm
     if(!completedResult&&!match.court)return fail(422,"Use completed-result entry to record a score without a court booking.");
     if(completedResult&&outcome.kind==="walkover")return fail(422,"Award a walkover from the scheduled match so its original start time can be checked.");
     if(!exception&&JSON.stringify(match.outcome)===JSON.stringify(outcome))return {ok:true as const,run};
-    if(state.pools?.knockout&&match.stage!=="knockout")return fail(409,"Pool results are locked because the knockout draw is official.");
     if(outcome.kind==="walkover"&&walkoverTooEarly(match.walkoverNotBefore,new Date().toISOString(),run.timezone))
       return fail(422,"A walkover cannot be recorded before this match’s original booked start.");
     const previous=match.outcome;
+    if(!previous&&state.pools?.knockout&&match.stage!=="knockout")return fail(409,"Pool results are locked because the knockout draw is official.");
     if(previous){
       const reason=typeof command.reason==="string"?command.reason.trim():"";
       if(!reason||reason.length>300)return fail(422,"Give a correction reason of up to 300 characters.");
-      if(match.stage==="knockout"&&!state.standaloneKnockout?.doubleElimination&&state.matches.some(m=>m.stage==="knockout"&&m.round>match.round&&(m.outcome||m.startedAt)))
-        return fail(409,"A later knockout round has already started or been scored. This correction needs an official review.");
+      const impact=reviewScoreCorrection(state,match.id,outcome);
+      if(!impact.ok)return fail(409,impact.message);
+      if(impact.changesDraw&&command.confirmedCorrectionImpact!==true)
+        return fail(422,"Review and confirm the changed future knockout fixtures before saving this correction.");
       action="correct";
-      detail={match:match.id,previous,outcome,reason};
+      detail={match:match.id,previous,outcome,reason,impact:{changesDraw:impact.changesDraw,affected:impact.affected}};
     }else detail={match:match.id,outcome,...(reported?{kind:"official-score-verified",report:reported}: {})};
     if(exception){
       detail={...detail,scoreException:{previous:{bestOf:priorBestOf,rules:priorRules??{...defaultGameSettings,start:[0,0]}},
@@ -1386,7 +1389,7 @@ export async function playerMatchAssignments(account:string,entryIds:readonly st
   const assignments=new Map<string,PlayerMatch&{day:string;timezone:string}>();
   if(!entryIds.length||!await tournamentRunReady())return assignments;
   const withPlan=await scheduleReady();
-  const rows=await queryD1(`SELECT t.id,r.event_date,r.time_zone,x.state_json,${withPlan?"p.plan_json":"NULL AS plan_json"} FROM wpu_accounts a
+  const rows=await queryD1(`SELECT t.id,t.division_id,e.slug,r.event_date,r.time_zone,x.state_json,${withPlan?"p.plan_json":"NULL AS plan_json"} FROM wpu_accounts a
     JOIN wpu_event_entries t ON (t.lead_id=a.person_id OR t.partner_id=a.person_id)
     JOIN wpu_event_registration r ON r.event_id=t.event_id AND r.division_id=t.division_id
     JOIN wpu_tournament_runs x ON x.event_id=t.event_id AND x.division_id=t.division_id
@@ -1400,7 +1403,7 @@ export async function playerMatchAssignments(account:string,entryIds:readonly st
     try{
       const today=new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:timezone}).format(new Date());
       const plan=row.plan_json?parseScheduleBook(JSON.parse(String(row.plan_json)))?.plans[0]:undefined;
-      const match=nextPlayerMatch(JSON.parse(String(row.state_json)) as RunState,String(row.id),{eventDay:day,today,plan});
+      const match=nextPlayerMatch(JSON.parse(String(row.state_json)) as RunState,String(row.id),{eventDay:day,today,plan,reference:id=>matchReference(String(row.slug),String(row.division_id),id)});
       if(match)assignments.set(String(row.id),{...match,day:"day" in match?match.day??day:day,timezone});
     }catch{/* A malformed or obsolete assignment must not hide the player’s other entries. */}
   }

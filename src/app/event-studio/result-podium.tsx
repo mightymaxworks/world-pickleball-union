@@ -1,13 +1,17 @@
 import type {PodiumEntry} from "@/lib/tournaments/result-podium";
-import PlayerLabel from "./player-label";
+import PlayerLabel,{type PlayerIdentity} from "./player-label";
 import "./result-podium.css";
 
 const labels={1:"Champion",2:"Runner-up",3:"Third place",4:"Fourth place"} as const;
 const joint={1:"Joint first",2:"Joint second",3:"Joint third",4:"Joint fourth"} as const;
 
-export default function ResultPodium({entries,division,provisional=false,team=false}:{entries:readonly PodiumEntry[];division:string;provisional?:boolean;team?:boolean}){
+export default function ResultPodium({entries,division,provisional=false,team=false,rosters}:{entries:readonly PodiumEntry[];division:string;provisional?:boolean;team?:boolean;rosters?:Readonly<Record<string,readonly PlayerIdentity[]>>}){
   const groups=([1,2,3,4] as const).map(place=>({place,entries:entries.filter(entry=>entry.place===place)})).filter(group=>group.entries.length);
   if(!groups.length)return null;
+  const athlete=(entry:PodiumEntry,index:number)=>team?<div className="wp-podium-team">
+    <span className="wp-podium-team-mark" aria-hidden="true">🏓</span><strong>{entry.name}</strong>
+    {!!rosters?.[entry.name]?.length&&<div className="wp-podium-roster">{rosters[entry.name].map((player,i)=><PlayerLabel key={i} name={player.name} players={[player]} position={i}/>)}</div>}
+  </div>:<PlayerLabel name={entry.name} variant="podium" position={entry.entrantIndex!==undefined?entry.entrantIndex*2:index}/>;
   return <section className="wp-results-podium" aria-label={provisional?"Provisional podium":"Final placings"}>
     <header><div><p>{provisional?"Provisional · not yet public":"Verified placings"}</p><h2>{team?"Team podium":"Final placings"}</h2><span>{division}</span></div>
       <span className="wp-podium-trophy" aria-hidden="true">🏆</span>
@@ -16,12 +20,12 @@ export default function ResultPodium({entries,division,provisional=false,team=fa
       {groups.filter(g=>g.place<4).map(({place,entries:names})=><article className="wp-podium-position" data-place={place} key={place}>
         <span className="wp-podium-medal" aria-hidden="true">{place===1?"🥇":place===2?"🥈":"🥉"}</span>
         <h3>{names.length>1?joint[place]:team&&place===1?"Team champion":labels[place]}</h3>
-        <ul>{names.map((entry,i)=><li key={i}>{team?entry.name:<PlayerLabel name={entry.name}/>}</li>)}</ul>
+        <ul>{names.map((entry,i)=><li key={i}>{athlete(entry,i)}</li>)}</ul>
         <div className="wp-podium-plinth" aria-hidden="true">{place}</div>
       </article>)}
     </div>
     {groups.filter(g=>g.place===4).map(({entries:names})=><div className="wp-podium-fourth" key={4}><strong>{names.length>1?joint[4]:labels[4]}</strong>
-      <ul>{names.map((entry,i)=><li key={i}>{team?entry.name:<PlayerLabel name={entry.name}/>}</li>)}</ul>
+      <ul>{names.map((entry,i)=><li key={i}>{athlete(entry,i)}</li>)}</ul>
     </div>)}
   </section>;
 }

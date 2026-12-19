@@ -2,11 +2,11 @@
 
 import { useRef, useState } from "react";
 import { displayDate } from "@/lib/events/model";
+import { matchSearchText } from "@/lib/tournaments/published-match-link";
 import type { MatchDayRow } from "@/lib/tournaments/match-day";
 import MatchDayTimes from "../../event-studio/match-day-times";
 
-type PublishedRow=Omit<MatchDayRow,"previous">;
-const searchable=(value:string)=>value.normalize("NFKC").trim().toLowerCase();
+type PublishedRow=Omit<MatchDayRow,"previous"|"personalMatchCode">;
 
 function CourtBoards({rows}:{rows:PublishedRow[]}){
   const byCourt=new Map<string,PublishedRow[]>();
@@ -27,20 +27,22 @@ function CourtBoards({rows}:{rows:PublishedRow[]}){
   })}</div>;
 }
 
-export default function PublicMatchSchedule({rows,display}:{rows:PublishedRow[];display:boolean}){
-  const [query,setQuery]=useState(""),[day,setDay]=useState(""),[court,setCourt]=useState("");
+export default function PublicMatchSchedule({rows,display,initialMatch}:{rows:PublishedRow[];display:boolean;initialMatch?:string}){
+  const [query,setQuery]=useState(initialMatch??""),[day,setDay]=useState(""),[court,setCourt]=useState("");
+  const [exact,setExact]=useState(!!initialMatch);
   const findInput=useRef<HTMLInputElement>(null);
   const days=[...new Set(rows.map(r=>r.date))];
   const courts=[...new Set(rows.map(r=>r.court))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-  const needle=searchable(query);
+  const needle=matchSearchText(query);
   const filtered=Boolean(needle||day||court);
   const matching=rows.filter(row=>(!day||row.date===day)&&(!court||row.court===court)&&
-    (!needle||[row.matchCode,row.division,row.court,row.publicLabel,row.detail].some(value=>value&&searchable(value).includes(needle))));
+    (!needle||(exact?!!row.matchCode&&matchSearchText(row.matchCode)===needle:
+      [row.matchCode,row.division,row.court,row.publicLabel,row.detail].some(value=>value&&matchSearchText(value).includes(needle)))));
   const visibleDays=[...new Set(matching.map(r=>r.date))];
   return <>
     <div role="search" aria-label="Find scheduled matches" className="wpu-match-search">
       <label className="wpu-match-search-query">Find a match
-        <input ref={findInput} type="search" value={query} onChange={e=>setQuery(e.currentTarget.value)} placeholder="Match code, division or court"/>
+        <input ref={findInput} type="search" value={query} onChange={e=>{setQuery(e.currentTarget.value);setExact(false);}} placeholder="Match code, division or court"/>
       </label>
       {(days.length>1||day)&&<label>Event day
         <select value={day} onChange={e=>setDay(e.currentTarget.value)}><option value="">All days</option>
@@ -52,7 +54,7 @@ export default function PublicMatchSchedule({rows,display}:{rows:PublishedRow[];
           {court&&!courts.includes(court)&&<option value={court}>{court}</option>}
           {courts.map(name=><option key={name} value={name}>{name}</option>)}</select>
       </label>}
-      {filtered&&<button type="button" className="wpe-button" onClick={()=>{setQuery("");setDay("");setCourt("");findInput.current?.focus();}}>Clear filters</button>}
+      {filtered&&<button type="button" className="wpe-button" onClick={()=>{setQuery("");setDay("");setCourt("");setExact(false);findInput.current?.focus();}}>Clear filters</button>}
     </div>
     {filtered&&<p className="wpu-match-search-count" role="status">{matching.length===0?"No matches found. Try another match code, division or court.":matching.length+" matching "+(matching.length===1?"match":"matches")}</p>}
     {visibleDays.map(date=><section key={date}><h3>{displayDate(date)}</h3>

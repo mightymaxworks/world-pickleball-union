@@ -31,6 +31,14 @@ const submitScore=async(a,b,reason)=>{
  if(reason)await page.getByLabel("Correction reason").fill(reason);
  await button(reason?"Save correction":"Save score").click();
  await fields.first().waitFor({state:"detached"});
+ if(reason){
+   const receipt=page.getByRole("dialog",{name:"Match result",exact:true});
+   await receipt.getByText(/Correction saved · Standings and the draw have been updated/).waitFor();
+   await receipt.getByText(`${a}–${b}`,{exact:true}).waitFor();
+   assert.equal(await receipt.getByRole("button",{name:"Correct score",exact:true}).isEnabled(),true);
+   await receipt.getByRole("button",{name:"Close",exact:true}).click();
+   await receipt.waitFor({state:"detached"});
+ }
 };
 
 // Stress the real rendered fixture with long CJK/pinyin and unbroken names.

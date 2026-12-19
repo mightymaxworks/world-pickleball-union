@@ -1,7 +1,7 @@
 import {outcomeWinner,type PublicRun} from "./round-robin.ts";
 import type {TeamResultEdition} from "../team-events/publication.ts";
 
-export type PodiumEntry={place:1|2|3|4;name:string};
+export type PodiumEntry={place:1|2|3|4;name:string;entrantIndex?:number};
 
 // The display is not an awards/ranking calculator. Never infer a bronze from a semifinal loss,
 // combine places across separate pools, or fabricate a fourth-place result.
@@ -9,7 +9,7 @@ export function individualPodium(result:PublicRun):PodiumEntry[]{
   const entries:PodiumEntry[]=[];
   const add=(place:PodiumEntry["place"],pair:number)=>{
     const name=result.pairs[pair];
-    if(name)entries.push({place,name});
+    if(name)entries.push({place,name,entrantIndex:pair});
   };
   if(result.final){
     add(1,result.final.winner);add(2,result.final.runnerUp);
@@ -43,3 +43,4 @@ export function teamPodium(result:TeamResultEdition):PodiumEntry[]{
   const bronze=result.ties.find(tie=>tie.placement==="third-place");
   return verifiedTeamPlacings(result.champion,final?.teams,bronze?{teams:bronze.teams,winner:bronze.teams[bronze.winner==="a"?0:1]}:undefined);
 }
+

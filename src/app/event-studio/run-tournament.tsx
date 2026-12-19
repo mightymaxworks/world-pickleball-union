@@ -25,6 +25,7 @@ import RankingPreview from "./ranking-preview";
 import EventCloseoutPanel from "./event-closeout";
 import { MatchRankingPreview, RoundRankingLine, RoundRankingNote } from "./round-ranking-preview";
 import ScoreEditor from "./score-editor";
+import {reviewScoreCorrection} from "@/lib/tournaments/score-correction";
 import ResultPodium from "./result-podium";
 import {individualPodium} from "@/lib/tournaments/result-podium";
 import OfficialMatchControls,{OfficialScoreReview} from "./official-match-controls";
@@ -182,7 +183,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
   const [scoreTab,setScoreTab]=useState<"matches"|"standings">("matches");
   const [matchFeedback,setMatchFeedback]=useState("");
   const [editing,setEditing]=useState<string|null>(initialMatch??null);
-  const [matchTask,setMatchTask]=useState<"score"|"court"|"official">("score");
+  const [matchTask,setMatchTask]=useState<"score"|"court"|"official"|"summary">("score");
   const [panelResults,setPanelResults]=useState(false);
   const [inlineResults,setInlineResults]=useState(false);
   function closeMatch(){setEditing(null);setMatchTask("score");onPanelClose?.();}
@@ -259,8 +260,8 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     (!query||query.split(/\s+/).every(word=>(pairs[m.a]+" "+pairs[m.b]+" "+codeForMatch(m)+" "+poolMatchup(m)).toLocaleLowerCase().includes(word))));
   const mayRecordCompleted=(m:Match)=>!m.startedAt&&!m.official&&!m.rally&&!m.officialReport&&(!m.outcome||m.completedResult===true);
   const completedEntry=(m:Match)=>m.completedResult===true||mayRecordCompleted(m)&&(!m.court||!!overviewScoringLocked);
-  const canEnter=(m:Match)=>m.a>=0&&m.b>=0&&(!m.outcome||m.stage==="knockout"||!pools?.knockout)&&
-    (completedEntry(m)||!!m.court&&!overviewScoringLocked);
+  const canEnter=(m:Match)=>m.a>=0&&m.b>=0&&
+    (m.outcome?!!m.court||m.completedResult===true:completedEntry(m)||!!m.court&&!overviewScoringLocked);
   const canManageOfficial=(m:Match)=>canEnter(m)&&!!m.court&&!!m.time&&!completedEntry(m)&&!m.outcome&&(!run.format||isManagedPilotEvent(eventId??""));
   const scoreLabel=(m:Match)=>m.outcome?"Correct score":m.officialReport?"Review report":completedEntry(m)?"Record result":"Enter score";
   const result=knockout.filter(m=>!m.placement).at(-1);
@@ -281,11 +282,12 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
   function openScore(id:string){if(!connected)setView("matches");setScoreTab("matches");const m=matches.find(match=>match.id===id);setMatchTask(m&&!canEnter(m)&&!courtMatchLocked(run.state,m)?"court":"score");setEditing(id);}
   function openMatchCourt(id:string){setMatchTask("court");setEditing(id);}
   function score(m:Match){
-    const completed=completedEntry(m);
+    const completed=m.outcome?m.completedResult===true:completedEntry(m);
     const boardNext=panelOnly&&m.id===initialMatch&&!completed&&!m.outcome&&!m.official&&!m.rally&&!m.officialReport&&!m.officialFlag?boardActions?.nextScore:undefined;
     const next=connected&&!panelOnly&&!completed&&!m.outcome&&!m.official&&!m.rally&&!m.officialReport&&!m.officialFlag&&m.court&&m.time?matches.filter(other=>other.id!==m.id&&other.stage===m.stage&&(other.courtId??other.court)===(m.courtId??m.court)&&(other.date??run.eventDate)===(m.date??run.eventDate)&&!!other.time&&other.time>m.time!&&!other.outcome&&!other.official&&!other.officialReport&&!other.rally&&!other.officialFlag&&!other.finishedAt&&canEnter(other)).sort((a,b)=>a.time!.localeCompare(b.time!))[0]:undefined;
     if(m.officialReport)return <OfficialScoreReview key={m.officialReport.id} match={m} busy={busy} send={command=>void send(command,()=>{if(command.action==="score")finishScore(m);else closeMatch();setScorePool(m.pool);})}/>;
-    return <ScoreEditor key={JSON.stringify([m.id,matchBestOf(run.state,m),m.gameRules,m.outcome])} finalResult names={[pairs[m.a],pairs[m.b]]} gameRules={m.gameRules} format={matchBestOf(run.state,m)} allowException={!m.rally&&!m.acceptedOfficialReceipt} recordedException={!!m.scoreException} previous={m.outcome} busy={busy} completedResult={completed} confirmCompletedResult={completed&&!run.state.completedResultsConfirmed} nextLabel={boardNext?.label??(next?pairs[next.a]+" vs "+pairs[next.b]+" · "+next.time:undefined)} onSave={(outcome,reason,confirmed,exception,advance)=>{setVerified(undefined);send({action:"score",match:m.id,outcome,reason,...(exception?{scoreException:exception.format,exceptionReason:exception.reason}:{}),...(completed?{completedResult:true,confirmCompletedResult:confirmed}:{})},async()=>{
+    return <ScoreEditor key={JSON.stringify([m.id,matchBestOf(run.state,m),m.gameRules,m.outcome])} finalResult names={[pairs[m.a],pairs[m.b]]} gameRules={m.gameRules} format={matchBestOf(run.state,m)} allowException={!m.rally&&!m.acceptedOfficialReceipt} recordedException={!!m.scoreException} previous={m.outcome} matchCode={codeForMatch(m)} reviewCorrection={m.outcome?outcome=>reviewScoreCorrection(run.state,m.id,outcome):undefined} publicRevision={run.publishedRevision!==null} busy={busy} completedResult={completed} confirmCompletedResult={completed&&!run.state.completedResultsConfirmed} nextLabel={boardNext?.label??(next?pairs[next.a]+" vs "+pairs[next.b]+" · "+next.time:undefined)} onSave={(outcome,reason,confirmed,exception,advance)=>{setVerified(undefined);send({action:"score",match:m.id,outcome,reason,...(m.outcome?{confirmedCorrectionImpact:true}:{}),...(exception?{scoreException:exception.format,exceptionReason:exception.reason}:{}),...(completed?{completedResult:true,confirmCompletedResult:confirmed}:{})},async()=>{
+      if(m.outcome){setMatchFeedback("Correction saved · Standings and the draw have been updated."+(run.publishedRevision!==null?" Published results are unchanged until verified again.":""));setScorePool(m.pool);if(connected)setMatchTask("summary");else closeMatch();return;}
       if(advance&&boardNext){if(!await boardNext.advance())setMatchFeedback("Score saved. The next booking changed or could not be loaded. Close to check the court board.");return;}
       if(advance&&next){setEditing(next.id);setMatchTask("score");}else finishScore(m);setScorePool(m.pool);
       const roundDone=m.pool!==undefined&&poolMatches.filter(x=>x.pool===m.pool&&x.round===m.round&&x.id!==m.id).every(x=>x.outcome);
@@ -317,10 +319,10 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     move:!courtMatchLocked(run.state,currentMatch)?boardActions.move:undefined,
     delay:!courtMatchLocked(run.state,currentMatch)?boardActions.delay:undefined,
     estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined;
-  const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} busy={busy} onClose={closeMatch}>
+  const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="summary"?"Match result":matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} busy={busy} onClose={closeMatch}>
       {activeBoardActions?.previousScore&&<p className="es-message" role="status">Score saved · {activeBoardActions.previousScore}</p>}
       <div className="es-connected-surface">
-        <p><strong><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"}/> vs <PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"}/></strong></p>
+        <p><strong><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"} position={currentMatch.a*2}/> vs <PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"} position={currentMatch.b*2}/></strong></p>
         <p>{run.name} · {stageLabel(currentMatch)}{poolMatchup(currentMatch)&&" · "+poolMatchup(currentMatch)}</p>
         <p>{displayDate(currentMatch.date??run.eventDate)} · {currentMatch.court&&currentMatch.time?currentMatch.time+" · "+currentMatch.court:"Court unassigned"}</p>
         {(matchTask!=="score"||!canEnter(currentMatch)||currentMatch.officialReport)&&<p>{seriesLabel(matchBestOf(run.state,currentMatch))} · {gameRuleLabel(currentMatch.gameRules??{target:run.state.startingScore?.gameTo??11})}</p>}
@@ -328,13 +330,13 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
       </div>
       {error&&<p className="es-error" role="alert">{error}</p>}
       <div className="es-reg-actions es-match-actions" role="group" aria-label="Match actions">
-        {canEnter(currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="score"||matchTask==="official"&&!canManageOfficial(currentMatch)} disabled={busy} onClick={()=>setMatchTask("score")}>Score</button>}
+        {canEnter(currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="score"||matchTask==="official"&&!canManageOfficial(currentMatch)} disabled={busy} onClick={()=>setMatchTask("score")}>{currentMatch.outcome?"Correct score":"Score"}</button>}
         {!courtMatchLocked(run.state,currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="court"} disabled={busy} onClick={()=>setMatchTask("court")}>{currentMatch.court?"Change court":"Assign court"}</button>}
         {canManageOfficial(currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="official"} disabled={busy} onClick={()=>setMatchTask("official")}>Official</button>}
       </div>
       <QuickMatchActions board={activeBoardActions} busy={busy} close={closeMatch}/>
       {matchFeedback&&<p role="status">{matchFeedback}</p>}
-      {matchTask==="court"&&!courtMatchLocked(run.state,currentMatch)?<MatchCourtEditor key={currentMatch.id+":"+run.revision} match={currentMatch} state={run.state} busy={busy} check={checkCourt}
+      {matchTask==="summary"?null:matchTask==="court"&&!courtMatchLocked(run.state,currentMatch)?<MatchCourtEditor key={currentMatch.id+":"+run.revision} match={currentMatch} state={run.state} busy={busy} check={checkCourt}
         savedCourts={run.venueCourts.filter(court=>run.venueWindows.some(window=>window.date===(currentMatch.date??run.eventDate)&&window.court===court.id))} editVenue={editVenue}
         apply={edit=>void send({action:"match-court",...edit,confirmed:true},()=>{setMatchTask("score");setMatchFeedback("Court schedule updated · "+edit.time+" on "+edit.court+".");})}/>:matchTask==="official"&&canManageOfficial(currentMatch)?
       <OfficialMatchControls key={currentMatch.id} match={currentMatch} busy={busy} expanded send={command=>void send(command)}/>:canEnter(currentMatch)?<>
@@ -349,7 +351,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
       {isManagedPilotEvent(eventId??"")&&currentMatch.time&&currentMatch.court&&!completedEntry(currentMatch)&&!currentMatch.startedAt&&!currentMatch.outcome&&
         <button className="es-secondary" type="button" disabled={busy} onClick={()=>void send({action:"start-match",match:currentMatch.id})}>Start match</button>}
       {score(currentMatch)}
-      </>:<p>{currentMatch.outcome&&currentMatch.stage!=="knockout"&&pools?.knockout?"Pool scores are locked because the knockout draw has been confirmed. The recorded result is shown above.":currentMatch.a<0||currentMatch.b<0?"Waiting for the players to qualify from earlier matches.":"This match cannot be scored here. The draw or match is locked."}</p>}
+      </>:<p>{currentMatch.a<0||currentMatch.b<0?"Waiting for the players to qualify from earlier matches.":"This match cannot be scored here. The draw or match is locked."}</p>}
       <MatchActions key={currentMatch.id} code={codeForMatch(currentMatch)} board={activeBoardActions} busy={busy} close={closeMatch}/>
     </WorkspacePanel>;
   const completedPodium=matches.length>0&&complete===matches.length&&(!poolKnockout||!!pools?.knockout)?individualPodium(publicRun(run.state,pools?tables.map(table=>({name:table.name,advances:table.advances,rows:table.rows.map(({entry,...row})=>({pair:entry.pair,...row}))})):undefined)):[];
@@ -467,7 +469,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
             <WorkspaceStatus tone={m.outcome?"ready":"neutral"}>{m.outcome?"Scored":m.officialReport?"Awaiting verification":"Needs score"}</WorkspaceStatus>
           </div>
           <div className="es-result-match-main"><div className="es-result-sides">
-            {connected?<button type="button" className="es-match-title" disabled={busy} onClick={()=>openScore(m.id)}><strong><PlayerLabel name={pairs[m.a]}/></strong><strong><PlayerLabel name={pairs[m.b]}/></strong></button>:<><strong><PlayerLabel name={pairs[m.a]}/></strong><strong><PlayerLabel name={pairs[m.b]}/></strong></>}
+            {connected?<button type="button" className="es-match-title" disabled={busy} onClick={()=>openScore(m.id)}><strong><PlayerLabel name={pairs[m.a]} position={m.a*2}/></strong><strong><PlayerLabel name={pairs[m.b]} position={m.b*2}/></strong></button>:<><strong><PlayerLabel name={pairs[m.a]} position={m.a*2}/></strong><strong><PlayerLabel name={pairs[m.b]} position={m.b*2}/></strong></>}
             {m.outcome&&<RecordedWinner match={m} pairs={pairs}/>}
           </div>
           <div className="es-reg-actions">
@@ -600,7 +602,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
         <LeagueTable projection={roundPoints?poolProjection:undefined} rows={focusedPool.rows} title={focusedPool.name+" standings"} scoring={run.state.scoring??DEFAULT_POOL_SCORING} complete={focusedPool.complete}
           advances={new Set(focusedPool.rows.slice(0,focusedPool.advances).map(r=>r.entry.id))}/>
         <details><summary>Pool matches</summary><ul className="es-run-matches">{poolMatches.filter(m=>m.pool===Number(poolFocus)).map(m=><li key={m.id}>
-          <p>{poolMatchup(m)} · {codeForMatch(m)}</p><button type="button" className="es-match-title" disabled={busy} onClick={()=>{setPoolFocus("");openScore(m.id);}}><PlayerLabel name={pairs[m.a]}/> vs <PlayerLabel name={pairs[m.b]}/></button><RecordedWinner match={m} pairs={pairs}/>
+          <p>{poolMatchup(m)} · {codeForMatch(m)}</p><button type="button" className="es-match-title" disabled={busy} onClick={()=>{setPoolFocus("");openScore(m.id);}}><PlayerLabel name={pairs[m.a]} position={m.a*2}/> vs <PlayerLabel name={pairs[m.b]} position={m.b*2}/></button><RecordedWinner match={m} pairs={pairs}/>
           {m.court&&m.time&&!pools.knockout&&<button className="es-secondary" type="button" disabled={busy}
             onClick={()=>{setPoolFocus("");openScore(m.id);}}>{m.outcome?"Correct score":m.officialReport?"Review report":"Enter score"}</button>}
         </li>)}</ul></details>
@@ -1309,5 +1311,6 @@ function EventCourtBoard({event,reload,onChanged,openDivision,openMatch,integrat
       }} onClose={()=>setDelay(undefined)}/>}
   </>;
 }
+
 
 

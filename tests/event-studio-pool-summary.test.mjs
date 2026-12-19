@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { leagueStandings } from "../src/lib/tournaments/league.ts";
+import * as avatarModule from "../src/lib/tournaments/player-avatar.ts";
 
 const source=readFileSync(new URL("../src/app/event-studio/pool-standings-summary.tsx",import.meta.url),"utf8");
 const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}});
@@ -14,7 +15,7 @@ const exports={};
 const require=createRequire(import.meta.url);
 const labelModule={};
 const labelSource=readFileSync(new URL("../src/app/event-studio/player-label.tsx",import.meta.url),"utf8");
-vm.runInNewContext(ts.transpileModule(labelSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports:labelModule,require});
+vm.runInNewContext(ts.transpileModule(labelSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports:labelModule,require:id=>id==="@/lib/tournaments/player-avatar"?avatarModule:require(id)});
 vm.runInNewContext(outputText,{exports,require:id=>id==="./player-label"?labelModule:require(id)});
 const entries=[{id:"a",name:"Lee / Tan"},{id:"b",name:"Ng / Lau"}];
 const render=(props)=>renderToStaticMarkup(createElement(exports.default,{name:"Pool A",...props}));
@@ -23,7 +24,7 @@ test("unplayed pools show teams and blank scores without suggesting a rank",()=>
   const html=render({rows:leagueStandings(entries,[],{complete:false})});
   assert.match(html,/<caption[^>]*>Pool A standings<\/caption>/);
   assert.match(html,/<td>—<\/td><th scope="row">.*Lee.*Tan.*<\/th><td>—<\/td><td>—<\/td>/);
-  assert.match(html,/aria-hidden="true">L<\/span>.*aria-hidden="true">T<\/span>/);
+  assert.match(html,/aria-hidden="true"[^>]*>.*?src="\/player-avatars\/waypoint-1\.webp".*?aria-hidden="true"[^>]*>.*?src="\/player-avatars\/waypoint-2\.webp"/);
   assert.doesNotMatch(html,/Advances|Court|Schedule|vs/);
 });
 
@@ -86,3 +87,4 @@ test("guided pools hide empty stats before play and show provisional standings w
   assert.match(scores,/Provisional qualifier.*>3<\/td>/);
   assert.doesNotMatch(scores,/>Advances</);
 });
+

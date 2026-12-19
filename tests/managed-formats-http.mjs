@@ -129,7 +129,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         assert.match(await spectator(),/Provisional programme/);
         assert.doesNotMatch(await spectator(),/wpu-match-times/);
         const privatePassport=(await request("/passport/entries",{cookie:players[0].cookie})).data;
-        assert.doesNotMatch(privatePassport,/aria-label="Match schedule"/);
+        assert.doesNotMatch(privatePassport,/aria-label="Match schedule"|View my match|view=courts&amp;match=/);
         await steps.getByRole("button",{name:"Publish schedule",exact:true}).click();
         await page.getByRole("button",{name:"Preview detailed fixtures",exact:true}).click();
         await page.getByRole("region",{name:"Spectator schedule preview"}).waitFor();
@@ -155,6 +155,24 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         assert.equal(moved.court,change.after.court);
         assert.equal(moved.time,change.after.time);
         assert.match(await spectator(),new RegExp(change.after.time));
+        // Independent player context: the direct Passport link opens one public booking.
+        const playerPage=await browser.newPage({viewport:{width:390,height:844}});
+        try{
+          const playerCookie=players[0].cookie,split=playerCookie.indexOf("=");
+          await playerPage.context().addCookies([{url:"https://localhost",name:playerCookie.slice(0,split),value:playerCookie.slice(split+1),secure:true,httpOnly:true}]);
+          await playerPage.goto(base+"/passport/entries");
+          const shortcut=playerPage.getByRole("region",{name:"My next match"}).getByRole("link",{name:"View my match",exact:true});
+          const href=await shortcut.getAttribute("href");
+          assert.match(href,/view=courts&match=.+#match-day/);
+          await shortcut.press("Enter");
+          await playerPage.getByText("1 matching match",{exact:true}).waitFor();
+          assert.equal(await playerPage.getByRole("searchbox",{name:"Find a match"}).inputValue(),new URL(href,base).searchParams.get("match"));
+          assert.equal(await playerPage.locator(".wpu-match-times > li").count(),1);
+          assert.equal(await playerPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+          await playerPage.setViewportSize({width:1440,height:900});
+          await playerPage.getByRole("button",{name:"Clear filters",exact:true}).click();
+          assert.ok(await playerPage.locator(".wpu-match-times > li").count()>1);
+        }finally{await playerPage.close();}
       }finally{await browser.close();}
     }else{
       await command("event-court-plan",apply);
@@ -167,6 +185,8 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
     assert.ok(batch.moves.some(m=>publicCourts.includes(m.time)));
     const publicPassport=(await request("/passport/entries",{cookie:players[0].cookie})).data;
     assert.match(publicPassport,/aria-label="Match schedule"/);
+    assert.match(publicPassport,/View my match/);
+    assert.match(publicPassport,/view=courts&amp;match=[^" ]+#match-day/);
     console.log("Schedule workspace verified shared-player rest, manual review, moving a fixture, and private → programme → detailed publication for spectators and Passport.");
     return;
   }

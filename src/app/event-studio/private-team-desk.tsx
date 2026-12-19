@@ -49,10 +49,15 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
   const pending=run.pending;
   const poolMatchup=(fixture:BoardFixture)=>fixture.stage==="pool"&&fixture.teams.every(team=>run.poolLabels?.[team])?fixture.teams.map(team=>run.poolLabels?.[team]).join(" vs "):"";
   const picked=open?.slots.find(s=>s.id===scoring);
-  const nameFor=(f:BoardFixture,side:"a"|"b",match:string)=>{
-    const name=f.teams[side==="a"?0:1],member=run.teams.find(t=>t.name===name)?.members;
-    return (f.lineups?.[side]?.[match]??[]).map(id=>member?.find(p=>p.id===id)?.name).filter(Boolean).join(" / ")||name;
+  const playersFor=(f:BoardFixture,side:"a"|"b",match:string)=>{
+    const team=run.teams.find(t=>t.name===f.teams[side==="a"?0:1]);
+    return (f.lineups?.[side]?.[match]??[]).flatMap(id=>{
+      const p=team?.members?.find(player=>player.id===id);
+      return p?[{name:p.name,photo:p.photo}]:[];
+    });
   };
+  const nameFor=(f:BoardFixture,side:"a"|"b",match:string)=>
+    playersFor(f,side,match).map(p=>p.name).join(" / ")||f.teams[side==="a"?0:1];
   const rosterName=(team:string,id:number)=>run.teams.find(t=>t.name===team)?.members?.find(p=>p.id===id)?.name??"Player "+id;
   const body=(f:BoardFixture)=>({fixture:f.id});
   if(focusedMatch&&(!open||!open.slots.some(slot=>slot.id===focusedMatch)))return <p role="status">This match is no longer in the current draw. Close the panel and check the updated court board.</p>;
@@ -77,7 +82,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
       }}/>}
     {run.publication&&!open&&(resultsOnly||run.publication.ready||run.publication.revision!==null)&&<section className="es-connected-surface es-fields" aria-label="Team result publication">
       <h4>Team results</h4>
-      <ResultPodium team entries={podium} division={divisionName} provisional={!run.publication.current}/>
+      <ResultPodium team entries={podium} division={divisionName} provisional={!run.publication.current} rosters={Object.fromEntries(run.teams.filter(t=>t.members?.length).map(t=>[t.name,t.members!.map(p=>({name:p.name,...(p.photo?{photo:p.photo}:{})}))]))}/>
       <p>{run.publication.current?"The verified results are public.":run.publication.revision?"The public page still shows the last verified edition.":"Team results aren’t public yet."}</p>
       {run.publication.revision&&<div className="es-reg-actions">
         <a className="es-secondary" href={"/events/"+run.publication.slug+"/results/"+run.publication.division}>View public team results</a>
@@ -138,7 +143,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
           const requests=open.substitutions.filter(p=>p.match===slot.id);
           const waiting=requests.some(p=>p.status==="pending");
           const next=!score&&!official&&!waiting&&!pending&&editable&&focusedMatch===slot.id?nextScore:undefined;
-          return <li key={slot.id}><h4>{slotName(slot)}</h4><p><PlayerLabel name={names[0]}/> <span className="es-run-versus">vs</span> <PlayerLabel name={names[1]}/></p>
+          return <li key={slot.id}><h4>{slotName(slot)}</h4><p><PlayerLabel name={names[0]} players={playersFor(open,"a",slot.id)}/> <span className="es-run-versus">vs</span> <PlayerLabel name={names[1]} players={playersFor(open,"b",slot.id)}/></p>
             <p>{court?"Court "+court.court+" · Day "+(court.day+1)+" · "+at(court.start):"No court assigned"}</p>
             {score&&<p><strong>{names[outcomeWinner(score)==="a"?0:1]} won</strong> · {outcomeText(score)}</p>}
             {requests.map(request=>{
@@ -156,7 +161,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
               {open.started.includes(slot.id)&&!official?.held&&!official?.report&&scoring!==slot.id&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>setScoring(slot.id)}>{score?"Correct score":"Enter score"}</button>}
             </div>}
             {mayReviewPool&&!pending&&score&&scoring!==slot.id&&<button type="button" className="es-secondary" onClick={()=>setScoring(slot.id)}>Propose score correction</button>}
-            {!pending&&!official?.report&&!official?.held&&(editable&&!!court&&open.started.includes(slot.id)||mayReviewPool)&&picked?.id===slot.id&&<ScoreEditor key={slot.id} names={names} previous={score} format={slot.bestOf} gameRules={teamLineGameRules(slot)} busy={busy}
+            {!pending&&!official?.report&&!official?.held&&(editable&&!!court&&open.started.includes(slot.id)||mayReviewPool)&&picked?.id===slot.id&&<ScoreEditor key={slot.id} names={names} previous={score} publicRevision={!!run.publication?.revision} format={slot.bestOf} gameRules={teamLineGameRules(slot)} busy={busy}
               nextLabel={next?.label} onCancel={()=>setScoring(undefined)} onSave={(outcome,reason,_confirmed,_exception,advance)=>void send(score?"correct-score":"score",{...body(open),match:slot.id,outcome,reason},mayReviewPool?"Correction ready to review.":"Score saved.",async()=>{
                 setScoring(undefined);if(advance&&next&&!await next.advance())setQueueMessage("Score saved. The next booking changed or could not be loaded. Close to check the court board.");
               })}/>}

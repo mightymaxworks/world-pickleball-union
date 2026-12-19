@@ -70,7 +70,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
       <section className="es-run-card"><h2>Match outcomes</h2><ul className="es-run-matches">{matches.map(m=><li key={m.id}>
         <p className="es-kicker">{m.placement?"Third-place playoff":m.bracketPhase?m.bracketPhase+" · Match "+m.bracketNumber:(m.stage==="knockout"?"Knockout · ":m.pool===undefined?"":(pools?.[m.pool]?.name??"Pool")+" · ")+"Round "+m.round}{m.court?" · "+(m.date?displayDate(m.date)+" · ":"")+m.court:""}</p>
         <p>{matchReference(slug,division,m.id)}</p>
-        <strong><PlayerLabel name={pairs[m.a]}/> <span className="es-run-versus">vs</span> <PlayerLabel name={pairs[m.b]}/></strong>
+        <strong><PlayerLabel name={pairs[m.a]} position={m.a*2}/> <span className="es-run-versus">vs</span> <PlayerLabel name={pairs[m.b]} position={m.b*2}/></strong>
         {m.gameRules&&<p>{gameRuleLabel(m.gameRules)}{m.gameRules.start.some(Boolean)?" · Starts "+m.gameRules.start.join("–"):""}</p>}
         {m.outcome&&<MatchWinner name={pairs[m[outcomeWinner(m.outcome)]]} detail={outcomeText(m.outcome)}/>}
       </li>)}</ul></section>
@@ -79,3 +79,4 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
     <footer className="es-footer">Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.</footer>
   </main>;
 }
+

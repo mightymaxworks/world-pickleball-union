@@ -300,7 +300,7 @@ export async function verifyEventCourtHandoff({base,organiser,title,moves}){
   }finally{await browser.close();}
 }
 
-export async function verifyManshiCloseout({base,organiser,title}){
+export async function verifyManshiCloseout({base,organiser,title,slug,division}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
     for(const width of [390,1440]){
@@ -325,6 +325,25 @@ export async function verifyManshiCloseout({base,organiser,title}){
       await eventCloseout.getByText("Event signed off",{exact:true}).waitFor();
       await eventCloseout.getByText("Sign-off receipt · 2",{exact:true}).click();
       await eventCloseout.getByText(/Men’s Singles · Verified revision/).waitFor();
+      const podium=page.getByRole("region",{name:"Final placings",exact:true});
+      await podium.waitFor();
+      const portraits=podium.locator(".wp-podium-player-label img");
+      assert.ok(await portraits.count()>=2);
+      await portraits.first().scrollIntoViewIfNeeded();
+      await portraits.first().evaluate(img=>img.decode());
+      assert.ok((await portraits.first().boundingBox()).width>=56,"Podium portraits are larger than compact row avatars.");
+      const publicPage=await browser.newPage({viewport:{width,height:900}});
+      try{
+        await publicPage.goto(base+"/events/"+slug+"/results/"+division);
+        const publicPodium=publicPage.getByRole("region",{name:"Final placings",exact:true});
+        const publicPortraits=publicPodium.locator(".wp-podium-player-label img");
+        await publicPortraits.first().scrollIntoViewIfNeeded();
+        await publicPortraits.first().evaluate(img=>img.decode());
+        assert.ok(await publicPortraits.count()>=2);
+        assert.ok((await publicPortraits.first().boundingBox()).width>=56);
+        assert.equal(await publicPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+        assert.equal(await publicPodium.locator('img[src^="/player-photos/"]').count(),0,"Public fallback must not disclose a private photo.");
+      }finally{await publicPage.close();}
       await page.getByText("Recent corrections",{exact:true}).click();
       await page.getByText("Verified final score slip",{exact:false}).waitFor();
       await page.getByText("Recorded before latest publication",{exact:false}).first().waitFor();

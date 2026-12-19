@@ -17,6 +17,7 @@ import { publicResultIds } from "@/lib/tournaments/service";
 import { publicHostSchedule } from "@/lib/events/host-onboarding";
 import { matchDay } from "@/lib/tournaments/match-day";
 import MatchDayView from "./match-day-view";
+import { publishedMatchCode } from "@/lib/tournaments/published-match-link";
 import PublicProgramme from "../../event-studio/programme";
 import "../../event-studio/studio.css";
 import "../../public-event-tools/public-events.css";
@@ -31,7 +32,7 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
   return {title:event.programme.title,description:event.programme.description || "Hosted by "+event.organiser,
     alternates:{canonical:"/events/"+slug},...(event.testEvent||event.programme.community?{robots:{index:false,follow:false}}:{})};
 }
-export default async function EventPage({params,searchParams}:{params:Promise<{slug:string}>;searchParams:Promise<{view?:string}>}) {
+export default async function EventPage({params,searchParams}:{params:Promise<{slug:string}>;searchParams:Promise<{view?:string;match?:string|string[]}>}) {
   const {slug}=await params;
   const event=await eventFor(slug);
   if (!event) notFound();
@@ -54,9 +55,11 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
   }
   const host=await publicHostSchedule(slug).catch(()=>false);
   const supportsSchedule=event.testEvent||host;
-  const display=supportsSchedule&&(await searchParams).view==="courts";
+  const filters=await searchParams;
+  const display=supportsSchedule&&filters.view==="courts";
+  const initialMatch=supportsSchedule?publishedMatchCode(filters.match):undefined;
   const schedule=supportsSchedule?await matchDay({slug,host,hasTeam:event.programme.divisions.some(d=>d.kind==="team")}).catch(()=>null):null;
-  if(display)return <PublicShell><div className="wpe-programme">{event.testEvent&&<p>WPU acceptance test event</p>}<h1>{event.programme.title}</h1><MatchDayView schedule={schedule} display/></div></PublicShell>;
+  if(display)return <PublicShell><div className="wpe-programme">{event.testEvent&&<p>WPU acceptance test event</p>}<h1>{event.programme.title}</h1><MatchDayView schedule={schedule} display initialMatch={initialMatch}/></div></PublicShell>;
   const [registrations,resultIds,presentation,teams]=await Promise.all([(async()=>await entriesReady()?publicRegistration(slug):[])().catch(()=>[]),publicResultIds(slug).catch(()=>[]),publicPresentation(slug).catch(()=>null),event.testEvent?publicTeamResult(slug):undefined]);
   const hasResults=resultIds.length>0||!!teams;
   const accepting=registrations.some(r=>r.accepting&&!r.external);
@@ -74,7 +77,7 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
           {supportsSchedule&&<a className={"wpe-button"+(next==="schedule"?" wpe-primary":"")} href="#match-day">Match-day schedule</a>}
           <Link className="wpe-button" href="/passport/entries">My entries</Link>
           {presentation?.public_recruit===1&&<Link className="wpe-button" href={"/officiating?event="+slug}>Volunteer to officiate</Link>}</nav>}/>
-      {supportsSchedule&&<div id={!schedule?"match-day":undefined}><MatchDayView schedule={schedule}/></div>}
+      {supportsSchedule&&<div id={!schedule?"match-day":undefined}><MatchDayView schedule={schedule} initialMatch={initialMatch}/></div>}
     </div>
   </PublicShell>;
 }

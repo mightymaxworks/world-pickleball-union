@@ -8,6 +8,7 @@ import { playerCourtUpdates, playerMatchAssignments, publicResultLinks } from "@
 import { displayDate } from "@/lib/events/model";
 import { myNextMatch,previousTimeFor,type CardMatch } from "@/lib/tournaments/next-match-card";
 import { matchDay } from "@/lib/tournaments/match-day";
+import { personalMatchLinks } from "@/lib/tournaments/personal-match-links";
 import MatchDayTimes from "../../event-studio/match-day-times";
 import RefreshSchedule from "./refresh-schedule";
 import { registrationStatus } from "@/lib/entries/model";
@@ -38,12 +39,12 @@ export default async function MyEntries(){
     if(!m||!("time" in m)||results.has(entry.eventSlug+"/"+entry.divisionId))return [];
     const time={date:m.day,time:m.time,court:m.court};
     return [{...time,key:entry.id,slug:entry.eventSlug,event:entry.eventTitle,division:entry.name,
-      timezone:m.timezone,active:m.status==="in-play",detail:m.detail,previous:previousTimeFor(time,updates?.get(entry.id)??[])}];
+      timezone:m.timezone,active:m.status==="in-play",detail:m.detail,matchCode:m.matchCode,previous:previousTimeFor(time,updates?.get(entry.id)??[])}];
   });
   if(teamSchedule)for(const row of teamSchedule.rows){
-    bookings.push({...row,slug:teamSchedule.slug,event:teamSchedule.title,timezone:teamSchedule.timezone,active:row.status==="playing"});
+    bookings.push({...row,matchCode:row.personalMatchCode,slug:teamSchedule.slug,event:teamSchedule.title,timezone:teamSchedule.timezone,active:row.status==="playing"});
   }
-  const next=await nextBooking(bookings);
+  const [next,matchLinks]=await Promise.all([nextBooking(bookings),personalMatchLinks(bookings)]);
   const ordered=[...entries].sort((a,b)=>{
     const key=(id:string)=>{
       const match=assignments?.get(id);
@@ -62,11 +63,14 @@ export default async function MyEntries(){
       {next.detail&&<p>{next.detail}</p>}
       {next.previous&&<p><strong>Schedule changed</strong> · Was {next.previous.time} · {next.previous.court}
         {next.previous.date!==next.date?" · "+displayDate(next.previous.date):""}</p>}
-      <Link href={"/events/"+next.slug}>View event</Link>
+      <div className="es-reg-actions wpu-personal-match-actions">
+        {matchLinks.get(next.key)&&<Link className="es-primary" href={matchLinks.get(next.key)!}>View my match</Link>}
+        <Link className={matchLinks.has(next.key)?"es-secondary":"es-primary"} href={"/events/"+next.slug}>View event</Link>
+      </div>
     </section>}
     {!!teamSchedule?.rows.length&&<section aria-label="My team match schedule"><h2>My team matches</h2>
       <p>Upcoming team matches from {teamSchedule.title} · Venue time · {teamSchedule.timezone.replaceAll("_"," ")}</p>
-      <MatchDayTimes rows={teamSchedule.rows} personal/>
+      <MatchDayTimes rows={teamSchedule.rows} personal matchLinks={Object.fromEntries(teamSchedule.rows.filter(row=>matchLinks.has(row.key)).map(row=>[row.key,matchLinks.get(row.key)!]))}/>
       <Link href={"/events/"+teamSchedule.slug+"#match-day"}>See all courts</Link>
     </section>}
     {confirmed.length>0&&assignments===null&&<p role="status">Court assignments are temporarily unavailable. Try refreshing the schedule.</p>}
@@ -87,7 +91,8 @@ export default async function MyEntries(){
         {match&&!verified&&<section className="es-player-match" aria-label="Match schedule">
           <h2>{match.status==="in-play"?"Match in play":"Next match"}</h2>
           {"time" in match?<><p><strong>{match.time} · {match.court}</strong></p>
-            <p>{displayDate(match.day)} · {match.timezone.replaceAll("_"," ")}</p><p>{match.detail}</p></>:
+            <p>{displayDate(match.day)} · {match.timezone.replaceAll("_"," ")}</p><p>{match.detail}</p>
+            {matchLinks.get(entry.id)&&<Link className="es-secondary wpu-personal-match-link" href={matchLinks.get(entry.id)!}>View match</Link>}</>:
             match.status==="awaiting-court"?<p>{match.detail} · Court and time not assigned yet.</p>:<p>Waiting for the next fixture to be confirmed.</p>}
         </section>}
         <div className="es-reg-actions">
