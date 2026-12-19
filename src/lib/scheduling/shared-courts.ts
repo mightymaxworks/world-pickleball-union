@@ -7,17 +7,19 @@ import type { PrivateRun } from "../team-events/private-run.ts";
 
 export type CourtBooking={
   id:string;division:string;date:string;court:string;courtId?:string;start:number;minutes?:number;rest:number;
-  players:string[];finishedAt?:string;status:"scheduled"|"playing"|"complete";
+  players:string[];official?:{account:string;person?:string};finishedAt?:string;status:"scheduled"|"playing"|"complete";
 };
 const normalize=(name:string)=>name.trim().toLowerCase().replace(/\s+/g," ");
 const numbered=(name:string)=>/^court [1-9]\d*$/.test(normalize(name));
 const dayOffset=(date:string,days:number)=>new Date(Date.parse(date+"T00:00:00Z")+days*86400000).toISOString().slice(0,10);
 
-export function divisionBookings(division:string,date:string,state:RunState,players:Map<string,string[]>,plan?:Plan):CourtBooking[]{
+const officialBooking=(account:string|undefined,people:ReadonlyMap<string,string>)=>account?{account,person:people.get(account)}:undefined;
+export function divisionBookings(division:string,date:string,state:RunState,players:Map<string,string[]>,plan?:Plan,officials:ReadonlyMap<string,string>=new Map()):CourtBooking[]{
   const rest=plan?.rules.find(r=>r.division===division)?.rest??plan?.timing?.rest??0;
   return state.matches.flatMap(m=>m.court&&m.time?[{
     id:m.id,division,date:m.date??date,court:resolveCourt(plan,m)?.name??m.court,courtId:m.courtId??resolveCourt(plan,m)?.id,start:timeMinutes(m.time),minutes:courtMinutes(state,m),rest,
     players:scheduleParticipants(state,m).flatMap(i=>players.get(state.pairs[i]?.id)??[]).sort(),
+    official:officialBooking(m.official?.account,officials),
     finishedAt:m.finishedAt,status:m.outcome||m.finishedAt?"complete":matchInPlay(m)?"playing":"scheduled",
   }]:[]);
 }
@@ -29,7 +31,7 @@ export function teamBookingPlayerKeys(run:PrivateRun){
     [p.person,p.manual||p.person.startsWith("guest:")?unknownImported:passportSource]] as const)));
 }
 export {bookingParticipantOverlap} from "./participant-overlap.ts";
-export function teamBookings(run:PrivateRun):CourtBooking[]{
+export function teamBookings(run:PrivateRun,officials:ReadonlyMap<string,string>=new Map()):CourtBooking[]{
   const people=teamBookingPlayerKeys(run);
   return run.tournament?.fixtures.flatMap(({id,state})=>Object.entries(state.courts).map(([slot,s])=>({
     id:id+"/"+slot,division:"teams",date:dayOffset(run.eventDate,s.day),court:"Court "+s.court,
@@ -38,6 +40,7 @@ export function teamBookings(run:PrivateRun):CourtBooking[]{
       const person=people.get(id);
       return person??[unknownImported];
     }).sort(),
+    official:officialBooking(state.officiating?.[slot]?.assigned?.account,officials),
     finishedAt:state.finishedAt?.[slot],status:state.scores[slot]||state.finishedAt?.[slot]?"complete":state.started.includes(slot)?"playing":"scheduled",
   })))??[];
 }
@@ -72,13 +75,43 @@ export function sharedCourtIssue(changed:CourtBooking[],peers:CourtBooking[],req
 }
 
 const sameBooking=(a:CourtBooking,b:CourtBooking)=>a.id===b.id&&a.division===b.division;
+
+const assignedPlayer=(official:CourtBooking["official"],players:readonly string[])=>!!official?.person&&players.includes(official.person);
+const sameOfficial=(a:CourtBooking["official"],b:CourtBooking["official"])=>!!a&&!!b&&(a.account===b.account||!!a.person&&a.person===b.person);
+export function officialRoleOverlap(a:CourtBooking,b:CourtBooking){
+  return assignedPlayer(a.official,b.players)||assignedPlayer(b.official,a.players)||sameOfficial(a.official,b.official);
+}
+/** Separate duty validation: no need to recreate ordinary player/court rules. */
+export function officialBookingIssue(changed:CourtBooking[],all:CourtBooking[]){
+  for(const a of changed){
+    if(a.status==="complete")continue;
+    if(assignedPlayer(a.official,a.players))return "Choose a referee who is not playing in this match.";
+    for(const b of all){
+      if(sameBooking(a,b)||b.status==="complete"||!officialRoleOverlap(a,b))continue;
+      if(a.status==="playing"&&b.status==="playing")return "A referee is already playing or officiating another match.";
+      const offset=(Date.parse(b.date)-Date.parse(a.date))/60000;
+      if(Math.abs(offset)>1440)continue;
+      if(!a.minutes||!b.minutes||!Number.isFinite(a.start)||!Number.isFinite(b.start))
+        return "A referee’s other booking has no reliable time or slot length.";
+      // A player needs the configured recovery gap around a match and a duty;
+      // back-to-back officiating is permitted when slots do not overlap.
+      const rest=assignedPlayer(a.official,b.players)||assignedPlayer(b.official,a.players)?Math.max(a.rest,b.rest):0;
+      const start=b.start+offset;
+      if(a.start<start+b.minutes+rest&&start<a.start+a.minutes+rest)
+        return "A referee is already booked to play or officiate at this time. Choose another referee or move the match.";
+    }
+  }
+}
+
 export function startRecoveryIssue(target:CourtBooking,bookings:CourtBooking[],now:string){
+  if(assignedPlayer(target.official,target.players))return "Choose a referee who is not playing in this match.";
   for(const other of bookings){
     if(sameBooking(target,other))continue;
     const common=bookingParticipantOverlap(other,target);
     if(other.status==="playing"){
       if(sameScheduledCourt(undefined,other,target))return target.court+" already has a match in play.";
       if(common)return "A player is already in play in another match.";
+      if(officialRoleOverlap(target,other))return "A referee is already playing or officiating another match.";
     }
   }
   const ready=restReadyAt(target,bookings);
@@ -86,7 +119,7 @@ export function startRecoveryIssue(target:CourtBooking,bookings:CourtBooking[],n
 }
 function restReadyAt(target:CourtBooking,bookings:CourtBooking[]){
   return Math.max(0,...bookings.flatMap(b=>{
-    if(sameBooking(target,b)||b.status!=="complete"||!b.finishedAt||!bookingParticipantOverlap(b,target))return [];
+    if(sameBooking(target,b)||b.status!=="complete"||!b.finishedAt||!(bookingParticipantOverlap(b,target)||assignedPlayer(target.official,b.players)))return [];
     const time=Date.parse(b.finishedAt);
     return Number.isFinite(time)?[time+Math.max(b.rest,target.rest)*60000]:[];
   }));

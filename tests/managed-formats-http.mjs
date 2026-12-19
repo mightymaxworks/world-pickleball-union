@@ -211,6 +211,23 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
     JOIN wpu_auth_emails e ON e.account_id=a.id WHERE e.email_normalized='venue-recovery-referee@solo.wpu.test'`);
   const refereeMatch=s.run.state.matches.find(m=>m.time==="09:20").id;
   await s.act("official-assign",{match:refereeMatch,playerCode:official.code});
+  // Use a disjoint doubles match: ordinary court/player checks permit the
+  // proposed slot, but the same assigned referee may not take both duties.
+  const disjoint=d.run.state.matches.find(m=>[m.a,m.b].every(i=>!(/Mixed Player[012](?!\d)/.test(d.run.state.pairs[i].label))));
+  assert.ok(disjoint,"A doubles fixture without singles players exists");
+  await d.act("official-assign",{match:disjoint.id,playerCode:official.code});
+  const blocked=await d.act("match-court",{match:disjoint.id,court:"Court 2",courtId:"court-2",date:day,time:"09:20",shiftLater:false,preview:true},422);
+  assert.match(blocked.error,/referee.*booked/i);
+  await d.act("official-assign",{match:disjoint.id,playerCode:""});
+  const {data:permitted}=await request(runApi,{cookie,body:{...registration(doubles),entrantKind:"doubles",action:"match-court",revision:d.run.revision,match:disjoint.id,court:"Court 2",courtId:"court-2",date:day,time:"09:20",shiftLater:false,preview:true}});
+  assert.ok(permitted.preview,"Removing the referee restores the conflict-free preview");
+  await d.act("match-court",{match:disjoint.id,court:"Court 2",courtId:"court-2",date:day,time:"09:20",shiftLater:false,confirmed:true});
+  const assignmentConflict=await d.act("official-assign",{match:disjoint.id,playerCode:official.code},422);
+  assert.match(assignmentConflict.error,/referee.*booked/i);
+  assert.equal(d.run.state.matches.find(m=>m.id===disjoint.id).official,undefined);
+  await d.act("match-court",{match:disjoint.id,court:disjoint.court,courtId:"court-1",date:day,time:disjoint.time,shiftLater:false,confirmed:true});
+
+
   const assignment=async()=>(await request(studio+"/official",{cookie:referee.cookie})).data.fixtures.find(f=>f.id===refereeMatch);
   assert.equal((await assignment()).court,"Court 1");
   const RealDate=globalThis.Date;
@@ -319,4 +336,5 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
   assert.deepEqual(passport.sportingRecord,{records:[],seasons:[]});
   console.log("One approved organiser published a multi-format test event, confirmed mixed partners, rejected venue and shared-player clashes, finished the bracket and signed off both divisions.");
 }
+
 
