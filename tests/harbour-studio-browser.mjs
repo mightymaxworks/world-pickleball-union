@@ -25,6 +25,33 @@ async function verifyCompactCourtBoard(page,board,width){
   console.log("Compact court board "+width+"px: "+JSON.stringify(metrics));
 }
 
+async function verifyCourtActivityPresentation(cards,description){
+  const lanes=await cards.locator(".manshi-board-court").evaluateAll(elements=>elements.map(lane=>{
+    const laneBox=lane.getBoundingClientRect();
+    const bookings=[...lane.querySelectorAll(".manshi-board-match")];
+    const geometry=bookings.map(el=>{
+      const b=el.getBoundingClientRect();
+      const status=el.querySelector(".wp-court-status"),code=el.querySelector(".wp-court-code"),action=el.querySelector(".wp-court-action");
+      return {state:el.dataset.matchState,status:status?.textContent,code:code?.textContent,action:action?.textContent,
+        separated:el.dataset.matchStatus===status?.textContent&&status?.dataset.matchStatus===status?.textContent&&el.dataset.courtStatus===undefined&&status?.dataset.courtStatus===undefined,
+        target:b.height>=48&&b.width>=48,fit:el.scrollWidth<=el.clientWidth+1&&b.left>=laneBox.left-1&&b.right<=laneBox.right+1,
+        labels:[status,code,action].every(node=>{if(!node)return false;const x=node.getBoundingClientRect();return x.width>0&&x.height>0&&x.left>=b.left-1&&x.right<=b.right+1;})};
+    });
+    return {courtStatusCount:lane.querySelectorAll("[data-court-status]").length,status:lane.querySelector("header .wp-court-status")?.textContent,summary:lane.querySelector("[data-court-activity]")?.textContent,fit:lane.scrollWidth<=lane.clientWidth+1,geometry};
+  }));
+  assert.ok(lanes.length>0&&lanes.some(lane=>lane.geometry.length>0),description+": booked court visible");
+  for(const lane of lanes){
+    assert.ok(lane.courtStatusCount===1&&lane.status&&lane.summary&&lane.fit,description+": readable activity header "+JSON.stringify(lane));
+    for(const match of lane.geometry){
+      assert.ok(match.separated&&match.target&&match.fit&&match.labels&&match.code&&match.action,description+": readable direct booking "+JSON.stringify(match));
+      assert.ok(["Scheduled","In play","Finished","Awaiting score","Awaiting verification"].includes(match.status),description+": explicit sporting status");
+      if(match.state==="In play")assert.equal(match.status,"In play");
+      if(match.state==="Finished")assert.ok(["Finished","Awaiting verification"].includes(match.status));
+    }
+  }
+  console.log("V3 court activity: "+description+"; explicit states, match codes and 48px direct targets fit");
+}
+
 export async function verifyHarbourStudio({cookie,base,event,team,singles,doubles,first,teams}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
@@ -75,17 +102,31 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     await court.selectOption("Court "+first.court);
     const cards=timeline.getByRole("region",{name:"Court cards",exact:true});
     await cards.waitFor();
+    const explorationWrites=[];
+    const observeWrites=req=>{if(req.method()==="POST"&&req.url().includes("/api/event-studio/"))explorationWrites.push(req.url());};
+    page.on("request",observeWrites);
     await verifyCompactCourtBoard(page,timeline,390);
+    await verifyCourtActivityPresentation(cards,"390px");
     await page.setViewportSize({width:320,height:800});
     await verifyCompactCourtBoard(page,timeline,320);
+    await verifyCourtActivityPresentation(cards,"320px");
     await page.evaluate(()=>document.documentElement.style.fontSize="200%");
     const toolbar=cards.getByRole("group",{name:"Court card filters",exact:true});
     const zoomed=await toolbar.evaluate(el=>({fits:el.scrollWidth<=el.clientWidth+1,targets:[...el.querySelectorAll("button,select,summary")].filter(e=>e.getClientRects().length).every(e=>{const b=e.getBoundingClientRect();return b.width>0&&b.height>=44&&b.right<=innerWidth+1&&b.left>=-1;})}));
     assert.ok(zoomed.fits&&zoomed.targets,"Enlarged-text court toolbar reflows: "+JSON.stringify(zoomed));
+    await verifyCourtActivityPresentation(cards,"320px with 200% text");
     await page.evaluate(()=>document.documentElement.style.fontSize="");
+    for(const width of [768,1280]){
+      await page.setViewportSize({width,height:900});
+      await verifyCourtActivityPresentation(cards,width+"px");
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    }
     await page.setViewportSize({width:390,height:850});
     const cardLane=cards.getByRole("article",{name:"Court "+first.court,exact:true});
     const booking=cardLane.locator('.manshi-board-match[data-match-state="Upcoming"]').filter({hasText:team.name}).first();
+    assert.equal(await booking.locator(".wp-court-status").innerText(),"Scheduled");
+    assert.match(await booking.locator(".wp-court-action").innerText(),/Open match/);
+    assert.equal(await booking.evaluate(el=>[...el.parentElement.querySelectorAll("button")].filter(b=>b!==el&&/^(Open match|Review match|Verify score)$/.test(b.textContent.trim())).length),0,"Directly actionable booking has no duplicate match-opening button");
     await booking.click();
     const cardDetails=page.getByRole("dialog",{name:"Team match",exact:true});
     await cardDetails.getByRole("region",{name:"Private team tournament desk"}).waitFor();
@@ -98,6 +139,10 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     await timeline.getByRole("button",{name:"Detailed timeline",exact:true}).click();
     assert.equal(await court.inputValue(),"Court "+first.court);
     const lane=timeline.getByRole("article",{name:"Court "+first.court,exact:true});
+    await lane.locator("[data-court-activity]").waitFor();
+    assert.ok((await lane.locator("[data-court-activity]").innerText()).length>0);
+    assert.deepEqual(explorationWrites,[],"Viewing court states, opening a match and switching presentation cannot write tournament records");
+    page.off("request",observeWrites);
     await lane.locator("details").filter({has:page.getByText(team.name,{exact:true})}).first().locator("summary").click();
     const teamRow=lane.locator("li.es-timeline-match").filter({has:page.getByText(team.name,{exact:true})}).first();
     await teamRow.getByText(team.name,{exact:true}).waitFor();
@@ -203,6 +248,8 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     assert.equal(await court.inputValue(),courtValue);
     const finished=row.locator('.manshi-board-match[data-match-state="Finished"]');
     await finished.waitFor({state:"attached"});
+    assert.equal(await finished.locator(".wp-court-status").innerText(),"Finished");
+    assert.match(await finished.locator(".wp-court-action").innerText(),/Review match/);
     await finished.click();
     const reopened=page.getByRole("dialog",{name:"Team match",exact:true});
     await reopened.getByText(/won/, {exact:false}).first().waitFor();
