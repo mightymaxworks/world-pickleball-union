@@ -26,6 +26,10 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   const closeout=async()=>(await request(closeoutPath,{cookie:organiser})).data.closeout;
   const confirmCloseout=(basis,extra={})=>({action:"sign-event-closeout",event:created.id,basis,confirmed:true,...extra});
   await request(closeoutPath,{status:401});
+  const attentionPath=getRun(created.id,{view:"attention"});
+  const attention=async()=>(await request(attentionPath,{cookie:organiser})).data.attention;
+  await request(attentionPath,{status:401});
+  await request(attentionPath,{cookie:organiser,status:409});
   assert.equal((await closeout()).eventBlock,"unpublished");
 
   await request(getRun(control.id,{entrantKind:"singles"}),{cookie:organiser,status:404});
@@ -120,6 +124,12 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   await act(singles,"schedule",{start:"09:00",minutes:15,courts});
   assert.match((await act(doubles,"schedule",{start:"09:00",minutes:15,courts},422)).error,/overlap|court|player/i);
   await act(doubles,"schedule",{start:"11:00",minutes:15,courts});
+  const beforeAttention=await closeout();
+  await request(attentionPath,{cookie:captains[0].cookie,status:404});
+  const plannedAttention=await attention();
+  assert.equal(plannedAttention.conflictCoverage,"not-checked");
+  assert.ok(!plannedAttention.items.some(i=>i.lane==="action"),"Upcoming scheduled fixtures are not urgent missing results");
+  assert.deepEqual(await closeout(),beforeAttention,"Attention is read only");
   const both=await board();
   assert.equal(both.length,24);
   for(const court of courts)assert.equal(new Set(both.filter(s=>s.court===court).map(x=>x.division)).size,2);
@@ -234,10 +244,17 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.equal((await detail()).status,"court-free");
   const matches=async()=>(await request(getRun(event.id,{view:"schedule"}),{cookie:organiser})).data.matches;
   assert.equal((await matches()).find(m=>m.id===suggest.move.id).state,"Awaiting score");
+  const flaggedAttention=await attention();
+  assert.ok(flaggedAttention.items.some(i=>i.matchId===candidate.id&&i.reason==="official-flag"),"Official flag stays actionable until resolved: "+JSON.stringify(flaggedAttention));
+  await load(doubles);
+  await act(doubles,"official-clear-flag",{match:candidate.id});
+  const finishedAttention=await attention();
+  assert.ok(finishedAttention.items.some(i=>i.matchId===candidate.id&&i.reason==="finished-without-result"),"Finished match has exact attention action after clearing flag: "+JSON.stringify(finishedAttention));
   const beforeReport=await detail();
   const scoreResult={kind:"score",a:11,b:7}, first={outcome:scoreResult,receipt:randomUUID()};
   await submitOfficial("official-report",first);
   assert.equal((await detail()).status,"reported");
+  assert.ok((await attention()).items.some(i=>i.matchId===candidate.id&&i.reason==="official-report"),"Reported result has exact attention action");
   await load(doubles);
   assert.equal(state(doubles).matches.find(m=>m.id===candidate.id).outcome,undefined,"Unverified result must not affect competition state.");
   assert.equal(state(doubles).matches.find(m=>m.id===candidate.id).finishedAt,beforeReport.finishedAt);
