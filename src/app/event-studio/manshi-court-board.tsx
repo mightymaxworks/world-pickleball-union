@@ -6,6 +6,7 @@ import {timeText} from "@/lib/scheduling/planner";
 import type {eventScheduleBoard} from "@/lib/tournaments/service";
 import WorkspacePanel from "./workspace-panel";
 import PlayerLabel from "./player-label";
+import {awaitingVerification,courtActivity,courtMatchStatus} from "./court-activity";
 
 type Board=Awaited<ReturnType<typeof eventScheduleBoard>>;
 type Match=Board["matches"][number];
@@ -39,13 +40,15 @@ export default function ManshiCourtBoard({board,day,onDay,beforePlay,initialPlan
   const canDelay=dateMatches.some(m=>m.movable||m.team?.canDelay);
   const canPlace=board.windows.length>0;
   const firstReady=needsCourt.find(m=>m.ready);
-  const inPlay=dateMatches.filter(m=>m.state==="In play").length;
+  const dayActivity=courtActivity(dateMatches);
+  const inPlay=dayActivity.playing.length;
+  const bookedLabel=dateMatches.length+(dateMatches.length===1?" booking on this day":" bookings on this day");
   const status=!canSchedule&&!dateMatches.length?"Set up court hours":!board.matches.length?"Lock the draw to schedule matches":
-    live?(inPlay?inPlay+(inPlay===1?" match in play":" matches in play"):needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):dateMatches.length?dateMatches.length+(dateMatches.length===1?" match scheduled":" matches scheduled"):"No matches scheduled this day"):
+    live?(inPlay?inPlay+(inPlay===1?" match in play":" matches in play"):needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):dayActivity.review.length?dayActivity.review.length+(dayActivity.review.length===1?" score awaiting verification":" scores awaiting verification"):dayActivity.awaiting.length?dayActivity.awaiting.length+(dayActivity.awaiting.length===1?" match awaiting score":" matches awaiting scores"):dateMatches.length?bookedLabel:"No matches scheduled this day"):
     needsCourt.length?needsCourt.length+(needsCourt.length===1?" match needs a court":" matches need courts"):
-    dateMatches.length?dateMatches.length+(dateMatches.length===1?" match scheduled":" matches scheduled"):"No matches scheduled this day";
+    dateMatches.length?bookedLabel:"No matches scheduled this day";
   const planningHint=!canSchedule?dateMatches.length?"Existing bookings are shown. Add court hours before assigning new matches.":"Add court opening hours for the selected day.":!board.matches.length?"Fixtures appear here after check-in and draw lock.":
-    live?canDelay?"If play is running late, open the delay on the affected court.":"Tap a match to manage its score and court.":
+    live?needsCourt.length?"Open a match that needs a court.":dayActivity.review.length?"Open a booking to review its reported score.":dayActivity.awaiting.length?"Open a booking to enter its score.":canDelay?"If play is running late, open the delay on the affected court.":"Tap a match to manage its score and court.":
     needsCourt.length?onSuggest?"Review the proposed times across your courts.":"Select a ready match to assign a court.":onDropMatch?"Choose Move on a booking, or drag it to another court.":"Open a booking to manage it.";
   const actionable=!canSchedule||!board.matches.length||needsCourt.length>0||(!live&&beforePlay&&!!onWholeEvent&&canSchedule);
   return <section className="manshi-board" aria-label="Court cards">
@@ -81,15 +84,13 @@ export default function ManshiCourtBoard({board,day,onDay,beforePlay,initialPlan
       {canPlace&&needsCourt.length>1&&onSuggest&&<button type="button" className="es-secondary" onClick={onSuggest}>Suggest a schedule</button>}
       </div>
     </section>
-    <div className="manshi-board-section-head">
-      <ul aria-label="Court board legend"><li data-state="available">Open court time</li><li data-state="scheduled">Scheduled</li>{live&&<li data-state="playing">In play</li>}</ul>
-    </div>
     <div className="manshi-board-lanes">{visibleCourts.map(c=>{
       const booked=dateMatches.filter(m=>(m.courtId??m.court)===c.id).sort((a,b)=>a.time!.localeCompare(b.time!));
       const window=dayWindows.find(w=>w.court===c.id);
       const reservations=board.reservations.filter(r=>r.court===c.id&&r.date===day);
-      const next=booked.find(m=>m.state==="Upcoming");
-      const playing=booked.find(m=>m.state==="In play");
+      const activity=courtActivity(booked);
+      const next=activity.upcoming[0];
+      const playing=activity.playing[0];
       const room=board.slotMinutes;
       const openSlots=window&&!booked.length?Array.from({length:4},(_,index)=>window.start+room*index)
         .filter(t=>t+room<=window.end&&!reservations.some(r=>t<r.start+r.minutes&&t+room>r.start)):[];
@@ -100,26 +101,35 @@ export default function ManshiCourtBoard({board,day,onDay,beforePlay,initialPlan
         <header data-drop-court={window&&onDropMatch?c.id:undefined}
           onDragOver={e=>{if(window&&dragging&&onDropMatch){e.preventDefault();e.dataTransfer.dropEffect="move";}}}
           onDrop={e=>{if(!window||!dragging||!onDropMatch)return;e.preventDefault();onDropMatch(dragging,c.id);setDragging(undefined);}}>
-          <h3>{c.name}</h3><span>{window?dragging?"Drop to review a move":timeText(window.start)+"–"+timeText(window.end):"Hours not set"}</span>
+          <div className="wp-court-heading"><h3>{c.name}</h3><span className="wp-court-status" data-court-status={activity.status}>{activity.status}</span></div>
+          <div className="wp-court-subheading"><span>{window?dragging?"Drop to review a move":timeText(window.start)+"–"+timeText(window.end):"Hours not set"}</span>
+            <span className="wp-court-activity" data-court-activity>{activity.summary||"No match bookings"}{reservations.length?" · "+reservations.length+(reservations.length===1?" reservation":" reservations"):""}</span></div>
         </header>
         <div className="manshi-board-slots">
           {live&&<div className="manshi-board-live">
-            <p><strong>Now</strong> · {playing?.title??"No match in play"}</p>
+            <p><strong>Now</strong> · {activity.playing.length>1?activity.playing.length+" matches recorded in play":playing?.title??"No match in play"}</p>
             <p><strong>Up next</strong> · {next?next.time+" · "+next.title:"No match waiting"}</p>
             {next&&(next.movable||next.team?.canDelay)&&<button className="es-secondary" type="button" onClick={()=>onDelay(next)}>Running late?</button>}
           </div>}
-          {slots.map(({key,time,match,reserved})=><div className="manshi-board-slot" data-time={time} key={key}>
+          {slots.map(({key,time,match,reserved})=>{
+            const directOpen=!!match&&!beforePlay&&!!onOpenMatch&&canOpenMatch(match);
+            const directMove=!!match&&beforePlay&&!live&&match.movable&&canPlace;
+            const matchAction=match&&(directOpen?(awaitingVerification(match)?"Verify score":match.state==="Finished"?"Review match":"Open match"):directMove?"Move match":"Match details");
+            return <div className="manshi-board-slot" data-time={time} key={key}>
             <time>{time}</time>
-            {match?<div className="manshi-board-booking"><button className="manshi-board-match" data-match-state={match.state} data-state={match.state==="In play"?"playing":"scheduled"} type="button" draggable={!!onDropMatch&&!live&&match.movable}
+            {match?<div className="manshi-board-booking"><button className="manshi-board-match" data-match-state={match.state} data-court-status={courtMatchStatus(match)} data-state={match.state==="In play"?"playing":awaitingVerification(match)?"review":match.state==="Awaiting score"?"awaiting":match.state==="Finished"?"finished":"scheduled"} type="button" draggable={!!onDropMatch&&!live&&match.movable}
               onDragStart={e=>{if(!match.movable||!onDropMatch)return;e.dataTransfer.setData("text/plain",match.id);e.dataTransfer.effectAllowed="move";setDragging(match);}}
               onDragEnd={()=>setDragging(undefined)} onClick={()=>openBooking(match)}>
-              <strong>{match.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>)}</strong><span>{match.divisionName}</span><span>{match.state==="Upcoming"?match.stageLabel:match.state}{match.poolMatchup&&" · "+match.poolMatchup}</span>
+              <span className="wp-court-booking-meta"><span className="wp-court-status" data-court-status={courtMatchStatus(match)}>{courtMatchStatus(match)}</span><span className="wp-court-code">{match.matchCode}</span></span>
+              <strong>{match.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>)}</strong><span>{match.divisionName}</span><span>{match.stageLabel}{match.poolMatchup&&" · "+match.poolMatchup}</span>
+              {match.deskNote&&<span className="wp-court-note">{match.deskNote}</span>}
+              <span className="wp-court-action">{matchAction} <span aria-hidden="true">›</span></span>
             </button>
-            {match.movable&&canPlace?<button type="button" className="es-secondary" aria-label={"Move "+match.title} onClick={()=>onPlace(match)}>Move</button>:
+            {match.movable&&canPlace&&!directMove?<button type="button" className="es-secondary" aria-label={"Move "+match.title} onClick={()=>onPlace(match)}>Move</button>:
               !match.movable&&<small>{match.lockReason??match.state}</small>}
-            {live&&onOpenMatch&&canOpenMatch(match)&&<button className="es-secondary" type="button" onClick={()=>onOpenMatch(match)}>{match.deskNote==="Score awaiting verification"?"Verify score":match.team&&match.state==="Finished"?"Review match":"Open match"}</button>}
-            </div>:<span className="manshi-board-free">{reserved?"Reserved":"Open court time"}</span>}
-          </div>)}
+            {live&&beforePlay&&onOpenMatch&&canOpenMatch(match)&&<button className="es-secondary" type="button" onClick={()=>onOpenMatch(match)}>{match.deskNote==="Score awaiting verification"?"Verify score":match.team&&match.state==="Finished"?"Review match":"Open match"}</button>}
+            </div>:<span className="manshi-board-free">{reserved?"Reserved":"Unbooked time"}</span>}
+          </div>})}
           {!slots.length&&<p>{window?"No bookings shown in these hours.":"No bookings for this day."}</p>}
         </div>
       </article>;

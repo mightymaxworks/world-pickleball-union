@@ -3,9 +3,10 @@
 import CourtStartMap from "./court-start-map";
 import { GuidedStudioContext } from "./connected-workspace";
 import PlayerLabel from "./player-label";
+import {courtActivity,courtMatchStatus,type CourtMatchState} from "./court-activity";
 import { useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 
-export type TimelineItem={id:string;time:string;end?:string;court:string;courtId?:string;title:string;division?:string;note?:string;movable?:boolean;state:"Upcoming"|"In play"|"Finished"|"Awaiting score";action?:ReactNode;open?:()=>void;delay?:()=>void};
+export type TimelineItem={id:string;time:string;end?:string;court:string;courtId?:string;title:string;division?:string;note?:string;matchCode?:string;movable?:boolean;state:CourtMatchState;action?:ReactNode;open?:()=>void;delay?:()=>void};
 
 const fixtureDragType="application/x-wpu-fixture";
 
@@ -15,12 +16,14 @@ function MatchLine({item,next=false,guided=false,drag=false}:{item:TimelineItem;
     if(!drag||!item.movable)return;
     e.dataTransfer.setData(fixtureDragType,item.id);e.dataTransfer.effectAllowed="move";
   }};
-  return <li className="es-timeline-match" data-state={item.state} data-time={item.time}>
+  const status=courtMatchStatus(item);
+  return <li className="es-timeline-match" data-state={item.state} data-court-status={status} data-time={item.time}>
     <div className="es-court-match-heading">
-      <time dateTime={item.time}>{item.time}</time>{item.end&&<span>–{item.end}</span>}
-      <span className="es-court-fixture-state">{next?"Up next":guided&&item.state==="In play"?"In play · locked":item.state}</span>
+      <span className="wp-court-time"><time dateTime={item.time}>{item.time}</time>{item.end&&<span>–{item.end}</span>}</span>
+      <span className="wp-court-booking-meta">{next&&<span className="wp-court-next">Up next</span>}<span className="es-court-fixture-state wp-court-status" data-court-status={status}>{guided&&item.state==="In play"?"In play · locked":status}</span></span>
     </div>
-    {item.division&&<small>{item.division}{item.note?" · "+item.note:""}</small>}
+    {item.matchCode&&<span className="wp-court-code">{item.matchCode}</span>}
+    {item.division&&<small>{item.division}</small>}{item.note&&<small className="wp-court-note">{item.note}</small>}
     {item.open?<button type="button" className="es-match-title" aria-label={"Manage "+item.title} onClick={item.open} {...dragProps}>{title}</button>:<strong {...dragProps}>{title}</strong>}
     {item.action&&<div className="es-court-match-tools">{item.action}</div>}
   </li>;
@@ -70,22 +73,24 @@ export default function CourtTimeline({items,advisory,label="Court timeline",dro
     <div className="es-court-summary-grid">
       {visible.map(name=>{
         const ordered=(byCourt.get(name)??[]).sort((a,b)=>a.time.localeCompare(b.time));
-        const inPlay=ordered.filter(item=>item.state==="In play");
-        const [next,...later]=ordered.filter(item=>item.state==="Upcoming");
-        const awaiting=ordered.filter(item=>item.state==="Awaiting score");
-        const finished=ordered.filter(item=>item.state==="Finished").reverse();
-        const status=inPlay.length?"In play":awaiting.length?"Awaiting score":next?"Scheduled":finished.length?"Finished":"No match scheduled";
+        const activity=courtActivity(ordered);
+        const inPlay=activity.playing;
+        const [next,...later]=activity.upcoming;
+        const awaiting=activity.awaiting;
+        const finished=[...activity.finished].reverse();
+        const status=activity.status;
         return <article className="es-court-summary-card" key={name} data-selected={explicit&&chosen===name} aria-label={labels.get(name)}>
           <header data-drop-court={dropCourts?.some(court=>court.id===name)?name:undefined}
             onDragOver={e=>{if(e.dataTransfer.types.includes(fixtureDragType)&&dropCourts?.some(court=>court.id===name)){e.preventDefault();e.dataTransfer.dropEffect="move";}}}
             onDrop={e=>{const id=e.dataTransfer.getData(fixtureDragType);if(!id||!dropCourts?.some(court=>court.id===name))return;e.preventDefault();onDropMatch?.(id,name);}}>
-            <div className="es-court-identity"><h3>{labels.get(name)}</h3><span className="es-court-status" data-court-status={status}>{status}</span></div>{next?.delay&&<button className="es-secondary es-court-delay-trigger" type="button" onClick={next.delay}>Running late?</button>}</header>
+            <div className="wp-court-timeline-identity"><div className="es-court-identity"><h3>{labels.get(name)}</h3><span className="es-court-status wp-court-status" data-court-status={status}>{status}</span></div><span className="wp-court-activity" data-court-activity>{activity.summary||"No match bookings"}</span></div>{next?.delay&&<button className="es-secondary es-court-delay-trigger" type="button" onClick={next.delay}>Running late?</button>}</header>
           {inPlay.length>0?<ul className="es-court-match-list">{inPlay.map(item=><MatchLine item={item} guided={guided} key={item.id}/>)}</ul>:guided&&next?null:<p className="es-court-empty-state">No match in play</p>}
           {next?<ul className="es-court-match-list"><MatchLine item={next} guided={guided} next drag={!!onDropMatch}/></ul>:<p className="es-court-empty-state">No more matches scheduled</p>}
           {later.length>0&&<details><summary>{later.length} later {later.length===1?"match":"matches"}</summary><ul className="es-court-match-list">
             {later.map(item=><MatchLine item={item} drag={!!onDropMatch} key={item.id}/>)}
           </ul></details>}
           {awaiting.length>0&&<ul className="es-court-match-list" aria-label="Waiting for scores">{awaiting.map(item=><MatchLine item={item} guided={guided} key={item.id}/>)}</ul>}
+          {activity.reviewNotPlaying.length>0&&<ul className="es-court-match-list" aria-label="Scores awaiting verification">{activity.reviewNotPlaying.map(item=><MatchLine item={item} guided={guided} key={item.id}/>)}</ul>}
           {finished.length>0&&<details><summary>{finished.length} finished</summary><ul className="es-court-match-list">
             {finished.map(item=><MatchLine item={item} key={item.id}/>)}
           </ul></details>}

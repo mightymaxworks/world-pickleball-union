@@ -539,7 +539,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
       {connected&&courtFocus&&matches.every(m=>m.outcome||m.court&&m.time)&&<p>All remaining matches have a court and time.</p>}
       {connected&&!courtFocus&&courtDays.length>1&&<label>Division match day <select value={shownDay} onChange={e=>setCourtDay(e.target.value)}>
         {courtDays.map(d=><option key={d} value={d}>{displayDate(d)}</option>)}</select></label>}
-      {connected&&!courtFocus&&<CourtTimeline items={dateMatches.flatMap(m=>m.time&&m.court?[{id:m.id,time:m.time,court:m.court,courtId:m.courtId,
+      {connected&&!courtFocus&&<CourtTimeline items={dateMatches.flatMap(m=>m.time&&m.court?[{id:m.id,time:m.time,court:m.court,courtId:m.courtId,matchCode:codeForMatch(m),
         title:(pairs[m.a]??"Earlier match winner")+" vs "+(pairs[m.b]??"Earlier match winner"),state:m.outcome?"Finished" as const:m.finishedAt?"Awaiting score" as const:matchInPlay(m)?"In play" as const:"Upcoming" as const,
         delay:!busy&&!courtMatchLocked(run.state,m)?()=>{setMatchFeedback("");setDelayFor(m.id);}:undefined,
         note:m.officialFlag?officialFlagLabel[m.officialFlag.kind]:m.officialReport?"Score awaiting verification":undefined,

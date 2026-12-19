@@ -246,6 +246,83 @@
   line-height: 1.35;
   align-content: center;
 }
+
+/* V3: one shared match-state vocabulary for court cards and timeline. The
+ * label, not the colour, carries the meaning; no inferred availability. */
+[data-waypoint-experience="2.1"] .es-connected .manshi-board-court { container-type:inline-size; }
+[data-waypoint-experience="2.1"] .es-connected .manshi-board-court > header {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-items:start;
+  gap:.3rem;
+  background:var(--wp-info);
+  padding:.7rem .8rem;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.wp-court-heading,.wp-court-subheading,.wp-court-booking-meta) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:.3rem .55rem;
+  min-width:0;
+}
+[data-waypoint-experience="2.1"] .es-connected .wp-court-heading h3 {
+  font-size:1.1rem;
+  line-height:1.3;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+[data-waypoint-experience="2.1"] .es-connected .wp-court-timeline-identity { display:grid; gap:.25rem; min-width:0; }
+[data-waypoint-experience="2.1"] .es-connected :is(.wp-court-activity,.wp-court-code,.wp-court-note,.wp-court-next) {
+  font-size:var(--wp-type-meta,.875rem);
+  line-height:1.4;
+  font-weight:500;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+[data-waypoint-experience="2.1"] .es-connected .wp-court-activity { color:#40536b; }
+[data-waypoint-experience="2.1"] .es-connected .wp-court-code { font-variant-numeric:tabular-nums; color:#40536b; }
+[data-waypoint-experience="2.1"] .es-connected .wp-court-note { color:#74510b; font-weight:600; }
+[data-waypoint-experience="2.1"] .es-connected .wp-court-status {
+  display:inline-block;
+  max-width:100%;
+  padding:.22rem .48rem;
+  border-radius:.45rem;
+  font-size:var(--wp-type-meta,.875rem);
+  line-height:1.35;
+  font-weight:650;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  color:#40536b;
+  background:#edf3ff;
+}
+[data-waypoint-experience="2.1"] .es-connected .wp-court-status[data-court-status="In play"] { color:#194b72;background:#dcecfb; }
+[data-waypoint-experience="2.1"] .es-connected .wp-court-status:is([data-court-status="Awaiting score"],[data-court-status="Awaiting verification"]) { color:#74510b;background:#fff0cf; }
+[data-waypoint-experience="2.1"] .es-connected .wp-court-status:is([data-court-status="Finished"],[data-court-status="No match scheduled"]) { color:#40536b;background:#e8ebef; }
+[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match)[data-court-status] {
+  color:#203750;
+  background:#f7f9fc;
+  border:1px solid #d7dfed;
+  border-inline-start:4px solid #a0b2cd;
+}
+[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match)[data-court-status="In play"] { background:#edf6ff;border-inline-start-color:#407ba8; }
+[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match):is([data-court-status="Awaiting score"],[data-court-status="Awaiting verification"]) { background:#fffaf0;border-inline-start-color:#b58127; }
+[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match)[data-court-status="Finished"] { background:#f0f2f5;border-inline-start-color:#8897a7; }
+[data-waypoint-experience="2.1"] .es-connected .manshi-board-booking { align-items:flex-start; }
+[data-waypoint-experience="2.1"] .es-connected .manshi-board-booking .manshi-board-match {
+  flex:1 0 100%;
+  min-width:0;
+  min-height:48px;
+  gap:.32rem;
+  padding:.65rem;
+}
+[data-waypoint-experience="2.1"] .es-connected .wp-court-action { font-weight:650;color:#194b72; }
+[data-waypoint-experience="2.1"] .es-connected .wp-court-time { display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem; }
+[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-tools,.manshi-board-booking,.manshi-board-live,.es-court-summary-card) :is(button,select,summary) { min-height:48px; }
+@container (max-width: 17.5rem) {
+  [data-waypoint-experience="2.1"] .es-connected .manshi-board-slot { grid-template-columns:minmax(0,1fr); gap:.2rem; }
+  [data-waypoint-experience="2.1"] .es-connected .manshi-board-slot time { padding-top:0; }
+}
 @media (max-width: 640px) {
   [data-waypoint-experience="2.1"] .es-connected .es-pool-card-heading { grid-template-columns: minmax(0,1fr); }
   [data-waypoint-experience="2.1"] .es-connected .es-pool-state { justify-self: start; }
