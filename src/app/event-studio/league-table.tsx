@@ -10,6 +10,7 @@ export default function LeagueTable<T extends Entry>({rows,scoring,title="Pool s
   const [expanded,setExpanded]=useState<string>();
   const detailColumns=(compactGames?7:8)+(scoring?1:0)+(action?1:0);
   return <>
+    <p className="es-standing-hint">Select an entry to view all statistics.</p>
     <div className={"es-league-table es-responsive-standings"+(compactGames?" es-league-full":"")} role="region" aria-label={title+" table"} tabIndex={0}>
       <table><caption className="es-sr-only">{title}</caption><thead><tr>
         <th scope="col" className="es-standing-entry">Entry</th>{compactGames&&<th scope="col" className="es-standing-rank">Rank</th>}{scoring&&<th scope="col" className="es-pool-points"><abbr title="Pool points">Pts</abbr></th>}<th scope="col" className="es-league-extra">Played</th>{!compactGames&&<><th scope="col" className="es-league-wide">Won</th><th scope="col" className="es-league-wide">Lost</th></>}
@@ -47,6 +48,6 @@ export default function LeagueTable<T extends Entry>({rows,scoring,title="Pool s
         </td></tr>}</Fragment>;
       })}</tbody></table>
     </div>
-    <p className="es-league-rule">{scoring?poolPointsRule(scoring):"Most match wins"}{complete?" · Final pool standings":" · Final places pending"}. Choose an entry for all statistics.</p>
+    <p className="es-league-rule">{scoring?poolPointsRule(scoring):"Most match wins"}{complete?" · Final pool standings":" · Final places pending"}.</p>
   </>;
 }
