@@ -278,8 +278,13 @@ try{
         await verifyPublicRollout({...sandbox,base,staff,staffToken:staffAssertion(mail("reviewer"))});
       }
     }else if(external){
-      const {verifyExternal}=await import("../tests/external-roster-http.mjs");
-      await verifyExternal({...sandbox,base});
+      if(process.env.WPU_QA_EVENT_SCALE){
+        const {verifyEventScale}=await import("../tests/event-scale-http.mjs");
+        await verifyEventScale({...sandbox,base},Number(process.env.WPU_QA_EVENT_SCALE));
+      }else{
+        const {verifyExternal}=await import("../tests/external-roster-http.mjs");
+        await verifyExternal({...sandbox,base});
+      }
     }else if(manshi){
       const {verifyManshi}=await import("../tests/manshi-tournament-http.mjs");
       await verifyManshi({...sandbox,base});
