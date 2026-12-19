@@ -448,3 +448,11 @@
     flex:1 1 8rem;
   }
 }
+
+/* Match action buttons can inherit an older 44px panel rule. Scope the
+ * override to this desk so the verified 48px geometry cannot be overridden. */
+[data-waypoint-experience="2.1"] .es-work-panel.es-match-desk .es-match-actions>button,
+[data-waypoint-experience="2.1"] .es-work-panel.es-match-desk .es-match-more :is(button,summary),
+[data-waypoint-experience="2.1"] .es-work-panel.es-match-desk>header button {
+  min-height:48px; min-width:48px; box-sizing:border-box;
+}

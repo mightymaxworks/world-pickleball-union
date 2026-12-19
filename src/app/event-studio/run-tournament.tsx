@@ -327,7 +327,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
       {activeBoardActions?.previousScore&&<p className="es-message" role="status">Score saved · {activeBoardActions.previousScore}</p>}
       <div className="es-connected-surface es-match-context">
         <p className="es-match-context-stage">{run.name} · {stageLabel(currentMatch)}{poolMatchup(currentMatch)&&" · "+poolMatchup(currentMatch)}</p>
-        <div className="es-matchup" aria-label="Match players">
+        <div className="es-matchup" role="group" aria-label="Match players">
           <div className="es-matchup-side"><PlayerLabel name={pairs[currentMatch.a]??"Earlier match winner"} position={currentMatch.a*2}/></div>
           <span className="es-matchup-vs">vs</span>
           <div className="es-matchup-side"><PlayerLabel name={pairs[currentMatch.b]??"Earlier match winner"} position={currentMatch.b*2}/></div>
