@@ -26,6 +26,8 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
   const [saved,setSaved]=useState(event);
   const [draft,setDraft]=useState(()=>event?.draft??initialDraft(kind));
   const [step,setStep]=useState<Step>("Details");
+  const stageHeading=useRef<HTMLHeadingElement>(null);
+  const focusStage=useRef(false);
   const [notice,setNotice]=useState("");
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
@@ -39,6 +41,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
   const setup=draft.community!;
   const dirty=!saved||JSON.stringify(saved.draft)!==JSON.stringify(draft);
   const published=saved?.publishedRevision!=null;
+  const draftState=published?(dirty?"Page published · unsaved edits":saved?.publishedRevision!==saved?.revision?"Page published · draft changes":"Page published"):saved?(dirty?"Private draft · unsaved changes":"Private draft · saved"):"Private draft · not saved";
   const path=saved?"/events/"+saved.slug:"";
   const url=origin&&path?origin+path+(destination==="registration"?"#community-registration":destination==="programme"?"#event-programme":""):"";
   const label=communityTypes[kind];
@@ -63,17 +66,25 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
     return ()=>abort.abort();
   },[published,saved,step]);
 
+  useEffect(()=>{if(focusStage.current){focusStage.current=false;stageHeading.current?.focus();}},[step]);
+
+  function changeStep(value:Step) {
+    if(value===step)return;
+    focusStage.current=true;setStep(value);
+  }
   function openStep(value:Step) {
     setError("");
     setNotice("");
     if(value==="Share")setOrigin(window.location.origin);
-    setStep(value);
+    changeStep(value);
   }
 
   function field<K extends keyof EventDraft>(key:K,value:EventDraft[K]) {
+    setNotice("");
     setDraft(current=>({...current,[key]:value}));
   }
   function settings<K extends keyof CommunitySetup>(key:K,value:CommunitySetup[K]) {
+    setNotice("");
     setDraft(current=>({...current,community:{...current.community!,[key]:value}}));
   }
   function activity(id:string,patch:Partial<Activity>) {
@@ -96,7 +107,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
       if(!draft.title.trim()||!draft.date||!draft.venue.trim())throw new Error("Enter an event name, date and venue.");
       const data=await send("/api/event-studio",saved?{action:"save",id:saved.id,revision:saved.revision,draft}:{action:"create",organisation,draft});
       setSaved(data.event);setDraft(data.event.draft);setNotice("Draft saved.");
-      if(next)setStep(next);
+      if(next)changeStep(next);
     });
   }
   async function publish() {
@@ -137,11 +148,12 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
     <a href="/event-studio?workspace=mine" className="es-back">Your events</a>
     <p className="es-kicker">{label}</p>
     <h1>{draft.title||"Set up a "+label.toLowerCase()}</h1>
-    <p role="status">{notice||(published?(dirty?"Page published · unsaved edits":saved?.publishedRevision!==saved?.revision?"Page published · draft changes":"Page published"):"Private draft")}</p>
+    <p role="status">{draftState}</p>
+    {notice&&<p role="status" className="es-message">{notice}</p>}
     {error&&<p className="es-error" role="alert">{error}</p>}
-    <nav aria-label="Event setup" className="es-actions">{steps.map(value=><button className="es-secondary" type="button" aria-current={step===value?"step":undefined} key={value} disabled={busy||!saved&&value!=="Details"} onClick={()=>openStep(value)}>{value}</button>)}</nav>
+    <nav aria-label="Event setup" className="es-actions es-community-steps">{steps.map(value=><button className="es-secondary" type="button" aria-current={step===value?"step":undefined} key={value} disabled={busy||!saved&&value!=="Details"} onClick={()=>openStep(value)}>{value}</button>)}</nav>
     {step==="Details"&&<form className="es-fields" onSubmit={event=>{event.preventDefault();void save("Programme");}}>
-      <h2>Event details</h2>
+      <h2 ref={stageHeading} tabIndex={-1}>Event details</h2>
       <label>Event name<input required maxLength={100} value={draft.title} onChange={event=>field("title",event.target.value)}/></label>
       <label>Event date<input type="date" required value={draft.date} onChange={event=>field("date",event.target.value)}/></label>
       <VenuePicker draft={draft} change={field} organisation={organisation} required community/>
@@ -152,7 +164,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
       <button className="es-primary" disabled={busy}>Save details and edit programme</button>
     </form>}
     {step==="Programme"&&<form className="es-fields" onSubmit={event=>{event.preventDefault();void save("Registration");}}>
-      <h2>Programme</h2>
+      <h2 ref={stageHeading} tabIndex={-1}>Programme</h2>
       {draft.activities.map((item,index)=><fieldset className="es-fields es-connected-surface" key={item.id}><legend>{kind==="clinic"?"Session ":"Activity "}{index+1}</legend>
         <label>Name<input required maxLength={100} value={item.title} onChange={event=>activity(item.id,{title:event.target.value})}/></label>
         <label>Starts at<input type="time" required value={item.time} onChange={event=>activity(item.id,{time:event.target.value})}/></label>
@@ -164,7 +176,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
       <button className="es-primary" disabled={busy||!draft.activities.length}>Save programme and set up registration</button>
     </form>}
     {step==="Registration"&&<form className="es-fields" onSubmit={event=>{event.preventDefault();void save("Publish");}}>
-      <h2>Registration and capacity</h2>
+      <h2 ref={stageHeading} tabIndex={-1}>Registration and capacity</h2>
       <label>How people attend<select value={setup.mode} onChange={event=>settings("mode",event.target.value as CommunitySetup["mode"])}>{Object.entries(entryModes).map(([value,title])=><option key={value} value={value}>{title}</option>)}</select></label>
       <label>Number of places<input type="number" required min={1} max={500} value={setup.capacity||""} onChange={event=>settings("capacity",Number(event.target.value))}/></label>
       <p>{desk?.accepting?"Registration open":setup.mode==="walk-in"?"Check guests in when they arrive.":"Registration closed"}</p>
@@ -172,16 +184,16 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
         {published&&desk&&setup.mode!=="walk-in"&&<button type="button" className="es-secondary" disabled={busy||dirty||saved?.revision!==saved?.publishedRevision}
           onClick={()=>void updateDesk(desk.accepting?"close":"open")}>{desk.accepting?"Close registration":"Open registration"}</button>}</div>
     </form>}
-    {step==="Publish"&&<section className="es-fields"><h2>Review the public page</h2>
+    {step==="Publish"&&<section className="es-fields"><h2 ref={stageHeading} tabIndex={-1}>Review the public page</h2>
       <p>Once published, anyone with the link can view this event. Registration opens separately.</p>
       {publishIssues(draft).map(issue=><p key={issue}>{issue}</p>)}
       <PublicProgramme event={{organiser:saved?.organisation.name??"",programme:publicProgramme(draft)}} preview/>
       {dirty?<button className="es-primary" disabled={busy} onClick={()=>void save()}>Save draft</button>:
         <button className="es-primary" disabled={busy||publishIssues(draft).length>0||saved?.publishedRevision===saved?.revision} onClick={()=>void publish()}>Publish event page</button>}
       {published&&<div className="es-actions"><a href={path} className="es-secondary">Open public page</a>
-        <button type="button" className="es-secondary" disabled={busy} onClick={()=>setStep("Registration")}>Review registration</button></div>}
+        <button type="button" className="es-secondary" disabled={busy} onClick={()=>openStep("Registration")}>Review registration</button></div>}
     </section>}
-    {step==="Attendance"&&<section className="es-fields"><h2>Attendance</h2>
+    {step==="Attendance"&&<section className="es-fields"><h2 ref={stageHeading} tabIndex={-1}>Attendance</h2>
       {!published?<p>Publish the event page to start checking in guests.</p>:!desk?<p>Loading attendance…</p>:<>
         {!desk.attendees.length&&<p>No attendees yet.</p>}
         <ul>{desk.attendees.map(person=><li key={person.id}><strong>{person.name}</strong>{" "}
@@ -196,7 +208,7 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
         <button className="es-secondary" type="button" onClick={exportAttendance}>Download attendance CSV</button>
       </>}
     </section>}
-    {step==="Share"&&<section className="es-fields"><h2>Share the event</h2>
+    {step==="Share"&&<section className="es-fields"><h2 ref={stageHeading} tabIndex={-1}>Share the event</h2>
       {published?<><label>Link destination<select value={destination} onChange={event=>{setQr("");setDestination(event.target.value as typeof destination);}}>
         <option value="event">Event page</option><option value="registration">Registration</option><option value="programme">Programme</option></select></label>
         <label>Public link<input readOnly value={url} onFocus={event=>event.target.select()}/></label>
@@ -214,3 +226,4 @@ export default function CommunityEventEditor({kind,event,organisation}:{kind:Com
     </section>}
   </section>;
 }
+

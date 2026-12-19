@@ -15,9 +15,12 @@ export async function verifyUniversalRosterBrowser({base,organiser,event,divisio
     const a=page.getByRole("group",{name:"Player 1",exact:true}),b=page.getByRole("group",{name:"Player 2",exact:true});
     await a.getByRole("button",{name:"Search WPU players",exact:true}).click();
     const search=a.getByLabel("Name or WPU Passport ID",{exact:true});
+    assert.ok((await search.boundingBox()).height>=48);
     await search.fill("Searchable");
     await search.press("Enter");
-    await a.getByRole("button",{name:/^Searchable Practice WPU-/}).click();
+    const searchResult=a.getByRole("button",{name:/^Searchable Practice WPU-/});await searchResult.waitFor();
+    assert.ok((await searchResult.boundingBox()).height>=48);
+    await searchResult.click();
     assert.equal(await a.getByLabel("Date of Birth",{exact:false}).count(),0);
     await b.getByLabel("First Name",{exact:true}).fill("Manual");
     await b.getByLabel("Last Name",{exact:true}).fill("Partner");
@@ -25,6 +28,8 @@ export async function verifyUniversalRosterBrowser({base,organiser,event,divisio
     await page.getByRole("button",{name:"Save pair",exact:true}).click();
     await page.getByText("Searchable Practice / Manual Partner",{exact:true}).waitFor();
     const filter=page.getByLabel("Search participants",{exact:true});
+    assert.ok((await filter.boundingBox()).height>=48);
+    const filterWrites=[];const track=request=>{if(request.method()==="POST"&&new URL(request.url()).pathname.startsWith("/api/"))filterWrites.push(request.url());};page.on("request",track);
     await filter.fill("partner");
     await page.getByText("Searchable Practice / Manual Partner",{exact:true}).waitFor();
     await filter.fill("not-a-player");
@@ -33,6 +38,9 @@ export async function verifyUniversalRosterBrowser({base,organiser,event,divisio
     await page.getByRole("button",{name:"Clear search",exact:true}).click();
     await page.getByText("Searchable Practice / Manual Partner",{exact:true}).waitFor();
     assert.equal(await page.locator(".es-participant-avatars .es-player-avatar").count(),2);
+    const edit=page.getByRole("button",{name:"Edit Searchable Practice / Manual Partner",exact:true});const editBox=await edit.boundingBox();assert.ok(editBox.height>=48&&editBox.width>=48,`Edit participant target: ${JSON.stringify(editBox)}`);
+    const removeBox=await page.getByRole("button",{name:"Remove Searchable Practice / Manual Partner",exact:true}).boundingBox();assert.ok(removeBox.height>=48&&removeBox.width>=48,`Remove participant target: ${JSON.stringify(removeBox)}`);
+    page.off("request",track);assert.deepEqual(filterWrites,[]);
     await page.getByRole("button",{name:"Edit Searchable Practice / Manual Partner",exact:true}).click();
     await a.getByText("Searchable Practice",{exact:true}).waitFor();
     assert.equal(await a.getByLabel("Date of Birth",{exact:false}).count(),0);
@@ -299,4 +307,5 @@ export async function verifyManshiCourtBoard({base,organiser,event}){
     assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }finally{await browser.close();}
 }
+
 

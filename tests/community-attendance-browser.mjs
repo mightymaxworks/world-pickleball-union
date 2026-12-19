@@ -39,25 +39,43 @@ export async function verifyCommunityBrowser({base,signIn,query}){
       assert.equal(art.status(),200);
       assert.match(art.headers()["content-type"],/^image\/webp\b/);
     }
-    for(const [kind,mode] of [["Clinic","Advance registration"],["Social","Walk-in"],["Festival","Free RSVP"]]){
+    for(const [kind,mode,width] of [["Clinic","Advance registration",320],["Social","Walk-in",390],["Festival","Free RSVP",1440]]){
+      await organiser.setViewportSize({width,height:850});
       await organiser.goto(base+"/event-studio");
       await exact(organiser,"heading","Your events").waitFor();
       await exact(organiser,"heading","Community events").waitFor();
       assert.equal(await organiser.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       await organiser.getByRole("button",{name:new RegExp("^"+kind+" ")}).click();
+      await organiser.getByText("Private draft · not saved",{exact:true}).waitFor();
       await organiser.getByLabel("Event name").fill("Example "+kind);
       await organiser.getByLabel("Event date").fill("2027-04-20");
       await organiser.getByLabel("Venue",{exact:true}).fill("Fictional venue");
       await btn("Save details and edit programme").click();
+      await organiser.getByText("Private draft · saved",{exact:true}).waitFor();
+      const programme=exact(organiser,"heading","Programme");
+      await programme.waitFor();
+      await organiser.waitForFunction(()=>document.activeElement?.textContent==="Programme"&&document.activeElement?.tagName==="H2");
+      const nav=organiser.getByRole("navigation",{name:"Event setup"});
+      assert.equal(await nav.locator('[aria-current="step"]').textContent(),"Programme");
+      for(const step of await nav.getByRole("button").all()){
+        const box=await step.boundingBox();assert.ok(box&&box.height>=48&&box.width>=48);
+      }
+      assert.notEqual(await nav.getByRole("button",{name:"Programme",exact:true}).evaluate(node=>getComputedStyle(node).backgroundColor),await nav.getByRole("button",{name:"Details",exact:true}).evaluate(node=>getComputedStyle(node).backgroundColor));
+      assert.equal(await organiser.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       await btn(kind==="Clinic"?"Add session":"Add activity").click();
       await organiser.getByLabel("Name",{exact:true}).fill(kind+" activity");
+      await organiser.getByText("Private draft · unsaved changes",{exact:true}).waitFor();
       await organiser.getByLabel("Starts at").fill("09:00");
       await organiser.getByLabel("Court or location").fill("Court 1");
       await btn("Save programme and set up registration").click();
+      await organiser.getByText("Private draft · saved",{exact:true}).waitFor();
+      const registration=exact(organiser,"heading","Registration and capacity");await registration.waitFor();
+      await organiser.waitForFunction(()=>document.activeElement?.textContent==="Registration and capacity"&&document.activeElement?.tagName==="H2");
       await organiser.getByLabel("How people attend").selectOption({label:mode});
       await organiser.getByLabel("Number of places").fill("1");
       await btn("Save registration settings").click();
       await btn("Publish event page").click();
+      await organiser.getByText("Page published",{exact:true}).waitFor();
       const path=await exact(organiser,"link","Open public page").getAttribute("href");
       await publicPage.goto(base+path);
       if(mode==="Walk-in"){
@@ -95,5 +113,6 @@ export async function verifyCommunityBrowser({base,signIn,query}){
   } finally {
     await browser.close();
   }
-  console.log("Clinic, Social and Festival published and ran through mobile attendance and native share links.");
+  console.log("Clinic, Social and Festival published and ran through phone and desktop attendance and native share links.");
 }
+
