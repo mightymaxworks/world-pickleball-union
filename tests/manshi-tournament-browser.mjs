@@ -531,3 +531,30 @@ export async function verifyGuidedLaunch({base,organiser,title}){
   }finally{await browser.close();}
 }
 
+
+export async function verifyAttentionBrowser({base,organiser,event,matchCode}){
+  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+  try{
+    for(const width of [390,1440]){
+      const page=await browser.newPage({viewport:{width,height:900}});
+      page.setDefaultTimeout(15000);
+      const split=organiser.indexOf("=");
+      await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
+      await page.goto(base+studioRoute+"?event="+event+"&step=live");
+      const attention=page.getByRole("region",{name:"Event attention",exact:true});
+      const task=attention.getByRole("listitem").filter({has:page.getByText(matchCode,{exact:true})}).getByRole("button",{name:"Review reported score",exact:true});
+      await task.waitFor();
+      const box=await task.boundingBox();
+      assert.ok(box&&box.width>=48&&box.height>=48,"Event attention touch target");
+      await task.click();
+      const panel=page.getByRole("dialog",{name:"Review reported score",exact:true});
+      await panel.waitFor();
+      await panel.getByRole("group",{name:"Match players",exact:true}).waitFor();
+      await panel.getByRole("button",{name:"Close",exact:true}).click();
+      await panel.waitFor({state:"hidden"});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"No page overflow");
+      await page.close();
+    }
+    console.log("Event attention opened the exact reported score panel on phone and desktop without mutating results.");
+  }finally{await browser.close();}
+}

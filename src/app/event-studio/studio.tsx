@@ -21,7 +21,9 @@ import { communityTypes, type CommunityKind } from "@/lib/events/community-event
 import type { PracticeScoreHandle } from "./rehearsal";
 import LaunchReadiness from "./launch-readiness";
 import EventLaunch from "./event-launch";
-import RunTournament from "./run-tournament";
+import RunTournament, {type ScoreFocus} from "./run-tournament";
+import EventAttention from "./event-attention";
+import type {AttentionItem} from "@/lib/events/attention-v6";
 import type {MatchBoardActions} from "./match-actions";
 import SchedulePlanner from "./schedule-planner";
 import SchedulePublishing from "./schedule-publishing";
@@ -116,7 +118,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [scoringStatus,setScoringStatus]=useState<{event:string;ready:boolean|null;refresh:string}>();
   const [dayShare,setDayShare]=useState(false);
   const [readinessRequest,setReadinessRequest]=useState(0);
-  const [scoreFocus,setScoreFocus]=useState<{division:string;nonce:number;filter:"pending"|"scored"|"all"}>();
+  const [scoreFocus,setScoreFocus]=useState<ScoreFocus>();
+  const attentionNonce=useRef(0);
   const [readinessDivision,setReadinessDivision]=useState<string>();
   const [practiceProgress,setPracticeProgress]=useState<PracticeProgress>();
   const [entryProgress,setEntryProgress]=useState<EntryProgress>();
@@ -691,6 +694,16 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {label:"Courts assigned",value:liveProgress.scheduled+" of "+liveProgress.matches,view:"courts"},
     {label:"Matches scored",value:liveProgress.scored+" of "+liveProgress.matches,view:"results"},
   ]:[];
+  const attentionBusy=busy||savingDraft||dirty||scheduleDirty;
+  const canOpenAttention=(item:AttentionItem)=>eligibleDivisions.some(d=>d.id===item.divisionId)&&item.reason!=="court-conflict";
+  function openAttention(item:AttentionItem){
+    if(attentionBusy||!canOpenAttention(item))return;
+    if(integrated)setDivision(item.divisionId);else setLiveDivision(item.divisionId);
+    setEntryProgress(undefined);setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
+    if(item.matchId){chooseView("home");setScoreFocus({division:item.divisionId,nonce:++attentionNonce.current,filter:"all",matchId:item.matchId,reason:item.reason});}
+    else if(item.reason==="draw-review"){setLiveDrawStages(previous=>({...previous,[item.divisionId]:"pools"}));chooseView("draw");}
+    else chooseView("results");
+  }
   const readiness=!scheduleOpen&&current.draft.divisions.some(d=>d.kind!=="team")&&view==="edit"&&!settings&&!review&&!rehearsalCopyOpen&&!teamPractice&&!teamSelected&&
     <LaunchReadiness key={current.id} event={current.id} mode={mode} view={workspaceView} busy={busy||savingDraft||dirty||scheduleDirty}
       refresh={launchRefreshKey} guided={guided} practice={practiceProgress} openView={chooseView}
@@ -761,6 +774,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {dayShare&&isPublic&&<WorkspacePanel title="Share event" onClose={()=>setDayShare(false)}>
       <EventShare event={current.id} slug={current.slug} workspace={entryWorkspace} inPanel/>
     </WorkspacePanel>}
+    {dayOverview&&isPublic&&<EventAttention key={current.id} event={current.id} refresh={launchRefreshKey+":"+teamRefresh} busy={attentionBusy} canOpen={canOpenAttention} onOpen={openAttention}/>}
     {realSchedule&&isPublic&&view==="edit"&&!settings&&!review&&workspaceView==="home"&&mode!=="rehearse"&&
       <WorkspaceNext title="Court board" detail="Assign matches, move bookings and handle delays."
         action={<button className={liveProgress&&liveProgress.unscheduled===0?"es-secondary":"es-primary"} type="button"

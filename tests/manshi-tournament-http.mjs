@@ -255,6 +255,12 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   await submitOfficial("official-report",first);
   assert.equal((await detail()).status,"reported");
   assert.ok((await attention()).items.some(i=>i.matchId===candidate.id&&i.reason==="official-report"),"Reported result has exact attention action");
+  if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
+    const before=await closeout(), code=(await attention()).items.find(i=>i.matchId===candidate.id&&i.reason==="official-report").matchCode;
+    const {verifyAttentionBrowser}=await import("./manshi-tournament-browser.mjs");
+    await verifyAttentionBrowser({base,organiser,event:event.id,matchCode:code});
+    assert.deepEqual(await closeout(),before,"Opening and closing attention panels must not write");
+  }
   await load(doubles);
   assert.equal(state(doubles).matches.find(m=>m.id===candidate.id).outcome,undefined,"Unverified result must not affect competition state.");
   assert.equal(state(doubles).matches.find(m=>m.id===candidate.id).finishedAt,beforeReport.finishedAt);

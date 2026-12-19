@@ -51,7 +51,7 @@ import { formatClock, lastSlotEnd, knockoutMatches, checkLiveKnockout, canAdjust
 
 const standaloneName=(format:StandaloneFormat)=>format==="double-elimination"?"Double elimination":"Single elimination";
 type Run=NonNullable<Awaited<ReturnType<typeof runWorkspace>>>;
-type ScoreFocus={division:string;nonce:number;filter:"pending"|"scored"|"all"};
+export type ScoreFocus={division:string;nonce:number;filter:"pending"|"scored"|"all";matchId?:string;reason?:import("@/lib/events/attention-v6").AttentionReason};
 type Choice={id:string;name:string;started:boolean;published:boolean;entrantKind:"doubles"|"singles";format?:StandaloneFormat};
 const endpoint="/api/event-studio/run";
 const describe=(m:Match)=>!m.outcome?"Not scored":m.outcome.kind!=="walkover"?outcomeText(m.outcome):"Walkover to "+(m.outcome.winner==="a"?"side A":"side B");
@@ -205,13 +205,14 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
   const [matchSearch,setMatchSearch]=useState("");
   const [matchPool,setMatchPool]=useState("all");
   const [lastScoreFocus,setLastScoreFocus]=useState<ScoreFocus>();
+  const [lastExactFocus,setLastExactFocus]=useState<ScoreFocus>();
   if(lastScoreFocus!==scoreFocus){
     setLastScoreFocus(scoreFocus);
     if(scoreFocus){setScoreTab("matches");setScoreFilter(scoreFocus.filter);setMatchSearch("");setMatchPool("all");}
   }
   const scoreHeading=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{
-    if(!scoreFocus||view!=="matches"||panelOnly)return;
+    if(!scoreFocus||scoreFocus.matchId||view!=="matches"||panelOnly)return;
     scoreHeading.current?.focus({preventScroll:true});
     scoreHeading.current?.scrollIntoView({block:"nearest"});
   },[scoreFocus,view,panelOnly]);
@@ -263,6 +264,17 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
   const canEnter=(m:Match)=>m.a>=0&&m.b>=0&&
     (m.outcome?!!m.court||m.completedResult===true:completedEntry(m)||!!m.court&&!overviewScoringLocked);
   const canManageOfficial=(m:Match)=>canEnter(m)&&!!m.court&&!!m.time&&!completedEntry(m)&&!m.outcome&&(!run.format||isManagedPilotEvent(eventId??""));
+  if(scoreFocus?.matchId&&lastExactFocus!==scoreFocus){
+    setLastExactFocus(scoreFocus);
+    const m=matches.find(item=>item.id===scoreFocus.matchId);
+    const reason=scoreFocus.reason;
+    const valid=m&&!m.outcome&&(reason==="official-report"?Boolean(m.officialReport):
+      reason==="official-flag"?Boolean(m.officialFlag)&&!m.officialReport:
+      reason==="finished-without-result"?Boolean(m.finishedAt)&&!m.officialReport&&!m.officialFlag:
+      reason==="plan-booking"?m.a>=0&&m.b>=0&&!m.startedAt&&!m.finishedAt&&!matchInPlay(m)&&!m.officialReport&&!m.officialFlag&&!(m.court&&m.time)&&!courtMatchLocked(run.state,m):false);
+    if(!m||!valid){setEditing(null);setMatchFeedback("This task changed. Refresh Event attention to see the current list.");}
+    else{setMatchFeedback("");setEditing(m.id);setMatchTask(reason==="plan-booking"?"court":reason==="official-flag"?(canManageOfficial(m)?"official":"summary"):"score");}
+  }
   const scoreLabel=(m:Match)=>m.outcome?"Correct score":m.officialReport?"Review report":completedEntry(m)?"Record result":"Enter score";
   const result=knockout.filter(m=>!m.placement).at(-1);
   const standingsPool=matchPool!=="all"&&matchPool!=="knockout"?Number(matchPool):scorePool??0;
@@ -334,6 +346,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
         </div>
         <p className="es-match-context-court">{displayDate(currentMatch.date??run.eventDate)} · <strong>{currentMatch.court&&currentMatch.time?currentMatch.time+" · "+currentMatch.court:"Court unassigned"}</strong></p>
         {(matchTask!=="score"||!canEnter(currentMatch)||currentMatch.officialReport)&&<p>{seriesLabel(matchBestOf(run.state,currentMatch))} · {gameRuleLabel(currentMatch.gameRules??{target:run.state.startingScore?.gameTo??11})}</p>}
+        {currentMatch.officialFlag&&<p>{officialFlagLabel[currentMatch.officialFlag.kind]}</p>}
         {currentMatch.outcome?<RecordedWinner match={currentMatch} pairs={pairs}/>:<WorkspaceStatus tone="neutral">{currentMatch.officialReport?"Awaiting score verification":matchInPlay(currentMatch)?"In play":"Needs score"}</WorkspaceStatus>}
       </div>
       {error&&<p className="es-error" role="alert">{error}</p>}
@@ -840,7 +853,8 @@ export default function RunTournament({event,active=true,division,view,onView,on
   const choice=divisions?.find(d=>d.id===selected);
   const kind=choice?.entrantKind??"doubles";
   const format=choice?.format;
-  const [loaded,setLoaded]=useState<{id:string;run:Run}>();
+  const exactFocusKey=scoreFocus?.matchId&&scoreFocus.division===selected?selected+":"+scoreFocus.nonce+":"+scoreFocus.matchId:"";
+  const [loaded,setLoaded]=useState<{id:string;run:Run;focusKey?:string}>();
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
@@ -868,10 +882,10 @@ export default function RunTournament({event,active=true,division,view,onView,on
     fetch(endpoint+"?"+new URLSearchParams({event:id,division:selected,entrantKind:kind,...(format?{format}:{})}),{signal:abort.signal}).then(async r=>{
       const data=await r.json();if(abort.signal.aborted)return;
       if(!r.ok){setRetryDivision(true);setError(data.error||"Couldn’t load the division.");return;}
-      setLoaded({id:selected,run:data.run});
+      setLoaded({id:selected,run:data.run,focusKey:exactFocusKey});
     }).catch(()=>{if(!abort.signal.aborted){setRetryDivision(true);setError("Couldn’t load the division.");}});
     return ()=>abort.abort();
-  },[active,id,selected,reload,connected,divisions,published,kind,format,teamSelected,sharedTimeline,courtPanelOpen,event?.revision]);
+  },[active,id,selected,reload,connected,divisions,published,kind,format,teamSelected,sharedTimeline,courtPanelOpen,event?.revision,exactFocusKey]);
   const run=(!(teamSelected||sharedTimeline)||courtPanelOpen)&&published!=null&&loaded?.id===selected&&loaded.run.eventRevision>=(event?.revision??0)&&(!connected||!!divisions?.some(d=>d.id===selected))?loaded.run:undefined;
   useEffect(()=>{
     if(!active||!id||!run?.state.matches.some(m=>m.official)||!selected)return;
@@ -882,7 +896,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
         const response=await fetch(endpoint+"?"+new URLSearchParams({event:id,division:selected,entrantKind:kind,...(format?{format}:{})}),{signal:abort.signal,cache:"no-store"});
         if(!response.ok)return;
         const {run:next}=await response.json() as {run:Run};
-        if(!abort.signal.aborted&&!lock.current)setLoaded(current=>current?.id===selected&&next.revision>current.run.revision?{id:selected,run:next}:current);
+        if(!abort.signal.aborted&&!lock.current)setLoaded(current=>current?.id===selected&&next.revision>current.run.revision?{id:selected,run:next,focusKey:current.focusKey}:current);
       }catch{/* Keep the current view usable during short connection drops. */}
     };
     const timer=window.setInterval(()=>void poll(),9000);
@@ -952,7 +966,7 @@ export default function RunTournament({event,active=true,division,view,onView,on
         setRetryDivision(r.status===409);
         setError(error);return {error,stale:r.status===409};
       }
-      setLoaded({id:selected,run:data.run});
+      setLoaded({id:selected,run:data.run,focusKey:exactFocusKey});
       if(courtPanelOpen)setBoardRefresh(n=>n+1);
       if(!connected)setDivisions(values=>values?.map(d=>d.id===selected?{...d,started:true,published:data.run.publishedRevision!==null}:d));
       if(command.action==="edit-groups"||command.action==="schedule"||command.action==="proposed-court-move"||command.action==="rehearsal-courts"||command.action==="match-court")onCourtImpact?.(undefined);
@@ -1013,13 +1027,14 @@ export default function RunTournament({event,active=true,division,view,onView,on
         if(beforePlay){setFromCourt({division,match,direct:false});onSelectDivision?.(division);onView?.("matches");return;}
         setLoaded(undefined);setError("");setMessage("");setFromCourt({division,match,direct:true,actions});setReload(n=>n+1);
       }} canSeed={harbourTools&&published!=null} event={id} reload={reload+boardRefresh+teamRefresh} onChanged={()=>{setReload(n=>n+1);onCourtImpact?.(undefined);onLaunchChange?.();}} openDivision={division=>{onSelectDivision?.(division);if(sharedTimeline)onView?.(divisions?.find(d=>d.id===division)?.format?"knockout":"pools");else onAllCourts?.(false);}}/>}
+    {exactFocusKey&&loaded?.focusKey!==exactFocusKey&&!error&&<p role="status">Checking current match…</p>}
     {courtPanelOpen&&!run&&<WorkspacePanel title="Open match" onClose={()=>setFromCourt(undefined)}>{error?<><p role="alert">{error}</p><button type="button" className="es-secondary" onClick={()=>{setError("");setReload(n=>n+1);}}>Try again</button></>:<p role="status">Loading match…</p>}</WorkspacePanel>}
     {(!(active&&connected&&view==="courts"&&id&&(sharedTimeline||allCourts&&hasSharedBoard))||courtPanelOpen)&&run&&(connected&&view==="players"&&run.state.pairs.length>0?<section className="es-run-card">
       <WorkspaceNext title="Check-in complete" detail={run.state.pairs.length+(kind==="singles"?" players":" pairs")+" are locked in this division."}
         action={<button type="button" className="es-primary" onClick={()=>onView?.("pools")}>Open draw</button>}/>
       <details><summary>See checked-in {kind==="singles"?"players":"pairs"}</summary><ul>{run.state.pairs.map(pair=><li key={pair.id}>{pair.label}</li>)}</ul></details>
     </section>:!run.state.pairs.length?connected&&view!=="players"?overviewInHeader?null:<WorkspaceNext title="Check in your players" detail={run.registrationClosed?"Check in and lock the confirmed roster before assigning pools, courts or draws.":"You can check in confirmed entrants now. Lock the roster after registration closes."} action={<button className="es-primary" onClick={()=>onView?.("players")}>Open Players</button>}/>:<CheckIn key={selected+"-"+run.revision} run={run} send={send} busy={busy}/>:
-      <DrawWorkspace scoreFocus={!courtPanelOpen&&view==="matches"&&scoreFocus?.division===selected?scoreFocus:undefined} key={selected+(courtPanelOpen?":"+fromCourt!.match:"")} panelOnly={courtPanelOpen} boardActions={courtPanelOpen?fromCourt?.actions:undefined} onPanelClose={courtPanelOpen?()=>setFromCourt(undefined):undefined} suppressOverviewPrompt={suppressOverviewPrompt} overviewScoringLocked={overviewScoringLocked} eventId={id} initialMatch={courtPanelOpen||view==="matches"&&fromCourt?.division===selected?fromCourt?.match:undefined} rankingPreview={event?.draft.divisions.some(d=>d.id===selected&&d.kind==="mixed"&&d.format==="pools"&&!d.minimumAge)} controlledView={view} onView={onView} connected={connected} proposal={proposal?.division===selected?proposal:undefined} onProposal={onProposal} onReviewCourtImpact={onReviewCourtImpact} checkCourt={checkCourt} checkSchedule={checkSchedule} editVenue={onEditVenue} sharedVenue={integratedCourts} guidedAllocation={guidedAllocation} courtFocus={courtFocus} onCourtFocus={onCourtFocus} error={error} run={run} send={send} busy={busy||copying}
+      <DrawWorkspace scoreFocus={!courtPanelOpen&&view==="matches"&&scoreFocus?.division===selected&&(!exactFocusKey||loaded?.focusKey===exactFocusKey)?scoreFocus:undefined} key={selected+(courtPanelOpen?":"+fromCourt!.match:"")} panelOnly={courtPanelOpen} boardActions={courtPanelOpen?fromCourt?.actions:undefined} onPanelClose={courtPanelOpen?()=>setFromCourt(undefined):undefined} suppressOverviewPrompt={suppressOverviewPrompt} overviewScoringLocked={overviewScoringLocked} eventId={id} initialMatch={courtPanelOpen||view==="matches"&&fromCourt?.division===selected?fromCourt?.match:undefined} rankingPreview={event?.draft.divisions.some(d=>d.id===selected&&d.kind==="mixed"&&d.format==="pools"&&!d.minimumAge)} controlledView={view} onView={onView} connected={connected} proposal={proposal?.division===selected?proposal:undefined} onProposal={onProposal} onReviewCourtImpact={onReviewCourtImpact} checkCourt={checkCourt} checkSchedule={checkSchedule} editVenue={onEditVenue} sharedVenue={integratedCourts} guidedAllocation={guidedAllocation} courtFocus={courtFocus} onCourtFocus={onCourtFocus} error={error} run={run} send={send} busy={busy||copying}
         onRehearse={onRehearse&&run.state.matches.length?()=>void openRehearsal():undefined} rehearsalProposal={rehearsalProposal?.division===selected?rehearsalProposal:undefined}
         checkRehearsal={checkRehearsal} onRehearsalDismiss={onRehearsalDismiss} onRehearsalApplied={onRehearsalApplied}/>)}
   </section>;

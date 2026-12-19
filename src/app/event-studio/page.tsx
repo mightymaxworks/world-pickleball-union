@@ -18,6 +18,7 @@ import "./studio.css";
 import "./connected.css";
 import "./participants.css";
 import "./experience-foundation.css";
+import "./attention.css";
 
 export const dynamic="force-dynamic";
 export const metadata: Metadata={title:"WPU Event Studio",robots:{index:false,follow:false}};
