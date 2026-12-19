@@ -169,6 +169,26 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   const previousSingles=state(singles);
   const writeRun=(d,s)=>query("UPDATE wpu_tournament_runs SET revision=revision+1,state_json=? WHERE event_id=? AND division_id=?",
     JSON.stringify(s),event.id,d.id);
+  // Inject one known overlap ONLY in this disposable pilot database.
+  // The API must expose exact fixture IDs, not infer missing scores or mutate results.
+  const overlapA=previousSingles.matches.find(m=>m.court&&m.time&&!m.outcome);
+  const overlapB=seeded.matches.find(m=>m.court&&m.time&&!m.outcome);
+  assert.ok(overlapA&&overlapB);
+  const overlapCourt=savedPlan.book.plans[0].courts.find(c=>c.name===overlapA.court);
+  assert.ok(overlapCourt);
+  await writeRun(doubles,{...seeded,matches:seeded.matches.map(m=>m.id===overlapB.id?{...m,court:overlapA.court,courtId:overlapCourt.id,date:overlapA.date??date,time:overlapA.time}:m)});
+  const overlapCloseout=await closeout(), overlapAttention=await attention();
+  assert.equal(overlapAttention.conflictCoverage,"booked-courts-only");
+  assert.ok(overlapAttention.items.some(i=>i.reason==="court-conflict"&&i.divisionId===singles.id&&i.matchId===overlapA.id));
+  assert.ok(overlapAttention.items.some(i=>i.reason==="court-conflict"&&i.divisionId===doubles.id&&i.matchId===overlapB.id));
+  if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
+    const {verifyAttentionBrowser}=await import("./manshi-tournament-browser.mjs");
+    const code=overlapAttention.items.find(i=>i.reason==="court-conflict"&&i.divisionId===singles.id&&i.matchId===overlapA.id).matchCode;
+    await verifyAttentionBrowser({base,organiser,event:event.id,matchCode:code,taskLabel:"Review overlapping court bookings",panelLabel:"Move match"});
+  }
+  assert.deepEqual(await closeout(),overlapCloseout,"Court overlap attention is read only");
+  await writeRun(doubles,seeded);
+  await load(doubles);
   await writeRun(singles,{...previousSingles,matches:[]});
   await writeRun(doubles,fixtureState);
   await query("UPDATE wpu_event_registration SET time_zone=? WHERE event_id=?",zone,event.id);

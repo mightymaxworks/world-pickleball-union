@@ -3,10 +3,10 @@
 import {useEffect,useState} from "react";
 import type {AttentionItem,AttentionReason,AttentionView} from "@/lib/events/attention-v6";
 
-type Snapshot=AttentionView&{conflictCoverage:"not-checked";teamCoverage:"not-checked"};
+type Snapshot=AttentionView&{conflictCoverage:"not-checked"|"booked-courts-only";teamCoverage:"not-checked"};
 const labels:Record<AttentionReason,string>={
   "official-report":"Review reported score","official-flag":"Review official flag","finished-without-result":"Enter finished match score",
-  "court-conflict":"Review court conflict","plan-booking":"Assign court","draw-review":"Review draw",
+  "court-conflict":"Review overlapping court bookings","plan-booking":"Assign court","draw-review":"Review draw",
   "result-correction":"Review result correction","publication-review":"Review results for publication",
 };
 
@@ -44,11 +44,11 @@ export default function EventAttention({event,refresh,busy,canOpen,onOpen}:{even
   return <section className="es-attention es-connected-surface" aria-label="Event attention">
     <header><h2>Event attention</h2><button className="es-secondary" type="button" disabled={loading} onClick={()=>{setLoading(true);setRetry(n=>n+1);}}>Refresh</button></header>
     {loading&&!snapshot?<p role="status">Checking event tasks…</p>:problem?<p role="alert">{problem}</p>:snapshot&&<>
-      {action.length>0?<><h3>Needs attention · {action.length}</h3><ul>{visible(action).map(task)}</ul></>:<p>No score or draw actions detected.</p>}
+      {action.length>0?<><h3>Needs attention · {action.length}</h3><ul>{visible(action).map(task)}</ul></>:<p>No covered actions detected.</p>}
       {planning.length>0&&<><h3>Planning · {planning.length}</h3><ul>{visible(planning).map(task)}</ul></>}
       {(action.length>3||planning.length>3)&&<button type="button" className="es-secondary" onClick={()=>setExpanded(x=>!x)}>{expanded?"Show fewer tasks":"Show all tasks"}</button>}
       {snapshot.unknownDivisionIds.length>0&&<p role="status">{snapshot.unknownDivisionIds.length} {snapshot.unknownDivisionIds.length===1?"division is":"divisions are"} not fully checked. Team events and incomplete snapshots may need separate review.</p>}
-      <p className="es-attention-note">Court conflict checks are separate in Court board.</p>
+      <p className="es-attention-note">{snapshot.conflictCoverage==="booked-courts-only"?"Checked identified overlapping court bookings. Players, rest, officials and teams still need separate Court board review.":"Court conflict checks are separate in Court board."}</p>
     </>}
   </section>;
 }

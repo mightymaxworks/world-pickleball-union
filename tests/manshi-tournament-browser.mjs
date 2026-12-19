@@ -532,7 +532,7 @@ export async function verifyGuidedLaunch({base,organiser,title}){
 }
 
 
-export async function verifyAttentionBrowser({base,organiser,event,matchCode}){
+export async function verifyAttentionBrowser({base,organiser,event,matchCode,taskLabel="Review reported score",panelLabel="Review reported score"}){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
     for(const width of [390,1440]){
@@ -542,12 +542,12 @@ export async function verifyAttentionBrowser({base,organiser,event,matchCode}){
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
       await page.goto(base+studioRoute+"?event="+event+"&step=live");
       const attention=page.getByRole("region",{name:"Event attention",exact:true});
-      const task=attention.getByRole("listitem").filter({has:page.getByText(matchCode,{exact:true})}).getByRole("button",{name:"Review reported score",exact:true});
+      const task=attention.getByRole("listitem").filter({has:page.getByText(matchCode,{exact:true})}).getByRole("button",{name:taskLabel,exact:true});
       await task.waitFor();
       const box=await task.boundingBox();
       assert.ok(box&&box.width>=48&&box.height>=48,"Event attention touch target");
       await task.click();
-      const panel=page.getByRole("dialog",{name:"Review reported score",exact:true});
+      const panel=page.getByRole("dialog",{name:panelLabel,exact:true});
       await panel.waitFor();
       await panel.getByRole("group",{name:"Match players",exact:true}).waitFor();
       await panel.getByRole("button",{name:"Close",exact:true}).click();
@@ -555,6 +555,6 @@ export async function verifyAttentionBrowser({base,organiser,event,matchCode}){
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"No page overflow");
       await page.close();
     }
-    console.log("Event attention opened the exact reported score panel on phone and desktop without mutating results.");
+    console.log("Event attention opened the exact "+panelLabel+" panel on phone and desktop without mutating results.");
   }finally{await browser.close();}
 }
