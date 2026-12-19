@@ -171,7 +171,9 @@ export async function verifyTeamCourtScoring({cookie,base,event,team,first,teams
     if(next){
       const rapid=desk.getByRole("button",{name:"Save & next",exact:true});
       await rapid.waitFor();
-      assert.ok((await rapid.boundingBox()).height>=44);
+      const target=await rapid.evaluate(el=>({height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width,minHeight:getComputedStyle(el).minHeight}));
+    assert.ok(target.height>=44&&target.width>=44,"Rapid scoring target: "+JSON.stringify(target));
+    console.log("Rapid scoring mobile target: "+JSON.stringify(target));
       assert.match(await desk.locator("#es-next-score-match").innerText(),new RegExp(next.divisionName));
       // Invalid result must stay in this panel and must not advance.
       await inputs.nth(0).fill("3");

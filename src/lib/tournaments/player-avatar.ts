@@ -5,11 +5,19 @@ export const sportingAvatars=Object.freeze([
   "/player-avatars/waypoint-2.webp",
   "/player-avatars/waypoint-3.webp",
   "/player-avatars/waypoint-4.webp",
+  "/player-avatars/waypoint-5.webp",
+  "/player-avatars/waypoint-6.webp",
+  "/player-avatars/waypoint-7.webp",
+  "/player-avatars/waypoint-8.webp",
+  "/player-avatars/waypoint-9.webp",
+  "/player-avatars/waypoint-10.webp",
+  "/player-avatars/waypoint-11.webp",
+  "/player-avatars/waypoint-12.webp",
 ] as const);
 const localPhoto=/^\/player-photos\/[a-zA-Z0-9_-]+\.(avif|webp|png|jpg|jpeg)$/;
 export type PlayerIdentity={name:string;photo?:string;avatar?:string};
 export function illustrativeAvatar(position=0){
-  return sportingAvatars[Number.isSafeInteger(position)&&position>=0?position%sportingAvatars.length:0];
+  return sportingAvatars[Number.isSafeInteger(position)&&position>=0?position%4:0];
 }
 export function playerAvatar(identity:PlayerIdentity,position=0){
   // Only accept a photo from an already-authorized identity projection. This
@@ -18,3 +26,4 @@ export function playerAvatar(identity:PlayerIdentity,position=0){
   if(sportingAvatars.some(path=>path===identity.avatar))return identity.avatar!;
   return illustrativeAvatar(position);
 }
+
