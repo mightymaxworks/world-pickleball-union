@@ -252,7 +252,7 @@ export async function verifyManshiCourtBoard({base,organiser,event}){
     await phone.getByRole("button",{name:"Save 14 bookings",exact:true}).click();
     await phone.getByRole("heading",{name:"14 matches scheduled",exact:true}).waitFor();
     assert.equal(await phone.locator(".manshi-board-match").count(),14);
-    assert.equal(await phone.locator('.manshi-board-match[data-court-status="Scheduled"]').count(),14,"All planned bookings have an explicit scheduled state");
+    assert.equal(await phone.locator('.manshi-board-match[data-match-status="Scheduled"]').count(),14,"All planned bookings have an explicit scheduled state");
     const source=desktop.getByRole("article",{name:"Court 1",exact:true}).locator(".manshi-board-match").first();
     await source.waitFor();
     await source.dragTo(desktop.locator('[data-drop-court="court-2"]'));

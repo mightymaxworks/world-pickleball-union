@@ -296,18 +296,18 @@
   color:#40536b;
   background:#edf3ff;
 }
-[data-waypoint-experience="2.1"] .es-connected .wp-court-status[data-court-status="In play"] { color:#194b72;background:#dcecfb; }
-[data-waypoint-experience="2.1"] .es-connected .wp-court-status:is([data-court-status="Awaiting score"],[data-court-status="Awaiting verification"]) { color:#74510b;background:#fff0cf; }
-[data-waypoint-experience="2.1"] .es-connected .wp-court-status:is([data-court-status="Finished"],[data-court-status="No match scheduled"]) { color:#40536b;background:#e8ebef; }
-[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match)[data-court-status] {
+[data-waypoint-experience="2.1"] .es-connected .wp-court-status:is([data-court-status="In play"],[data-match-status="In play"]) { color:#194b72;background:#dcecfb; }
+[data-waypoint-experience="2.1"] .es-connected .wp-court-status:is([data-court-status="Awaiting score"],[data-court-status="Awaiting verification"],[data-match-status="Awaiting score"],[data-match-status="Awaiting verification"]) { color:#74510b;background:#fff0cf; }
+[data-waypoint-experience="2.1"] .es-connected .wp-court-status:is([data-court-status="Finished"],[data-court-status="No match scheduled"],[data-match-status="Finished"]) { color:#40536b;background:#e8ebef; }
+[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match)[data-match-status] {
   color:#203750;
   background:#f7f9fc;
   border:1px solid #d7dfed;
   border-inline-start:4px solid #a0b2cd;
 }
-[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match)[data-court-status="In play"] { background:#edf6ff;border-inline-start-color:#407ba8; }
-[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match):is([data-court-status="Awaiting score"],[data-court-status="Awaiting verification"]) { background:#fffaf0;border-inline-start-color:#b58127; }
-[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match)[data-court-status="Finished"] { background:#f0f2f5;border-inline-start-color:#8897a7; }
+[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match)[data-match-status="In play"] { background:#edf6ff;border-inline-start-color:#407ba8; }
+[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match):is([data-match-status="Awaiting score"],[data-match-status="Awaiting verification"]) { background:#fffaf0;border-inline-start-color:#b58127; }
+[data-waypoint-experience="2.1"] .es-connected :is(.manshi-board-match,.es-timeline-match)[data-match-status="Finished"] { background:#f0f2f5;border-inline-start-color:#8897a7; }
 [data-waypoint-experience="2.1"] .es-connected .manshi-board-booking { align-items:flex-start; }
 [data-waypoint-experience="2.1"] .es-connected .manshi-board-booking .manshi-board-match {
   flex:1 0 100%;

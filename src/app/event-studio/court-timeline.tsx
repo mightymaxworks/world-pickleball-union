@@ -17,10 +17,10 @@ function MatchLine({item,next=false,guided=false,drag=false}:{item:TimelineItem;
     e.dataTransfer.setData(fixtureDragType,item.id);e.dataTransfer.effectAllowed="move";
   }};
   const status=courtMatchStatus(item);
-  return <li className="es-timeline-match" data-state={item.state} data-court-status={status} data-time={item.time}>
+  return <li className="es-timeline-match" data-state={item.state} data-match-status={status} data-time={item.time}>
     <div className="es-court-match-heading">
       <span className="wp-court-time"><time dateTime={item.time}>{item.time}</time>{item.end&&<span>–{item.end}</span>}</span>
-      <span className="wp-court-booking-meta">{next&&<span className="wp-court-next">Up next</span>}<span className="es-court-fixture-state wp-court-status" data-court-status={status}>{guided&&item.state==="In play"?"In play · locked":status}</span></span>
+      <span className="wp-court-booking-meta">{next&&<span className="wp-court-next">Up next</span>}<span className="es-court-fixture-state wp-court-status" data-match-status={status}>{guided&&item.state==="In play"?"In play · locked":status}</span></span>
     </div>
     {item.matchCode&&<span className="wp-court-code">{item.matchCode}</span>}
     {(item.division||item.note)&&<small className={item.note?"wp-court-note":undefined}>{[item.division,item.note].filter(Boolean).join(" · ")}</small>}

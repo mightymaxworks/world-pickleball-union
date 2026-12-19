@@ -119,11 +119,11 @@ export default function ManshiCourtBoard({board,day,onDay,beforePlay,initialPlan
             const matchAction=match&&(directOpen?(awaitingVerification(match)?"Verify score":match.state==="Finished"?"Review match":"Open match"):directMove?"Move match":"Match details");
             return <div className="manshi-board-slot" data-time={time} key={key}>
             <time>{time}</time>
-            {match?<div className="manshi-board-booking"><button className="manshi-board-match" data-match-state={match.state} data-court-status={courtMatchStatus(match)} data-state={match.state==="In play"?"playing":awaitingVerification(match)?"review":match.state==="Awaiting score"?"awaiting":match.state==="Finished"?"finished":"scheduled"} type="button" draggable={!!onDropMatch&&!live&&match.movable}
+            {match?<div className="manshi-board-booking"><button className="manshi-board-match" data-match-state={match.state} data-match-status={courtMatchStatus(match)} data-state={match.state==="In play"?"playing":awaitingVerification(match)?"review":match.state==="Awaiting score"?"awaiting":match.state==="Finished"?"finished":"scheduled"} type="button" draggable={!!onDropMatch&&!live&&match.movable}
               aria-label={directMove?["Move "+match.title,match.divisionName,match.stageLabel,match.poolMatchup,match.matchCode,courtMatchStatus(match),match.deskNote].filter(Boolean).join(" · "):undefined}
               onDragStart={e=>{if(!match.movable||!onDropMatch)return;e.dataTransfer.setData("text/plain",match.id);e.dataTransfer.effectAllowed="move";setDragging(match);}}
               onDragEnd={()=>setDragging(undefined)} onClick={()=>openBooking(match)}>
-              <span className="wp-court-booking-meta"><span className="wp-court-status" data-court-status={courtMatchStatus(match)}>{courtMatchStatus(match)}</span><span className="wp-court-code">{match.matchCode}</span></span>
+              <span className="wp-court-booking-meta"><span className="wp-court-status" data-match-status={courtMatchStatus(match)}>{courtMatchStatus(match)}</span><span className="wp-court-code">{match.matchCode}</span></span>
               <strong>{match.title.split(" vs ").map((name,i)=><span key={i}>{i>0&&" vs "}<PlayerLabel name={name}/></span>)}</strong><span>{match.divisionName}</span><span>{match.stageLabel}{match.poolMatchup&&" · "+match.poolMatchup}</span>
               {match.deskNote&&<span className="wp-court-note">{match.deskNote}</span>}
               <span className="wp-court-action">{matchAction} <span aria-hidden="true">›</span></span>

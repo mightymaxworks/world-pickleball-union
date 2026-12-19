@@ -33,16 +33,17 @@ async function verifyCourtActivityPresentation(cards,description){
       const b=el.getBoundingClientRect();
       const status=el.querySelector(".wp-court-status"),code=el.querySelector(".wp-court-code"),action=el.querySelector(".wp-court-action");
       return {state:el.dataset.matchState,status:status?.textContent,code:code?.textContent,action:action?.textContent,
+        separated:el.dataset.matchStatus===status?.textContent&&status?.dataset.matchStatus===status?.textContent&&el.dataset.courtStatus===undefined&&status?.dataset.courtStatus===undefined,
         target:b.height>=48&&b.width>=48,fit:el.scrollWidth<=el.clientWidth+1&&b.left>=laneBox.left-1&&b.right<=laneBox.right+1,
         labels:[status,code,action].every(node=>{if(!node)return false;const x=node.getBoundingClientRect();return x.width>0&&x.height>0&&x.left>=b.left-1&&x.right<=b.right+1;})};
     });
-    return {status:lane.querySelector("header .wp-court-status")?.textContent,summary:lane.querySelector("[data-court-activity]")?.textContent,fit:lane.scrollWidth<=lane.clientWidth+1,geometry};
+    return {courtStatusCount:lane.querySelectorAll("[data-court-status]").length,status:lane.querySelector("header .wp-court-status")?.textContent,summary:lane.querySelector("[data-court-activity]")?.textContent,fit:lane.scrollWidth<=lane.clientWidth+1,geometry};
   }));
   assert.ok(lanes.length>0&&lanes.some(lane=>lane.geometry.length>0),description+": booked court visible");
   for(const lane of lanes){
-    assert.ok(lane.status&&lane.summary&&lane.fit,description+": readable activity header "+JSON.stringify(lane));
+    assert.ok(lane.courtStatusCount===1&&lane.status&&lane.summary&&lane.fit,description+": readable activity header "+JSON.stringify(lane));
     for(const match of lane.geometry){
-      assert.ok(match.target&&match.fit&&match.labels&&match.code&&match.action,description+": readable direct booking "+JSON.stringify(match));
+      assert.ok(match.separated&&match.target&&match.fit&&match.labels&&match.code&&match.action,description+": readable direct booking "+JSON.stringify(match));
       assert.ok(["Scheduled","In play","Finished","Awaiting score","Awaiting verification"].includes(match.status),description+": explicit sporting status");
       if(match.state==="In play")assert.equal(match.status,"In play");
       if(match.state==="Finished")assert.ok(["Finished","Awaiting verification"].includes(match.status));
