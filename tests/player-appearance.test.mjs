@@ -103,6 +103,7 @@ test("12 choices and an uploaded photo preserve legacy preference, scope to veri
     assert.equal(db.prepare("SELECT result FROM sport_records").get().result,"unchanged");
     assert.deepEqual(Object.fromEntries(db.prepare("SELECT person_id,visibility FROM wpu_player_profiles").all().map(r=>[r.person_id,r.visibility])),{one:"private",two:"public",three:"private"});
     assert.throws(()=>db.exec("UPDATE wpu_player_appearance_v2 SET avatar_choice=13"));
+    assert.throws(()=>db.exec("UPDATE wpu_player_appearance_v2 SET avatar_choice=1.5"));
     assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
   }finally{if(original===undefined)delete globalThis[context];else globalThis[context]=original;db.close();}
 });

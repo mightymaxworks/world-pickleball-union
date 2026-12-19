@@ -1250,3 +1250,11 @@
   .manshi-board .manshi-board-next{padding:.4rem .5rem;margin-bottom:.35rem}
   .es-shared-board-head{gap:.35rem}
 }
+
+/* 7D.3: the actual recording action must stay comfortably tappable even
+   under tighter dialog typography and fractional layout rounding. */
+.es .es-run-score .es-reg-actions > :is(button.es-primary,button.es-secondary),
+form.es-run-score .es-reg-actions > :is(button.es-primary,button.es-secondary){
+  min-height:48px;min-width:48px;max-width:100%;white-space:normal;
+  overflow-wrap:anywhere;line-height:1.35;
+}

@@ -30,7 +30,7 @@ jobs:
       - run: npm ci
       - name: Verify migration and account isolation locally
         run: |
-          echo '7d25805d38edd61ab35f2f3e5f6eec064efc71533da82d413c6e7d0c859f42e3  database/wpu-player-appearance-v2.sql' | sha256sum --check
+          echo '9e00c49ae589820de49acef649f81028018cab8da7ec291e165c865f58b55af0  database/wpu-player-appearance-v2.sql' | sha256sum --check
           node --test tests/player-appearance.test.mjs tests/passport-profile.test.mjs
       - name: Inspect or apply only the reviewed additive schema
         shell: bash
