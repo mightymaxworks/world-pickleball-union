@@ -400,6 +400,22 @@ try{
  await playerPage.close();
  await view("Overview","home");
  const matchCard=page.locator(".es-result-matches > li").filter({has:page.getByRole("button",{name:"Change court",exact:true})}).first();
+ await matchCard.waitFor();
+ await checkReadableData(matchCard,".es-result-matches > li");
+ const fixtureViewport=page.viewportSize();
+ for(const testWidth of [320,390,768,1280]){
+  await page.setViewportSize({...fixtureViewport,width:testWidth});
+  const metrics=await matchCard.evaluate(el=>({
+   contained:el.scrollWidth<=el.clientWidth+1,
+   pageFits:document.documentElement.scrollWidth<=innerWidth+1,
+   controls:[...el.querySelectorAll(".es-match-title,.es-result-match-main .es-reg-actions>button")].map(btn=>{
+    const rect=btn.getBoundingClientRect();return {height:rect.height,width:rect.width};
+   })
+  }));
+  assert.ok(metrics.contained&&metrics.pageFits,"Fixture fits at "+testWidth+": "+JSON.stringify(metrics));
+  assert.ok(metrics.controls.length>=2&&metrics.controls.every(b=>b.height>=47&&b.width>=47),"Fixture actions at "+testWidth+": "+JSON.stringify(metrics));
+ }
+ await page.setViewportSize(fixtureViewport);
  await matchCard.getByRole("button",{name:"Change court",exact:true}).click();
  const moveDesk=page.getByRole("dialog",{name:"Move match",exact:true});
  await moveDesk.getByRole("button",{name:"Check court change",exact:true}).waitFor();
@@ -419,6 +435,40 @@ try{
  await view("Draw","draw");
  await button("View Pool A").click();
  const livePool=page.getByRole("dialog",{name:"Pool A"});
+ const standings=livePool.getByRole("region",{name:"Pool A standings table",exact:true});
+ await standings.waitFor();
+ await checkReadableData(standings,".es-responsive-standings");
+ const standingsViewport=page.viewportSize();
+ const standingsWrites=[];
+ const observeStandings=r=>{if(r.method()==="POST"&&new URL(r.url()).pathname.startsWith("/api/event-studio"))standingsWrites.push(r.url());};
+ page.on("request",observeStandings);
+ try{
+  for(const testWidth of [320,390,768,1280]){
+   await page.setViewportSize({...standingsViewport,width:testWidth});
+   const entry=standings.getByRole("button",{name:/Standings details$/}).first();
+   await entry.waitFor();
+   assert.ok((await entry.boundingBox()).height>=47,"Entry details touch target");
+   const metrics=await standings.evaluate(el=>{
+    const visible=n=>!!n?.getClientRects().length;
+    return {width:el.clientWidth,scroll:el.scrollWidth,pageFits:document.documentElement.scrollWidth<=innerWidth+1,
+      names:visible(el.querySelector(".es-league-name")),wl:visible(el.querySelector("thead .es-league-narrow")),
+      wide:visible(el.querySelector("thead .es-league-extra"))};
+   });
+   assert.ok(metrics.names&&metrics.pageFits,"Standings fit at "+testWidth+": "+JSON.stringify(metrics));
+   if(metrics.width<=544){
+    assert.ok(metrics.wl&&!metrics.wide&&metrics.scroll<=metrics.width+1,"Compact standings show key columns, no horizontal scroll: "+JSON.stringify(metrics));
+   }
+   await entry.click();
+   const detail=standings.locator(".es-standing-details");
+   await detail.waitFor();
+   for(const label of ["Played","Wins–losses","Points for","Points against","Point difference"])await detail.getByText(label,{exact:true}).waitFor();
+   assert.equal(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+   await entry.click();
+   await detail.waitFor({state:"detached"});
+   console.log("Responsive standings and full statistics "+testWidth+"px / "+metrics.width+"px card");
+  }
+ }finally{page.off("request",observeStandings);await page.setViewportSize(standingsViewport);}
+ assert.deepEqual(standingsWrites,[],"Opening standings details never sends a tournament command");
  await livePool.getByText("Pool matches",{exact:true}).click();
  await livePool.getByRole("button",{name:"Enter score",exact:true}).first().click();
  await page.getByRole("dialog",{name:"Enter score",exact:true}).waitFor();
@@ -516,6 +566,23 @@ try{
  await view("Draw","draw");
  const ladder=page.getByRole("region",{name:"Knockout ladder"});
  await ladder.getByRole("button",{name:"Final",exact:true}).click();
+ const finalRound=ladder.getByRole("region",{name:"Final",exact:true});
+ const finalScore=finalRound.locator(".es-ladder-score").first();
+ await finalScore.waitFor();
+ const bracketViewport=page.viewportSize();
+ try{
+  for(const testWidth of [320,390,768,1280]){
+   await page.setViewportSize({...bracketViewport,width:testWidth});
+   const scoreMetrics=await finalScore.evaluate(el=>{
+    const card=el.closest(".es-ladder-match"),side=el.parentElement,identity=side.querySelector("div");
+    const score=el.getBoundingClientRect(),name=identity.getBoundingClientRect();
+    return {score:el.innerText,weight:parseFloat(getComputedStyle(el).fontWeight),contained:card.scrollWidth<=card.clientWidth+1,
+     separate:name.right<=score.left+1,pageFits:document.documentElement.scrollWidth<=innerWidth+1};
+   });
+   assert.ok(scoreMetrics.score&&scoreMetrics.contained&&scoreMetrics.separate&&scoreMetrics.pageFits,"Bracket score does not overlap identity at "+testWidth+": "+JSON.stringify(scoreMetrics));
+  }
+ }finally{await page.setViewportSize(bracketViewport);}
+
  await ladder.getByRole("region",{name:"Final",exact:true}).getByRole("button",{name:"Correct score",exact:true}).click();
  await submitScore(7,11,"Solo browser score-slip correction");
  const resultsTab=()=>view("Results","results");
