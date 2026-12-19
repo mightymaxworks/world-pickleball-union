@@ -1,5 +1,5 @@
 import { scheduleParticipants } from "../tournaments/live-pools.ts";
-import { participantOverlap,unresolvedCrossEntry } from "./participant-overlap.ts";
+import { bookingParticipantOverlap,unresolvedCrossEntry,passportSource,unknownImported } from "./participant-overlap.ts";
 import { timeMinutes, type Plan } from "./planner.ts";
 import { courtMinutes, resolveCourt, sameScheduledCourt } from "../tournaments/court-board.ts";
 import {matchInPlay,type RunState} from "../tournaments/round-robin.ts";
@@ -22,14 +22,21 @@ export function divisionBookings(division:string,date:string,state:RunState,play
   }]:[]);
 }
 
+/** A roster number is local to this team field; only the stored person key
+ * can be compared to an individual event entry. Unlinked guests carry uncertainty. */
+export function teamBookingPlayerKeys(run:PrivateRun){
+  return new Map(run.registration.flatMap(team=>team.members.map(p=>[p.id,
+    [p.person,p.manual||p.person.startsWith("guest:")?unknownImported:passportSource]] as const)));
+}
+export {bookingParticipantOverlap} from "./participant-overlap.ts";
 export function teamBookings(run:PrivateRun):CourtBooking[]{
-  const people=new Map(run.registration.flatMap(team=>team.members.map(p=>[p.id,p.person] as const)));
+  const people=teamBookingPlayerKeys(run);
   return run.tournament?.fixtures.flatMap(({id,state})=>Object.entries(state.courts).map(([slot,s])=>({
     id:id+"/"+slot,division:"teams",date:dayOffset(run.eventDate,s.day),court:"Court "+s.court,
     start:s.start,minutes:s.minutes,rest:state.rules.rest,
     players:[...(state.submitted.a?.[slot]??[]),...(state.submitted.b?.[slot]??[])].flatMap(id=>{
       const person=people.get(id);
-      return person?[person]:[];
+      return person??[unknownImported];
     }).sort(),
     finishedAt:state.finishedAt?.[slot],status:state.scores[slot]||state.finishedAt?.[slot]?"complete":state.started.includes(slot)?"playing":"scheduled",
   })))??[];
@@ -46,7 +53,7 @@ export function sharedCourtIssue(changed:CourtBooking[],peers:CourtBooking[],req
   for(const a of changed)for(const b of peers){
     const sameDay=a.date===b.date;
     const court=sameScheduledCourt(undefined,a,b);
-    const shared=participantOverlap(a.players,b.players);
+    const shared=bookingParticipantOverlap(a,b);
     if(requireNumbered&&sameDay&&(!numbered(a.court)||!numbered(b.court)))
       return "Shared court scheduling needs numbered court names (such as Court 1) across divisions.";
     const playing=sameDay&&a.status==="playing"&&b.status==="playing";
@@ -68,7 +75,7 @@ const sameBooking=(a:CourtBooking,b:CourtBooking)=>a.id===b.id&&a.division===b.d
 export function startRecoveryIssue(target:CourtBooking,bookings:CourtBooking[],now:string){
   for(const other of bookings){
     if(sameBooking(target,other))continue;
-    const common=participantOverlap(other.players,target.players);
+    const common=bookingParticipantOverlap(other,target);
     if(other.status==="playing"){
       if(sameScheduledCourt(undefined,other,target))return target.court+" already has a match in play.";
       if(common)return "A player is already in play in another match.";
@@ -79,7 +86,7 @@ export function startRecoveryIssue(target:CourtBooking,bookings:CourtBooking[],n
 }
 function restReadyAt(target:CourtBooking,bookings:CourtBooking[]){
   return Math.max(0,...bookings.flatMap(b=>{
-    if(sameBooking(target,b)||b.status!=="complete"||!b.finishedAt||!participantOverlap(b.players,target.players))return [];
+    if(sameBooking(target,b)||b.status!=="complete"||!b.finishedAt||!bookingParticipantOverlap(b,target))return [];
     const time=Date.parse(b.finishedAt);
     return Number.isFinite(time)?[time+Math.max(b.rest,target.rest)*60000]:[];
   }));
@@ -104,3 +111,4 @@ export function organiserCourtBoard(bookings:CourtBooking[],streams:PrivateRun["
     return {id,division,date,court,start,minutes,status,...(finishedAt?{finishedAt}:{}),...(number&&streams[number]?{stream:streams[number]}:{})};
   }).sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start||a.court.localeCompare(b.court)||a.division.localeCompare(b.division)||a.id.localeCompare(b.id));
 }
+

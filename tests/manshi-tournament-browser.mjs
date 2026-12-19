@@ -494,6 +494,13 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     await status.click();
     const liveReadiness=page.getByRole("region",{name:"Live launch readiness",exact:true});
     await liveReadiness.waitFor();
+    // The readiness status can settle on the next rendering frame; verify real focus,
+    // not merely a mounted region, and repeat via keyboard activation.
+    await page.waitForFunction(()=>document.activeElement===document.querySelector('[aria-label="Live launch readiness"]'),null,{timeout:2000});
+    assert.equal(await liveReadiness.evaluate(el=>document.activeElement===el),true);
+    await status.focus();
+    await status.press("Enter");
+    await page.waitForFunction(()=>document.activeElement===document.querySelector('[aria-label="Live launch readiness"]'),null,{timeout:2000});
     assert.equal(await liveReadiness.evaluate(el=>document.activeElement===el),true);
     const publication=page.getByRole("button",{name:/^Page (private|published)/});
     await publication.click();

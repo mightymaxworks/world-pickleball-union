@@ -248,7 +248,7 @@ export async function eventCourtRecommendations(account:string,event:string,incl
       const finish=b.finishedAt?venueMinute(b.finishedAt,zone):undefined;
       return {id:"team:"+b.id,title:"Private team match",division:b.division,divisionName:"Team event",day:b.date,
         court:resolveCourt(plan,b)?.id,start:b.start,minutes:b.minutes,rest:b.rest,players:b.players,checked:0,
-        expected:b.players.length, fixed:true, state:b.status==="complete"?"finished" as const:b.status==="playing"?"playing" as const:"upcoming" as const,
+        expected:b.players.filter(p=>!isSourceMarker(p)).length, fixed:true, state:b.status==="complete"?"finished" as const:b.status==="playing"?"playing" as const:"upcoming" as const,
         finished:finish?.date===b.date?finish.minute:undefined};
     }));
   }
@@ -1478,3 +1478,4 @@ export async function passportSportingRecord(account:string):Promise<SportingRec
   const seasons=markBestTen(records);
   return {records:records.slice(0,60),seasons};
 }
+

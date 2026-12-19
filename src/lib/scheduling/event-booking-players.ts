@@ -1,7 +1,7 @@
 import { queryD1 } from "../supporters-db.ts";
 import { entryParticipantIds } from "../tournaments/entrant.ts";
 import type { RunState } from "../tournaments/round-robin.ts";
-import { passportSource,unknownImported } from "./participant-overlap.ts";
+import { passportSource,externalBookingPlayerKeys } from "./participant-overlap.ts";
 
 export async function eventBookingPlayers(event:string,states:readonly RunState[]){
   const pairs=states.flatMap(s=>s.pairs);
@@ -19,8 +19,9 @@ export async function eventBookingPlayers(event:string,states:readonly RunState[
   for(const row of rows)if(typeof row.person==="string")
     byEntry.set(JSON.stringify([row.entry_id,row.player_key]),row.person);
   for(const p of pairs)if(p.externalPlayers?.length){
-    const keys=p.externalPlayers.flatMap(key=>[key,byEntry.get(JSON.stringify([p.id,key]))??unknownImported]);
+    const keys=p.externalPlayers.flatMap(key=>externalBookingPlayerKeys(key,byEntry.get(JSON.stringify([p.id,key]))));
     players.set(p.id,[...new Set(keys)]);
   }
   return players;
 }
+

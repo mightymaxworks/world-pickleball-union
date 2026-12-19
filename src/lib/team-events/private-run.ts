@@ -158,8 +158,8 @@ function scheduleFixture(t:Tournament,f:TournamentFixture,preferred?:number,avai
   const duration=Math.max(...Object.values(allocation.courts).map(slot=>slot.start+slot.minutes))-540;
   // Large fields must be able to use the whole venue, not reserve one tie at a time.
   // A chosen day is a hard boundary; the requested time is the earliest start.
-  // Keep the original 2–16 team scheduler unchanged for stored events.
-  if((t.seedOrder?.length??0)>16){
+  // Saved venue plans apply to every field; without one, keep legacy small-field scheduling.
+  if(availability||(t.seedOrder?.length??0)>16){
     const earlier=t.fixtures.filter(row=>row.stage!==f.stage).flatMap(row=>Object.values(row.state.courts));
     const baseline=availability?0:540;
     const stageStart=Math.max(baseline,...earlier.map(s=>minute(s)+s.minutes+f.state.rules.rest));
@@ -229,8 +229,6 @@ function checkBookings(t:Tournament,f:TournamentFixture,state:FixtureState):Fixt
 
 export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDigest?:string,recordedAt?:string,rosterPlayer?:RosterPlayer,availability?:TeamCourtAvailability):PrivateRun{
   const s=structuredClone(current);
-  // Legacy fields retain their established scheduler and time bounds.
-  if((s.tournament?.seedOrder?.length??0)<=16)availability=undefined;
   const action=cmd.action;
   const rules=s.rules??s.tournament?.rules??manshiRules();
   const team=s.registration.find(r=>r.name===cmd.team);
@@ -582,3 +580,4 @@ export function privateView(s:PrivateRun,actor:Actor){
     ...(actor.organiser?{streams:s.streams,pending:s.pending,lastCorrection:s.lastCorrection}:{})
   };
 }
+
