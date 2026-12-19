@@ -737,3 +737,12 @@
 [data-waypoint-experience="2.1"].es-role-desk .es-role-card-action{flex:1 0 100%;font-weight:650;line-height:1.4;text-decoration:underline;text-underline-offset:.15em}
 [data-waypoint-experience="2.1"].es-role-desk :is(section,h1,h2)[tabindex="-1"]:focus{outline:2px solid var(--wp-focus);outline-offset:3px;scroll-margin-block:1rem}
 
+
+/* Community setup: distinct current step and readable controls at narrow widths. */
+.es .es-community-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.5rem}
+.es .es-community-steps button{min-height:48px;min-width:48px;white-space:normal;overflow-wrap:anywhere}
+.es .es-community-steps button[aria-current="step"]{background:var(--wp-ink,var(--wpu-navy,#0b2a66));color:var(--wp-on-dark,#fff);text-decoration:underline;text-underline-offset:.2em}
+.es .es-community-steps button:focus-visible,.es .es-connected-surface h2[tabindex="-1"]:focus{outline:2px solid var(--wp-focus,#2b6fff);outline-offset:3px;scroll-margin-block:1rem}
+
+/* Override the generic 44px connected-workspace action token only in participant flows. */
+[data-waypoint-experience="2.1"] .es-connected :is(.es-participant-actions,.es-participant-list,.es-participant-search,.es-passport-search) button:is(.es-secondary,.es-primary,.es-back,button){min-height:48px;min-width:48px;box-sizing:border-box}
