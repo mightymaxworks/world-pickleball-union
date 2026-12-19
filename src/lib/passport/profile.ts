@@ -54,7 +54,7 @@ export function parsePassportPatch(body: unknown, isCountry: (code: string) => b
   if (keys.includes("avatarChoice"))
     return keys.length===1&&isAvatarChoice(input.avatarChoice)
       ? {kind:"appearance",avatarChoice:input.avatarChoice}
-      : invalid("Choose one of the four sporting avatars or Automatic.");
+      : invalid("Choose a sporting avatar or Automatic.");
   if (keys.includes("organiserDiscovery"))
     return keys.length === 1 && typeof input.organiserDiscovery === "boolean"
       ? { kind: "privacy", discoverable: input.organiserDiscovery }
