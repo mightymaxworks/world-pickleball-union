@@ -135,9 +135,9 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
           <label>Event day for this tie<select value={dateChoice.date} onChange={e=>setAllocationDay(e.currentTarget.value)}>
             {run.scheduleDays!.map(d=><option key={d.date} value={d.date}>{d.date}</option>)}
           </select></label>
-          <p>Find available courts and respect player rest on this day.</p>
+          <p>Find available courts within the saved venue hours, avoiding reservations and player conflicts.</p>
           <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("schedule",{...body(open),day:dateChoice.day,start:dateChoice.opening},"Courts allocated.")}>Find courts</button>
-        </fieldset>:<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("schedule",body(open),"Courts allocated.")}>Allocate courts</button>)}
+        </fieldset>:run.scheduleDays?<p role="status">No numbered team courts are available on the saved event days. Review the court plan before allocating.</p>:<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("schedule",body(open),"Courts allocated.")}>Allocate courts</button>)}
         <ol className="es-team-list">{visibleSlots.map(slot=>{
           const names:[string,string]=[nameFor(open,"a",slot.id),nameFor(open,"b",slot.id)],court=open.courts[slot.id],score=open.scores[slot.id];
           const official=open.officials?.[slot.id];

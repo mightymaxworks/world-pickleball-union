@@ -1,4 +1,5 @@
 import { changeTeamLine } from "./team-officiating.ts";
+import { teamVenueAvailability } from "./venue-availability.ts";
 import { venueMinute } from "../scheduling/court-recommendations.ts";
 import type { OfficialAssignment } from "../tournaments/round-robin.ts";
 import { matchDay } from "../tournaments/match-day.ts";
@@ -61,14 +62,11 @@ async function runView(account:string,event:string,state:PrivateRun,ctx:Context,
   if(!actor.organiser||!sharedCourtsEnabled(event))return view;
   const {bookings,workspace}=await liveBookingsForTeams(account,event);
   const plan=workspace?.revision?workspace.book.plans[0]:undefined;
-  const scheduleDays=state.registration.length>16&&plan?plan.days.flatMap(date=>{
-    const day=(Date.parse(date+"T00:00:00Z")-Date.parse(state.eventDate+"T00:00:00Z"))/86400000;
-    const windows=plan.windows.filter(w=>w.date===date&&w.end>540&&w.start<1200);
-    return Number.isInteger(day)&&day>=0&&day<=30&&windows.length?
-      [{date,day,opening:Math.max(540,Math.min(...windows.map(w=>w.start)))}]:[];
-  }):undefined;
+  const scheduleDays=state.registration.length>16&&plan?teamVenueAvailability(state,plan,bookings,ctx.timezone).days.map(({day,opening})=>({
+    date:new Date(Date.parse(state.eventDate+"T00:00:00Z")+day*86400000).toISOString().slice(0,10),day,opening,
+  })):undefined;
   return {...view,courtBoard:organiserCourtBoard([...teamBookings(state),...bookings],state.streams),
-    ...(scheduleDays?.length?{scheduleDays}:{})};
+    ...(scheduleDays?{scheduleDays}:{})};
 }
 export async function readPrivateTeamRun(account:string,event:string) {
   const ctx=await load(account,event);
@@ -115,6 +113,11 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     throw new RunError(403,"This action isn’t available to this role.");
   if((action==="shift-court"||action==="move-match"||action==="schedule"&&(cmd.day!==undefined||cmd.start!==undefined))&&!sharedCourtsEnabled(event))throw new RunError(400,"Unknown tournament command.");
   let next:PrivateRun, invite:string|undefined;
+  // Read once before allocation and retain this exact snapshot for the CAS guard.
+  const allocationShared=clock&&ctx.state&&ctx.state.registration.length>16&&["schedule","move-match","shift-court"].includes(action)
+    ?await liveBookingsForTeams(account,event):null;
+  const allocationPlan=allocationShared?.workspace?.revision?allocationShared.workspace.book.plans[0]:undefined;
+  const availability=allocationPlan&&ctx.state?teamVenueAvailability(ctx.state,allocationPlan,allocationShared!.bookings,ctx.timezone):undefined;
   if(referee||teamRefereeDeskActions.has(action)){
     if(!isManagedPilotEvent(event)||!ctx.published||!ctx.teamDivision||!ctx.actor.organiser||!clock)
       throw new RunError(404,"Team referee scoring isn’t available here.");
@@ -184,13 +187,13 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
       secret=digest(cmd.invite);
     }
     const player=action==="add-roster-player"?await rosterPlayer(event,cmd):undefined;
-    next=runCommand(ctx.state!,ctx.actor,cmd,secret,clock,player);
+    next=runCommand(ctx.state!,ctx.actor,cmd,secret,clock,player,availability);
   }
   if(action!=="publish-results")delete next.publicTeamResult;
   const before=clock&&ctx.state?teamBookings(ctx.state):[];
   const after=clock?teamBookings(next):[];
   const changed=changedBookings(before,after);
-  const shared=changed.length?await liveBookingsForTeams(account,event):null;
+  const shared=changed.length?(allocationShared??await liveBookingsForTeams(account,event)):null;
   if(shared){
     const all=[...after,...shared.bookings];
     const issue=(action==="start"||action==="start-match")&&clock?

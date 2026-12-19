@@ -5,6 +5,8 @@ import {advanceTournament,canSwapTeamOpening,swapTeamOpening,teamOpeningPosition
 import {createPrivateRun,deserializePrivateRun,privateView,readTeamField,runCommand,serializePrivateRun} from "../src/lib/team-events/private-run.ts";
 import {buildTeamResult,teamResultCsv} from "../src/lib/team-events/publication.ts";
 import {groupScoresLocked,livePoolCounts,poolMatches,reviseLiveGroups,startLivePools} from "../src/lib/tournaments/live-pools.ts";
+import {teamVenueAvailability} from "../src/lib/team-events/venue-availability.ts";
+import {teamBookings,sharedCourtIssue} from "../src/lib/scheduling/shared-courts.ts";
 import {teamPodium} from "../src/lib/tournaments/result-podium.ts";
 
 const rules=clubRules();
@@ -361,4 +363,48 @@ test("32-team four-pool field schedules all 336 match lines in two configured da
     if(a.court===b.court)assert.ok(start>=other+b.minutes||other>=start+a.minutes);
     if(a.players.some(p=>b.players.includes(p)))assert.ok(start>=other+b.minutes+largeRules.rest||other>=start+a.minutes+largeRules.rest);
   }
+});
+
+test("expanded team allocator uses irregular venue hours, reserved courts and cross-division players before saving",()=>{
+  const names=namesFor(32),largeRules={...rules,maxRoster:3,courtCount:8};
+  const field=practiceSeedOrder(names,largeRules),org={organiser:true,person:"org"};
+  let run={...createPrivateRun("2027-02-01",largeRules,"single-elimination",names),tournament:newSeededTournament(field,largeRules,"single-elimination")};
+  for(const row of run.registration){
+    row.members=field.find(team=>team.name===row.name).players.map(player=>({...player,person:"passport-"+player.id}));
+    row.captain=row.members[0].person;row.checkedIn=true;
+  }
+  const fixture=run.tournament.fixtures[0];
+  for(const side of ["a","b"]){
+    const person=run.registration.find(row=>row.name===fixture.state.sides[side].name).captain;
+    run=runCommand(run,{organiser:false,person},{action:"submit-lineup",fixture:fixture.id,lineup:suggestLineup(fixture.state,side)});
+  }
+  run=runCommand(run,org,{action:"lock-lineups",fixture:fixture.id});
+  const locked=run.tournament.fixtures[0].state;
+  const firstPerson="passport-"+Object.values(locked.submitted.a)[0][0];
+  const date="2027-02-03",plan={id:"test",name:"Irregular",days:[date],courts:[{id:"one",name:"Court 1"},{id:"two",name:"Court 2"},{id:"three",name:"Court 3"}],
+    windows:[{date,court:"one",start:423,end:650},{date,court:"two",start:431,end:650},{date,court:"three",start:1251,end:1430}],
+    bookings:[{id:"reserve",name:"Practice",date,court:"one",start:423,minutes:227}],rules:[],placements:[]};
+  const peers=[{id:"other",division:"singles",date,court:"Court 2",start:431,minutes:31,rest:17,players:[firstPerson],status:"scheduled"}];
+  const availability=teamVenueAvailability(run,plan,peers,"UTC");
+  assert.deepEqual(availability.days,[{day:2,opening:423,closing:1430}]);
+  const before=serializePrivateRun(run);
+  assert.throws(()=>runCommand(run,org,{action:"schedule",fixture:fixture.id,day:0,start:423},undefined,undefined,undefined,availability),/No conflict-free/);
+  assert.equal(serializePrivateRun(run),before);
+  const scheduled=runCommand(run,org,{action:"schedule",fixture:fixture.id,day:2,start:423},undefined,undefined,undefined,availability);
+  const booked=teamBookings(scheduled);
+  assert.equal(booked.length,3);
+  assert.equal(sharedCourtIssue(booked,peers),undefined);
+  assert.ok(booked.every(b=>b.date===date&&b.court!=="Court 1"&&(b.court==="Court 2"?b.start>=462&&b.start+b.minutes<=650:b.court==="Court 3"&&b.start>=1251&&b.start+b.minutes<=1430)));
+  assert.ok(booked.some(b=>b.start<540));
+  assert.ok(booked.filter(b=>b.players.includes(firstPerson)).every(b=>b.start>=479));
+  const completed=[{...peers[0],status:"complete",finishedAt:date+"T08:17:30Z"}];
+  const recovered=runCommand(run,org,{action:"schedule",fixture:fixture.id,day:2,start:423},undefined,undefined,undefined,teamVenueAvailability(run,plan,completed,"UTC"));
+  assert.ok(teamBookings(recovered).filter(b=>b.players.includes(firstPerson)).every(b=>b.start>=515),"Actual completion rest rounded up");
+  const evening={...plan,windows:[{date,court:"three",start:1251,end:1430}],bookings:[]};
+  const eveningAvail=teamVenueAvailability(run,evening,[],"UTC");
+  const late=runCommand(run,org,{action:"schedule",fixture:fixture.id,day:2,start:1251},undefined,undefined,undefined,eveningAvail);
+  assert.ok(teamBookings(late).every(b=>b.start>=1251&&b.start+b.minutes<=1430));
+  const impossible={...evening,windows:[{date,court:"three",start:1251,end:1252}]};
+  assert.throws(()=>runCommand(run,org,{action:"schedule",fixture:fixture.id,day:2,start:1251},undefined,undefined,undefined,teamVenueAvailability(run,impossible,[],"UTC")),/No conflict-free/);
+  assert.equal(serializePrivateRun(run),before);
 });
