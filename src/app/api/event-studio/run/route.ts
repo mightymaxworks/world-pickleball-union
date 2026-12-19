@@ -11,6 +11,7 @@ import { externalSinglesInUse } from "@/lib/entries/external-roster";
 import { seedHarbourCourts,takeHarbourTestRole } from "@/lib/tournaments/harbour-court-fixtures";
 import { privateRankingPreview } from "@/lib/tournaments/ranking-preview-service";
 import { eventCloseoutReady, readEventCloseout, signEventCloseout } from "@/lib/tournaments/event-closeout-service";
+import { attentionFromSnapshots } from "@/lib/events/attention-v6-snapshot";
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
 import { suggestCourtPlan, updateLiveCourtEstimate, reviewLiveCourtRecommendation, applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventCourtRecommendations, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
 
@@ -81,6 +82,18 @@ export async function GET(request:Request) {
       }});
     }
     const includeSingles=singlesRunEnabled(ctx.event)||await approvedHostEvent(ctx.event)||await externalSinglesInUse(ctx.event);
+    if(q.get("view")==="attention"){
+      if(ctx.record.publishedRevision===null)return controlError(409,"Publish the event programme before reviewing live attention.");
+      if(!await eventCloseoutReady())return controlError(503,"Event attention is temporarily unavailable.");
+      const [closeout,schedule]=await Promise.all([
+        readEventCloseout(ctx.account,ctx.event),eventScheduleBoard(ctx.account,ctx.event,includeSingles),
+      ]);
+      const current=await getEvent(ctx.account,ctx.event);
+      if(!current||!closeout)return controlError(404,"Tournament not available in your workspace.");
+      if(current.publishedRevision!==ctx.record.publishedRevision||closeout.eventBlock)
+        return controlError(409,"The published programme changed. Refresh event attention.");
+      return controlJson({attention:attentionFromSnapshots(closeout.divisions,schedule.matches)});
+    }
     if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,includeSingles)});
     if(q.get("view")==="court-recommendations"){
       const date=q.get("date"),court=q.get("court");

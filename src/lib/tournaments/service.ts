@@ -140,6 +140,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
         startedAt:m.startedAt,finishedAt:m.finishedAt,estimatedFinishAt:m.estimatedFinishAt,
         team:undefined as TeamCourtSource|undefined,stream:undefined as {url:string;provider:string}|undefined,
         deskNote:m.officialFlag?officialFlagLabel[m.officialFlag.kind]:m.officialReport?"Score awaiting verification":undefined,
+        officialReport:Boolean(m.officialReport),officialFlag:Boolean(m.officialFlag),
         title:provisional&&provisional.a>=0&&provisional.b>=0?matchTitle(state,provisional.a,provisional.b)+" · Provisional":m.stage==="knockout"&&(m.a<0||m.b<0)?"Awaiting "+(m.round===1?"pool qualifiers":"feeder results")+" · "+(knockoutRound?knockoutRuleLabels[knockoutRound]:"Round "+m.round):matchTitle(state,m.a,m.b),
         scoreQueueReady:m.a>=0&&m.b>=0&&!m.outcome&&!m.official&&!m.rally&&!m.officialReport&&!m.officialFlag&&
           !m.finishedAt&&!(m.stage!=="knockout"&&state.pools?.knockout),
@@ -184,6 +185,7 @@ export async function eventScheduleBoard(account:string,event:string,includeSing
           match:slot.id,day:b.date,timezone:String(team.timezone??"UTC"),court:resource?.name??b.court,courtId:resource?.id,
           time:timeText(b.start),minutes:b.minutes??0,revision:Number(team.revision),
           finishedAt:b.finishedAt,startedAt:undefined,estimatedFinishAt:undefined,deskNote:undefined,
+          officialReport:false,officialFlag:false,
           stageLabel:slotName(slot),scoringLabel:"", matchCode:matchReference(String(team.slug),String(team.division_id),b.id),poolMatchup:teamPoolMatchup,reservation:false,
           title:f.state.sides.a.name+" vs "+f.state.sides.b.name+" · "+slotName(slot),
           scoreQueueReady:f.stage===stage&&f.state.locked&&!f.state.verified&&!state.pending&&!f.state.scores[slot.id]&&

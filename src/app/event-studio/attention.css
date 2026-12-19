@@ -1,0 +1,12 @@
+[data-waypoint-experience="2.1"] .es-connected .es-attention {
+  display:grid;gap:.75rem;padding:clamp(.8rem,2vw,1.25rem);min-width:0;
+}
+.es-attention header,.es-attention li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;}
+.es-attention h2,.es-attention h3,.es-attention p{margin:0;}
+.es-attention h3{font-size:1rem;}
+.es-attention ul{list-style:none;padding:0;margin:0;display:grid;gap:.4rem;}
+.es-attention li{padding:.55rem 0;border-top:1px solid var(--wp-line,#d7dfed);}
+.es-attention li div{display:grid;gap:.2rem;min-width:0;overflow-wrap:anywhere;}
+.es-attention-note,.es-attention small{color:var(--wp-ink,#0b2a66);font-size:.875rem;}
+[data-waypoint-experience="2.1"] .es-connected .es-attention button.es-secondary{min-height:48px;min-width:48px;}
+@media(max-width:440px){.es-attention li button{width:100%;}.es-attention li{display:grid;}}
