@@ -2,7 +2,7 @@ import {isManagedPilotEvent} from "@/lib/events/tournament-test-event";
 import OfficialMatchControls,{OfficialScoreReview} from "./official-match-controls";
 import {useState} from "react";
 import {slotName,teamLineGameRules} from "@/lib/team-events/fixture";
-import {nextTeamRound,stageLabels,teamFormats,teamGroupCounts} from "@/lib/team-events/tournament";
+import {nextTeamRound,stageLabels,teamFormats,teamGroupCounts,teamMaxGroupSize} from "@/lib/team-events/tournament";
 import {outcomeText,outcomeWinner} from "@/lib/tournaments/round-robin";
 import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
@@ -16,7 +16,7 @@ import ResultPodium from "./result-podium";
 import {verifiedTeamPlacings} from "@/lib/tournaments/result-podium";
 import PlayerLabel from "./player-label";
 
-type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView};
+type Run=ReturnType<typeof privateView>&{publication?:TeamPublicationView;scheduleDays?:{date:string;day:number;opening:number}[]};
 type BoardFixture=NonNullable<Run["fixtures"]>[number];
 const at=(start:number)=>Math.floor(start/60)+":"+String(start%60).padStart(2,"0");
 export default function PrivateTeamDesk({event,divisionName,initialMatch,revision,run,busy,send,resultsOnly=false,overview=false,focusedMatch,onDraw,nextScore}:{event:string;divisionName:string;initialMatch?:{fixture:string;line:string};revision:number;resultsOnly?:boolean;overview?:boolean;focusedMatch?:string;onDraw?:()=>void;nextScore?:MatchBoardActions["nextScore"];run:Run;busy:boolean;send:(action:string,body:Record<string,unknown>,success?:string,onSaved?:()=>void|Promise<void>)=>Promise<boolean>}){
@@ -27,6 +27,8 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
   const swapReady=!!pair[0]&&!!pair[1]&&swap[0]!==swap[1]&&pair[0].qualifier.place===pair[1].qualifier.place;
   const [confirmResults,setConfirmResults]=useState<number>();
   const [selection,setSelection]=useState(initialMatch?.fixture);
+  const [allocationDay,setAllocationDay]=useState("");
+  const dateChoice=run.scheduleDays?.find(d=>d.date===allocationDay)??run.scheduleDays?.[0];
   const [reviewNote,setReviewNote]=useState("");
   const [scoring,setScoring]=useState<string|undefined>(()=> {
     const tie=run.fixtures?.find(f=>f.id===initialMatch?.fixture);
@@ -69,7 +71,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
     <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · {run.publication?.revision?"Published results available":"Private results"}</p>
     {!resultsOnly&&!overview&&!open&&counts.length>0&&!!run.standings&&<EditGroups key={event} entries={run.teams.map(team=>({id:team.name,name:team.name,code:run.poolLabels?.[team.name]}))}
       groups={Object.values(run.standings??{}).map(group=>group.map(row=>row.team))}
-      counts={counts} maxSize={16} revision={revision} locked={run.groupsLocked} busy={busy} scoring={run.scoring} team
+      counts={counts} maxSize={teamMaxGroupSize(run.teams.length)} revision={revision} locked={run.groupsLocked} busy={busy} scoring={run.scoring} team
       standing={(id,index)=>{
         const row=Object.values(run.standings??{})[index]?.find(row=>row.team===id);
         return row&&row.played>0?<small>{row.wins} wins · {row.points} pts</small>:null;
@@ -128,7 +130,14 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
         </>:<button type="button" className="es-primary" disabled={busy} onClick={()=>setConfirm("lock-lineups")}>Review lineup lock</button>)}
       </div>}
       {open.lineupsLocked&&<>
-        {editable&&!Object.keys(open.courts).length&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("schedule",body(open),"Courts allocated.")}>Allocate courts</button>}
+        {editable&&!Object.keys(open.courts).length&&(dateChoice?<fieldset className="es-fields">
+          <legend>Allocate courts</legend>
+          <label>Event day for this tie<select value={dateChoice.date} onChange={e=>setAllocationDay(e.currentTarget.value)}>
+            {run.scheduleDays!.map(d=><option key={d.date} value={d.date}>{d.date}</option>)}
+          </select></label>
+          <p>Find available courts and respect player rest on this day.</p>
+          <button type="button" className="es-primary" disabled={busy} onClick={()=>void send("schedule",{...body(open),day:dateChoice.day,start:dateChoice.opening},"Courts allocated.")}>Find courts</button>
+        </fieldset>:<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("schedule",body(open),"Courts allocated.")}>Allocate courts</button>)}
         <ol className="es-team-list">{visibleSlots.map(slot=>{
           const names:[string,string]=[nameFor(open,"a",slot.id),nameFor(open,"b",slot.id)],court=open.courts[slot.id],score=open.scores[slot.id];
           const official=open.officials?.[slot.id];

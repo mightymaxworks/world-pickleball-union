@@ -19,13 +19,13 @@ export const formatDetail:Record<TeamFormat,string>={
 };
 const pairCount=(n:number)=>n*(n-1)/2;
 export type TeamPoolCount=1|2|4;
-export const defaultTeamPoolCount=(format:TeamFormat):TeamPoolCount=>format==="round-robin"?1:2;
+export const defaultTeamPoolCount=(format:TeamFormat,teams=0):TeamPoolCount=>format==="round-robin"?1:format==="pools-knockout"&&teams>16?4:2;
 export const teamPoolSizes=(n:number,count:TeamPoolCount)=>Array.from({length:count},(_,i)=>Math.floor(n/count)+(i<n%count?1:0));
 export const teamThirdPlaceAvailable=(format:TeamFormat,n:number)=>format!=="round-robin"&&n>=4;
-export const teamFixtureCount=(format:TeamFormat,n=6,count:TeamPoolCount=defaultTeamPoolCount(format),thirdPlace=false)=>
+export const teamFixtureCount=(format:TeamFormat,n=6,count:TeamPoolCount=defaultTeamPoolCount(format,n),thirdPlace=false)=>
   (format==="single-elimination"?n-1:teamPoolSizes(n,count).reduce((sum,size)=>sum+pairCount(size),0)+(format==="pools-knockout"?2*count-1:0))+
   Number(thirdPlace&&teamThirdPlaceAvailable(format,n));
-export function teamFormatDetail(format:TeamFormat,n:number,count:TeamPoolCount=defaultTeamPoolCount(format)){
+export function teamFormatDetail(format:TeamFormat,n:number,count:TeamPoolCount=defaultTeamPoolCount(format,n)){
   return format==="pools-knockout"?count+" pools of "+teamPoolSizes(n,count).join(", ")+". The top two in each pool reach the "+(count===4?"quarterfinals.":"semifinals."):
     format==="single-elimination"?n===2?"The two teams meet in the final.":(2**Math.ceil(Math.log2(n))===n?"Every team plays in the opening round.":(2**Math.ceil(Math.log2(n))-n)+" highest seeds advance without playing in the opening round."):
     count>1?count+" pools of "+teamPoolSizes(n,count).join(", ")+". Each pool has its own standings.":formatDetail[format];
@@ -34,16 +34,18 @@ export const pointsPerPoolWin=3;
 export const poolNames=["A","B"] as const;
 const fourPoolNames=["A","B","C","D"] as const;
 export type Pool = typeof fourPoolNames[number];
-export type Stage = "pool" | "round-of-16" | "quarter" | "opening" | "semi" | "final";
-export const MAX_TEAM_FIELD=16;
+export type Stage = "pool" | "round-of-32" | "round-of-16" | "quarter" | "opening" | "semi" | "final";
+export const MAX_TEAM_FIELD=32;
+export const teamFieldLimit=(format:TeamFormat)=>format==="round-robin"?16:MAX_TEAM_FIELD;
+export const teamMaxGroupSize=(teams:number)=>teams>16?8:16;
 export const defaultTeamNames=["Manshi","Hive","Metro","Summit","River","Horizon"] as const;
 export function teamFieldIssue(names:readonly unknown[],format:TeamFormat):string|undefined{
-  const min=format==="pools-knockout"?4:2;
-  if(names.length<min||names.length>MAX_TEAM_FIELD)return "Choose "+min+" to "+MAX_TEAM_FIELD+" teams for "+teamFormats[format]+".";
+  const min=format==="pools-knockout"?4:2,max=teamFieldLimit(format);
+  if(names.length<min||names.length>max)return "Choose "+min+" to "+max+" teams for "+teamFormats[format]+".";
   if(names.some(name=>typeof name!=="string"||!name.trim()||name.trim().length>32||/[\p{Cc}\p{Cf}]/u.test(name)))return "Give every team a name of 1 to 32 characters.";
   if(new Set((names as string[]).map(name=>name.trim().normalize("NFKC").toLowerCase())).size!==names.length)return "Use a different name for each team.";
 }
-export const stageLabels:Record<Stage,string>={pool:"Pool stage","round-of-16":"Round of 16",quarter:"Quarterfinals",opening:"Opening round",semi:"Semifinals",final:"Final"};
+export const stageLabels:Record<Stage,string>={pool:"Pool stage","round-of-32":"Round of 32","round-of-16":"Round of 16",quarter:"Quarterfinals",opening:"Opening round",semi:"Semifinals",final:"Final"};
 const extraNames=["Summit","River","Metro","Horizon"] as const;
 const given=["Alex","Dylan","Evan","Jin","Max","Sam","Amara","Lina","Maya","Nina","Sofia","Tara"];
 const field: readonly FixtureSide[]=[newFixture().sides.a,newFixture().sides.b,...extraNames.map((name,index)=>({name,players:practicePlayers.a.map((player,i)=>({
@@ -61,9 +63,9 @@ function fixture(id:string,stage:Stage,label:string,a:FixtureSide,b:FixtureSide,
 const seeded=(groups:Tournament["groups"])=>[groups.A[0],groups.B[0],groups.B[1],groups.A[1],groups.A[2],groups.B[2]];
 export const competitionPools=(format:TeamFormat,t?:Pick<Tournament,"groups"|"groupedRoundRobin">):readonly Pool[]=>
   format==="round-robin"&&!t?.groupedRoundRobin?["A"]:format==="single-elimination"?[]:t?.groups.C&&t.groups.D?fourPoolNames:poolNames;
-export const nextTeamRound=(stage:Stage,poolCount:TeamPoolCount=2)=>stage==="semi"?"final":stage==="round-of-16"||stage==="pool"&&poolCount===4?"quarterfinals":"semifinals";
+export const nextTeamRound=(stage:Stage,poolCount:TeamPoolCount=2)=>stage==="semi"?"final":stage==="round-of-32"?"round of 16":stage==="round-of-16"||stage==="pool"&&poolCount===4?"quarterfinals":"semifinals";
 export function teamGroupCounts(format:TeamFormat,teams:number):TeamPoolCount[]{
-  return ([1,2,4] as const).filter(n=>format!=="single-elimination"&&(format==="round-robin"||n!==1)&&teams>=n*2);
+  return ([1,2,4] as const).filter(n=>format!=="single-elimination"&&(format==="round-robin"||n!==1)&&teams>=n*2&&(teams<=16||n===4));
 }
 export function teamGroupScoresLocked(t:Tournament){
   return t.fixtures.some(f=>f.stage!=="pool"||Object.keys(f.state.scores).length>0||f.state.decider||f.state.rules.slots.some(slot=>{
@@ -113,14 +115,14 @@ function makeBracket(n:number):BracketNode[]{
   let sources:(BracketOrigin|undefined)[]=order.map(seed=>seed<=n?{seed}:undefined);
   const plan:BracketNode[]=[];
   for(let width=size;width>=2;width/=2){
-    const stage:Stage=width===2?"final":width===4?"semi":width===8?"quarter":"round-of-16";
-    const prefix=width===2?"F":width===4?"S":width===8?"Q":"K",next:BracketOrigin[]=[];
+    const stage:Stage=width===2?"final":width===4?"semi":width===8?"quarter":width===16?"round-of-16":"round-of-32";
+    const prefix=width===2?"F":width===4?"S":width===8?"Q":width===16?"K":"R32-",next:BracketOrigin[]=[];
     let count=0;
     for(let i=0;i<sources.length;i+=2){
       const a=sources[i],b=sources[i+1];
       if(!a||!b){next.push((a??b)!);continue;}
       const number=++count,id=prefix+number;
-      const label=stage==="final"?"Final":stage==="semi"?"Semifinal "+number:stage==="quarter"?"Quarterfinal "+number:"Round of 16 · Tie "+number;
+      const label=stage==="final"?"Final":stage==="semi"?"Semifinal "+number:stage==="quarter"?"Quarterfinal "+number:stage==="round-of-32"?"Round of 32 · Tie "+number:"Round of 16 · Tie "+number;
       plan.push({id,label,stage,origins:[a,b]});
       next.push({from:id});
     }
@@ -176,11 +178,12 @@ export function swapTeamOpening(t:Tournament,first:string,second:string):Tournam
   return existing.size?addBracketStage(next,plan.filter(node=>existing.has(node.id))):next;
 }
 
-export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules,format:TeamFormat,count:TeamPoolCount=defaultTeamPoolCount(format),scoring?:LeagueScoring,thirdPlace=false):Tournament{
+export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules,format:TeamFormat,count:TeamPoolCount=defaultTeamPoolCount(format,seedOrder.length),scoring?:LeagueScoring,thirdPlace=false):Tournament{
   if(thirdPlace&&!teamThirdPlaceAvailable(format,seedOrder.length))throw Error("A third-place playoff needs a knockout draw with at least four teams.");
   const placement=thirdPlace?{thirdPlace:true as const}:{};
   const issue=teamFieldIssue(seedOrder.map(team=>team.name),format);
   if(issue)throw Error(issue);
+  if(format==="pools-knockout"&&seedOrder.length>16&&count!==4)throw Error("Choose four pools for 17 to 32 teams.");
   if(format!=="single-elimination"&&count===4){
     if(seedOrder.length<8)throw Error("Four pools need at least eight teams.");
     const route=["A","C","D","B"] as const;
@@ -216,6 +219,7 @@ export function newSeededTournament(seedOrder:readonly FixtureSide[],rules:Rules
 }
 export function reviseTeamGroups(t:Tournament,groups:FixtureSide[][],seeds:FixtureSide[],rules:Rules,count:TeamPoolCount,revision:number){
   const format=t.format??defaultTeamFormat;
+  if(groups.some(group=>group.length>teamMaxGroupSize(seeds.length)))return null;
   const next=newSeededTournament(seeds,rules,format,count,t.scoring,!!t.thirdPlace);
   const names=fourPoolNames.slice(0,count);
   next.groups={A:groups[0],B:groups[1]??[],...(count===4?{C:groups[2],D:groups[3]}:{})};

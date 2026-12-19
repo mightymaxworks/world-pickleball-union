@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {clubRules,suggestLineup,fixtureResult} from "../src/lib/team-events/fixture.ts";
-import {advanceTournament,canSwapTeamOpening,swapTeamOpening,teamOpeningPositions,currentStage,knockoutBracket,newSeededTournament,practiceSeedOrder,simulateStage,standings,teamFixtureCount,teamGroupScoresLocked,tournamentWinner} from "../src/lib/team-events/tournament.ts";
+import {advanceTournament,canSwapTeamOpening,swapTeamOpening,teamOpeningPositions,currentStage,knockoutBracket,newSeededTournament,practiceSeedOrder,simulateStage,standings,teamFixtureCount,teamGroupCounts,teamGroupScoresLocked,nextTeamRound,tournamentWinner} from "../src/lib/team-events/tournament.ts";
 import {createPrivateRun,deserializePrivateRun,privateView,readTeamField,runCommand,serializePrivateRun} from "../src/lib/team-events/private-run.ts";
 import {buildTeamResult,teamResultCsv} from "../src/lib/team-events/publication.ts";
 import {groupScoresLocked,livePoolCounts,poolMatches,reviseLiveGroups,startLivePools} from "../src/lib/tournaments/live-pools.ts";
@@ -152,7 +152,7 @@ test("manual seeding protects real rosters and invites and freezes the teams aft
   let state=createPrivateRun("2027-02-01",rules,"single-elimination",namesFor(5));
   const act=(action,fields={},actor=org,token)=>{state=runCommand(state,actor,{action,...fields},token);};
   assert.throws(()=>readTeamField(["Ａ","a"],"round-robin"),/different name/);
-  assert.throws(()=>readTeamField(["A","B","C"],"pools-knockout"),/4 to 16/);
+  assert.throws(()=>readTeamField(["A","B","C"],"pools-knockout"),/4 to 32/);
   assert.throws(()=>readTeamField(namesFor(17),"round-robin"),/2 to 16/);
   for(const name of namesFor(5)){
     act("invite",{team:name},org,"invite "+name);
@@ -258,4 +258,107 @@ test("team bronze is opt-in, persists after setup edits and cannot be enabled fo
   run=runCommand(run,org,{action:"configure",rules,thirdPlace:false});
   assert.equal(privateView(run,org).thirdPlace,false);
   assert.equal(finish(make(5,"single-elimination")).fixtures.length,4);
+});
+
+test("17–32 teams have collision-free bracket IDs, correct byes, verified feeders and a final",()=>{
+  for(let n=17;n<=32;n++){
+    const t=make(n,"single-elimination"),bracket=knockoutBracket(t);
+    assert.equal(bracket.length,n-1);
+    assert.equal(new Set(bracket.map(row=>row.id)).size,n-1);
+    assert.equal(currentStage(t),"round-of-32");
+    assert.equal(nextTeamRound(currentStage(t)),"round of 16");
+    const opening=t.fixtures.flatMap(f=>[f.state.sides.a.name,f.state.sides.b.name]);
+    assert.deepEqual(namesFor(n).filter(name=>!opening.includes(name)),namesFor(32-n));
+    const seen=new Set(),linked=new Set();
+    for(const node of bracket){
+      for(const side of node.sides)if(side.from){assert.ok(seen.has(side.from));assert.ok(!linked.has(side.from));linked.add(side.from);}
+      seen.add(node.id);
+    }
+    assert.equal(linked.size,n-2);
+    const played=finish(t);
+    assert.equal(currentStage(played),"final");
+    assert.equal(played.fixtures.length,n-1);
+    assert.ok(played.fixtures.every(f=>f.state.verified));
+    assert.ok(tournamentWinner(played));
+    assert.equal(new Set(played.fixtures.map(row=>row.id)).size,n-1);
+  }
+  const t=make(32,"single-elimination");
+  assert.deepEqual(t.fixtures.map(f=>f.id),Array.from({length:16},(_,i)=>"R32-"+(i+1)));
+  const played=finish(newSeededTournament(t.seedOrder,rules,"single-elimination",2,undefined,true));
+  assert.deepEqual(Object.fromEntries(["round-of-32","round-of-16","quarter","semi","final"].map(stage=>[stage,played.fixtures.filter(f=>f.stage===stage).length])),{"round-of-32":16,"round-of-16":8,quarter:4,semi:2,final:2});
+  assert.equal(played.fixtures.at(-1).placement,"third-place");
+  assert.throws(()=>readTeamField(namesFor(33),"single-elimination"),/2 to 32/);
+});
+test("expanded pools default to four, remain bounded, and publish all 32 teams and qualifiers",()=>{
+  const names=namesFor(32),run=createPrivateRun("2027-02-01",rules,"pools-knockout",names);
+  assert.equal(run.poolCount,4);
+  assert.deepEqual(teamGroupCounts("pools-knockout",32),[4]);
+  assert.throws(()=>createPrivateRun(run.eventDate,rules,"pools-knockout",names,2),/four pools/);
+  const t=newSeededTournament(practiceSeedOrder(names,rules),rules,"pools-knockout");
+  assert.equal(t.fixtures.length,112);
+  assert.deepEqual(Object.values(t.groups).map(group=>group.length),[8,8,8,8]);
+  const played=finish(t);
+  assert.equal(played.fixtures.length,119);
+  const result=buildTeamResult({...run,tournament:played},{revision:1,replaces:null,name:"Expanded cup",division:"division",timezone:"UTC"});
+  assert.ok(result);
+  assert.deepEqual(result.standings.map(group=>group.rows.length),[8,8,8,8]);
+  assert.ok(result.champion);
+});
+
+test("32-team court allocation packs multiple disjoint ties into the chosen day",()=>{
+  const names=namesFor(32),largeRules={...rules,maxRoster:3,courtCount:8};
+  const field=practiceSeedOrder(names,largeRules),org={organiser:true,person:"org"};
+  let run={...createPrivateRun("2027-02-01",largeRules,"single-elimination",names),tournament:newSeededTournament(field,largeRules,"single-elimination")};
+  for(const row of run.registration){
+    row.members=field.find(team=>team.name===row.name).players.map(player=>({...player,person:String(player.id)}));
+    row.captain=row.members[0].person;row.checkedIn=true;
+  }
+  const act=(action,fields,actor=org)=>{run=runCommand(run,actor,{action,...fields});};
+  for(const f of run.tournament.fixtures){
+    for(const side of ["a","b"]){
+      const name=f.state.sides[side].name,person=run.registration.find(row=>row.name===name).captain;
+      act("submit-lineup",{fixture:f.id,lineup:suggestLineup(f.state,side)},{organiser:false,person});
+    }
+    act("lock-lineups",{fixture:f.id});
+    act("schedule",{fixture:f.id,day:0,start:540});
+  }
+  const slots=run.tournament.fixtures.flatMap(f=>Object.entries(f.state.courts).map(([id,slot])=>({...slot,fixture:f.id,players:["a","b"].flatMap(side=>f.state.submitted[side][id])})));
+  assert.equal(slots.length,48);
+  assert.ok(slots.every(s=>s.day===0&&s.start+s.minutes<=1200));
+  assert.ok(slots.some(a=>slots.some(b=>a.fixture!==b.fixture&&a.start===b.start)));
+  assert.ok(new Set(slots.map(s=>s.court)).size>1);
+  for(const a of slots)for(const b of slots)if(a!==b){
+    if(a.court===b.court)assert.ok(a.start>=b.start+b.minutes||b.start>=a.start+a.minutes);
+    if(a.players.some(p=>b.players.includes(p)))assert.ok(a.start>=b.start+b.minutes+largeRules.rest||b.start>=a.start+a.minutes+largeRules.rest);
+  }
+});
+
+test("32-team four-pool field schedules all 336 match lines in two configured days",()=>{
+  const names=namesFor(32),largeRules={...rules,maxRoster:3,courtCount:8};
+  const field=practiceSeedOrder(names,largeRules),org={organiser:true,person:"org"};
+  let run={...createPrivateRun("2027-02-01",largeRules,"pools-knockout",names),tournament:newSeededTournament(field,largeRules,"pools-knockout")};
+  for(const row of run.registration){
+    row.members=field.find(team=>team.name===row.name).players.map(player=>({...player,person:String(player.id)}));
+    row.captain=row.members[0].person;row.checkedIn=true;
+  }
+  const act=(action,fields,actor=org)=>{run=runCommand(run,actor,{action,...fields});};
+  const round=f=>Number(f.label.match(/Round (\d+)/)[1]);
+  for(const f of [...run.tournament.fixtures].sort((a,b)=>round(a)-round(b))){
+    for(const side of ["a","b"]){
+      const team=run.registration.find(row=>row.name===f.state.sides[side].name);
+      act("submit-lineup",{fixture:f.id,lineup:suggestLineup(f.state,side)},{organiser:false,person:team.captain});
+    }
+    act("lock-lineups",{fixture:f.id});
+    act("schedule",{fixture:f.id,day:round(f)<=4?0:1,start:540});
+  }
+  const slots=run.tournament.fixtures.flatMap(f=>Object.entries(f.state.courts).map(([id,slot])=>({...slot,fixture:f.id,players:["a","b"].flatMap(side=>f.state.submitted[side][id])})));
+  assert.equal(slots.length,336);
+  assert.equal(slots.filter(s=>s.day===0).length,192);
+  assert.equal(slots.filter(s=>s.day===1).length,144);
+  assert.ok(slots.every(s=>s.start>=540&&s.start+s.minutes<=1200));
+  for(const a of slots)for(const b of slots)if(a!==b){
+    const start=a.day*1440+a.start,other=b.day*1440+b.start;
+    if(a.court===b.court)assert.ok(start>=other+b.minutes||other>=start+a.minutes);
+    if(a.players.some(p=>b.players.includes(p)))assert.ok(start>=other+b.minutes+largeRules.rest||other>=start+a.minutes+largeRules.rest);
+  }
 });

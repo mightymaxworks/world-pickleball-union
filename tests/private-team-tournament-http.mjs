@@ -8,6 +8,11 @@ import { clubRules,newFixture,suggestLineup } from "../src/lib/team-events/fixtu
 const defaultNames=["Manshi","Summit","River","Hive","Metro","Horizon"];
 const api="/api/event-studio/private-team";
 export async function verifyPrivateTeam({request,signIn,organiser,organisation,query,reopen,shared=false,clockControl,base,tournamentDay=false,enableTestEvent}){
+  if(process.env.WPU_QA_TEAM_SCALE==="1"){
+    assert.ok(tournamentDay&&shared&&process.env.WPU_QA_NATIVE_D1==="1");
+    const {verifyTeamScale}=await import("./team-scale-http.mjs");
+    return verifyTeamScale({request,signIn,organiser,organisation,query,reopen,clockControl,base,enableTestEvent});
+  }
   const gateB=tournamentDay&&process.env.WPU_QA_GATE_B==="1";
   const names=tournamentDay?["Harbour","Summit","River","Hive","Metro","Horizon"]:defaultNames;
   const [firstTeam]=names;

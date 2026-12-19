@@ -5,7 +5,7 @@ import { readGroupEdit, sameGroups } from "../tournaments/group-edits.ts";
 import { parseOutcome, type Outcome } from "../tournaments/round-robin.ts";
 import { assignCourts, lineupIssues, lockLineups, manshiRules, newFixture, parseTeamRules, recordDecider, saveScore, seats, shiftFixtureCourts, startMatch, submitLineup, substitute, suggestLineup,
   verifyFixture, type FixtureState, type Lineup, type Player, type Rules, type Team } from "./fixture.ts";
-import { advanceTournament, canSwapTeamOpening, swapTeamOpening, teamOpeningPositions, competitionPools, currentStage, fixtureWinner, defaultTeamFormat, defaultTeamNames, defaultTeamPoolCount, isTeamFormat, knockoutBracket, MAX_TEAM_FIELD, newSeededTournament, reviseTeamGroups, standings, teamFieldIssue, teamGroupCounts, teamGroupScoresLocked, teamThirdPlaceAvailable, tournamentWinner, type TeamPoolCount,
+import { advanceTournament, canSwapTeamOpening, swapTeamOpening, teamOpeningPositions, competitionPools, currentStage, fixtureWinner, defaultTeamFormat, defaultTeamNames, defaultTeamPoolCount, isTeamFormat, knockoutBracket, teamMaxGroupSize, newSeededTournament, reviseTeamGroups, standings, teamFieldIssue, teamGroupCounts, teamGroupScoresLocked, teamThirdPlaceAvailable, tournamentWinner, type TeamPoolCount,
   type TeamFormat, type Tournament, type TournamentFixture } from "./tournament.ts";
 
 const labels=["Manshi","Summit","River","Hive","Metro","Horizon"] as const;
@@ -28,7 +28,7 @@ function check(value:unknown,status:number,message:string):asserts value{
 }
 const text=(v:unknown,limit=240)=>typeof v==="string"&&v.trim()&&v.trim().length<=limit?v.trim():undefined;
 export function createPrivateRun(eventDate:string,rules=manshiRules(),format:TeamFormat=defaultTeamFormat,names?:string[],poolCount?:unknown,poolScoring?:unknown,thirdPlace?:unknown):PrivateRun{
-  const field=names??labels;
+  const field=readTeamField(names??labels,format);
   const count=readTeamPoolCount(poolCount,format,field.length);
   const scoring=readPoolScoring(poolScoring,format);
   const placement=readThirdPlace(thirdPlace,format,field.length);
@@ -47,7 +47,8 @@ function readPoolScoring(value:unknown,format:TeamFormat){
   return scoring;
 }
 function readTeamPoolCount(value:unknown,format:TeamFormat,teams:number):TeamPoolCount{
-  if(value===undefined)return defaultTeamPoolCount(format);
+  if(value===undefined)return defaultTeamPoolCount(format,teams);
+  check(format!=="pools-knockout"||teams<=16||value===4,422,"Choose four pools for 17 to 32 teams.");
   check(format!=="single-elimination"&&(value===2||value===4||value===1&&format==="round-robin"),422,"Choose a pool count for this competition format.");
   check(value!==2||teams>=4,422,"Two pools need at least four teams.");
   check(value!==4||teams>=8,422,"Four pools need at least eight teams.");
@@ -150,6 +151,37 @@ function scheduleFixture(t:Tournament,f:TournamentFixture,preferred?:number):Fix
   const bookings=t.fixtures.filter(row=>row!==f).flatMap(row=>Object.values(row.state.courts));
   const first=Math.max(540,...bookings.map(s=>minute(s)+s.minutes+f.state.rules.rest));
   const duration=Math.max(...Object.values(allocation.courts).map(slot=>slot.start+slot.minutes))-540;
+  // Large fields must be able to use the whole venue, not reserve one tie at a time.
+  // A chosen day is a hard boundary; the requested time is the earliest start.
+  // Keep the original 2–16 team scheduler unchanged for stored events.
+  if((t.seedOrder?.length??0)>16){
+    const earlier=t.fixtures.filter(row=>row.stage!==f.stage).flatMap(row=>Object.values(row.state.courts));
+    const stageStart=Math.max(540,...earlier.map(s=>minute(s)+s.minutes+f.state.rules.rest));
+    const earliest=Math.max(stageStart,preferred??540);
+    const lastDay=preferred===undefined?30:Math.floor(preferred/1440);
+    for(let d=Math.floor(earliest/1440);d<=lastDay;d++){
+      const opening=Math.max(540,earliest-d*1440);
+      // Reserve each line independently. A whole-tie court rotation can leave
+      // usable gaps on other courts, especially across many pool rounds.
+      const courts:FixtureState["courts"]={};
+      for(const [id,s] of Object.entries(allocation.courts)){
+        let placed=false;
+        for(let start=opening;start+s.minutes<=1200&&!placed;start+=5){
+          for(let court=1;court<=f.state.rules.courtCount;court++){
+            const candidate={...courts,[id]:{...s,day:d,start,court}};
+            try{
+              checkBookings(t,f,{...f.state,courts:candidate});
+              Object.assign(courts,candidate);
+              placed=true;break;
+            }catch(err){if(!(err instanceof RunError)||err.status!==409)throw err;}
+          }
+        }
+        if(!placed)break;
+      }
+      if(Object.keys(courts).length===Object.keys(allocation.courts).length)return {...f.state,courts};
+    }
+    throw new RunError(422,"No conflict-free court window fits these lineups. Choose another day, start time or more courts.");
+  }
   const day=Math.floor(first/1440), localStart=Math.max(540,first%1440);
   const anchor=preferred??(localStart+duration<=1200?day*1440+localStart:(day+1)*1440+540);
   check(anchor%1440+duration<=1200,422,"This fixture does not fit within the team tournament hours.");
@@ -270,8 +302,8 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     check(!teamGroupScoresLocked(t),409,"Groups locked when the first score was saved.");
     const format=t.format??s.format??defaultTeamFormat,seeds=seededTeams(s);
     const counts=teamGroupCounts(format,seeds.length);
-    const groups=readGroupEdit(cmd.groups,seeds.map(team=>team.name),counts,MAX_TEAM_FIELD);
-    check(groups,422,"Use each team once, with at least two teams per pool.");
+    const groups=readGroupEdit(cmd.groups,seeds.map(team=>team.name),counts,teamMaxGroupSize(seeds.length));
+    check(groups,422,"Use each team once, with 2 to "+teamMaxGroupSize(seeds.length)+" teams per pool.");
     check(typeof cmd.revision==="number"&&cmd.basis===cmd.revision,409,"The draw changed. Reopen Edit groups to review the latest ties.");
     const scoring=readPoolScoring(cmd.poolScoring,format);
     if(scoring){s.scoring=scoring;t.scoring=scoring;}
@@ -445,7 +477,11 @@ export function runCommand(current:PrivateRun,actor:Actor,cmd:Command,secretDige
     case "start":
       check(slot,422,"Choose a match.");
       check(!matches.some(x=>x.match===slot.id&&x.status==="pending"),409,"Review the pending substitution before starting this match.");
-      check(!t.fixtures.some(row=>row.id!==f.id&&row.state.started.some(id=>!row.state.scores[id]&&!row.state.finishedAt?.[id])),409,"Finish the active fixture before starting another.");
+      // Shared-court service checks actual on-court players, active courts and rest
+      // for each start, including across divisions. Small legacy and unclocked
+      // private runs retain the original single-active-tie rule.
+      if(!recordedAt||s.registration.length<=16)
+        check(!t.fixtures.some(row=>row.id!==f.id&&row.state.started.some(id=>!row.state.scores[id]&&!row.state.finishedAt?.[id])),409,"Finish the active fixture before starting another.");
       next=startMatch(f.state,slot.id);break;
     case "score":
     case "correct-score": {
