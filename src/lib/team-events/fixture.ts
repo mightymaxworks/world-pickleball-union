@@ -257,7 +257,7 @@ export function substitute(state: FixtureState, team: Team, slotId: string, line
 
 // Used by the rehearsal and the saved pilot. The saved service additionally
 // validates other fixtures, other divisions and the venue plan.
-export function shiftFixtureCourts(state:FixtureState,match:string,delay:number){
+export function shiftFixtureCourts(state:FixtureState,match:string,delay:number,closing=1200){
   const anchor=state.courts[match];
   const locked=(id:string)=>state.started.includes(id)||!!state.scores[id];
   const fail=(status:number,error:string)=>({ok:false as const,status,error});
@@ -267,7 +267,7 @@ export function shiftFixtureCourts(state:FixtureState,match:string,delay:number)
   for(const [id,s] of Object.entries(courts).sort(([,a],[,b])=>a.start-b.start)){
     if(s.court!==anchor.court||s.day!==anchor.day||s.start<anchor.start)continue;
     if(locked(id))return fail(409,"A later match on this court is already locked.");
-    if(s.start+delay+s.minutes>1200)return fail(422,"The delayed matches would finish outside team tournament hours.");
+    if(s.start+delay+s.minutes>closing)return fail(422,"The delayed matches would finish outside team tournament hours.");
     courts[id]={...s,start:s.start+delay};changes.push(id);
   }
   const players=(id:string)=>teams.flatMap(side=>state.submitted[side]?.[id]??[]);

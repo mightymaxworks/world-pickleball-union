@@ -21,7 +21,9 @@ export async function verifyTeamScale({request,signIn,organiser,organisation,que
   enableTestEvent(created.id);
   const event=created;
   const courts=Array.from({length:8},(_,i)=>({id:"court-"+(i+1),name:"Court "+(i+1)}));
-  const plan={...defaultPlan(days[0]),days,courts,windows:days.flatMap(date=>courts.map(c=>({date,court:c.id,start:540,end:1200}))),
+  const opening=[483,540,540,540,1231],closing=[1200,1200,1200,1200,1430];
+  const plan={...defaultPlan(days[0]),days,courts,windows:days.flatMap((date,i)=>courts.map(c=>({date,court:c.id,start:opening[i],end:closing[i]}))),
+    bookings:[{id:"reserved-practice",name:"Reserved practice",date:days[0],court:courts[0].id,start:483,minutes:50}],
     // Team line rules are saved in the private team desk; this venue plan owns court hours only.
     rules:[]};
   let revision=0,run;
@@ -129,16 +131,19 @@ export async function verifyTeamScale({request,signIn,organiser,organisation,que
           await page.getByText("Courts allocated.",{exact:true}).waitFor();
         }finally{await chooser.close();}
         await get();
-      }else await cmd("schedule",{fixture:f.id,day,start:540});
+      }else await cmd("schedule",{fixture:f.id,day,start:opening[day]});
       const saved=run.fixtures.find(row=>row.id===f.id);
       for(const slot of saved.slots){
         const booking=saved.courts[slot.id];
         assert.equal(booking.day,day);
-        assert.ok(booking.start>=540&&booking.start+booking.minutes<=1200);
+        assert.ok(booking.start>=opening[day]&&booking.start+booking.minutes<=closing[day]);
+        assert.ok(day!==0||booking.court!==1||booking.start>=533,"Venue reservation overlap");
         const players=["a","b"].flatMap(side=>saved.lineups[side][slot.id]);
         slots.push({fixture:f.id,match:slot.id,players,...booking});
       }
     }
+    if(day===0)assert.ok(slots.some(slot=>slot.start<540),"Early venue window used");
+    if(day===4)assert.ok(slots.every(slot=>slot.start>=1231),"Late venue window used");
     allSlots.push(...slots);
     for(const a of slots)for(const b of slots){
       if(a===b)continue;
