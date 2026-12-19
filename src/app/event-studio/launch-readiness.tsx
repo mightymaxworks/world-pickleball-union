@@ -19,13 +19,23 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
   const [loaded,setLoaded]=useState("");
   const detailsRef=useRef<HTMLDetailsElement>(null),checklistRef=useRef<HTMLElement>(null);
   const handledRequest=useRef(0);
-  // Move focus before paint, after the checklist is mounted and its disclosure is open.
+  // Keep the live checklist mounted if readiness changes its visual placement.
+  // Only acknowledge the request after the actual DOM focus succeeds.
   useLayoutEffect(()=>{
     if(!openRequest||openRequest===handledRequest.current||mode!=="live"||!checklistRef.current)return;
-    handledRequest.current=openRequest;
-    if(detailsRef.current)detailsRef.current.open=true;
-    checklistRef.current.focus({preventScroll:true});
-    checklistRef.current.scrollIntoView({block:"nearest"});
+    let frame=0,attempts=0;
+    const focus=()=>{
+      const target=checklistRef.current;
+      if(!target?.isConnected)return;
+      if(detailsRef.current)detailsRef.current.open=true;
+      target.focus({preventScroll:true});
+      if(document.activeElement===target){
+        target.scrollIntoView({block:"nearest"});
+        handledRequest.current=openRequest;
+      }else if(++attempts<4)frame=requestAnimationFrame(focus);
+    };
+    focus();
+    return ()=>cancelAnimationFrame(frame);
   },[openRequest,mode,status,secondary]);
   const active=mode==="rehearse"||mode==="live";
   useEffect(()=>{
@@ -107,6 +117,7 @@ export default function LaunchReadiness({event,mode,view,busy,refresh,practice,o
       <button className="es-primary" type="button" disabled={controlsDisabled||!confirmed||incomplete.length>0||status.blockers.length>0} onClick={()=>void save("confirm-launch")}>Go Live</button>
     </WorkspacePanel>}
   </section>;
-  return secondary&&!rehearsal?<details ref={detailsRef} className="es-day-readiness"><summary>Scoring checklist · {3-incomplete.length} of 3 rehearsal checks</summary>{checklist}</details>:checklist;
+  return rehearsal?checklist:<details ref={detailsRef} className={secondary?"es-day-readiness":undefined} open={secondary?undefined:true}>
+    <summary hidden={!secondary}>Scoring checklist · {3-incomplete.length} of 3 rehearsal checks</summary>{checklist}</details>;
 }
 
