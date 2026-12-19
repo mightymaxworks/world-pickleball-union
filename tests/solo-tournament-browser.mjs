@@ -414,6 +414,7 @@ try{
   }));
   assert.ok(metrics.contained&&metrics.pageFits,"Fixture fits at "+testWidth+": "+JSON.stringify(metrics));
   assert.ok(metrics.controls.length>=2&&metrics.controls.every(b=>b.height>=47&&b.width>=47),"Fixture actions at "+testWidth+": "+JSON.stringify(metrics));
+  if(testWidth===390||testWidth===1280)await capture(matchCard,"fixture-"+testWidth);
  }
  await page.setViewportSize(fixtureViewport);
  await matchCard.getByRole("button",{name:"Change court",exact:true}).click();
@@ -422,6 +423,7 @@ try{
  await moveDesk.getByRole("button",{name:"Score",exact:true}).click();
  const sameDesk=page.getByRole("dialog",{name:"Enter score",exact:true});
  await sameDesk.getByRole("button",{name:"Change court",exact:true}).waitFor();
+ await capture(sameDesk,"live-match-workspace");
  await sameDesk.getByRole("button",{name:"Close",exact:true}).click();
  assert.equal(await page.getByRole("dialog").count(),0,"One match panel closes without changing page");
  const scoreNext=async n=>{
@@ -463,6 +465,7 @@ try{
    await detail.waitFor();
    for(const label of ["Played","Wins–losses","Points for","Points against","Point difference"])await detail.getByText(label,{exact:true}).waitFor();
    assert.equal(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+   if(testWidth===390||testWidth===1280)await capture(standings,"standings-expanded-"+testWidth);
    await entry.click();
    await detail.waitFor({state:"detached"});
    console.log("Responsive standings and full statistics "+testWidth+"px / "+metrics.width+"px card");
@@ -580,6 +583,7 @@ try{
      separate:name.right<=score.left+1,pageFits:document.documentElement.scrollWidth<=innerWidth+1};
    });
    assert.ok(scoreMetrics.score&&scoreMetrics.contained&&scoreMetrics.separate&&scoreMetrics.pageFits,"Bracket score does not overlap identity at "+testWidth+": "+JSON.stringify(scoreMetrics));
+   if(testWidth===390||testWidth===1280)await capture(finalRound,"knockout-final-"+testWidth);
   }
  }finally{await page.setViewportSize(bracketViewport);}
 
