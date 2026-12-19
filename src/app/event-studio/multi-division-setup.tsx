@@ -27,8 +27,8 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
   const issues=[
     ...publishIssues(draft),
     ...(managed?managedPilotPublishIssues(divisions):[]),
-    ...divisions.filter(d=>d.kind==="team"&&((d.capacity??0)<4||(d.capacity??0)>16))
-      .map(d=>d.name+" needs a capacity from 4 to 16 teams for the starting pools format."),
+    ...divisions.filter(d=>d.kind==="team"&&((d.capacity??0)<4||(d.capacity??0)>32))
+      .map(d=>d.name+" needs a capacity from 4 to 32 teams for the starting pools format."),
   ];
   const defaultFormats=managed?managedFormats:standardFormats;
   function go(next:number,divisionId?:string){

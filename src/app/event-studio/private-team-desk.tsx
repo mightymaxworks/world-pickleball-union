@@ -2,7 +2,7 @@ import {isManagedPilotEvent} from "@/lib/events/tournament-test-event";
 import OfficialMatchControls,{OfficialScoreReview} from "./official-match-controls";
 import {useState} from "react";
 import {slotName,teamLineGameRules} from "@/lib/team-events/fixture";
-import {nextTeamRound,stageLabels,teamFormats,teamGroupCounts} from "@/lib/team-events/tournament";
+import {nextTeamRound,stageLabels,teamFormats,teamGroupCounts,teamMaxGroupSize} from "@/lib/team-events/tournament";
 import {outcomeText,outcomeWinner} from "@/lib/tournaments/round-robin";
 import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
@@ -69,7 +69,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
     <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?"Waiting for teams":run.format==="round-robin"?"Round robin":stageLabels[run.phase]} · {run.publication?.revision?"Published results available":"Private results"}</p>
     {!resultsOnly&&!overview&&!open&&counts.length>0&&!!run.standings&&<EditGroups key={event} entries={run.teams.map(team=>({id:team.name,name:team.name,code:run.poolLabels?.[team.name]}))}
       groups={Object.values(run.standings??{}).map(group=>group.map(row=>row.team))}
-      counts={counts} maxSize={16} revision={revision} locked={run.groupsLocked} busy={busy} scoring={run.scoring} team
+      counts={counts} maxSize={teamMaxGroupSize(run.teams.length)} revision={revision} locked={run.groupsLocked} busy={busy} scoring={run.scoring} team
       standing={(id,index)=>{
         const row=Object.values(run.standings??{})[index]?.find(row=>row.team===id);
         return row&&row.played>0?<small>{row.wins} wins · {row.points} pts</small>:null;

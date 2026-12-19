@@ -7,7 +7,7 @@ import {useEffect,useState,type ReactNode} from "react";
 import WorkspacePanel from "./workspace-panel";
 import MatchActions,{QuickMatchActions,type MatchBoardActions} from "./match-actions";
 import {categories, clubRules, manshiRules, MAX_TEAM_LINES, MAX_TEAM_PLAYERS, parseTeamRules, rulesIssue, slotName, type MatchSlot, type Rules} from "@/lib/team-events/fixture";
-import {defaultTeamFormat,defaultTeamNames,defaultTeamPoolCount,MAX_TEAM_FIELD,teamFieldIssue,teamFormatDetail,teamFormats,teamThirdPlaceAvailable,type TeamFormat,type TeamPoolCount} from "@/lib/team-events/tournament";
+import {defaultTeamFormat,defaultTeamNames,defaultTeamPoolCount,teamFieldLimit,teamFieldIssue,teamFormatDetail,teamFormats,teamThirdPlaceAvailable,type TeamFormat,type TeamPoolCount} from "@/lib/team-events/tournament";
 import type {TeamPublicationView} from "@/lib/team-events/publication";
 import type {privateView} from "@/lib/team-events/private-run";
 import { PassportSearch, type PassportChoice } from "./passport-search";
@@ -54,7 +54,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
   },[event,reload]);
   const locked=!!state&&state.run.phase!=="registration";
   const fieldIssue=teamFieldIssue(teamNames,format);
-  const issue=editing?fieldIssue??(format!=="single-elimination"&&teamNames.length<poolCount*2?"Add at least "+poolCount*2+" teams for the chosen pool count.":rulesIssue(rules)):undefined;
+  const issue=editing?fieldIssue??(format==="pools-knockout"&&teamNames.length>16&&poolCount!==4?"Choose four pools for 17 to 32 teams.":format!=="single-elimination"&&teamNames.length<poolCount*2?"Add at least "+poolCount*2+" teams for the chosen pool count.":rulesIssue(rules)):undefined;
   const supportsThirdPlace=teamThirdPlaceAvailable(format,teamNames.length);
   const playThirdPlace=supportsThirdPlace&&thirdPlace;
   const setup={rules,format,teamNames,thirdPlace:playThirdPlace,...(format!=="single-elimination"?{poolCount,...(scoring?{poolScoring:scoring}:{})}:{})};
@@ -165,13 +165,14 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
       </>}
       {editing&&<fieldset className="es-fields" disabled={busy}>
         <legend>Team rules</legend>
-        <label>Competition format<select value={format} onChange={e=>{const next=e.target.value as TeamFormat;setFormat(next);setPoolCount(defaultTeamPoolCount(next));}}>
+        <label>Competition format<select value={format} onChange={e=>{const next=e.target.value as TeamFormat;setFormat(next);setPoolCount(defaultTeamPoolCount(next,teamNames.length));}}>
           {Object.entries(teamFormats).map(([id,label])=><option value={id} key={id}>{label}</option>)}
         </select></label>
         {format!=="single-elimination"&&<label>Number of pools<select value={poolCount} onChange={e=>setPoolCount(e.target.value==="4"?4:e.target.value==="2"?2:1)}>
           {format==="round-robin"&&<option value={1}>1</option>}
-          <option value={2} disabled={teamNames.length<4}>2{teamNames.length<4?" (at least 4 teams)":""}</option><option value={4} disabled={teamNames.length<8}>4{teamNames.length<8?" (at least 8 teams)":""}</option>
+          <option value={2} disabled={teamNames.length<4||teamNames.length>16}>2{teamNames.length<4?" (at least 4 teams)":""}</option><option value={4} disabled={teamNames.length<8}>4{teamNames.length<8?" (at least 8 teams)":""}</option>
         </select></label>}
+        {format==="pools-knockout"&&teamNames.length>16&&<p>17–32 teams use four pools of up to eight teams.</p>}
         <p>{teamFormatDetail(format,teamNames.length,poolCount)}</p>
         {format!=="round-robin"&&<fieldset className="es-fields"><legend>Placement matches</legend>
           <label className="es-launch-confirm"><input type="checkbox" checked={playThirdPlace} disabled={!supportsThirdPlace} onChange={e=>setThirdPlace(e.target.checked)}/>
@@ -195,10 +196,10 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
               </div>
             </li>;
           })}</ol>
-          {teamNames.length<MAX_TEAM_FIELD&&<button className="es-secondary" type="button" onClick={()=>setTeamNames(previous=>{
+          {teamNames.length<teamFieldLimit(format)&&<button className="es-secondary" type="button" onClick={()=>{if(format==="pools-knockout"&&teamNames.length===16)setPoolCount(4);setTeamNames(previous=>{
             let n=previous.length+1;while(previous.includes("Team "+n))n++;
             return [...previous,"Team "+n];
-          })}>Add team</button>}
+          });}}>Add team</button>}
           {fieldIssue&&<p role="status">{fieldIssue}</p>}
         </details>
         <label>Match lineup preset<select value={preset} onChange={e=>toggle(e.target.value as Preset)}>
