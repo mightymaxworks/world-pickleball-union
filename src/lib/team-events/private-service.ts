@@ -62,7 +62,7 @@ async function runView(account:string,event:string,state:PrivateRun,ctx:Context,
   if(!actor.organiser||!sharedCourtsEnabled(event))return view;
   const {bookings,workspace}=await liveBookingsForTeams(account,event);
   const plan=workspace?.revision?workspace.book.plans[0]:undefined;
-  const scheduleDays=state.registration.length>16&&plan?teamVenueAvailability(state,plan,bookings,ctx.timezone).days.map(({day,opening})=>({
+  const scheduleDays=plan?teamVenueAvailability(state,plan,bookings,ctx.timezone).days.map(({day,opening})=>({
     date:new Date(Date.parse(state.eventDate+"T00:00:00Z")+day*86400000).toISOString().slice(0,10),day,opening,
   })):undefined;
   return {...view,courtBoard:organiserCourtBoard([...teamBookings(state),...bookings],state.streams),
@@ -114,7 +114,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   if((action==="shift-court"||action==="move-match"||action==="schedule"&&(cmd.day!==undefined||cmd.start!==undefined))&&!sharedCourtsEnabled(event))throw new RunError(400,"Unknown tournament command.");
   let next:PrivateRun, invite:string|undefined;
   // Read once before allocation and retain this exact snapshot for the CAS guard.
-  const allocationShared=clock&&ctx.state&&ctx.state.registration.length>16&&["schedule","move-match","shift-court"].includes(action)
+  const allocationShared=clock&&ctx.state&&["schedule","move-match","shift-court"].includes(action)
     ?await liveBookingsForTeams(account,event):null;
   const allocationPlan=allocationShared?.workspace?.revision?allocationShared.workspace.book.plans[0]:undefined;
   const availability=allocationPlan&&ctx.state?teamVenueAvailability(ctx.state,allocationPlan,allocationShared!.bookings,ctx.timezone):undefined;
@@ -237,3 +237,4 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   if(referee)return {revision:ctx.revision+1};
   return {revision:ctx.revision+1,run:await runView(account,event,next,{...ctx,publicationRevision:action==="publish-results"?ctx.revision+1:ctx.publicationRevision,resultRevision:action==="stream"?ctx.resultRevision:ctx.revision+1},ctx.revision+1),...(invite?{invite}:{})};
 }
+

@@ -6,7 +6,8 @@ import {createPrivateRun,deserializePrivateRun,privateView,readTeamField,runComm
 import {buildTeamResult,teamResultCsv} from "../src/lib/team-events/publication.ts";
 import {groupScoresLocked,livePoolCounts,poolMatches,reviseLiveGroups,startLivePools} from "../src/lib/tournaments/live-pools.ts";
 import {teamVenueAvailability} from "../src/lib/team-events/venue-availability.ts";
-import {teamBookings,sharedCourtIssue} from "../src/lib/scheduling/shared-courts.ts";
+import {teamBookings,sharedCourtIssue,bookingParticipantOverlap,startRecoveryIssue,moveRecoveryIssue} from "../src/lib/scheduling/shared-courts.ts";
+import {externalBookingPlayerKeys} from "../src/lib/scheduling/participant-overlap.ts";
 import {teamPodium} from "../src/lib/tournaments/result-podium.ts";
 
 const rules=clubRules();
@@ -365,8 +366,8 @@ test("32-team four-pool field schedules all 336 match lines in two configured da
   }
 });
 
-test("expanded team allocator uses irregular venue hours, reserved courts and cross-division players before saving",()=>{
-  const names=namesFor(32),largeRules={...rules,maxRoster:3,courtCount:8};
+for(const fieldSize of [6,16,32])test("saved venue allocator uses irregular hours, reservations and cross-division players for "+fieldSize+" teams",()=>{
+  const names=namesFor(fieldSize),largeRules={...rules,maxRoster:3,courtCount:8};
   const field=practiceSeedOrder(names,largeRules),org={organiser:true,person:"org"};
   let run={...createPrivateRun("2027-02-01",largeRules,"single-elimination",names),tournament:newSeededTournament(field,largeRules,"single-elimination")};
   for(const row of run.registration){
@@ -407,4 +408,48 @@ test("expanded team allocator uses irregular venue hours, reserved courts and cr
   const impossible={...evening,windows:[{date,court:"three",start:1251,end:1252}]};
   assert.throws(()=>runCommand(run,org,{action:"schedule",fixture:fixture.id,day:2,start:1251},undefined,undefined,undefined,teamVenueAvailability(run,impossible,[],"UTC")),/No conflict-free/);
   assert.equal(serializePrivateRun(run),before);
+});
+
+
+test("team identity evidence blocks uncertain cross-division overlap but not unrelated team lines",()=>{
+  const names=namesFor(2),r={...rules,maxRoster:3,courtCount:3};
+  const field=practiceSeedOrder(names,r),org={organiser:true,person:"org"};
+  let run={...createPrivateRun("2027-02-01",r,"single-elimination",names),tournament:newSeededTournament(field,r,"single-elimination")};
+  for(const row of run.registration){
+    row.members=field.find(team=>team.name===row.name).players.map(player=>({...player,person:"passport-"+player.id}));
+    row.captain=row.members[0].person;row.checkedIn=true;
+  }
+  const f=run.tournament.fixtures[0];
+  for(const side of ["a","b"]){
+    const person=run.registration.find(row=>row.name===f.state.sides[side].name).captain;
+    run=runCommand(run,{organiser:false,person},{action:"submit-lineup",fixture:f.id,lineup:suggestLineup(f.state,side)});
+  }
+  run=runCommand(run,org,{action:"lock-lineups",fixture:f.id});
+  const locked=run.tournament.fixtures[0].state;
+  const id=Object.values(locked.submitted.a)[0][0];
+  const member=run.registration.flatMap(t=>t.members).find(p=>p.id===id);
+  member.person="guest:manual"; member.manual=true;
+  const date=run.eventDate,plan={id:"test",name:"Day",days:[date],courts:[{id:"one",name:"Court 1"},{id:"two",name:"Court 2"},{id:"three",name:"Court 3"}],
+    windows:["one","two","three"].map(court=>({date,court,start:420,end:900})),bookings:[],rules:[],placements:[]};
+  const peer={id:"singles",division:"singles",date,court:"Court 3",start:420,minutes:20,rest:15,players:["other-person","@passport-entry"],status:"scheduled"};
+  const legacy=runCommand(run,org,{action:"schedule",fixture:f.id});
+  assert.ok(teamBookings(legacy).every(b=>b.start>=540),"No saved plan preserves legacy hours");
+  const scheduled=runCommand(run,org,{action:"schedule",fixture:f.id,day:0,start:420},undefined,undefined,undefined,teamVenueAvailability(run,plan,[peer],"UTC"));
+  const guest=teamBookings(scheduled).find(b=>b.players.includes("guest:manual"));
+  assert.ok(guest.players.includes("@unlinked-organiser-entry"));
+  assert.ok(guest.start>=455);
+  assert.equal(sharedCourtIssue(teamBookings(scheduled),[peer]),undefined);
+  const overlap={...guest,court:"Court 1",start:420,rest:10};
+  assert.match(sharedCourtIssue([overlap],[peer]),/Unlinked organiser players/);
+  assert.equal(bookingParticipantOverlap(overlap,{...peer,division:"teams"}),false);
+  assert.equal(bookingParticipantOverlap(overlap,{...peer,division:"teams",players:["guest:manual"]}),true);
+  const completed={...peer,status:"complete",finishedAt:date+"T07:30:00Z"};
+  assert.match(startRecoveryIssue(overlap,[completed],date+"T07:40:00Z"),/more rest/);
+  assert.match(moveRecoveryIssue([overlap],[completed],"UTC"),/shorten/);
+  const linked=teamBookings(scheduled).find(b=>b.players.includes("@passport-entry"));
+  const unknown={...peer,players:externalBookingPlayerKeys("external-key")};
+  assert.equal(bookingParticipantOverlap(linked,unknown),true);
+  const unrelated={...peer,players:externalBookingPlayerKeys("external-key","unrelated")};
+  assert.equal(bookingParticipantOverlap(overlap,unrelated),true);
+  assert.equal(bookingParticipantOverlap(linked,{...peer,players:externalBookingPlayerKeys("external-key",linked.players.find(p=>p.startsWith("passport-")))}),true);
 });

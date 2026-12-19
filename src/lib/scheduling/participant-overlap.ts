@@ -11,3 +11,16 @@ export function unresolvedCrossEntry(a:readonly string[],b:readonly string[]){
 export function participantOverlap(a:readonly string[],b:readonly string[]){
   return unresolvedCrossEntry(a,b)||a.some(id=>!isSourceMarker(id)&&b.includes(id));
 }
+
+
+/** A linked organiser entry and a Passport entry share the same person key. */
+export function externalBookingPlayerKeys(key:string,person?:string){
+  return person?[key,person,passportSource]:[key,unknownImported];
+}
+export function bookingParticipantOverlap(a:{division:string;players:readonly string[]},b:{division:string;players:readonly string[]}){
+  // The locked team roster has its own unique member IDs/person keys. Do not
+  // infer that two distinct team members are the same from a source marker.
+  if(a.division==="teams"&&b.division==="teams")
+    return a.players.some(id=>!isSourceMarker(id)&&b.players.includes(id));
+  return participantOverlap(a.players,b.players);
+}

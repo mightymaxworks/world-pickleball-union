@@ -1,4 +1,4 @@
-import {participantOverlap,unknownImported,isSourceMarker} from "./participant-overlap.ts";
+import {bookingParticipantOverlap,unknownImported,isSourceMarker} from "./participant-overlap.ts";
 import {timeText,type Plan} from "./planner.ts";
 
 export type AdvisoryMatch={
@@ -33,7 +33,7 @@ function prepareOpenCourt(board:AdvisoryBoard,requested?:RequestedMove){
     m.state==="playing"&&playingEnd(m)===undefined));
   const blocked=(id:string)=>uncertainty.some(m=>m.court===id||!m.court&&m.state==="playing");
   const knownUpcoming=day.filter(m=>m.state==="upcoming"&&m.court&&valid(m.start)&&m.minutes);
-  const peers=new Map(day.map(m=>[m.id,day.filter(n=>n.id!==m.id&&participantOverlap(m.players,n.players))]));
+  const peers=new Map(day.map(m=>[m.id,day.filter(n=>n.id!==m.id&&bookingParticipantOverlap(m,n))]));
   const ordered=(a:AdvisoryMatch,b:AdvisoryMatch)=>(a.start??0)-(b.start??0)||a.id.localeCompare(b.id);
   const courtName=(id?:string)=>plan.courts.find(c=>c.id===id)?.name??id;
   function project(move?:{id:string;court:string;start:number}){
@@ -147,7 +147,7 @@ function prepareOpenCourt(board:AdvisoryBoard,requested?:RequestedMove){
           })){result.blockedBy.unknown++;continue;}
           if((peers.get(m.id)??[]).some(n=>n.state==="upcoming"&&valid(n.start)&&n.start<m.start!&&n.start>=start))continue;
           if(otherDay.some(n=>{
-            if(!participantOverlap(n.players,m.players))return false;
+            if(!bookingParticipantOverlap(n,m))return false;
             const finish=n.state==="finished"?n.finished:valid(n.start)&&n.minutes?n.start+n.minutes:undefined;
             if(!valid(n.start)||!valid(finish)||n.state==="playing")return true;
             const rest=Math.max(n.rest,m.rest);
