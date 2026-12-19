@@ -25,6 +25,7 @@ jobs:
       - run: npm ci
       - run: node --test tests/team-field.test.mjs tests/team-tournament.test.mjs
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
       - name: Run all five tournament days in isolated native D1
         env:
           WPU_QA_NATIVE_D1: '1'

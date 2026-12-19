@@ -53,6 +53,32 @@ export async function verifyTeamScale({request,signIn,organiser,organisation,que
   await cmd("advance",{},organiser,409);
   await cmd("publish-results",{confirmed:true},organiser,409);
   await reopen();await get();
+  const {chromium}=await import("playwright");
+  const browser=await chromium.launch({headless:true});
+  try{
+    for(const width of [390,1440]){
+      const context=await browser.newContext({viewport:{width,height:850}});
+      try{
+        const split=organiser.indexOf("=");
+        await context.addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
+        const page=await context.newPage();
+        await page.goto(base+"/event-studio?event="+event.id);
+        const day=page.getByRole("button",{name:"Event day",exact:true});
+        if(await day.isVisible())await day.click();
+        if(width<640)await page.getByLabel("View",{exact:true}).selectOption("draw");
+        else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Draw/}).click();
+        const ladder=page.getByRole("region",{name:"Team knockout bracket",exact:true});
+        await ladder.waitFor();
+        assert.equal(await ladder.locator(".es-ladder-match").count(),32);
+        const r32=ladder.getByRole("region",{name:"Round of 32",exact:true});
+        assert.equal(await r32.locator(".es-ladder-match").count(),16);
+        await ladder.getByRole("button",{name:"Final",exact:true}).click();
+        assert.equal(await ladder.getByRole("region",{name:"Final",exact:true}).getAttribute("data-current"),"true");
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false,"No document overflow at "+width);
+        console.log("32-team draw browser verified at "+width+" px.");
+      }finally{await context.close();}
+    }
+  }finally{await browser.close();}
   const stages=["round-of-32","round-of-16","quarter","semi","final"],counts=[16,8,4,2,2];
   const allSlots=[],at=(day,minute)=>new Date(Date.parse(days[day]+"T00:00:00Z")+minute*60000).toISOString();
   let concurrent=false;
