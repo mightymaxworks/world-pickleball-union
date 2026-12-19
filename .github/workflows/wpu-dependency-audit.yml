@@ -1,0 +1,64 @@
+name: WPU dependency advisory inventory
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/wpu-dependency-audit.yml'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Inventory exact locked dependencies without installing or changing them
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p advisory-reports
+          audit() {
+            local scope="$1"; shift
+            local status=0
+            npm audit --package-lock-only --json --fetch-retries=1 --fetch-timeout=30000 "$@" > "advisory-reports/$scope.json" || status=$?
+            echo "$scope audit exit: $status"
+            SCOPE="$scope" node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const scope=process.env.SCOPE;
+          const report=JSON.parse(readFileSync('advisory-reports/'+scope+'.json','utf8'));
+          if(report.error||!report.metadata?.vulnerabilities||!report.vulnerabilities)throw new Error('Registry advisory report unavailable');
+          console.log(scope,JSON.stringify(report.metadata.vulnerabilities));
+          for(const [name,v] of Object.entries(report.vulnerabilities)){
+            if(!['high','critical'].includes(v.severity))continue;
+            console.log(JSON.stringify({name,severity:v.severity,direct:v.isDirect,range:v.range,nodes:v.nodes,via:v.via,fixAvailable:v.fixAvailable}));
+          }
+          NODE
+          }
+          audit all --include=dev
+          audit production --omit=dev
+          git diff --exit-code -- package.json package-lock.json
+      - name: Enforce critical and high advisory release gate
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const all=JSON.parse(readFileSync('advisory-reports/all.json','utf8')).metadata.vulnerabilities;
+          const production=JSON.parse(readFileSync('advisory-reports/production.json','utf8')).metadata.vulnerabilities;
+          if(all.critical||all.high||production.critical||production.high){
+            throw new Error('Critical or high dependency advisories block this release; review the inventory artifact.');
+          }
+          console.log('No critical/high advisories in either inventory; lower-severity advisories remain tracked.');
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-advisory-inventory
+          path: advisory-reports/
+          retention-days: 14

@@ -31,6 +31,6 @@
     "playwright": "^1.62.1",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "wrangler": "4.165.0"
+    "wrangler": "4.176.0"
   }
 }
