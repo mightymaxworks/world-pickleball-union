@@ -67,7 +67,9 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
     const podium=championPodium(markup);
     assert.ok(podium,"The team category champion podium must be present");
     assert.match(podium,/Team champion/);
-    assert.ok(podium.includes("<li>"+champion+"</li>"),"The exact champion team must appear in first place");
+    const title=podium.match(/<div class="wp-podium-team">.*?<strong>([^<]+)<\/strong>/s)?.[1];
+    assert.equal(title,champion,"The exact champion team must appear in first place");
+    assert.ok(!podium.includes("wp-podium-roster"),"A public podium must not expose private team rosters");
   };
   const teamPublic=await request(results(teamDivision));
   verifyChampion(teamPublic.data,publishedChampion);
