@@ -21,6 +21,7 @@ import { divisionBookingPlayers, liveCourtRevisionGuard, liveBookingsForTeams, s
 import { changedBookings, divisionBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings } from "../scheduling/shared-courts.ts";
 import { isStandaloneFormat, parseMatchFormats, parseScoreFormat } from "../events/competition.ts";
 import { reviewScoreCorrection } from "./score-correction.ts";
+import {readScoreReviewRequests,submitScoreReviewRequest} from "./score-review-requests.ts";
 import { knockoutMatches, reservableKnockout, checkLiveKnockout, reviewLiveKnockoutAdjustment, groupScoresLocked, livePoolCounts, livePoolTables, MAX_POOL_PAIRS, MIN_POOL_PAIRS, moveLivePool, poolMatches, reviseLiveGroups, startLivePools } from "./live-pools.ts";
 import { poolLabel } from "../rehearsal/pool-draw.ts";
 import { readGroupEdit, sameGroups } from "./group-edits.ts";
@@ -306,7 +307,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
   }
   const maxPairs=standalone?MAX_KNOCKOUT_ENTRANTS:poolFormatEnabled?MAX_POOL_PAIRS:MAX_PAIRS,
     minPairs=standalone?MIN_KNOCKOUT_ENTRANTS:poolFormatEnabled?MIN_POOL_PAIRS:MIN_PAIRS;
-  const [confirmed,audit,priorLengths,awardAudit,external,rankingEvent]=await Promise.all([
+  const [confirmed,audit,priorLengths,awardAudit,external,rankingEvent,scoreReviewRequests]=await Promise.all([
     state.pairs.length||isExternal?Promise.resolve([]):queryD1(`SELECT t.id,l.display_name AS lead,p.display_name AS partner,l.gender AS lead_gender,p.gender AS partner_gender
       ${fromRegistration} JOIN wpu_event_entries t ON t.event_id=r.event_id AND t.division_id=r.division_id
       JOIN wpu_persons l ON l.id=t.lead_id LEFT JOIN wpu_persons p ON p.id=t.partner_id
@@ -328,6 +329,7 @@ export async function runWorkspace(account:string,event:string,division:string,e
     isExternal&&!state.pairs.length?readExternalRoster(account,event,division):Promise.resolve([]),
     entrantKind==="doubles"&&!standalone&&poolFormatEnabled&&rules.kind==="mixed"&&rules.minimumAge==null&&state.pools&&state.pairs.length>=4
       ?getPublicEvent(String(row.slug)).catch(()=>null):null,
+    readScoreReviewRequests(account,event,division).catch(()=>undefined),
   ]);
   for(const slot of priorLengths){
     const stage=slot.stage==="knockout"?"knockout":"play";
@@ -364,7 +366,8 @@ export async function runWorkspace(account:string,event:string,division:string,e
       const item=JSON.parse(String(r.detail_json)) as {replaces:number|null;provisional:AwardEdition};
       return {revision:Number(r.revision),at:String(r.recorded_at),replaces:item.replaces,edition:item.provisional};
     }),
-    corrections:audit.map(r=>({revision:Number(r.revision),at:String(r.recorded_at),...JSON.parse(String(r.detail_json)) as {match:string;reason:string;previous?:Outcome;outcome?:Outcome}})),
+    ...(scoreReviewRequests!==undefined?{scoreReviewRequests}:{}),
+     corrections:audit.map(r=>({revision:Number(r.revision),at:String(r.recorded_at),...JSON.parse(String(r.detail_json)) as {match:string;reason:string;previous?:Outcome;outcome?:Outcome}})),
   };
 }
 
@@ -884,6 +887,13 @@ export async function changeRun(account:string,event:string,division:string,comm
   const run=await runWorkspace(account,event,division,entrantKind,standalone);
   if(!run)return fail(404,"This division is not available in Run tournament.");
   if(command.revision!==run.revision)return fail(409,"This division changed. Reload before saving.");
+  if(command.action==="request-score-review"){
+    if(officialActor)return fail(403,"This action isn’t available to this role.");
+    const result=await submitScoreReviewRequest(account,event,division,run.revision,run.publishedRevision,run.state,command);
+    if(!result.ok)return result;
+    const updated=await runWorkspace(account,event,division,entrantKind,standalone);
+    return updated?{ok:true as const,run:updated}:fail(404,"This division is not available in Run tournament.");
+  }
   const officialMatch=officialActor?run.state.matches.find(m=>m.id===command.match&&m.official?.account===officialActor&&m.official.assignedBy===account):undefined;
   if(officialActor&&!officialMatch)return fail(404,"This match is not assigned to you.");
   const scoringEventRevision=command.action==="set-match-formats"?command.eventRevision:undefined;
