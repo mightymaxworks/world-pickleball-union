@@ -53,6 +53,14 @@ export async function requestReserve(base,event,captain,request){
     await page.getByLabel("Reason",{exact:true}).fill(request.reason);
     await page.getByRole("button",{name:"Send for approval"}).click();
     await page.getByText(/Waiting for organiser review/).waitFor();
+  });
+}
+export async function verifyDeadlineDisplay(base,event,captain,deadline){
+  return view(base,event,captain,"/event-studio/team",async page=>{
+    const shown=page.locator("time").filter({hasText:/Your time.*Asia\/Singapore/});
+    await shown.first().waitFor();
+    assert.ok((await shown.all()).length>0);
+    assert.equal(await shown.first().getAttribute("datetime"),deadline);
   },"Asia/Singapore");
 }
 export async function approveReserve(base,event,organiser,teams){
@@ -78,3 +86,4 @@ export async function assignTeamOfficial(base,event,organiser,teams,code){
     await line.getByText("Match official · Team Line Referee",{exact:true}).waitFor();
   });
 }
+

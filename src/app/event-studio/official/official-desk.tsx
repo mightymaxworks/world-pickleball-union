@@ -22,6 +22,7 @@ export default function OfficialDesk({account}:{account:string}){
   const [notice,setNotice]=useState("");
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
+  const list=useRef<HTMLElement>(null),matchHeading=useRef<HTMLHeadingElement>(null);
   const lock=useRef(false);
   const version=useRef(0);
   const load=useCallback(async (quiet=false)=>{
@@ -56,6 +57,7 @@ export default function OfficialDesk({account}:{account:string}){
   function openFixture(m:OfficialFixture){
     setSelected(key(m));
     setEditing(!pending&&m.status==="court-free"&&!m.rally?.held);
+    requestAnimationFrame(()=>matchHeading.current?.focus());
   }
   function clearPending(){
     try{localStorage.removeItem(storageKey);}catch{}
@@ -97,7 +99,7 @@ export default function OfficialDesk({account}:{account:string}){
     {notice&&<p className="es-message" role="status">{notice}</p>}
     {error&&<p className="es-error" role="alert">{error}</p>}
     <div className="es-reg-actions">{error&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void load()}>Reload matches</button>}
-      {selected&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>{setSelected("");setEditing(false);}}>All assigned matches</button>}</div>
+      {selected&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>{setSelected("");setEditing(false);requestAnimationFrame(()=>list.current?.focus());}}>All assigned matches</button>}</div>
     {pending&&<section className="es-run-card" aria-label="Saved score to sync">
       <h2>Saved score to sync</h2><p>{outcomeText(pending.outcome)} · Waiting for confirmation from WPU.</p><p>When you reconnect, retry this saved score. There’s no need to enter it again.</p>
       <button type="button" disabled={busy||!fixtures?.some(m=>key(m)===pending.target)} className="es-primary" onClick={()=>{
@@ -107,23 +109,23 @@ export default function OfficialDesk({account}:{account:string}){
       <details><summary>Discard local copy</summary><p>This does not change anything already received by the tournament desk.</p>
         <button type="button" className="es-secondary" disabled={busy} onClick={clearPending}>Discard saved copy</button></details>
     </section>}
-    {!match?<section aria-label="Assigned matches">
+    {!match?<section aria-label="Assigned matches" ref={list} tabIndex={-1}>
       {next&&!pending&&<section className="es-run-card es-next-official" aria-label="Next referee action">
         <h2>{next.status==="playing"?"Match in progress":next.status==="court-free"?"Score needed":"Your next match"}</h2>
         <p className="es-role-match-names"><strong><PlayerLabel name={next.names[0]}/> vs <PlayerLabel name={next.names[1]}/></strong></p>
-        <p>{displayDate(next.day)} · {next.time} · {next.court} · {next.divisionName}</p>
+        <p>{displayDate(next.day)} · {next.time} · {next.court} · {next.divisionName}</p><p>Venue time · {next.timezone} · {next.matchCode}</p>
         {next.note&&<p className="es-message">From the desk · {next.note}</p>}
         <button type="button" disabled={busy} className="es-primary" onClick={()=>openFixture(next)}>{reportNext?"Report this score":"Open "+next.court+" match"}</button>
       </section>}
       {!fixtures?<p role="status">Loading your assignments…</p>:!fixtures.length?<p>No matches assigned. Give your WPU Passport ID to the tournament desk.</p>:
         <ul className="es-run-matches">{fixtures.map(m=><li key={key(m)}><div>
-          <button type="button" className="es-role-match-title" aria-label={"Manage "+m.names.join(" vs ")} disabled={busy} onClick={()=>openFixture(m)}>
+          <button type="button" className="es-role-match-title" aria-label={"Manage "+m.names.join(" vs ")+" — "+(m.status==="court-free"&&!m.rally?.held?"Report score":"Open match")} disabled={busy} onClick={()=>openFixture(m)}>
             <PlayerLabel name={m.names[0]}/> <span className="es-role-versus">vs</span> <PlayerLabel name={m.names[1]}/>
+            <span className="es-role-card-action">{m.status==="court-free"&&!m.rally?.held?"Report score":"Open match"}</span>
           </button>
-          <p>{m.title} · {m.divisionName}</p><p>{displayDate(m.day)} · {m.time} · {m.court} · {statuses[m.status]}</p></div>
-          <button type="button" className="es-secondary" disabled={busy} onClick={()=>openFixture(m)}>{m.status==="court-free"&&!m.rally?.held?"Report score":"Open match"}</button></li>)}</ul>}
+          <p>{m.title} · {m.divisionName}</p><p>{displayDate(m.day)} · {m.time} · {m.court} · {statuses[m.status]}</p><p>Venue time · {m.timezone} · {m.matchCode}</p></div></li>)}</ul>}
     </section>:<section className="es-run-card" aria-label="Assigned match">
-      <h2 className="es-role-match-names"><PlayerLabel name={match.names[0]}/> <span className="es-role-versus">vs</span> <PlayerLabel name={match.names[1]}/></h2><p>{match.title} · {match.divisionName}</p>
+      <h2 className="es-role-match-names" tabIndex={-1} ref={matchHeading}><PlayerLabel name={match.names[0]}/> <span className="es-role-versus">vs</span> <PlayerLabel name={match.names[1]}/></h2><p>{match.title} · {match.divisionName}</p>
       <p>{displayDate(match.day)} · {match.time} · {match.court} · {match.timezone}</p>
       <p>Match code · {match.matchCode}</p>
       <p><strong>{statuses[match.status]}</strong>{match.flag?" · Desk update: "+officialFlagLabel[match.flag]:null}</p>
@@ -152,4 +154,5 @@ export default function OfficialDesk({account}:{account:string}){
     </section>}
   </>;
 }
+
 

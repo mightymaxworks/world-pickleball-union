@@ -44,7 +44,7 @@ export async function verifyRallyPilot({request,event,doubles,match,officialCook
     await page.context().addCookies([{url:"https://localhost",name:officialCookie.slice(0,i),value:officialCookie.slice(i+1),secure:true,httpOnly:true}]);
     page.setDefaultTimeout(14000);
     await page.goto(base+"/event-studio/official");
-    await page.getByRole("button",{name:"Open match",exact:true}).click();
+    await page.getByRole("region",{name:"Assigned matches",exact:true}).getByRole("button",{name:/^Manage .* — (Open match|Report score)$/}).click();
     await page.getByRole("button",{name:"Use this device to score",exact:true}).click();
     await page.getByRole("button",{name:/won rally/}).first().waitFor();
     let posted=0;
@@ -58,7 +58,7 @@ export async function verifyRallyPilot({request,event,doubles,match,officialCook
     await page.getByRole("button",{name:/won rally/}).first().click();
     await page.getByText(/Not confirmed. Reconnect/).waitFor();
     await page.reload();
-    await page.getByRole("button",{name:"Open match",exact:true}).click();
+    await page.getByRole("region",{name:"Assigned matches",exact:true}).getByRole("button",{name:/^Manage .* — (Open match|Report score)$/}).click();
     await page.getByRole("button",{name:"Retry saved rally action",exact:true}).click();
     await page.getByLabel("Confirmed score",{exact:true}).getByText("1 – 0",{exact:true}).waitFor();
     const [{n}]=await query(`SELECT count(*) n FROM wpu_tournament_run_audit WHERE event_id=? AND division_id=?
