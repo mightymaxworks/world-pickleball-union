@@ -1,0 +1,89 @@
+name: WPU player appearance D1 migration
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Inspect or apply the additive player appearance table (WPU only)
+        type: choice
+        options: [inspect, apply]
+        default: inspect
+      confirmation:
+        description: For apply, enter WPU-PRODUCTION-APPEARANCE
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: wpu-production-d1
+  cancel-in-progress: false
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Verify migration and account isolation locally
+        run: |
+          echo 'cbbdea241f50753ad9da4b3f55233b7fd00b7b2adb6bd6cd7fa03c864af31808  database/wpu-player-appearance-v1.sql' | sha256sum --check
+          node --test tests/player-appearance.test.mjs tests/passport-profile.test.mjs
+      - name: Inspect or apply only the reviewed additive schema
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MODE: ${{ inputs.mode }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test "$MODE" = inspect || test "$MODE" = apply
+          if [[ "$MODE" == apply && "$CONFIRMATION" != WPU-PRODUCTION-APPEARANCE ]]; then
+            echo '::error::No migration attempted. Enter WPU-PRODUCTION-APPEARANCE to apply.'
+            exit 1
+          fi
+          db=f245a594-0932-41b9-b255-aeaa1300b639
+          # Verify the checked-in instance and binding, never accept a caller-provided target.
+          jq -e --arg db "$db" '.name=="world-pickleball-union" and ([.d1_databases[] | select(.binding=="WPU_DB" and .database_name=="wpu-supporters" and .database_id==$db)] | length)==1' wrangler.jsonc >/dev/null
+          query() {
+            local output
+            output=$(npx --no-install wrangler d1 execute "$db" --remote --json --command "$1") || return 1
+            jq -e 'length==1 and .[0].success==true' <<<"$output" >/dev/null || return 1
+            jq '.[0].results' <<<"$output"
+          }
+          parent=$(query "PRAGMA table_info(wpu_player_profiles)")
+          jq -e 'any(.[]; .name=="person_id" and .pk==1 and .type=="TEXT")' <<<"$parent" >/dev/null
+          count=$(query "SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='wpu_player_appearance'" | jq -er '.[0].n')
+          echo "Existing appearance table count: $count"
+          # Time Travel recovery point must be available before any change. Never restore automatically.
+          npx --no-install wrangler d1 time-travel info "$db" --json
+          verify_schema() {
+            local actual expected
+            actual=$(query "SELECT sql FROM sqlite_master WHERE type='table' AND name='wpu_player_appearance'" | jq -er '.[0].sql')
+            expected=$(sed -n '/^CREATE TABLE/,$p' database/wpu-player-appearance-v1.sql)
+            # SQLite may omit IF NOT EXISTS and the terminal semicolon when recording DDL.
+            normalize() { tr -d '[:space:];' | sed 's/IFNOTEXISTS//g'; }
+            test "$(printf '%s' "$actual" | normalize)" = "$(printf '%s' "$expected" | normalize)"
+            query "PRAGMA foreign_key_list(wpu_player_appearance)"
+            query "PRAGMA foreign_key_check(wpu_player_appearance)" | jq -e 'length==0'
+          }
+          if [[ "$count" == 1 ]]; then
+            verify_schema
+            echo 'Existing appearance schema verified. No write required.'
+            exit 0
+          fi
+          test "$count" = 0
+          if [[ "$MODE" == inspect ]]; then
+            echo 'Inspection complete. No migration attempted.'
+            exit 0
+          fi
+          # The checked-in file is hash-pinned, CREATE TABLE only, no existing-row writes.
+          npx --no-install wrangler d1 execute "$db" --remote --file database/wpu-player-appearance-v1.sql
+          verify_schema
+          echo 'Appearance table created and checked. No existing sporting or identity records updated.'

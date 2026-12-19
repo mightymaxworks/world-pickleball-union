@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Passport, PassportProfile } from "@/lib/passport/profile";
+import {avatarChoicePath,type AvatarChoice,type PlayerAppearance} from "@/lib/passport/appearance-choice";
+import PlayerAppearancePicker from "./player-appearance";
 import { regionLabel, residenceCountries } from "@/lib/passport/regions";
 
 import { federationDirectory } from "@/lib/public-paths";
@@ -71,8 +73,11 @@ function Credential({ passport, titleId }: { passport: Passport; titleId: string
         </span>
       </div>
       <div className="pp-credential-person">
-        <p className="pp-eyebrow">Global player passport</p>
-        <h2 id={titleId}>{passport.name}</h2>
+        <div className="pp-credential-identity">
+          <Image className="pp-credential-avatar" src={avatarChoicePath(passport.appearance?.avatarChoice??null,passport.playerCode)} width={128} height={128} alt="" unoptimized/>
+          <div><p className="pp-eyebrow">Global player passport</p>
+          <h2 id={titleId}>{passport.name}</h2></div>
+        </div>
       </div>
       <dl className="pp-credential-details">
         <div><dt>Permanent Player ID</dt><dd className="pp-player-code">{passport.playerCode}</dd></div>
@@ -86,8 +91,8 @@ export default function PassportDashboard() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [retry, setRetry] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState<"profile" | "privacy" | "logout" | null>(null);
-  const [notice, setNotice] = useState<{ area: "profile" | "privacy" | "logout"; text: string; error?: boolean } | null>(null);
+  const [busy, setBusy] = useState<"profile" | "privacy" | "appearance" | "logout" | null>(null);
+  const [notice, setNotice] = useState<{ area: "profile" | "privacy" | "appearance" | "logout"; text: string; error?: boolean } | null>(null);
   const [copyMessage, setCopyMessage] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -128,7 +133,7 @@ export default function PassportDashboard() {
     setState({ kind: "signed-out" });
   }
 
-  async function update(area: "profile" | "privacy", changes: Partial<Draft> | { organiserDiscovery: boolean }) {
+  async function update(area: "profile" | "privacy" | "appearance", changes: Partial<Draft> | { organiserDiscovery: boolean } | {avatarChoice:AvatarChoice}) {
     setBusy(area);
     setNotice(null);
     try {
@@ -142,13 +147,13 @@ export default function PassportDashboard() {
         const message = response.status === 400 ? (await response.json()).error : null;
         throw new Error(message || "Your changes could not be saved. Please try again.");
       }
-      const result = await response.json() as { profile?: PassportProfile; visibility?: Passport["visibility"] };
+      const result = await response.json() as { profile?: PassportProfile; visibility?: Passport["visibility"];appearance?:PlayerAppearance };
       setState(current => current.kind === "ready" ? {
         kind: "ready",
-        passport: area === "privacy" ? { ...current.passport, visibility: result.visibility??current.passport.visibility } : { ...current.passport, ...result.profile },
+        passport: area === "privacy" ? { ...current.passport, visibility: result.visibility??current.passport.visibility } : area==="appearance" ? {...current.passport,appearance:result.appearance??current.passport.appearance} : { ...current.passport, ...result.profile },
       } : current);
       if (area === "profile") setDraft(null);
-      setNotice({ area, text: area === "privacy" ? "Your organiser search preference has been saved." : "Your profile has been saved." });
+      setNotice({ area, text: area === "privacy" ? "Your organiser search preference has been saved." : area==="appearance"?"Your player image has been saved.":"Your profile has been saved." });
     } catch (error) {
       setNotice({ area, text: error instanceof Error ? error.message : "Please try again.", error: true });
     } finally {
@@ -190,7 +195,7 @@ export default function PassportDashboard() {
     event.preventDefault();
     if (Object.keys(editChanges).length && !busy) void update("profile", editChanges);
   }
-  const fieldNotice = (area: "profile" | "privacy" | "logout") =>
+  const fieldNotice = (area: "profile" | "privacy" | "appearance" | "logout") =>
     notice?.area === area ? <p className={notice.error ? "pp-feedback pp-feedback-error" : "pp-feedback"} role={notice.error ? "alert" : "status"}>{notice.text}</p> : null;
 
   return (
@@ -229,6 +234,9 @@ export default function PassportDashboard() {
                   <p className="pp-copy pp-feedback" role="status">{copyMessage}</p>
                 </div>
               </section>
+
+              {passport.appearance&&<><PlayerAppearancePicker appearance={passport.appearance} playerCode={passport.playerCode} busy={busy!==null} saving={busy==="appearance"} onSave={avatarChoice=>void update("appearance",{avatarChoice})}/>
+                {fieldNotice("appearance")}</>}
 
               <section className="pp-panel" id="profile" aria-labelledby="pp-profile-title">
                 <div className="pp-section-title">
@@ -330,3 +338,4 @@ export default function PassportDashboard() {
     </div>
   );
 }
+

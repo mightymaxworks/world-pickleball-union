@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { accountForSession, SESSION_COOKIE } from "@/lib/auth/session";
 import { parsePassportPatch, type PassportProfile, type ProfileChanges } from "@/lib/passport/profile";
+import { readPlayerAppearance,savePlayerAppearance } from "@/lib/passport/appearance-service";
 import { isResidenceCountry } from "@/lib/passport/regions";
 import { controlConfig } from "@/lib/control/access";
 import { passportSportingRecord } from "@/lib/tournaments/service";
@@ -54,17 +55,19 @@ export async function GET() {
        ORDER BY m.valid_from IS NULL, m.valid_from, m.id LIMIT 1`, [accountId]);
     if (!rows.length) return failure("Passport unavailable", 404);
     const row = rows[0];
-    const [affiliations,sportingRecord,[officiating]] = await Promise.all([queryD1(
+    const [affiliations,sportingRecord,[officiating],appearance] = await Promise.all([queryD1(
       `SELECT o.id,o.name,o.organisation_type,m.status,m.valid_from,m.valid_until
        FROM wpu_accounts a JOIN wpu_memberships m ON m.person_id=a.person_id
        JOIN wpu_organisations o ON o.id=m.organisation_id
        WHERE a.id=? AND a.status='active' AND m.membership_type='organisation'
        ORDER BY o.name,m.created_at DESC,m.id`, [accountId]),passportSportingRecord(accountId).catch(()=>null),
-      queryD1("SELECT state,credential FROM wpu_official_applications WHERE account_id=?",[accountId]).catch(()=>[])]);
+      queryD1("SELECT state,credential FROM wpu_official_applications WHERE account_id=?",[accountId]).catch(()=>[]),
+      readPlayerAppearance(accountId).catch(()=>undefined)]);
     return NextResponse.json({
       passport: {
         ...profileFromRow(row),
         playerCode: row.public_player_code,
+        ...(appearance?{appearance}:{}),
         visibility: row.visibility,
         membershipStatus: row.membership_status || "inactive",
         memberSince: optionalText(row.member_since),
@@ -114,6 +117,10 @@ export async function PATCH(request: Request) {
     }
     const patch = parsePassportPatch(body, isResidenceCountry);
     if (patch.kind === "invalid") return failure(patch.error, 400);
+    if(patch.kind==="appearance"){
+      const appearance=await savePlayerAppearance(accountId,patch.avatarChoice);
+      return appearance?NextResponse.json({ok:true,appearance},{headers}):failure("Verified Passport required",404);
+    }
     if (patch.kind === "privacy") {
       const [profile]=await queryD1(`SELECT p.person_id FROM wpu_player_profiles p JOIN wpu_accounts a ON a.person_id=p.person_id
         WHERE a.id=? AND a.status='active' AND (?=0 OR EXISTS(
@@ -144,3 +151,4 @@ export async function PATCH(request: Request) {
     return failure("Service temporarily unavailable", 503);
   }
 }
+

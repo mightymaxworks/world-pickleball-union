@@ -1,3 +1,4 @@
+import { isAvatarChoice,type AvatarChoice,type PlayerAppearance } from "./appearance-choice.ts";
 import type { SportingRecord } from "../tournaments/sporting-record.ts";
 
 export type PassportProfile = {
@@ -11,6 +12,7 @@ export type PassportProfile = {
 
 export type Passport = PassportProfile & {
   playerCode: string;
+  appearance?: PlayerAppearance;
   visibility: "private" | "public";
   membershipStatus: "active" | "inactive";
   memberSince: string | null;
@@ -36,7 +38,7 @@ export type ProfileChanges = Partial<{
   locality: string;
   gender: NonNullable<PassportProfile["gender"]>;
 }>;
-type Patch = { kind: "privacy"; discoverable: boolean } | { kind: "profile"; fields: ProfileChanges } | { kind: "invalid"; error: string };
+type Patch = { kind:"appearance"; avatarChoice:AvatarChoice } | { kind: "privacy"; discoverable: boolean } | { kind: "profile"; fields: ProfileChanges } | { kind: "invalid"; error: string };
 const limits = {
   name: [160, "Enter a display name of up to 160 characters."],
   givenName: [80, "Enter a given name of up to 80 characters."],
@@ -49,6 +51,10 @@ export function parsePassportPatch(body: unknown, isCountry: (code: string) => b
   if (!body || typeof body !== "object" || Array.isArray(body)) return invalid("Invalid profile update.");
   const input = body as Record<string, unknown>;
   const keys = Object.keys(input);
+  if (keys.includes("avatarChoice"))
+    return keys.length===1&&isAvatarChoice(input.avatarChoice)
+      ? {kind:"appearance",avatarChoice:input.avatarChoice}
+      : invalid("Choose one of the four sporting avatars or Automatic.");
   if (keys.includes("organiserDiscovery"))
     return keys.length === 1 && typeof input.organiserDiscovery === "boolean"
       ? { kind: "privacy", discoverable: input.organiserDiscovery }
@@ -85,3 +91,4 @@ export function parsePassportPatch(body: unknown, isCountry: (code: string) => b
     return invalid("Enter your locality when changing country of residence.");
   return { kind: "profile", fields };
 }
+
