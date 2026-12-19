@@ -23,7 +23,7 @@ function MatchLine({item,next=false,guided=false,drag=false}:{item:TimelineItem;
       <span className="wp-court-booking-meta">{next&&<span className="wp-court-next">Up next</span>}<span className="es-court-fixture-state wp-court-status" data-court-status={status}>{guided&&item.state==="In play"?"In play · locked":status}</span></span>
     </div>
     {item.matchCode&&<span className="wp-court-code">{item.matchCode}</span>}
-    {item.division&&<small>{item.division}</small>}{item.note&&<small className="wp-court-note">{item.note}</small>}
+    {(item.division||item.note)&&<small className={item.note?"wp-court-note":undefined}>{[item.division,item.note].filter(Boolean).join(" · ")}</small>}
     {item.open?<button type="button" className="es-match-title" aria-label={"Manage "+item.title} onClick={item.open} {...dragProps}>{title}</button>:<strong {...dragProps}>{title}</strong>}
     {item.action&&<div className="es-court-match-tools">{item.action}</div>}
   </li>;
