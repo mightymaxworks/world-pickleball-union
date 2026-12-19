@@ -367,6 +367,10 @@
   background:var(--wp-canvas); color:var(--wp-ink); border-color:var(--wp-line);
   font-size:1rem; line-height:1.5;
 }
+/* Keep a scoring desk inside its viewport throughout opening and resize.
+ * The generic drawer slide changes axis at phone width and can move the
+ * match desk outside the viewport while resizing; score entry needs no motion. */
+[data-waypoint-experience="2.1"] .es-work-panel.es-match-desk[open] { animation:none; }
 [data-waypoint-experience="2.1"] .es-match-desk>header {
   position:sticky; top:0; z-index:2; background:var(--wp-canvas);
   padding-block:.25rem .65rem; border-bottom:1px solid var(--wp-line);

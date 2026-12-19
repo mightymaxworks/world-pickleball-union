@@ -13,6 +13,8 @@ Reference: approved Waypoint-Experience-2.1-WPU-Visual-Blueprint.pdf, especially
 - Score/fixture cards give player labels full width first, with 48px direct action targets and readable metadata. Knockout scores have separate tabular score chips, names wrap, and feeder/next links retain their targets. No change to draw or score commands.
 - Evidence: four viewport sizes in existing synthetic Solo journey; compact standings use key columns and expose complete details without a POST; long CJK/pinyin labels, fixture geometry, bracket scores/identity separation and no page overflow. A visible instruction before each table explains the entry action. The public rollout's guided flexible-scoring browser test must verify the exact winning entry totals (54–38 for the three-game mobile result and 21–5 for the desktop scoring exception), expand and verify for/against/difference, close the row, and assert no sporting POST. Desktop retains its visible aggregate column. Local structural checks precede CI. Human review and deployed revision are separate gates.
 
+V2 release hardening: the scoring desk opens without translation animation, keeping the panel within the viewport during immediate viewport changes (the exact 768px CI geometry gate observed a 3.28px transient overrun). Retain strict geometry and 48px controls in browser acceptance.
+
 ## Following visual passes and release checks
 | Pass | Scope | Acceptance evidence |
 |---|---|---|
