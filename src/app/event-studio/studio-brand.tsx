@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
-function instanceName() {
+export function instanceName() {
   const runtime = globalThis as unknown as Record<symbol, {env?: {WAYPOINT_INSTANCE_NAME?: string}} | undefined>;
   return (runtime[Symbol.for("__cloudflare-context__")]?.env?.WAYPOINT_INSTANCE_NAME ?? process.env.WAYPOINT_INSTANCE_NAME)?.trim();
 }

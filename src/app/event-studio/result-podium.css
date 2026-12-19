@@ -1,4 +1,4 @@
-.wp-results-podium{background:#11294c;color:#fff;border-radius:1rem;padding:clamp(.9rem,3vw,1.6rem);margin:1rem 0;min-width:0;overflow-wrap:anywhere}
+.wp-results-podium{container-type:inline-size;container-name:wp-podium;background:#11294c;color:#fff;border-radius:1rem;padding:clamp(.9rem,3vw,1.6rem);margin:1rem 0;min-width:0;overflow-wrap:anywhere}
 .wp-results-podium>header{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;margin-bottom:1rem}
 .wp-results-podium>header p{color:#d2ef80;font-size:.9rem;font-weight:650;margin:0 0 .35rem}
 .wp-results-podium>header h2{font-size:clamp(1.5rem,3vw,2rem);color:#fff;line-height:1.15;margin:0 0 .25rem}
@@ -17,8 +17,8 @@
 .wp-podium-position[data-place="1"] .wp-podium-plinth{background:#f4ce66;min-height:6rem}
 .wp-podium-position[data-place="3"] .wp-podium-plinth{background:#dda875;min-height:3rem}
 .wp-podium-fourth{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem .75rem;border-top:1px solid #6d819a;padding:.75rem .25rem 0;margin-top:1rem}
-@media(min-width:690px){.wp-podium-steps[data-full="true"]{grid-template-columns:repeat(3,minmax(0,1fr))}.wp-podium-steps[data-full="true"] [data-place="2"]{order:-1}}
-@media(max-width:689px){.wp-podium-steps{grid-template-columns:1fr}.wp-podium-position{display:grid;text-align:left;grid-template-columns:3rem minmax(0,1fr);padding:.75rem;align-items:center}.wp-podium-position h3{grid-column:2}.wp-podium-medal{grid-row:1/3}.wp-podium-position ul{grid-column:2}.wp-podium-position .es-player-label{justify-content:flex-start}.wp-podium-plinth{display:none}}
+@container wp-podium (min-width:690px){.wp-podium-steps[data-full="true"]{grid-template-columns:repeat(3,minmax(0,1fr))}.wp-podium-steps[data-full="true"] [data-place="2"]{order:-1}}
+@container wp-podium (max-width:689px){.wp-podium-steps{grid-template-columns:1fr}.wp-podium-position{display:grid;text-align:left;grid-template-columns:3rem minmax(0,1fr);padding:.75rem;align-items:center}.wp-podium-position h3{grid-column:2}.wp-podium-medal{grid-row:1/3}.wp-podium-position ul{grid-column:2}.wp-podium-position .es-player-label{justify-content:flex-start}.wp-podium-plinth{display:none}}
 
 
 /* Portrait-led athlete celebration, shared by private and verified public editions. */
@@ -37,9 +37,21 @@
 .wp-podium-fourth .wp-podium-player-label .es-player-avatar{width:2.5rem;height:2.5rem}
 .wp-podium-fourth .wp-podium-player-label .es-player-label-part{flex-direction:row;max-width:none;text-align:left}
 .wp-podium-fourth .wp-podium-team-mark{width:2rem;height:2rem;font-size:1rem}
-@media(max-width:689px){
+@container wp-podium (max-width:689px){
   .wp-podium-position{display:flex;align-items:center;text-align:center;padding:.9rem .55rem;gap:.4rem}
   .wp-podium-position .wp-podium-player-label{justify-content:center}
   .wp-podium-position .wp-podium-player-label .es-player-label-part{min-width:0}
   .wp-podium-position ul{margin:.2rem 0}
 }
+
+/* Public-only sharing controls fit the content column, including narrow tablets. */
+.wp-result-share{background:#f4f7f3;border:1px solid #d5e0d7;border-radius:.85rem;padding:clamp(.8rem,3vw,1.15rem);margin:0 0 1rem;color:#11294c;min-width:0;overflow-wrap:anywhere}
+.wp-result-share h2{font-size:1.15rem;margin:0 0 .65rem;color:inherit}
+.wp-result-share-actions{display:flex;flex-wrap:wrap;gap:.55rem}
+.es .wp-result-share :is(.es-primary,.es-secondary){box-sizing:border-box;min-height:48px;min-block-size:48px;min-width:48px;display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:normal}
+.wp-result-share label{display:grid;gap:.35rem;margin-top:.65rem;min-width:0}
+.wp-result-share input{max-width:100%;min-width:0;min-height:48px;font-size:1rem;padding:.5rem;border:1px solid #8498a5;border-radius:.45rem}
+.wp-result-share-preview{display:grid;justify-items:start;gap:.5rem;margin-top:.8rem}
+.wp-result-share-preview img{height:auto;width:min(100%,25rem);border-radius:.45rem}
+.wp-result-share-preview p{margin:0;font-size:.95rem}
+@media(max-width:440px){.wp-result-share-actions{display:grid;grid-template-columns:minmax(0,1fr)}.wp-result-share-actions button{width:100%}}

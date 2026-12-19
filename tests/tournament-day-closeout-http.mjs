@@ -73,6 +73,8 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
   };
   const teamPublic=await request(results(teamDivision));
   verifyChampion(teamPublic.data,publishedChampion);
+  assert.match(teamPublic.data,/aria-label="Share verified results"/);
+  assert.match(teamPublic.data,/Create podium image/);
   assert.ok((await request("/events/"+event.slug)).data.includes(results(teamDivision)));
   assert.ok(!teamPublic.data.includes("Taylor Testreserve"));
   const firstTeam=(await teamExport("json")).data;

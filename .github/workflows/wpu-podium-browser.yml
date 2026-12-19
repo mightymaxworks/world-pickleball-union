@@ -29,6 +29,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: node --test tests/result-share-layout.test.mjs
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Complete isolated role and podium journey

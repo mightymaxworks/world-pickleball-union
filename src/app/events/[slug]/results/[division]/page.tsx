@@ -9,6 +9,8 @@ import DrawLadder from "../../../../event-studio/draw-ladder";
 import { buildMatchLadder } from "../../../../event-studio/match-ladder";
 import MatchWinner from "../../../../event-studio/match-winner";
 import ResultPodium from "../../../../event-studio/result-podium";
+import VerifiedResultShare from "../../../../event-studio/verified-result-share";
+import {instanceName} from "../../../../event-studio/studio-brand";
 import {individualPodium,teamPodium} from "@/lib/tournaments/result-podium";
 import PlayerLabel from "../../../../event-studio/player-label";
 import "../../../../event-studio/connected.css";
@@ -31,12 +33,15 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
   const {slug,division}=await params;
   if(!isEventSlug(slug)||!isEventId(division))notFound();
   const team=await publicTeamResult(slug,division);
+  const sharePath="/events/"+slug+"/results/"+division;
+  const brand=instanceName()||"World Pickleball Union";
   if(team)return <main className="es">
     <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link></header>
     <div className="es-shell es-run-results">
       <header className="es-reg-head"><p className="es-kicker">Organiser-verified test results</p><h1>{team.result.name}</h1>
         <p>{team.title} · {displayDate(team.result.eventDate)} · {teamFormats[team.result.format]}</p></header>
       <ResultPodium team entries={teamPodium(team.result)} division={team.result.name}/>
+      <VerifiedResultShare path={sharePath} facts={{brand,event:team.title,division:team.result.name,date:displayDate(team.result.eventDate),team:true,entries:teamPodium(team.result).map(({place,name})=>({place,name}))}}/>
       {team.result.standings.length>0&&<details className="es-run-card"><summary>View standings</summary>
         {team.result.scoring&&<><p>{poolPointsRule(team.result.scoring)}.</p><CountbackSummary scoring={team.result.scoring} team/></>}
         {team.result.standings.map(pool=><div key={pool.pool}><h3>{team.result.format==="round-robin"&&team.result.standings.length===1?"Round robin":"Pool "+pool.pool}</h3>
@@ -63,6 +68,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
       <header className="es-reg-head"><p className="es-kicker">Organiser-verified results</p><h1>{published.name}</h1>
         <p>{published.title} · {displayDate(published.eventDate)} · {pools?(pools.some(pool=>pool.advances>0)?"Pools, then knockout":"Pool standings"):format==="double-elimination"?"Double elimination":bracket?"Single elimination":"Round robin"}</p></header>
       <ResultPodium entries={individualPodium(published.result)} division={published.name}/>
+      <VerifiedResultShare path={sharePath} facts={{brand,event:published.title,division:published.name,date:displayDate(published.eventDate),team:false,entries:individualPodium(published.result).map(({place,name})=>({place,name}))}}/>
       {bracket&&format!=="double-elimination"&&<DrawLadder slots={bracket.seats.length} matches={buildMatchLadder(pairs,bracket,matches.filter(m=>m.stage==="knockout"),true)}/>}
       {pools?<details className="es-run-card"><summary>View pool standings</summary>
         {pools.map(p=><RunStandings key={p.name} title={p.name} rows={p.rows} pairs={pairs} scoring={scoring} advances={p.advances} totalPointTieBreak={totalPointTieBreak}/>)}

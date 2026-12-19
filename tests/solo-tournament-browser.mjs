@@ -548,6 +548,7 @@ try{
  assert.ok(provisionalChampion.length===2,"The doubles podium names both winners");
  await checkReadableData(privatePodium,".wp-results-podium");
  await capture(privatePodium,"organiser-provisional");
+ assert.equal(await page.getByRole("region",{name:"Share verified results",exact:true}).count(),0,"Private provisional results cannot create share images.");
  const publish=button("Publish verified results");
  assert.equal(await publish.isEnabled(),false,"Publication needs explicit verification");
  await page.getByRole("checkbox",{name:/checked the match outcomes/}).check();
@@ -565,6 +566,28 @@ try{
  assert.ok(await publicPodium.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
  assert.equal(await publicPage.getByRole("region",{name:"Provisional podium",exact:true}).count(),0);
  await capture(publicPodium,"public-verified");
+ const publicShare=publicPage.getByRole("region",{name:"Share verified results",exact:true});
+ const shareWrites=[];publicPage.on("request",req=>{if(req.method()!=="GET"&&req.url().includes("/api/"))shareWrites.push(req.url());});
+ await publicPage.context().grantPermissions(["clipboard-read","clipboard-write"]);
+ await publicShare.getByRole("button",{name:"Copy results link"}).click();
+ await publicShare.getByText("Results link copied.",{exact:true}).waitFor();
+ assert.equal(await publicPage.evaluate(()=>navigator.clipboard.readText()),new URL(result,base).href);
+ await publicShare.getByRole("button",{name:"Create podium image"}).click();
+ const download=publicShare.getByRole("link",{name:"Download image",exact:true});await download.waitFor();
+ assert.ok((await download.getAttribute("href")).startsWith("data:image/png;base64,"));
+ const poster=publicShare.getByRole("img",{name:/Verified podium image/});
+ await poster.waitFor();
+ await poster.evaluate(el=>el.decode());
+ assert.ok(await poster.evaluate(el=>el.naturalWidth===1080&&el.naturalHeight>=900&&el.getBoundingClientRect().right<=innerWidth+1));
+ for(const target of [...await publicShare.getByRole("button").all(),download]){
+  const box=await target.boundingBox();
+  assert.ok(box&&box.height>=48&&box.width>=48,"48px public share action: "+await target.innerText()+" "+JSON.stringify(box));
+ }
+ const downloadedImage=publicPage.waitForEvent("download");await download.click();
+ const savedImage=await downloadedImage;assert.equal(savedImage.suggestedFilename(),"verified-podium.png");
+ const png=await readFile(await savedImage.path());assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+ assert.deepEqual(shareWrites,[],"Share actions are local; no sporting writes.");
+ await capture(publicShare,"public-share-image");
  assert.equal(await finishView(),beforeFinishView,"No trip to Results is required");
  await view("Draw","draw");
  const ladder=page.getByRole("region",{name:"Knockout ladder"});
