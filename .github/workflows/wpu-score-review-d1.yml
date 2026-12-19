@@ -1,0 +1,93 @@
+name: WPU score review intake D1 migration
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Inspect or apply the additive score review intake ledger (WPU only)
+        type: choice
+        options: [inspect, apply]
+        default: inspect
+      confirmation:
+        description: For apply, enter WPU-PRODUCTION-SCORE-REVIEW
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: wpu-production-d1
+  cancel-in-progress: false
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Verify migration and protected sporting records locally
+        run: |
+          echo 'd3a56d2fb6f7257b3409632ecba6a60b7043319b4cf90f9b8e472d8a9fd409cd  database/wpu-score-review-requests-v1.sql' | sha256sum --check
+          node --test tests/score-review-requests.test.mjs tests/score-correction.test.mjs
+      - name: Inspect or apply only the reviewed additive ledger
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MODE: ${{ inputs.mode }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test "$MODE" = inspect || test "$MODE" = apply
+          if [[ "$MODE" == apply && "$CONFIRMATION" != WPU-PRODUCTION-SCORE-REVIEW ]]; then
+            echo '::error::No migration attempted. Enter WPU-PRODUCTION-SCORE-REVIEW to apply.'
+            exit 1
+          fi
+          db=f245a594-0932-41b9-b255-aeaa1300b639
+          jq -e --arg db "$db" '.name=="world-pickleball-union" and ([.d1_databases[] | select(.binding=="WPU_DB" and .database_name=="wpu-supporters" and .database_id==$db)] | length)==1' wrangler.jsonc >/dev/null
+          query() {
+            local output
+            output=$(npx --no-install wrangler d1 execute "$db" --remote --json --command "$1") || return 1
+            jq -e 'length==1 and .[0].success==true' <<<"$output" >/dev/null || return 1
+            jq '.[0].results' <<<"$output"
+          }
+          accounts=$(query "PRAGMA table_info(wpu_accounts)")
+          jq -e 'any(.[]; .name=="id" and .pk==1 and .type=="TEXT")' <<<"$accounts" >/dev/null
+          runs=$(query "PRAGMA table_info(wpu_tournament_runs)")
+          jq -e 'any(.[]; .name=="event_id" and .pk==1 and .type=="TEXT") and any(.[]; .name=="division_id" and .pk==2 and .type=="TEXT") and any(.[]; .name=="revision" and .type=="INTEGER") and any(.[]; .name=="public_revision" and .type=="INTEGER")' <<<"$runs" >/dev/null
+          table_count=$(query "SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='wpu_score_review_requests'" | jq -er '.[0].n')
+          index_count=$(query "SELECT count(*) AS n FROM sqlite_master WHERE type='index' AND name='wpu_score_review_division'" | jq -er '.[0].n')
+          echo "Existing ledger table: $table_count; index: $index_count"
+          npx --no-install wrangler d1 time-travel info "$db" --json
+          verify_schema() {
+            local table_actual table_expected index_actual index_expected
+            table_actual=$(query "SELECT sql FROM sqlite_master WHERE type='table' AND name='wpu_score_review_requests'" | jq -er '.[0].sql')
+            table_expected=$(sed -n '/^CREATE TABLE/,/^);$/p' database/wpu-score-review-requests-v1.sql)
+            index_actual=$(query "SELECT sql FROM sqlite_master WHERE type='index' AND name='wpu_score_review_division'" | jq -er '.[0].sql')
+            index_expected=$(sed -n '/^CREATE INDEX/p' database/wpu-score-review-requests-v1.sql)
+            normalize() { tr -d '[:space:];' | sed 's/IFNOTEXISTS//g'; }
+            test "$(printf '%s' "$table_actual" | normalize)" = "$(printf '%s' "$table_expected" | normalize)"
+            test "$(printf '%s' "$index_actual" | normalize)" = "$(printf '%s' "$index_expected" | normalize)"
+            query "PRAGMA foreign_key_list(wpu_score_review_requests)"
+            query "PRAGMA foreign_key_check(wpu_score_review_requests)" | jq -e 'length==0'
+          }
+          if [[ "$table_count" == 1 && "$index_count" == 1 ]]; then
+            verify_schema
+            echo 'Existing review intake schema verified. No write required.'
+            exit 0
+          fi
+          # A partially installed ledger is deliberately a hard stop for inspection.
+          test "$table_count" = 0
+          test "$index_count" = 0
+          if [[ "$MODE" == inspect ]]; then
+            echo 'Inspection complete. No migration attempted.'
+            exit 0
+          fi
+          npx --no-install wrangler d1 execute "$db" --remote --file database/wpu-score-review-requests-v1.sql
+          verify_schema
+          echo 'Review intake ledger created and verified. No existing records or publication edited.'

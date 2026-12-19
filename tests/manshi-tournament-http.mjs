@@ -526,6 +526,24 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
       const before=structuredClone(state(d));
       await act(d,"score",{match:pool.id,outcome:outcome(pool,lockedPoolCheck.runnerUp),reason:"Would change played knockout qualification"},409);
       assert.deepEqual(state(d),before);
+      const reviewRevision=runs.get(d.id).revision, reviewedPublic=runs.get(d.id).publishedRevision;
+      const reviewProposal={match:pool.id,outcome:outcome(pool,lockedPoolCheck.runnerUp),reason:"Original scorecard needs official review"};
+      await request(runApi,{cookie:captains[0].cookie,body:{...reviewProposal,action:"request-score-review",event:event.id,division:d.id,entrantKind:"singles",revision:reviewRevision},status:404});
+      await act(d,"request-score-review",{...reviewProposal,reason:""},422);
+      await act(d,"request-score-review",reviewProposal);
+      assert.equal(runs.get(d.id).revision,reviewRevision);
+      assert.equal(runs.get(d.id).publishedRevision,reviewedPublic);
+      assert.deepEqual(state(d),before);
+      const [receipt]=runs.get(d.id).scoreReviewRequests;
+      assert.equal(receipt.match,pool.id);
+      assert.equal(receipt.reason,reviewProposal.reason);
+      assert.deepEqual(receipt.previous,pool.outcome);
+      assert.deepEqual(receipt.proposed,reviewProposal.outcome);
+      await act(d,"request-score-review",reviewProposal);
+      await load(d);
+      assert.equal(runs.get(d.id).scoreReviewRequests.length,1,"Identical retries retain the same request.");
+      assert.equal(runs.get(d.id).scoreReviewRequests[0].id,receipt.id);
+      assert.equal(runs.get(d.id).revision,reviewRevision);
       const fixed=pool.a===lockedPoolCheck.third?{kind:"score",a:11,b:6}:{kind:"score",a:6,b:11};
       await act(d,"score",{match:pool.id,outcome:fixed,reason:"Same qualifier scorecard correction"});
       assert.deepEqual(state(d).matches.filter(m=>m.stage==="knockout"),before.matches.filter(m=>m.stage==="knockout"));
@@ -615,7 +633,12 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   assert.doesNotMatch((await request(exportPath(singles,"csv"),{cookie:organiser})).data,/score slip/);
   if(process.env.WPU_QA_MANSHI_BROWSER==="1"){
     const {verifyManshiCloseout}=await import("./manshi-tournament-browser.mjs");
-    await verifyManshiCloseout({base,organiser,title:draft.title,slug:event.slug,division:singles.id});
+    const stateBeforeBrowser=structuredClone(state(singles)),revisionBeforeBrowser=runs.get(singles.id).revision;
+    await verifyManshiCloseout({base,organiser,title:draft.title,slug:event.slug,division:singles.id,scoreReview:runs.get(singles.id).scoreReviewRequests[0]});
+    await load(singles);
+    assert.deepEqual(state(singles),stateBeforeBrowser,"Browser review intake does not alter the sporting state.");
+    assert.equal(runs.get(singles.id).revision,revisionBeforeBrowser);
+    assert.ok(runs.get(singles.id).scoreReviewRequests.some(item=>item.reason==="Phone QA review request"));
   }else await post(runApi,confirmCloseout(republished.basis));
   const second=await closeout();
   assert.equal(second.status,"closed");
