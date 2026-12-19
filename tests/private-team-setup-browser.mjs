@@ -114,7 +114,16 @@ export async function verifyCaptainBrowser(base,event,auth,invite,fixture,lineup
       assert.equal(await target.getAttribute("data-lineup-task"),"true");
       const action=target.getByRole("button",{name:"Choose lineup"});
       assert.ok((await action.boundingBox()).height>=44);
-      await action.click();
+      const tie=target.getByRole("button",{name:"vs "+fixture.teams[1],exact:true});
+      await tie.waitFor();
+      assert.ok((await tie.boundingBox()).height>=44);
+      await page.setViewportSize({width:320,height:780});
+      await page.evaluate(()=>document.documentElement.style.fontSize="200%");
+      assert.ok(await tie.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+      await page.evaluate(()=>document.documentElement.style.fontSize="");
+      await page.setViewportSize({width,height:850});
+      await tie.focus();await page.keyboard.press("Enter");
       const progress=page.getByRole("progressbar",{name:"Lineup positions selected",exact:true});
       await progress.waitFor();
       assert.equal(await progress.evaluate(el=>el.value),0);
