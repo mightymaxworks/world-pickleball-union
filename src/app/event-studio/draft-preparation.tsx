@@ -38,7 +38,7 @@ export default function DraftPreparation({event,workspace,dirty,issues,refresh,b
     {id:"rehearse",label:"Open Rehearse",detail:"Practise without changing real scores",action:navigation.onRehearse},
   ];
   const recommended=steps.find(s=>s.id===next)!;
-  return <section className="es-pilot-guide es-draft-preparation" aria-label={guide?"Tournament guide":"Private preparation"}>
+  return <section className="es-pilot-guide es-draft-preparation" aria-label={guide?"Tournament guide":"Event readiness"}>
     <h2>Prepare your event privately</h2>
     <p>Work through these steps in any order. Nothing here publishes your event or opens registration.</p>
     <div className="es-draft-next" aria-live="polite">
