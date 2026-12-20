@@ -20,7 +20,7 @@ type DivisionSignal = {
 };
 export type AttentionItem={
   id:string;divisionId:string;divisionName:string;matchId?:string;matchCode?:string;
-  team?:{fixture:string;line:string};
+  team?:{fixture:string;line:string;proposal?:{revision:number;title:string}};
   recommendation?:{id:string;day:string;title:string;time:string};
   reason:AttentionReason;lane:"action"|"planning";priority:number;
 };

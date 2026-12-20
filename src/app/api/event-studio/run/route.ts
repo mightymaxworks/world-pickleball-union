@@ -124,7 +124,7 @@ export async function GET(request:Request) {
         const reason=risks?.found.get(attentionBookingKey("teams",row.team.fixture+"/"+row.team.match));
         if(reason)items.push({id:JSON.stringify([row.division,row.team.fixture,row.team.match,reason]),
           divisionId:row.division,divisionName:row.divisionName,matchCode:row.matchCode,reason,lane:"action",priority:25,
-          team:{fixture:row.team.fixture,line:row.team.match}});
+          team:{fixture:row.team.fixture,line:row.team.match,...(row.team.canDelay?{proposal:{revision:row.revision,title:row.title}}:{})}});
       }
       items.sort((a,b)=>a.priority-b.priority||a.divisionId.localeCompare(b.divisionId)||a.id.localeCompare(b.id));
       return controlJson({attention:{...attention,items,status:items.some(item=>item.lane==="action")?"action-needed":attention.status,

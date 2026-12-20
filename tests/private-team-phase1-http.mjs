@@ -103,6 +103,48 @@ export async function verifyTeamPhase1(sandbox,id){
     assert.ok(board.publicationBasis);
     await schedule({action:"publish-fixtures",revision:1,basis:board.publicationBasis});
     assert.match((await request(publicBoard)).data,/wpu-match-times/);
+    {
+      const division=managedEvent.draft.divisions.find(d=>d.kind==="team").id;
+      const reviewApi=(fields={},status=200)=>request(api,{cookie:organiser,status,
+        body:{event:id,action:"review-team-move",revision,division,fixture,match:"m1",...fields}});
+      const original=await read();
+      const {data:{preview}}=await reviewApi({preview:true});
+      assert.ok(preview.after.start>preview.before.start&&preview.before.date===preview.after.date);
+      assert.deepEqual(await read(),original,"Team preview writes no edition or booking.");
+      const approval={receipt:preview.receipt,expiresAt:preview.expiresAt,court:preview.court,start:preview.start};
+      await reviewApi(approval,409);
+      await reviewApi({...approval,confirmed:true,revision:revision-1},409);
+      await reviewApi({...approval,confirmed:true,receipt:"0".repeat(64)},409);
+      clockControl.set(new Date(preview.expiresAt+1000).toISOString());
+      await reviewApi({...approval,confirmed:true},409);
+      clockControl.set(saved);
+      assert.deepEqual(await read(),original,"Missing, wrong, expired and stale confirmation do not move the team match.");
+      await query("UPDATE wpu_event_schedule_drafts SET revision=revision+1 WHERE event_id=?",id);
+      await reviewApi({...approval,confirmed:true},409);
+      const [publication]=await query("SELECT published_at FROM wpu_studio_events WHERE id=?",id);
+      await query("UPDATE wpu_studio_events SET published_at=? WHERE id=?",saved,id);
+      const {data:{preview:reissued}}=await reviewApi({preview:true});
+      await query("UPDATE wpu_studio_events SET published_at=? WHERE id=?",publication.published_at,id);
+      await reviewApi({...reissued,confirmed:true},409);
+      const [synthetic]=await query("SELECT state_json FROM wpu_private_team_editions WHERE event_id=? AND revision=?",id,revision);
+      const seeded=JSON.parse(synthetic.state_json);
+      const booked=seeded.tournament.fixtures.find(f=>f.id===fixture).state;
+      booked.started.push("m2");
+      delete booked.courts.m2;
+      await appendTrialEdition(JSON.stringify(seeded));
+      try{
+        const {data:blocked}=await reviewApi({preview:true},422);
+        assert.match(blocked.error,/active match has no reliable court booking/);
+      }finally{await appendTrialEdition(synthetic.state_json);}
+      const {data:{preview:fresh}}=await reviewApi({preview:true});
+      const approved=await reviewApi({receipt:fresh.receipt,expiresAt:fresh.expiresAt,court:fresh.court,start:fresh.start,confirmed:true});
+      ({run,revision}=approved.data);
+      assert.equal(run.fixtures[0].courts.m1.start,fresh.after.start);
+      assert.equal(run.fixtures[0].courts.m1.court,fresh.court);
+      for(const slot of rules.slots.slice(1))assert.deepEqual(run.fixtures[0].courts[slot.id],original.run.fixtures[0].courts[slot.id]);
+      await cmd("move-match",{fixture,match:"m1",...original.run.fixtures[0].courts.m1});
+      console.log("One team line: reviewed later slot, read-only preview, stale lease, unsafe active booking, and exact confirmed booking passed.");
+    }
     if(base){
       // Local native D1 fixture only: two existing bookings overlap as if imported
       // from a legacy schedule. Keep the production booking guards intact.
@@ -122,7 +164,24 @@ export async function verifyTeamPhase1(sandbox,id){
         const [after]=await query("SELECT revision,state_json FROM wpu_private_team_editions WHERE event_id=? ORDER BY revision DESC LIMIT 1",id);
         assert.equal(after.revision,edition,"Opening the exact team line creates no edition.");
         assert.equal(after.state_json,JSON.stringify(snapshot),"Opening the exact team line is read-only.");
-      }finally{await appendTrialEdition(original.state_json);}
+        {
+          const move=attention.items.find(i=>i.team?.fixture===fixture&&i.team.line===first.id);
+          assert.ok(move?.team.proposal,"A booked, planned verified team line can offer one fix.");
+          const {verifyTeamAttentionMove}=await import("./private-team-phase1-browser.mjs");
+          const latest=async()=>(await query("SELECT revision,state_json FROM wpu_private_team_editions WHERE event_id=? ORDER BY revision DESC LIMIT 1",id))[0];
+          await verifyTeamAttentionMove(base,id,organiser,move,async()=>assert.deepEqual(await latest(),after));
+          const confirmed=await latest();
+          revision=confirmed.revision;
+          assert.equal(revision,edition+1);
+          const courts=JSON.parse(confirmed.state_json).tournament.fixtures.find(f=>f.id===fixture).state.courts;
+          assert.ok(courts[first.id].start>target.state.courts[first.id].start);
+          assert.deepEqual(courts[next.id],target.state.courts[next.id],"Team confirmation leaves the other line alone.");
+        }
+      }finally{
+        const [latest]=await query("SELECT MAX(revision) AS revision FROM wpu_private_team_editions WHERE event_id=?",id);
+        revision=latest.revision;
+        await appendTrialEdition(original.state_json);
+      }
     }
   }
   async function appendTrialEdition(state){

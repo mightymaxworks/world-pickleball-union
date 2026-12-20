@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState} from "react";
 import CourtPlanHelper from "./court-plan-helper";
+import TeamAttentionMove from "./team-attention-move";
 import type {AttentionItem,AttentionReason,AttentionView} from "@/lib/events/attention-v6";
 
 type Snapshot=AttentionView&{conflictCoverage:"not-checked"|"booked-courts-only";teamCoverage:"not-checked";bookingRisksChecked?:boolean};
@@ -50,7 +51,7 @@ export default function EventAttention({event,refresh,busy,canOpen,onOpen}:{even
   function task(item:AttentionItem){
     return <li key={item.id}><div><strong>{item.divisionName}</strong>{item.matchCode&&<small>{item.matchCode}</small>}</div>
       <button type="button" className="es-secondary" disabled={busy||loading||!canOpen(item)} onClick={()=>onOpen(item)}>{labels[item.reason]}</button>
-      {item.recommendation&&<button type="button" className="es-secondary" disabled={busy||loading||!canOpen(item)}
+      {(item.recommendation||item.team?.proposal)&&<button type="button" className="es-secondary" disabled={busy||loading||!canOpen(item)}
         onClick={e=>{initiator.current=e.currentTarget;setFeedback("");setReview(item);}}>Preview one fix</button>}</li>;
   }
   return <section className="es-attention es-connected-surface" aria-label="Event attention">
@@ -58,6 +59,9 @@ export default function EventAttention({event,refresh,busy,canOpen,onOpen}:{even
     {feedback&&<p role="status">{feedback}</p>}
     {review?.recommendation&&<CourtPlanHelper event={event} day={review.recommendation.day}
       booking={{...review.recommendation,divisionName:review.divisionName,entries:[]}} laterOnly
+      close={()=>closeReview()} saved={()=>{setFeedback("Move saved. Event attention is refreshing.");closeReview(true);setRetry(n=>n+1);}}/>}
+    {review?.team?.proposal&&<TeamAttentionMove event={event} title={review.team.proposal.title}
+      target={{division:review.divisionId,fixture:review.team.fixture,match:review.team.line,revision:review.team.proposal.revision}}
       close={()=>closeReview()} saved={()=>{setFeedback("Move saved. Event attention is refreshing.");closeReview(true);setRetry(n=>n+1);}}/>}
     {loading&&!snapshot?<p role="status">Checking event tasks…</p>:problem?<p role="alert">{problem}</p>:snapshot&&<>
       {action.length>0?<><h3>Needs attention · {action.length}</h3><ul>{visible(action).map(task)}</ul></>:<p>No covered actions detected.</p>}

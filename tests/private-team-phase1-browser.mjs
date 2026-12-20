@@ -105,3 +105,25 @@ export async function verifyTeamAttentionLine(base,event,organiser,item,exactLab
     await panel.waitFor({state:"hidden"});
   },"UTC",true);
 }
+
+
+export async function verifyTeamAttentionMove(base,event,organiser,item,unchanged){
+  return view(base,event,organiser,"/event-studio",async page=>{
+    await page.setViewportSize({width:1440,height:900});
+    const attention=page.getByRole("region",{name:"Event attention",exact:true});
+    const row=attention.getByRole("listitem").filter({has:page.getByText(item.matchCode,{exact:true})});
+    const action=row.getByRole("button",{name:"Preview one fix",exact:true});
+    await action.press("Enter");
+    const panel=page.getByRole("dialog",{name:"Move team match",exact:true});
+    const review=panel.getByRole("region",{name:"Recommended move",exact:true});
+    await review.getByText(/^Current · /).waitFor();
+    await review.getByText(/^New · /).waitFor();
+    await unchanged();
+    await panel.getByRole("button",{name:"Close",exact:true}).press("Enter");
+    await page.waitForFunction(()=>document.activeElement?.textContent==="Preview one fix");
+    await action.press("Enter");
+    await panel.getByRole("button",{name:"Confirm move",exact:true}).press("Enter");
+    await attention.getByRole("status").filter({hasText:"Move saved."}).waitFor();
+    await page.waitForFunction(()=>document.activeElement?.textContent==="Event attention");
+  },"UTC",true);
+}
