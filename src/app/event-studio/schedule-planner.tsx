@@ -23,7 +23,7 @@ function nextDay(day:string) {
 }
 type BoardItem={kind:"match";at:Placement;match:DrawMatch|undefined}|{kind:"booking";at:Booking};
 
-export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty,simpleVenue=false,guidedVenue=false}:{active:boolean;simpleVenue?:boolean;guidedVenue?:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
+export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty,simpleVenue=false,guidedVenue=false,privateCourtPlan=false}:{active:boolean;privateCourtPlan?:boolean;simpleVenue?:boolean;guidedVenue?:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
   const [remembered,setRemembered]=useState<RehearsalPreferences>();
   const [workspace,setWorkspace]=useState<ScheduleWorkspace>();
   const [book,setBook]=useState<ScheduleBook>();
@@ -162,7 +162,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
 
   return <fieldset className="es-schedule">
     <header className="es-schedule-head">
-      <div><h1>{simpleVenue?"Venue & courts":"Courts"}</h1><p>{simpleVenue?
+      <div><h1>{privateCourtPlan?"Plan courts and matches":simpleVenue?"Venue & courts":"Courts"}</h1><p>{simpleVenue?
         "Add courts and days, then set opening hours. The private plan saves automatically; match-day changes still need review.":
         "Try days, courts and division windows before you publish. Only your organising workspace can see these plans."}</p></div>
       {plan&&<div className="es-schedule-actions"><span className={"es-pill es-plan-save-state"+(saveError?" is-error":dirty||saving?" is-pending":" is-saved")} role="status">{saving?"Saving plan…":saveError?"Plan not saved":dirty?"Saving shortly…":workspace?.revision?(simpleVenue?"Venue courts saved":"Plan saved privately"):"Default court hours"}</span>
@@ -197,7 +197,7 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
         </form>}
       </details>
       {comparing&&book.plans.length>1&&<ScenarioCompare plans={book.plans} divisions={draft.divisions}/>}
-      <SchedulePractice collapsed={simpleVenue}>
+      <SchedulePractice collapsed={simpleVenue&&!privateCourtPlan}>
         <section className="es-schedule-panel" aria-label="Whole-event schedule">
         <div><h2>Plan your schedule</h2>
           <p>Check whether all divisions fit on your courts. Uses expected entries. Nothing goes live.</p></div>

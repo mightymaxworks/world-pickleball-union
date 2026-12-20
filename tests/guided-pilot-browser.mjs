@@ -282,7 +282,14 @@ export async function verifyMultiDivisionSetupBrowser({base,host}){
     const workspace=await (await phone.request.get(base+"/api/event-studio/schedule?event="+event.id)).json();
     assert.deepEqual(workspace.book.plans[0].days,[date,dayTwo]);
     assert.ok(workspace.book.plans[0].courts.some(c=>c.name==="Weekend Centre Court"));
-    await page.getByRole("button",{name:"Review event page",exact:true}).click();
+    await page.getByRole("button",{name:"Back to court board",exact:true}).click();
+    await page.getByRole("heading",{name:"Plan courts and matches",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Preview schedule",exact:true}).waitFor({state:"visible"});
+    assert.equal(await page.getByRole("button",{name:"Publish schedule",exact:true}).count(),0);
+    assert.equal((await phone.request.get(base+"/events/"+event.slug)).status(),404);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.getByLabel("View",{exact:true}).selectOption("home");
+    await page.getByRole("region",{name:"Tournament guide"}).getByRole("button",{name:"Review & publish",exact:true}).click();
     await page.getByRole("button",{name:"Publish event page",exact:true}).click();
     await page.getByRole("button",{name:"Publish event",exact:true}).click();
     await page.getByText("Share the event",{exact:true}).waitFor();
