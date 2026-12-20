@@ -1,0 +1,40 @@
+name: Waypoint two-brand final preflight
+on:
+  pull_request:
+    paths:
+      - 'scripts/wpu-scale-proof.mjs'
+      - 'tests/community-scale-http.mjs'
+      - '.github/workflows/waypoint-preflight-matrix.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-matrix:
+    name: WPU and Partner · ${{ matrix.fixture }}
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [community-16, players-96, players-300, teams-32-elimination, teams-32-pools]
+    timeout-minutes: 85
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Install the official hosted test browser
+        if: startsWith(matrix.fixture, 'community-') || startsWith(matrix.fixture, 'teams-')
+        run: npx playwright install --with-deps chromium
+      - name: Build the exact reviewed candidate once for both brands
+        run: |
+          git log -1 --format='%H'
+          npm run build
+      - name: Run both brands using fresh local native D1 fixtures
+        env:
+          FIXTURE_SHAPE: ${{ matrix.fixture }}
+        run: node scripts/wpu-scale-proof.mjs "$FIXTURE_SHAPE"

@@ -1,3 +1,4 @@
+import {divisionSwitcher,selectedDivision,switchDivision} from "./division-switcher-helper.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -61,10 +62,10 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
     await page.goto(base+"/event-studio?event="+event);
     await page.getByRole("button",{name:"Open team desk",exact:true}).click();
-    const division=page.getByRole("combobox",{name:"Division",exact:true});
     await page.getByRole("region",{name:"Team event setup"}).waitFor();
-    assert.equal(await division.count(),1);
-    assert.equal(await division.inputValue(),team.id);
+    await divisionSwitcher(page).waitFor();
+    assert.equal(await divisionSwitcher(page).getByRole("combobox").count(),0);
+    assert.equal(await selectedDivision(page),team.id);
     assert.equal(await page.getByText("Team divisions aren’t available in the Live desk yet.",{exact:true}).count(),0);
     const view=page.getByLabel("View",{exact:true});
     await view.selectOption("entries");
@@ -76,11 +77,11 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     assert.ok((await doublesButton.boundingBox()).height>=44,"Touch target is at least 44px");
     await doublesButton.click();
     await page.getByRole("region",{name:"Teams and check-in"}).waitFor({state:"detached"});
-    assert.equal(await division.inputValue(),doubles.id);
+    assert.equal(await selectedDivision(page),doubles.id);
     assert.equal(await doublesButton.getAttribute("aria-pressed"),"true");
     assert.equal(await view.inputValue(),"entries");
     await teamButton.click();
-    assert.equal(await division.inputValue(),team.id);
+    assert.equal(await selectedDivision(page),team.id);
     await page.getByRole("button",{name:"Event day",exact:true}).click();
     await view.selectOption("home");
     const teamDesk=page.getByRole("region",{name:"Private team tournament desk"});
@@ -91,11 +92,10 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     await teamDesk.getByRole("button",{name:"Back to team ties",exact:true}).click();
     await view.selectOption("draw");
     await page.getByRole("region",{name:"Private team tournament desk"}).waitFor();
-    assert.equal(await division.inputValue(),team.id);
-    await division.selectOption(singles.id);
+    assert.equal(await selectedDivision(page),team.id);
+    await switchDivision(page,{id:singles.id});
     await page.getByRole("region",{name:"Private team tournament desk"}).waitFor({state:"detached"});
     await view.selectOption("courts");
-    await division.waitFor({state:"detached"});
     await switcher.waitFor({state:"detached"});
     const timeline=page.getByRole("region",{name:"All division courts",exact:true});
     const court=timeline.getByRole("combobox",{name:"Court",exact:true});
@@ -173,7 +173,7 @@ export async function verifyHarbourStudio({cookie,base,event,team,singles,double
     assert.equal(await court.inputValue(),beforeCourt);
     await teamRow.getByRole("button",{name:"Open division",exact:true}).click();
     await page.getByRole("region",{name:"Private team tournament desk"}).waitFor();
-    assert.equal(await division.inputValue(),team.id);
+    assert.equal(await selectedDivision(page),team.id);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
     console.log("Harbour mobile: one division selector across Prepare and Live, no false rehearsal label, shared court timeline and a team delay preview.");
   }finally{await browser.close();}

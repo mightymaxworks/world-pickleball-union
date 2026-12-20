@@ -1,3 +1,4 @@
+import {divisionSwitcher} from "./division-switcher-helper.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -17,14 +18,14 @@ export async function verifyLiveDesk({cookie}){
    await page.getByRole("button",{name:"All divisions",exact:true}).click();
    const board=page.getByRole("region",{name:"All division courts"});
    await board.getByText("Shared Singles",{exact:true}).first().waitFor();
-   await page.getByRole("combobox",{name:"Division",exact:true}).waitFor({state:"detached"});
+   await divisionSwitcher(page).waitFor({state:"detached"});
    await board.getByRole("combobox",{name:"Court",exact:true}).selectOption("Court 4");
    await board.getByText("Shared Doubles",{exact:true}).first().waitFor();
    await board.getByRole("combobox",{name:"Court",exact:true}).selectOption("Court 1");
    await board.getByRole("button",{name:"Detailed timeline",exact:true}).click();
    assert.equal(await board.getByRole("combobox",{name:"Court",exact:true}).inputValue(),"Court 1");
    await board.getByRole("button",{name:"Open division",exact:true}).first().click();
-   await page.getByRole("combobox",{name:"Division",exact:true}).waitFor();
+   await divisionSwitcher(page).waitFor();
    await page.getByLabel("View",{exact:true}).selectOption("entries");
    await page.getByText("3 players are locked in this division.",{exact:true}).waitFor();
    await page.getByLabel("View",{exact:true}).selectOption("courts");

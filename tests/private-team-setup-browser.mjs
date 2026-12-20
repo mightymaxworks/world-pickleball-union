@@ -1,3 +1,4 @@
+import {switchDivision} from "./division-switcher-helper.mjs";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 
@@ -226,7 +227,7 @@ export async function verifyTeamOverviewPublication({base,event,auth,division,ch
     const view=page.getByLabel("View",{exact:true});
     if(width<640)await view.selectOption("home");
     else await nav.getByRole("button",{name:/^Overview/}).click();
-    await page.getByRole("combobox",{name:"Division",exact:true}).selectOption(division.id);
+    await switchDivision(page,{id:division.id});
     const desk=page.getByRole("region",{name:"Private team tournament desk"});
     const publication=desk.getByRole("region",{name:"Team result publication"});
     const podium=publication.getByRole("region",{name:"Provisional podium",exact:true});

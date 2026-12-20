@@ -334,10 +334,6 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     delay:!courtMatchLocked(run.state,currentMatch)?boardActions.delay:undefined,
     estimate:matchInPlay(currentMatch)?boardActions.estimate:undefined}:undefined;
   const matchPanel=connected&&currentMatch&&<WorkspacePanel title={matchTask==="summary"?(currentMatch.outcome?"Match result":"Match details"):matchTask==="official"&&canManageOfficial(currentMatch)?"Match official":matchTask==="court"?(currentMatch.court?"Move match":"Assign court"):currentMatch.outcome?(canEnter(currentMatch)?"Correct a score":"Match result"):currentMatch.officialReport?"Review reported score":canEnter(currentMatch)?"Enter score":"Match details"} className="es-match-desk" busy={busy} onClose={closeMatch}>
-      {run.scoreReviewRequests?.filter(item=>item.match===currentMatch.id).map(item=><section key={item.id} className="es-connected-surface" aria-label="Recorded score review request">
-        <strong>Review requested · score unchanged</strong><p>{outcomeText(item.previous)} → {outcomeText(item.proposed)}</p>
-        <p>{item.reason}</p><small>Receipt {item.id.slice(0,8).toUpperCase()} · {item.revision===run.revision?"Current source revision":"Earlier source revision; recheck before any decision"}</small>
-      </section>)}
       {activeBoardActions?.previousScore&&<p className="es-message" role="status">Score saved · {activeBoardActions.previousScore}</p>}
       <div className="es-connected-surface es-match-context">
         <p className="es-match-context-stage">{run.name} · {stageLabel(currentMatch)}{poolMatchup(currentMatch)&&" · "+poolMatchup(currentMatch)}</p>
@@ -358,6 +354,10 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
         {canManageOfficial(currentMatch)&&<button type="button" className="es-secondary" aria-pressed={matchTask==="official"} disabled={busy} onClick={()=>setMatchTask("official")}>Official</button>}
       </div>
       <QuickMatchActions board={activeBoardActions} busy={busy} close={closeMatch}/>
+      {run.scoreReviewRequests?.filter(item=>item.match===currentMatch.id).map(item=><section key={item.id} className="es-connected-surface" aria-label="Recorded score review request">
+        <strong>Review requested · score unchanged</strong><p>{outcomeText(item.previous)} → {outcomeText(item.proposed)}</p>
+        <p>{item.reason}</p><small>Receipt {item.id.slice(0,8).toUpperCase()} · {item.revision===run.revision?"Current source revision":"Earlier source revision; recheck before any decision"}</small>
+      </section>)}
       {matchFeedback&&<p role="status">{matchFeedback}</p>}
       {matchTask==="summary"?null:matchTask==="court"&&!courtMatchLocked(run.state,currentMatch)?<MatchCourtEditor key={currentMatch.id+":"+run.revision} match={currentMatch} state={run.state} busy={busy} check={checkCourt}
         savedCourts={run.venueCourts.filter(court=>run.venueWindows.some(window=>window.date===(currentMatch.date??run.eventDate)&&window.court===court.id))} editVenue={editVenue}

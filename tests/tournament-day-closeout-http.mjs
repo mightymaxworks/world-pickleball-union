@@ -95,6 +95,41 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
   await receipt(1,{cookie:undefined,status:401});
   const staleBasis=signable.basis;
   await getRun();
+  // A completed knockout makes this pool correction unsafe. Exercise only
+  // the existing team review authority; do not create an individual verdict
+  // or let a review request override any played fixture.
+  const contested=fixture("A3"), beforePool=structuredClone(contested.scores.m1);
+  const beforeFinal=structuredClone(fixture("F1"));
+  const reviewReason="Late pool scorecard would change played qualifiers";
+  const {run:{pending}}=await cmd("correct-score",{fixture:contested.id,match:"m1",outcome:score(9,11),reason:reviewReason});
+  assert.equal(pending.fixture,contested.id);
+  assert.equal(pending.slot,"m1");
+  assert.equal(pending.reason,reviewReason);
+  assert.ok(pending.changesDraw&&pending.blocked);
+  assert.deepEqual(fixture(contested.id).scores.m1,beforePool);
+  assert.deepEqual(fixture("F1"),beforeFinal);
+  await cmd("resolve-correction",{accept:false,note:"Outsider may not decide"},outsider,404);
+  await cmd("resolve-correction",{accept:false,note:" "},organiser,422);
+  await cmd("resolve-correction",{accept:true,note:"Cannot change already played qualifiers"},organiser,409);
+  await cmd("publish-results",{confirmed:true},organiser,409);
+  await sign(staleBasis,409);
+  await receipt(1,{status:409});
+  assert.deepEqual((await teamExport("json")).data.verifiedResults,firstTeam.verifiedResults);
+  verifyChampion((await request(results(teamDivision))).data,publishedChampion);
+  const decision="Keep the played draw and the verified public edition";
+  const {run:{lastCorrection}}=await cmd("resolve-correction",{accept:false,note:decision});
+  assert.deepEqual(lastCorrection,{reason:reviewReason,decision:"dismissed",note:decision});
+  assert.deepEqual(fixture(contested.id).scores.m1,beforePool);
+  assert.deepEqual(fixture("F1"),beforeFinal);
+  const [decisionAudit]=await query("SELECT actor_account_id,action,state_json FROM wpu_private_team_editions WHERE event_id=? ORDER BY revision DESC LIMIT 1",event.id);
+  const [publisher]=await query("SELECT actor_account_id FROM wpu_private_team_editions WHERE event_id=? AND action='publish-results' ORDER BY revision DESC LIMIT 1",event.id);
+  assert.equal(decisionAudit.actor_account_id,publisher.actor_account_id);
+  assert.equal(decisionAudit.action,"resolve-correction");
+  assert.deepEqual(JSON.parse(decisionAudit.state_json).lastCorrection,lastCorrection);
+  await cmd("resolve-correction",{accept:false,note:decision},organiser,409);
+  assert.deepEqual((await teamExport("json")).data.verifiedResults,firstTeam.verifiedResults);
+  verifyChampion((await request(results(teamDivision))).data,publishedChampion);
+
   const final=fixture("F1"),newChampion=final.teams[1];
   await cmd("correct-score",{fixture:final.id,match:"m1",outcome:score(8,11),reason:"Corrected signed final scorecard"});
   assert.equal((await closeout()).status,"needs-review");

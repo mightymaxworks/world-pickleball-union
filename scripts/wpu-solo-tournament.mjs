@@ -259,6 +259,8 @@ try{
       const {cookie:staff}=await signIn("reviewer","Test Reviewer",4);
       await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'wpu_admin','global',NULL FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),mail("reviewer"));
       if(communityQa){
+        const {verifyCommunityScale}=await import("../tests/community-scale-http.mjs");
+        await verifyCommunityScale({...sandbox,base});
         const {verifyCommunityBrowser}=await import("../tests/community-attendance-browser.mjs");
         await verifyCommunityBrowser({...sandbox,base});
       }else if(organiserQa){

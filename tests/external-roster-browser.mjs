@@ -1,3 +1,4 @@
+import {switchDivision} from "./division-switcher-helper.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -148,7 +149,7 @@ export async function verifyRankingBrowser({base,organiser,title,division}){
     await page.getByRole("button",{name:new RegExp(title)}).click();
     await page.getByRole("button",{name:"Event day",exact:true}).click();
     await page.getByLabel("View",{exact:true}).selectOption("results");
-    await page.getByLabel("Division",{exact:true}).selectOption(division);
+    await switchDivision(page,{id:division});
     await page.getByLabel("View",{exact:true}).selectOption("draw");
     await page.getByRole("button",{name:"Pools",exact:true}).click();
     await page.getByText("Projected WPU points per player.",{exact:true}).waitFor();

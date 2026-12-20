@@ -13,6 +13,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
 }){
   const options=useRef<HTMLDetailsElement>(null);
   const shownView=displayedWorkspaceView(view);
+  const selectedDivision=divisions.find(d=>d.id===division)??divisions[0];
   const boardViews=workspaceNavigation.filter(item=>!guidedJourney||mode!=="prepare"||item.view!=="results").map(item=>({...item,
     label:scheduleNavigation&&item.view==="courts"&&mode!=="rehearse"?"Court board":guidedJourney&&item.view==="courts"&&mode!=="rehearse"?"Schedule":guidedJourney&&item.view==="entries"?(mode==="prepare"?"Entries":mode==="live"?"Check-in":"Players"):item.label,
     detail:milestones.find(m=>m.view===(item.view==="draw"?"groups":item.view))?.detail}));
@@ -44,14 +45,15 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
         </div>
       </details>
     </header>
-    {divisions.length>0&&<section className="es-division-switcher" aria-label="Switch division">
-      {divisions.length>1?<><label className="es-division-select"><span>Switch division</span><select aria-label="Division" value={division} disabled={busy}
-        onChange={e=>onDivision(e.target.value)}>{divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
-        {divisions.length<=4&&<div className="es-division-shortcuts" role="group" aria-label="Quick division switch">
-          {divisions.map(d=><button type="button" key={d.id} aria-pressed={division===d.id} disabled={busy} onClick={()=>{if(division!==d.id)onDivision(d.id);}}>
-            <span>{d.name}</span>{division===d.id&&<span className="es-division-selected" aria-hidden="true">✓</span>}
+    {selectedDivision&&<section className="es-division-switcher" aria-label="Switch division" data-selected-division={selectedDivision.id}>
+      {divisions.length===1?<div className="es-division-single"><span>Division</span><strong>{selectedDivision.name}</strong></div>:
+        divisions.length<=4?<div className="es-division-shortcuts" role="group" aria-label="Quick division switch">
+          <p className="es-division-shortcuts-label">Division</p>
+          {divisions.map(d=><button type="button" key={d.id} data-division-id={d.id} aria-pressed={selectedDivision.id===d.id} disabled={busy} onClick={()=>{if(division!==d.id)onDivision(d.id);}}>
+            <span>{d.name}</span>{selectedDivision.id===d.id&&<span className="es-division-selected" aria-hidden="true">✓</span>}
           </button>)}
-        </div>}</>:<div className="es-division-single"><span>Division</span><strong>{divisions[0].name}</strong></div>}
+        </div>:<label className="es-division-select"><span>Switch division</span><select aria-label="Division" value={selectedDivision.id} disabled={busy}
+          onChange={e=>onDivision(e.target.value)}>{divisions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
     </section>}
     <div className="es-connected-nav">
       {guidedJourney&&<div className="es-event-stages" role="group" aria-label="Tournament stage">

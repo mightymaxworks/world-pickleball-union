@@ -28,7 +28,7 @@ try {
     page.on("request",r=>{if(r.method()==="POST"&&new URL(r.url()).pathname.startsWith("/api/"))writes.push([new URL(r.url()).pathname,r.postDataJSON()?.action]);});
     await page.goto(base+"/event-studio");
     const open=()=>page.getByRole("button",{name:new RegExp(title)}).click();
-    const division=page.getByRole("combobox",{name:"Division",exact:true});
+    const division=page.getByRole("region",{name:"Switch division",exact:true});
     await open();
     await page.getByRole("heading",{name:"Overview",exact:true}).waitFor();
     assert.equal(await division.count(),0);
