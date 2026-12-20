@@ -27,7 +27,8 @@ import { MatchRankingPreview, RoundRankingLine, RoundRankingNote } from "./round
 import ScoreEditor from "./score-editor";
 import {reviewScoreCorrection} from "@/lib/tournaments/score-correction";
 import ResultPodium from "./result-podium";
-import {individualPodium} from "@/lib/tournaments/result-podium";
+import {individualPodium,type PodiumEntry} from "@/lib/tournaments/result-podium";
+import type {PlayerIdentity} from "@/lib/tournaments/player-avatar";
 import OfficialMatchControls,{OfficialScoreReview} from "./official-match-controls";
 import { canUpdateMatchRules, configuredMatchFormat, knockoutRuleKey, knockoutRuleLabels, matchBestOf, matchInPlay, officialFlagLabel, outcomeText, outcomeWinner, publicRun, standings, type Match, seriesLabel, type MatchFormats } from "@/lib/tournaments/round-robin";
 import {nextScoreBooking,confirmedNextScoreBooking} from "@/lib/tournaments/rapid-score-queue";
@@ -167,6 +168,22 @@ function LiveRehearsalReview({proposal,run,busy,check,apply,dismiss}:{proposal:C
     }}>{changes?"Confirm and apply to Live":checking?"Checking live schedule…":"Check against Live"}</button>}
     <button className="es-back" type="button" disabled={busy||checking} onClick={dismiss}>Dismiss rehearsal changes</button>
   </aside>;
+}
+
+// Use the same consent-gated public projection as the spectator page. The
+// provisional podium never requests it, and a changed revision clears the data.
+function OrganiserResultPodium({event,run,entries}:{event?:string;run:Run;entries:readonly PodiumEntry[]}){
+  const revision=run.publishedRevision===run.revision?run.revision:null;
+  const key=event+":"+run.divisionId+":"+revision;
+  const [data,setData]=useState<{key:string;identities:Record<number,PlayerIdentity[]>}>();
+  useEffect(()=>{
+    if(!event||revision===null)return;
+    const abort=new AbortController();
+    fetch(endpoint+"?"+new URLSearchParams({event,division:run.divisionId,view:"published-portraits",revision:String(revision)}),{signal:abort.signal,cache:"no-store"})
+      .then(async response=>{if(!response.ok)return;const result=await response.json();if(!abort.signal.aborted&&result.revision===revision)setData({key,identities:result.identities});}).catch(()=>{});
+    return ()=>abort.abort();
+  },[event,run.divisionId,key,revision]);
+  return <ResultPodium entries={entries} division={run.name} provisional={revision===null} identities={revision!==null&&data?.key===key?data.identities:undefined}/>;
 }
 
 function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,boardActions,rankingPreview,busy,send,controlledView,onView,connected=false,proposal,onProposal,onReviewCourtImpact,error,checkCourt,checkSchedule,editVenue,sharedVenue=false,guidedAllocation=false,courtFocus,onCourtFocus,onRehearse,rehearsalProposal,onRehearsalDismiss,checkRehearsal,onRehearsalApplied,suppressOverviewPrompt,overviewScoringLocked,scoreFocus}:{scoreFocus?:ScoreFocus;panelOnly?:boolean;onPanelClose?:()=>void;boardActions?:MatchBoardActions;suppressOverviewPrompt?:boolean;overviewScoringLocked?:boolean;eventId?:string;initialMatch?:string;rankingPreview?:boolean;onRehearse?:()=>void;rehearsalProposal?:CourtRehearsalProposal;onRehearsalDismiss?:()=>void;checkRehearsal:CheckRehearsal;onRehearsalApplied?:()=>void;checkCourt:CheckCourt;checkSchedule:CheckSchedule;editVenue?:()=>void;sharedVenue?:boolean;guidedAllocation?:boolean;courtFocus:boolean;onCourtFocus?:(open:boolean)=>void;run:Run;busy:boolean;send:Send;controlledView?:LiveView;onView?:(v:LiveView)=>void;connected?:boolean;proposal?:CourtProposal;onProposal?:()=>void;onReviewCourtImpact?:()=>void;error?:string}) {
@@ -393,7 +410,7 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
       </div>}
       {run.publishedRevision!==null&&<Link href={"/events/"+run.slug+"/results/"+run.divisionId}>View public results</Link>}
       {correctionMode&&<p>The last verified version stays public until you publish these corrections.</p>}
-      <ResultPodium entries={completedPodium} division={run.name} provisional={run.publishedRevision!==run.revision}/>
+      <OrganiserResultPodium event={eventId} run={run} entries={completedPodium}/>
       {result?.outcome&&!correctionMode&&!completedPodium.length&&<div><p>Final</p><RecordedWinner match={result} pairs={pairs}/></div>}
       {canPublish&&<details><summary>Review all {complete} match results</summary>
         <ul className="es-run-matches">{matches.filter(m=>m.outcome).map(m=><li key={m.id}>
