@@ -9,7 +9,14 @@ export default function ResultPodium({entries,division,provisional=false,team=fa
   const groups=([1,2,3,4] as const).map(place=>({place,entries:entries.filter(entry=>entry.place===place)})).filter(group=>group.entries.length);
   if(!groups.length)return null;
   const athlete=(entry:PodiumEntry,index:number)=>team?<div className="wp-podium-team">
-    <span className="wp-podium-team-mark" aria-hidden="true">🏓</span><strong>{entry.name}</strong>
+    <span className="wp-podium-team-mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40" fill="none" focusable="false">
+        <path d="M20 3 33 8v11c0 8-5 14-13 18C12 33 7 27 7 19V8Z" fill="#27466d" stroke="#e1ebfa" strokeWidth="1.5"/>
+        <path d="M14 14c-4 4-4 8-1 11 3 3 8 3 12-1 4-4 5-9 2-12-3-3-9-2-13 2Z" fill="#d5f676"/>
+        <path d="m15 24-4 6" stroke="#d5f676" strokeWidth="3" strokeLinecap="round"/>
+        <circle cx="27.5" cy="27" r="2.5" fill="#e1ebfa"/>
+      </svg>
+    </span><strong>{entry.name}</strong>
     {!!rosters?.[entry.name]?.length&&<div className="wp-podium-roster">{rosters[entry.name].map((player,i)=><PlayerLabel key={i} name={player.name} players={[player]} position={i}/>)}</div>}
   </div>:<PlayerLabel name={entry.name} players={entry.entrantIndex!==undefined?identities?.[entry.entrantIndex]:undefined} variant="podium" position={entry.entrantIndex!==undefined?entry.entrantIndex*2:index}/>;
   return <section className="wp-results-podium" aria-label={provisional?"Provisional podium":"Final placings"}>

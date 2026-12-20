@@ -16,7 +16,12 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
       if(!m.outcome)await live(d,"score",{match:m.id,outcome:score(11,6)});
     }
     await live(d,"publish",{confirmed:true});
-    assert.match((await request(results(d))).data,/Organiser-verified results/);
+    const publicMarkup=(await request(results(d))).data;
+    assert.match(publicMarkup,/Organiser-verified results/);
+    assert.match(publicMarkup,/aria-label="Share verified results"/);
+    assert.match(publicMarkup,/Create podium image/);
+    assert.match(publicMarkup,/data-place="1"/);
+    assert.match(publicMarkup,/Official WPU ranking points are not calculated by this pilot/);
     await download(d,"json",{cookie:outsider,status:404});
     const {data:csv}=await download(d,"csv");
     assert.match(csv,/Verified revision.*Recorded start \(UTC\)/);
@@ -69,12 +74,16 @@ export async function verifyTournamentDayCloseout({request,live,runs,organiser,o
     assert.match(podium,/Team champion/);
     const title=podium.match(/<div class="wp-podium-team">.*?<strong>([^<]+)<\/strong>/s)?.[1];
     assert.equal(title,champion,"The exact champion team must appear in first place");
-    assert.ok(!podium.includes("wp-podium-roster"),"A public podium must not expose private team rosters");
+    assert.match(podium,/class="wp-podium-team-mark" aria-hidden="true"><svg/);
+    assert.doesNotMatch(podium,/<img|wp-podium-roster/,"A public podium must not expose private team portraits or rosters");
   };
   const teamPublic=await request(results(teamDivision));
   verifyChampion(teamPublic.data,publishedChampion);
   assert.match(teamPublic.data,/aria-label="Share verified results"/);
   assert.match(teamPublic.data,/Create podium image/);
+  assert.match(teamPublic.data,/<summary>View standings<\/summary>/);
+  assert.match(teamPublic.data,/<th scope="col">Points<\/th>/);
+  assert.match(teamPublic.data,/This test result does not award WPU ranking points/);
   assert.ok((await request("/events/"+event.slug)).data.includes(results(teamDivision)));
   assert.ok(!teamPublic.data.includes("Taylor Testreserve"));
   const firstTeam=(await teamExport("json")).data;

@@ -31,12 +31,13 @@
 .wp-podium-position[data-place="3"] .wp-podium-player-label .es-player-avatar{border-color:#dda875}
 .wp-podium-position ul{width:100%;margin:.15rem 0 .65rem}
 .wp-podium-team{display:grid;justify-items:center;gap:.4rem;min-width:0}
-.wp-podium-team-mark{display:grid;place-items:center;width:3.5rem;height:3.5rem;border:1px solid #b6c5d8;border-radius:1rem;background:#11294c;font-size:1.8rem}
+.wp-podium-team-mark{display:grid;place-items:center;width:3.5rem;height:3.5rem;border:1px solid #b6c5d8;border-radius:1rem;background:#11294c}
+.wp-podium-team-mark svg{width:74%;height:74%;display:block}
 .wp-podium-roster{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;text-align:left}
 .wp-podium-roster .es-player-label{font-size:.85rem}
 .wp-podium-fourth .wp-podium-player-label .es-player-avatar{width:2.5rem;height:2.5rem}
 .wp-podium-fourth .wp-podium-player-label .es-player-label-part{flex-direction:row;max-width:none;text-align:left}
-.wp-podium-fourth .wp-podium-team-mark{width:2rem;height:2rem;font-size:1rem}
+.wp-podium-fourth .wp-podium-team-mark{width:2rem;height:2rem}
 @container wp-podium (max-width:689px){
   .wp-podium-position{display:flex;align-items:center;text-align:center;padding:.9rem .55rem;gap:.4rem}
   .wp-podium-position .wp-podium-player-label{justify-content:center}

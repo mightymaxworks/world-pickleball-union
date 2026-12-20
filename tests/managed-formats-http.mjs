@@ -159,7 +159,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         assert.equal(moved.time,change.after.time);
         assert.match(await spectator(),new RegExp(change.after.time));
         // Independent player context: the direct Passport link opens one public booking.
-        const playerPage=await browser.newPage({viewport:{width:390,height:844}});
+        const playerPage=await browser.newPage({viewport:{width:320,height:844}});
         try{
           const playerCookie=players[0].cookie,split=playerCookie.indexOf("=");
           await playerPage.context().addCookies([{url:"https://localhost",name:playerCookie.slice(0,split),value:playerCookie.slice(split+1),secure:true,httpOnly:true}]);
@@ -167,7 +167,10 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
           const shortcut=playerPage.getByRole("region",{name:"My next match"}).getByRole("link",{name:"View my match",exact:true});
           const href=await shortcut.getAttribute("href");
           assert.match(href,/view=courts&match=.+#match-day/);
-          await shortcut.press("Enter");
+          await shortcut.focus();
+          assert.equal(await shortcut.evaluate(el=>el===document.activeElement),true);
+          assert.ok(await shortcut.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+          await playerPage.keyboard.press("Enter");
           await playerPage.getByText("1 matching match",{exact:true}).waitFor();
           assert.equal(await playerPage.getByRole("searchbox",{name:"Find a match"}).inputValue(),new URL(href,base).searchParams.get("match"));
           assert.equal(await playerPage.locator(".wpu-match-times > li").count(),1);
