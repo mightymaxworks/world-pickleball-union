@@ -23,10 +23,26 @@ export default function EventAttention({event,refresh,busy,canOpen,onOpen}:{even
   const [feedback,setFeedback]=useState("");
   const initiator=useRef<HTMLButtonElement|null>(null);
   const heading=useRef<HTMLHeadingElement>(null);
+  const returnFocus=useRef<"task"|"heading"|undefined>(undefined);
   function closeReview(afterSave=false){
+    returnFocus.current=afterSave?"heading":"task";
     setReview(undefined);
-    window.requestAnimationFrame(()=>{if(!afterSave&&initiator.current?.isConnected)initiator.current.focus();else heading.current?.focus();});
   }
+  useEffect(()=>{
+    if(review||!returnFocus.current)return;
+    // Run only after the modal is unmounted; while it is open the board is inert.
+    const frame=window.requestAnimationFrame(()=>{
+      const destination=returnFocus.current;
+      returnFocus.current=undefined;
+      if(!destination||document.querySelector("dialog[open]"))return;
+      if(destination==="task"&&initiator.current?.isConnected&&!initiator.current.disabled){
+        initiator.current.focus();
+        if(document.activeElement===initiator.current)return;
+      }
+      heading.current?.focus();
+    });
+    return ()=>window.cancelAnimationFrame(frame);
+  },[review]);
   useEffect(()=>{
     const abort=new AbortController();
     let inFlight=false;

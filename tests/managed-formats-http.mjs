@@ -230,12 +230,20 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
           const fix=desktopTask.getByRole("button",{name:"Preview one fix",exact:true});
           await fix.press("Enter");
           const movePreview=page.getByRole("dialog",{name:"Move match",exact:true});
-          await movePreview.getByRole("region",{name:"Recommended move",exact:true}).getByText(new RegExp("Current · .*"+focus.time)).waitFor();
+          const recommended=movePreview.getByRole("region",{name:"Recommended move",exact:true}).getByText(new RegExp("Current · .*"+focus.time));
+          await recommended.waitFor();
+          await movePreview.locator(":focus").waitFor();
+          await page.keyboard.press("Escape");
+          await movePreview.waitFor({state:"detached"});
+          await fix.and(page.locator(":focus")).waitFor(); // Cancel returns to the still-available task.
           let current=(await get({view:"schedule"})).matches.find(m=>m.id===focus.id);
-          assert.equal(current.time,focus.time,"Opening the actual Attention preview saves nothing.");
+          assert.equal(current.time,focus.time,"Opening and cancelling the actual Attention preview saves nothing.");
+          await page.keyboard.press("Enter"); // The returned focus can open the same preview without a mouse.
+          await recommended.waitFor();
           await movePreview.getByRole("button",{name:"Confirm move",exact:true}).press("Enter");
           await attention.getByRole("status").filter({hasText:"Move saved."}).waitFor();
-          await page.waitForFunction(()=>document.activeElement?.textContent==="Event attention");
+          await movePreview.waitFor({state:"detached"});
+          await attention.getByRole("heading",{name:"Event attention",exact:true}).and(page.locator(":focus")).waitFor();
           current=(await get({view:"schedule"})).matches.find(m=>m.id===focus.id);
           assert.ok(current.time>focus.time,"Confirm affected the exact planned fixture.");
           assert.equal((await get({view:"schedule"})).matches.find(m=>m.id===peer.id).time,focus.time,"Confirm kept the peer booking.");
