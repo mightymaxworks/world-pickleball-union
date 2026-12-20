@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {generateRotationalDoubles} from "../src/lib/tournaments/rotational-doubles.ts";
+import {generateRotationalDoubles,rotationScheduleIssue} from "../src/lib/tournaments/rotational-doubles.ts";
 const players=n=>Array.from({length:n},(_,i)=>"p"+i);
 function validate(n,courts,rounds,seed=42) {
   const input={players:players(n),courts,rounds,seed};
@@ -9,6 +9,7 @@ function validate(n,courts,rounds,seed=42) {
   const partners=new Set(),opponents=new Map(),counts=new Map(input.players.map(p=>[p,0]));
   const key=(a,b)=>[a,b].sort().join(":");
   assert.equal(result.rounds.length,rounds);
+  assert.equal(rotationScheduleIssue(input.players,courts,result.rounds),null);
   for(const round of result.rounds){
     const seen=new Set(),courtIds=new Set();
     assert.equal(round.matches.length,Math.min(courts,Math.floor(n/4)));
@@ -40,4 +41,19 @@ test("invalid or impossible setup fails explicitly",()=>{
   assert.equal(generateRotationalDoubles({players:players(12),courts:3,rounds:12}).status,"infeasible");
   assert.equal(generateRotationalDoubles({players:["a","a","b","c"],courts:1,rounds:1}).status,"invalid");
   assert.equal(generateRotationalDoubles({players:players(12),courts:0,rounds:1}).status,"invalid");
+});
+
+test("shared validation rejects repeated partnerships and duplicate player/court assignments",()=>{
+  const roster=players(8);
+  const result=generateRotationalDoubles({players:roster,courts:2,rounds:2});
+  assert.equal(result.status,"ready");
+  const repeated=structuredClone(result.rounds);
+  repeated[1].matches=structuredClone(repeated[0].matches);
+  assert.match(rotationScheduleIssue(roster,2,repeated),/partnership/);
+  const duplicate=structuredClone(result.rounds);
+  duplicate[0].matches[0].sideA[0]=duplicate[0].matches[0].sideB[0];
+  assert.match(rotationScheduleIssue(roster,2,duplicate),/twice/);
+  const court=structuredClone(result.rounds);
+  court[0].matches[1].court=court[0].matches[0].court;
+  assert.match(rotationScheduleIssue(roster,2,court),/court/);
 });

@@ -106,6 +106,38 @@ export function generateRotationalDoubles(input:RotationInput):RotationResult{
   }
   if(!best)return {status:"search-exhausted",reason:"A valid fixture was not found within the search limit. Try fewer rounds or a different seed; no partnerships were repeated."};
   const selected=best;
-  return {status:"ready",rounds:selected.schedule.map((r,i)=>({number:i+1,resting:r.resting.map(p=>players[p]),matches:r.matches.map(m=>({court:m.court,sideA:m.a.map(p=>players[p]) as [string,string],sideB:m.b.map(p=>players[p]) as [string,string]}))})),
+  const result:Extract<RotationResult,{status:"ready"}>={status:"ready",rounds:selected.schedule.map((r,i)=>({number:i+1,resting:r.resting.map(p=>players[p]),matches:r.matches.map(m=>({court:m.court,sideA:m.a.map(p=>players[p]) as [string,string],sideB:m.b.map(p=>players[p]) as [string,string]}))})),
     appearances:Object.fromEntries(players.map((p,i)=>[p,selected.counts[i]])),appearanceSpread:selected.cost[0],opponentRepeats:selected.repeats,maxOpponentMeetings:selected.worst};
+  const issue=rotationScheduleIssue(players,input.courts,result.rounds);
+  return issue?{status:"search-exhausted",reason:"Fixture validation failed: "+issue}:result;
+}
+
+/** Shared invariant for generated and organiser-adjusted rounds. Persistence must
+ * invoke it against all locked and proposed rounds inside its revision guard. */
+export function rotationScheduleIssue(players:readonly string[],courts:number,rounds:readonly RotationRound[]):string|null {
+  const roster=new Set(players),partners=new Set<string>(),roundNumbers=new Set<number>();
+  if(roster.size!==players.length||!Number.isInteger(courts)||courts<1)return "Invalid roster or court count.";
+  for(const round of rounds){
+    if(!Number.isInteger(round.number)||round.number<1||roundNumbers.has(round.number))return "Invalid or duplicate round number.";
+    roundNumbers.add(round.number);
+    const playing=new Set<string>(),courtIds=new Set<number>();
+    for(const match of round.matches){
+      if(!Number.isInteger(match.court)||match.court<1||match.court>courts||courtIds.has(match.court))return "A court is unavailable or assigned twice in a round.";
+      courtIds.add(match.court);
+      for(const side of [match.sideA,match.sideB]){
+        if(side.length!==2)return "Each side must have two players.";
+        for(const id of side){
+          if(!roster.has(id)||playing.has(id))return "A player is unknown or appears twice in a round.";
+          playing.add(id);
+        }
+        const pair=JSON.stringify([...side].sort());
+        if(partners.has(pair))return "A partnership appears more than once.";
+        partners.add(pair);
+      }
+    }
+    const resting=new Set(round.resting);
+    if(resting.size!==round.resting.length||resting.size+playing.size!==roster.size||
+      round.resting.some(id=>!roster.has(id)||playing.has(id)))return "Resting players do not match the round roster.";
+  }
+  return null;
 }
