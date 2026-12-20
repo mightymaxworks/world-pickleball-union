@@ -44,6 +44,44 @@ const publishedJoin=`JOIN wpu_tournament_runs x ON x.event_id=s.event_id AND x.d
   JOIN wpu_event_registration registration ON registration.event_id=x.event_id AND registration.division_id=x.division_id
   JOIN wpu_studio_events event ON event.id=x.event_id AND event.published_json IS NOT NULL
   JOIN wpu_organisations org ON org.id=event.organisation_id AND org.status='verified'`;
+// Imported rosters are locked once their draw exists. Use the stored Passport
+// link, never names or current account searches. Require the exact current public
+// revision: a private correction must never project a different identity.
+async function externalReady(){return (await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='wpu_event_external_rosters'"))[0]?.ready===1;}
+const externalJoin=`FROM wpu_tournament_runs x
+  JOIN wpu_event_registration registration ON registration.event_id=x.event_id AND registration.division_id=x.division_id AND registration.closes_at=0
+  JOIN wpu_studio_events event ON event.id=x.event_id AND event.published_json IS NOT NULL
+  JOIN wpu_organisations org ON org.id=event.organisation_id AND org.status='verified'
+  JOIN wpu_event_external_rosters er ON er.event_id=x.event_id AND er.division_id=x.division_id
+  JOIN json_each(x.state_json,'$.pairs') position
+  JOIN json_each(er.entries_json) entry ON json_extract(entry.value,'$.id')=json_extract(position.value,'$.id')
+  JOIN json_each(entry.value,'$.players') player
+  LEFT JOIN wpu_persons n ON n.id=json_extract(player.value,'$.passport.person')
+  LEFT JOIN wpu_public_portrait_consent c ON c.person_id=n.id
+  LEFT JOIN wpu_player_appearance_v2 v ON v.person_id=n.id`;
+const externalLabel="json_extract(x.public_json,'$.pairs['||position.key||']')";
+const externalName=`CASE WHEN json_array_length(entry.value,'$.players')=1 THEN ${externalLabel}
+  WHEN player.key=0 THEN substr(${externalLabel},1,instr(${externalLabel},' / ')-1)
+  ELSE substr(${externalLabel},instr(${externalLabel},' / ')+3) END`;
+const externalProof=`x.public_json IS NOT NULL AND x.public_revision=x.revision
+  AND typeof(position.key)='integer' AND typeof(player.key)='integer'
+  AND json_type(position.value,'$.externalPlayers')='array'
+  AND json_type(entry.value,'$.players')='array'
+  AND json_array_length(entry.value,'$.players') IN (1,2)
+  AND json_array_length(position.value,'$.externalPlayers')=json_array_length(entry.value,'$.players')
+  AND json_extract(position.value,'$.label')=${externalLabel}
+  AND json_extract(entry.value,'$.label')=${externalLabel}
+  AND json_type(x.public_json,'$.pairs['||position.key||']')='text'
+  AND (SELECT count(*) FROM json_each(er.entries_json) other WHERE json_extract(other.value,'$.id')=json_extract(position.value,'$.id'))=1
+  AND NOT EXISTS(SELECT 1 FROM json_each(entry.value,'$.players') seat
+    WHERE json_type(seat.value,'$.key') IS NOT 'text'
+       OR json_extract(seat.value,'$.key') IS NOT json_extract(position.value,'$.externalPlayers['||seat.key||']'))
+  AND (SELECT count(DISTINCT value) FROM json_each(position.value,'$.externalPlayers'))=json_array_length(entry.value,'$.players')
+  AND (json_array_length(entry.value,'$.players')=1 AND instr(${externalLabel},' / ')=0
+    OR json_array_length(entry.value,'$.players')=2 AND instr(${externalLabel},' / ')>1
+       AND instr(substr(${externalLabel},instr(${externalLabel},' / ')+3),' / ')=0
+       AND length(substr(${externalLabel},instr(${externalLabel},' / ')+3))>0)
+  AND length(${externalName})>0`;
 const portraitPath=(token:string)=>"/api/public/player-portrait/"+token;
 // Public result rendering receives only the already-visible publication names and
 // an opaque revocable image URL. Person IDs and account details stay server-side.
@@ -53,6 +91,7 @@ export async function publishedPortraits(slug:string,division:string,revision:nu
     FROM wpu_verified_entrant_portrait_slots s ${publishedJoin} JOIN wpu_persons n ON n.id=s.person_id
     LEFT JOIN wpu_public_portrait_consent c ON c.person_id=n.id LEFT JOIN wpu_player_appearance_v2 v ON v.person_id=n.id
     WHERE event.slug=? AND s.division_id=? AND s.revision=? AND x.public_json IS NOT NULL ORDER BY s.pair_index,s.seat`,[slug,division,revision]);
+  if(await externalReady())rows.push(...await queryD1(`SELECT position.key AS pair_index,player.key AS seat,${externalName} AS name,CASE WHEN ${activeConsent} THEN c.public_token END AS token\n    ${externalJoin} WHERE ${externalProof} AND event.slug=? AND x.division_id=? AND x.public_revision=? ORDER BY position.key,player.key`,[slug,division,revision]));
   const grouped=new Map<number,{seat:number;name:string;token:string|null}[]>();
   for(const r of rows){
     const i=Number(r.pair_index);if(!Number.isInteger(i)||i<0||i>=pairs.length||typeof r.name!=="string")continue;
@@ -72,5 +111,8 @@ export async function readPublicPortrait(token:string):Promise<Uint8Array<ArrayB
     JOIN wpu_player_appearance_v2 v ON v.person_id=c.person_id JOIN wpu_persons n ON n.id=c.person_id
     WHERE c.public_token=? AND ${activeConsent} AND EXISTS(SELECT 1 FROM wpu_verified_entrant_portrait_slots s ${publishedJoin}
       WHERE s.person_id=n.id AND x.public_json IS NOT NULL)`,[token]);
-  return typeof row?.photo_jpeg==="string"?Uint8Array.from(Buffer.from(row.photo_jpeg,"base64")):undefined;
+  if(typeof row?.photo_jpeg==="string")return Uint8Array.from(Buffer.from(row.photo_jpeg,"base64"));
+  if(!await externalReady())return undefined;
+  const [external]=await queryD1(`SELECT v.photo_jpeg ${externalJoin} WHERE c.public_token=? AND ${activeConsent} AND ${externalProof} LIMIT 1`,[token]);
+  return typeof external?.photo_jpeg==="string"?Uint8Array.from(Buffer.from(external.photo_jpeg,"base64")):undefined;
 }
