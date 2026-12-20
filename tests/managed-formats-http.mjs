@@ -186,8 +186,13 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         const [oldPeer]=await query("SELECT revision,state_json FROM wpu_tournament_runs WHERE event_id=? AND division_id=?",event.id,doubles.id);
         const state=JSON.parse(oldPeer.state_json);
         Object.assign(state.matches.find(m=>m.id===peer.match),{court:focus.court,courtId:focus.courtId,date:focus.day,time:focus.time});
-        const seedPeer=value=>query("UPDATE wpu_tournament_runs SET state_json=? WHERE event_id=? AND division_id=? AND revision=?",
-          value,event.id,doubles.id,oldPeer.revision);
+        let fixtureRevision=oldPeer.revision;
+        const seedPeer=async value=>{
+          const [updated]=await query("UPDATE wpu_tournament_runs SET revision=revision+1,state_json=? WHERE event_id=? AND division_id=? AND revision=? RETURNING revision",
+            value,event.id,doubles.id,fixtureRevision);
+          assert.ok(updated,"The disposable overlap fixture advances and audits its revision.");
+          fixtureRevision=updated.revision;
+        };
         await seedPeer(JSON.stringify(state));
         try{
           const conflicts=await get({view:"attention"});
