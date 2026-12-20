@@ -54,3 +54,9 @@ replacement, revocation, age/account restrictions or mismatched/privately
 corrected revision fall back. The existing native publication snapshot path
 remains unchanged. Unlinked claimed-after-lock rosters, team and public live
 draws remain separate. No production migration or sporting mutation.
+
+The organiser's verified individual podium requests the same public projection
+from the authenticated event-scoped read endpoint, only for its current verified
+revision. Provisional or corrected private views pass no public identity data.
+No private photo paths are exposed to organisers; public image retrieval remains
+revocable and uses the same authorization proof as the spectator page.
