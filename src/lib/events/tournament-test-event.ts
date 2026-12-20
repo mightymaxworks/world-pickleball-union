@@ -23,8 +23,16 @@ export function acceptanceEventIds(){
 export const pilotOrganiserPrefix="organiser-pilot:";
 const pilotEventPrefix="a2d2e9d7-7a58-8";
 export const pilotEventId=(uuid:string)=>pilotEventPrefix+uuid.slice(pilotEventPrefix.length);
-export const isManagedPilotEvent=(event:string)=>isEventId(event)&&event.startsWith(pilotEventPrefix);
-export const pilotEventSQL=(field:string)=>`${field} LIKE '${pilotEventPrefix}%'`;
+// A previously created private acceptance draft is explicitly opted in by its
+// immutable UUID. This is a permanent exclusion from real sporting records, not
+// an organiser-wide permission or a runtime flag which could later be removed.
+// Keep it after the pilot ends so historical test results never become official.
+export const finalAcceptanceDraftId="598b1767-c47b-4f64-bf28-c340c46f6bf8";
+export const isManagedPilotEvent=(event:string)=>isEventId(event)&&
+  (event.startsWith(pilotEventPrefix)||event===finalAcceptanceDraftId);
+// Match the exact same set in every SQL consumer. Parentheses matter for NOT
+// filters in the public calendar and Passport record queries.
+export const pilotEventSQL=(field:string)=>`(${field} LIKE '${pilotEventPrefix}%' OR ${field}='${finalAcceptanceDraftId}')`;
 export const isAcceptanceEvent=(event:string)=>isManagedPilotEvent(event)||acceptanceEventIds().includes(event);
 
 // Team operations are separate from Harbour's fixture seeding and test-role controls.
