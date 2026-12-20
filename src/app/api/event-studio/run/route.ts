@@ -9,13 +9,14 @@ import { getEvent } from "@/lib/events/service";
 import { externalRosterEnabled, singlesRunEnabled, standaloneKnockoutEnabled, type EntrantKind } from "@/lib/tournaments/entrant";
 import { externalSinglesInUse } from "@/lib/entries/external-roster";
 import { seedHarbourCourts,takeHarbourTestRole } from "@/lib/tournaments/harbour-court-fixtures";
+import { publishedPortraits } from "@/lib/passport/public-portrait-service";
 import { privateRankingPreview } from "@/lib/tournaments/ranking-preview-service";
 import { eventCloseoutReady, readEventCloseout, signEventCloseout } from "@/lib/tournaments/event-closeout-service";
 import { liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive } from "@/lib/scheduling/shared-court-service";
 import { attentionBookingKey, attentionConflicts } from "@/lib/scheduling/attention-conflicts";
 import { attentionFromSnapshots } from "@/lib/events/attention-v6-snapshot";
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
-import { suggestCourtPlan, updateLiveCourtEstimate, reviewLiveCourtRecommendation, applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventCourtRecommendations, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
+import { suggestCourtPlan, updateLiveCourtEstimate, reviewLiveCourtRecommendation, applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventCourtRecommendations, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady, publicResultFor } from "@/lib/tournaments/service";
 
 import { isStandaloneFormat } from "@/lib/events/competition";
 
@@ -45,6 +46,13 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const ctx=await scope(q.get("event"));
     if(ctx instanceof Response)return ctx;
+    if(q.get("view")==="published-portraits"){
+      const division=q.get("division"),revision=q.get("revision");
+      if(!isEventId(division)||!revision||!/^\d{1,10}$/.test(revision))return controlError(400,"Choose a published result.");
+      const result=await publicResultFor(ctx.record.slug,division);
+      if(!result||result.revision!==Number(revision))return controlJson({revision:null,identities:{}});
+      return controlJson({revision:result.revision,identities:await publishedPortraits(ctx.record.slug,division,result.revision,result.result.pairs).catch(()=>({}))});
+    }
     if(q.get("view")==="launch")return controlJson({readiness:await readLaunchReadiness(ctx.account,ctx.event)});
     if(q.get("view")==="pilot-guide"){
       if(!isManagedPilotEvent(ctx.event)||ctx.record.publishedRevision===null)
