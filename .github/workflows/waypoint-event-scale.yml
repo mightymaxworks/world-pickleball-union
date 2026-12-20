@@ -2,6 +2,7 @@ name: Waypoint isolated event scale acceptance
 on:
   pull_request:
     paths:
+      - 'src/lib/events/tournament-test-event.ts'
       - 'tests/event-scale-http.mjs'
       - 'scripts/wpu-solo-tournament.mjs'
       - '.github/workflows/waypoint-event-scale.yml'

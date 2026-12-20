@@ -778,6 +778,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       setEditingDrawFormat(undefined);setCourtFocus(false);setScoreFocus(undefined);
       setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
     }} onNewton={()=>setNewton(x=>!x)}>
+    {managedPilot&&!pilotWorkspace&&<p className="es-comp-help">Test event · Shared by link only. No official WPU ranking points.</p>}
     {dayShare&&isPublic&&<WorkspacePanel title="Share event" onClose={()=>setDayShare(false)}>
       <EventShare event={current.id} slug={current.slug} workspace={entryWorkspace} inPanel/>
     </WorkspacePanel>}
