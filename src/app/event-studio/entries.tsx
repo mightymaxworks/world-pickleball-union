@@ -187,8 +187,8 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   },[workspace,onWorkspace]);
   useEffect(()=>{
     if(!onWorkspace||!workspace)return;
-    const {registered,setupReady,setups,divisions,payments,share,live,singlesLive}=workspace;
-    onWorkspace({registered,setupReady,setups,divisions,payments,share,live,singlesLive});
+    const {registered,setupReady,setups,divisions,payments,share,live,singlesLive,privateRosters}=workspace;
+    onWorkspace({registered,setupReady,setups,divisions,payments,share,live,singlesLive,privateRosters});
   },[onWorkspace,workspace]);
   const live=new Map(workspace?.registered.map(r=>[r.divisionId,r]));
   const setups=new Map(workspace?.setups.map(s=>[s.divisionId,s]));

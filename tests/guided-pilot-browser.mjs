@@ -34,7 +34,12 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     await page.getByLabel("Venue",{exact:true}).fill("Fictional Phone Courts");
     await page.getByLabel("First division").selectOption("womens-singles");
     await page.getByRole("button",{name:"Create private draft"}).click();
-    await page.getByRole("region",{name:"Tournament guide"}).getByRole("button",{name:"Set up venue courts"}).click();
+    const privateGuide=page.getByRole("region",{name:"Tournament guide"});
+    await privateGuide.getByRole("heading",{name:"Prepare your event privately"}).waitFor();
+    await privateGuide.getByRole("button",{name:"Prepare entries",exact:true}).waitFor();
+    await privateGuide.getByRole("button",{name:"Open court board privately",exact:true}).waitFor();
+    await privateGuide.getByRole("button",{name:"Preview draw",exact:true}).waitFor();
+    await privateGuide.getByRole("button",{name:"Set up venue courts",exact:true}).click();
     await page.getByRole("heading",{name:"Venue & courts"}).waitFor();
     await page.getByRole("button",{name:"Save venue courts",exact:true}).click();
     await page.getByText("Venue courts saved",{exact:true}).waitFor();

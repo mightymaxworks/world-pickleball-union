@@ -552,7 +552,15 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     if(mode==="live")chooseView("draw");
     else {chooseMode("prepare");chooseView("home");}
   }
-  const launch=current?<EventLaunch event={current} workspace={entryWorkspace} issues={issues} dirty={dirty} teamDesk={integrated?openTeam:undefined}
+  const preparationNavigation={
+    onSetup:()=>{chooseMode("prepare");eventSetup("competition");},
+    onVenue:openVenueSetup,onEntries:()=>{const target=draft.divisions.find(d=>d.kind!=="team");if(teamSelected&&target)reviewEntries(target.id);else if(teamSelected)openTeam(divisionId);else reviewEntries();},
+    onDraw:()=>{const target=draft.divisions.find(d=>d.kind!=="team");if(teamSelected&&target)setDivision(target.id);else if(teamSelected){openTeam(divisionId);return;}chooseView("draw");},
+    onTeam:integrated?openTeam:undefined,
+    onCourtBoard:openCourtBoard,onRehearse:()=>openRehearsal(),onReview:openReview,
+  };
+  const preparationRefresh=[current?.revision,current?.publishedRevision,entryRefresh,planningRefresh,launchRefresh].join(":");
+  const launch=current?<EventLaunch event={current} workspace={entryWorkspace} issues={issues} dirty={dirty} teamDesk={integrated?openTeam:undefined} preparation={preparationNavigation} refresh={preparationRefresh} busy={busy||savingDraft}
     onReview={openReview} onSetup={()=>{chooseMode("prepare");eventSetup("competition");}} onEntries={reviewEntries} onLive={openLiveDivision} onFormat={reviewDivisionSetup}/>:null;
   const liveLaunch=current?<EventLaunch event={current} workspace={entryWorkspace} issues={issues} dirty={dirty} liveOnly teamDesk={integrated?openTeam:undefined}
     onReview={()=>{chooseMode("prepare");chooseView("home");openReview();}} onSetup={()=>{chooseMode("prepare");eventSetup("competition");}} onEntries={reviewEntries} onLive={openLiveDivision} onFormat={reviewDivisionSetup}/>:null;
@@ -864,7 +872,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         <h1 ref={overviewHeading} tabIndex={-1}>Get your event ready</h1>
         <FirstTournamentGuide key={current.id} event={current} workspace={entryWorkspace} dirty={dirty} issues={issues}
           refresh={[current.revision,current.publishedRevision,entryRefresh,planningRefresh,launchRefresh].join(":")}
-          busy={busy||savingDraft} onStep={pilotGuideStep} onVenue={openVenueSetup} onCourtBoard={openCourtBoard} selected={guideDivision} onSelect={setGuideDivision}/>
+          busy={busy||savingDraft} onStep={pilotGuideStep} navigation={preparationNavigation} selected={guideDivision} onSelect={setGuideDivision}/>
         <details className="es-ready-tools"><summary>Event details, venue and officials</summary>
           <div className="es-reg-actions">
             <button className="es-secondary" type="button" onClick={()=>eventSetup("competition")}>Event details and divisions</button>

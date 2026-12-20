@@ -1,3 +1,4 @@
+import DraftPreparation, {type DraftNavigation} from "./draft-preparation";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { divisionLiveAvailability } from "@/lib/tournaments/live-availability";
 import { registrationStage } from "@/lib/entries/workspace";
@@ -5,8 +6,8 @@ import type { EventRecord } from "@/lib/events/model";
 import { WorkspaceNext } from "../workspace-ui/workspace";
 import { unavailableReason, type EntryWorkspace } from "./entries";
 
-export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false,onReview,onSetup,onEntries,onLive,onFormat,teamDesk}:{
-  teamDesk?:(id:string)=>void;event:EventRecord;workspace?:EntryWorkspace;dirty:boolean;issues:string[];liveOnly?:boolean;
+export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false,onReview,onSetup,onEntries,onLive,onFormat,teamDesk,preparation,refresh,busy}:{
+  preparation?:DraftNavigation;refresh?:string;busy?:boolean;teamDesk?:(id:string)=>void;event:EventRecord;workspace?:EntryWorkspace;dirty:boolean;issues:string[];liveOnly?:boolean;
   onReview:()=>void;onSetup:()=>void;onEntries:(id?:string)=>void;onLive:(id:string)=>void;onFormat:(id:string)=>void;
 }) {
   const isPublic=event.publishedRevision!==null;
@@ -45,6 +46,7 @@ export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false
     title:"Review registration",detail:registered?.liveBlocker??(rows.length?"Check each division’s setup and entry status below.":"This event doesn’t have any divisions."),
     label:rows.length?"Open Players":"Event settings",action:rows.length?()=>onEntries():onSetup,
   };
+  if(!isPublic&&!liveOnly&&preparation)return <DraftPreparation event={event} workspace={workspace} issues={issues} dirty={dirty} refresh={refresh??""} busy={busy} navigation={preparation}/>;
   return <section className="es-event-launch" aria-label={liveOnly?"Live readiness":"Event readiness"}>
     {liveOnly?<WorkspaceNext title={isPublic?"Get a division ready for Live":"Publish the event page first"}
       detail={isPublic?"No division can run in this desk yet. Check the reasons below.":"Publishing the page and opening registration are separate steps."}

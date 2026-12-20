@@ -11,7 +11,7 @@ const next=(step:number,title:string,detail:string,action?:PilotGuideAction,labe
 export function pilotGuide(input:{published:boolean;issue?:string;registration?:RegistrationStage;registrationDetail?:string;
   deadline?:string;confirmed:number;progress?:PilotMatchProgress}):GuideStep {
   if(!input.published)return input.issue?next(1,"Finish your draft",input.issue,"setup","Open event settings"):
-    next(1,"Publish your event page","Your draft is saved. Review what players will see. Publishing only shares the page and does not open entries.","publish","Review & publish");
+    next(1,"Prepare your entries","Your draft is private. Prepare entries before opening registration; publish only when you are ready to share.","entries","Prepare entries");
   const stage=input.registration;
   if(!stage)return next(2,"Checking registration","We’re checking the saved state of this event.");
   if(stage==="unavailable")return next(2,"Review the division setup",input.registrationDetail??"This division isn’t ready for Passport entries.","setup","Open event settings");
