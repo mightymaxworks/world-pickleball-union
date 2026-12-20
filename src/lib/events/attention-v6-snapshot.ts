@@ -1,4 +1,5 @@
 import { deriveAttentionV6, type AttentionView } from "./attention-v6.ts";
+import {attentionBookingKey,type AttentionConflict} from "../scheduling/attention-conflicts.ts";
 import type { CloseoutDivision } from "../tournaments/event-closeout.ts";
 
 type ScheduleSignal={
@@ -9,7 +10,7 @@ type ScheduleSignal={
   courtId?:string|null;day?:string;minutes?:number;
 };
 
-type CourtEvidence={basis?:string;courts:readonly {id:string}[];days:readonly string[]};
+type CourtEvidence={basis?:string;courts:readonly {id:string}[];days:readonly string[];conflicts?:ReadonlyMap<string,AttentionConflict>};
 type ConflictCoverage="booked-courts-only"|"not-checked";
 
 const key=(row:ScheduleSignal)=>JSON.stringify([row.division,row.match]);
@@ -65,7 +66,7 @@ export function attentionFromSnapshots(divisions:readonly CloseoutDivision[],row
   // Unexpected division rows also signal incomplete coverage, never additional tasks.
   const result=deriveAttentionV6(signals,rows.filter(r=>supported.has(r.division)||!known.has(r.division)).map(r=>({
     id:r.match,divisionId:r.division,matchCode:r.matchCode,state:r.state,ready:r.ready,reservation:r.reservation,
-    hasBooking:Boolean(r.court&&r.time),officialReport:r.officialReport,officialFlag:r.officialFlag,confirmedConflict:conflicts.found.has(key(r)),
+    hasBooking:Boolean(r.court&&r.time),officialReport:r.officialReport,officialFlag:r.officialFlag,confirmedConflict:conflicts.found.has(key(r)),conflict:evidence?.conflicts?.get(attentionBookingKey(r.division,r.match)),
   })));
   return {...result,conflictCoverage:conflicts.coverage,teamCoverage:"not-checked"};
 }

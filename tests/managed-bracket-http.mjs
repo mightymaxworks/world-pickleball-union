@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
-export async function verifyManagedBracket({request,signIn,query,host,event,division}){
+export async function verifyManagedBracket({request,signIn,query,host,event,division,players=3}){
   const double=division.format==="double-elimination";
+  assert.ok(players===3||players===16&&!double);
   const cookie=host.cookie,studio="/api/event-studio",id=event.id,api=studio+"/run";
   await request(studio,{cookie,body:{action:"publish",id,revision:event.revision}});
   const params={event:id,division:division.id};
   const {data:{setup}}=await request(studio+"/entries",{cookie,body:{...params,action:"save-setup",eventRevision:event.revision,
     setupRevision:0,settings:{amount:0,currency:"SGD",contact:"test@solo.wpu.test",terms:"Fictional test.",closesAt:Math.floor(Date.now()/1000)+3600}}});
   await request(studio+"/entries",{cookie,body:{...params,action:"open",setupRevision:setup.revision}});
-  for(let i=0;i<3;i++){
-    const p=(await signIn("bracket-pilot-"+i,"Bracket Player"+i,115+i)).cookie;
+  for(let i=0;i<players;i++){
+    const p=(await signIn(players===3?"bracket-pilot-"+i:"full-bracket-pilot-"+i,"Bracket Player"+i,115+i)).cookie;
     const entry=(action,extra={})=>request("/api/events/entries",{cookie:p,body:{event:event.slug,division:division.id,action,...extra}});
     await entry("birthDate",{birthDate:"1981-01-01"});
     assert.equal((await entry("enter")).data.entry.status,"confirmed");
@@ -22,11 +23,13 @@ export async function verifyManagedBracket({request,signIn,query,host,event,divi
   let {run}=await get(args);
   const act=async(action,fields={})=>{run=(await request(api,{cookie,body:{...args,action,revision:run.revision,...fields}})).data.run;};
   const ids=run.candidates.map(p=>p.id);
+  assert.equal(ids.length,players);
   await act("check-in",{ids});
   await act("lock",{seedOrder:ids,confirmed:true});
-  assert.equal(run.state.standaloneKnockout.receipt.byeRecipients[0].seed,1);
+  if(players===3)assert.equal(run.state.standaloneKnockout.receipt.byeRecipients[0].seed,1);
+  else assert.equal(run.state.standaloneKnockout.receipt.byeRecipients.length,0);
   await act("schedule",{stage:"knockout",start:"09:00",minutes:20,courts:["Court 1"]});
-  assert.equal((await get({view:"schedule"})).matches.filter(m=>m.division===division.id).length,double?5:2);
+  assert.equal((await get({view:"schedule"})).matches.filter(m=>m.division===division.id).length,double?5:players-1);
   let {readiness}=await get({view:"launch"});
   await request(api,{cookie,body:{event:id,action:"save-rehearsal",basis:readiness.basis,steps:["draw","courts","score"]}});
   ({readiness}=await get({view:"launch"}));
@@ -49,6 +52,8 @@ export async function verifyManagedBracket({request,signIn,query,host,event,divi
       boardRevision:assigned.rally?.revision,device,receipt:randomUUID(),...extra}});
     if(status===200)assigned=data.match;
   };
+  const downstream=()=>run.state.matches.filter(m=>m.id!==fixture.id).map(m=>({id:m.id,a:m.a,b:m.b}));
+  const frozen=downstream();
   const OriginalDate=globalThis.Date;
   globalThis.Date=class extends OriginalDate{
     constructor(...values){super(...(values.length?values:[event.draft.date+"T09:01:00+08:00"]));}
@@ -63,11 +68,9 @@ export async function verifyManagedBracket({request,signIn,query,host,event,divi
     ({run}=await get(args));
     const reported=run.state.matches.find(match=>match.id===fixture.id).officialReport;
     assert.ok(reported);
-    const finalBefore=run.state.matches.find(match=>match.id!==fixture.id);
-    assert.ok(finalBefore.a<0||finalBefore.b<0,"Referee submission alone does not advance the bracket");
+    assert.deepEqual(downstream(),frozen,"Referee submission alone does not advance the bracket.");
     await act("score",{match:fixture.id,officialReceipt:reported.id});
-    const finalAfter=run.state.matches.find(match=>match.id!==fixture.id);
-    assert.ok(finalAfter.a>=0&&finalAfter.b>=0,"Organiser verification advances the bracket");
+    assert.notDeepEqual(downstream(),frozen,"Organiser verification advances the bracket.");
   }finally{globalThis.Date=OriginalDate;}
   while(run.state.matches.some(m=>!m.outcome)){
     const match=run.state.matches.find(m=>m.a>=0&&m.b>=0&&!m.outcome);
@@ -89,6 +92,12 @@ export async function verifyManagedBracket({request,signIn,query,host,event,divi
   const results=(await request("/events/"+event.slug+"/results/"+division.id)).data;
   assert.match(results,/Organiser-verified results/);
   if(double)assert.match(results,/Final reset/);
+  if(players===16){
+    const exported=await get({...args,view:"export",file:"json"});
+    assert.equal(exported.verifiedResults.matches.length,15);
+    assert.ok(exported.verifiedResults.matches.every(m=>m.outcome));
+    assert.match(results,/Official WPU ranking points are not calculated/);
+  }
   const {closeout}=await get({view:"event-closeout"});
   assert.equal(closeout.status,"ready");
   assert.equal((await request(api,{cookie,body:{event:id,action:"sign-event-closeout",confirmed:true,basis:closeout.basis}})).data.closeout.status,"closed");
@@ -109,5 +118,5 @@ export async function verifyManagedBracket({request,signIn,query,host,event,divi
     assert.equal(signed.status,"closed");
     assert.ok(signed.receipt.edition>1);
   }
-  console.log("Managed "+division.format+": WPU entries, seed and bye, referee point scoring, verified advancement and signed receipt passed.");
+  console.log("Managed "+players+"-player "+division.format+": WPU entries, confirmed draw, referee point scoring, verified advancement and signed receipt passed.");
 }

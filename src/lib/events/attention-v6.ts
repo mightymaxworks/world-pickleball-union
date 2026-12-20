@@ -2,15 +2,17 @@
  * No clock inference, sport commands, private player information or result writes.
  * An upcoming match is not a missing result; a reservation is not a booking error.
  */
-export type AttentionReason =
-  | "official-report" | "official-flag" | "finished-without-result" | "court-conflict"
+import type {AttentionConflict} from "../scheduling/attention-conflicts.ts";
+
+export type AttentionReason = AttentionConflict
+  | "official-report" | "official-flag" | "finished-without-result"
   | "plan-booking" | "draw-review" | "result-correction" | "publication-review";
 
 type MatchSignal = {
   id:string; divisionId:string; matchCode:string;
   state:"Upcoming"|"In play"|"Awaiting score"|"Finished";
   ready:boolean; reservation:boolean; hasBooking:boolean;
-  officialReport:boolean; officialFlag:boolean; confirmedConflict:boolean;
+  officialReport:boolean; officialFlag:boolean; confirmedConflict:boolean; conflict?:AttentionConflict;
 };
 type DivisionSignal = {
   id:string; name:string; coverage:"complete"|"partial"|"unavailable";
@@ -18,6 +20,8 @@ type DivisionSignal = {
 };
 export type AttentionItem={
   id:string;divisionId:string;divisionName:string;matchId?:string;matchCode?:string;
+  team?:{fixture:string;line:string;proposal?:{revision:number;title:string}};
+  recommendation?:{id:string;day:string;title:string;time:string};
   reason:AttentionReason;lane:"action"|"planning";priority:number;
 };
 export type AttentionView={
@@ -46,7 +50,7 @@ export function deriveAttentionV6(divisions:readonly DivisionSignal[],matches:re
     if(m.officialReport)emit(d,"official-report","action",10,m);
     else if(m.officialFlag)emit(d,"official-flag","action",15,m);
     else if(m.state==="Awaiting score")emit(d,"finished-without-result","action",20,m);
-    else if(m.confirmedConflict)emit(d,"court-conflict","action",25,m);
+    else if(m.confirmedConflict||m.conflict)emit(d,m.confirmedConflict?"court-conflict":m.conflict!,"action",25,m);
     else if(m.state==="Upcoming"&&m.ready&&!m.reservation&&!m.hasBooking)emit(d,"plan-booking","planning",50,m);
   }
   for(const d of divisions){

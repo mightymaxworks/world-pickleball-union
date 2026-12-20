@@ -1,3 +1,4 @@
+import {selectedDivision,switchDivision} from "./division-switcher-helper.mjs";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {verifyOfficialScoring} from "./official-reporting-browser.mjs";
@@ -73,6 +74,18 @@ export async function verifyGateBHandoff({request,officialCookie,organiser,outsi
   await live(doubles,"official-assign",{match:match.id,playerCode:await passportFor("gateb-scorer")});
   assert.deepEqual((await assigned()).map(m=>m.id),[match.id]);
   assert.deepEqual(await assigned(outsider),[]);
+  // The disposable legacy booking needs a saved venue plan before its real
+  // Court editor can show (rather than correctly explain missing venue hours).
+  const schedule="/api/event-studio/schedule";
+  const {data:venue}=await request(schedule+"?event="+event.id,{cookie:organiser});
+  const day=match.date??event.draft.date;
+  const courts=Array.from({length:4},(_,i)=>({id:"court-"+(i+1),name:"Court "+(i+1)}));
+  await request(schedule,{cookie:organiser,body:{event:event.id,revision:venue.revision,eventRevision:venue.eventRevision,
+    book:{plans:[{id:"gate-b-test-venue",name:"Fictional Gate B venue",days:[day],courts,
+      windows:courts.map(c=>({date:day,court:c.id,start:480,end:1200})),bookings:[],rules:[],placements:[]}]}}});
+  const {data:{run:checked}}=await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,division:doubles.id,entrantKind:"doubles"}),{cookie:organiser});
+  const resource=checked.venueCourts.find(c=>c.name===match.court);
+  assert.ok(resource&&checked.venueWindows.some(w=>w.date===day&&w.court===resource.id),"The saved venue exposes the booked court and time editor.");
   // The already assigned official should be reachable from the match panel,
   // without changing the score, assignment, selected division or page.
   await verifyOrganiserOfficialAction({base,event,doubles,organiser,match,names:[runs.get(doubles.id).state.pairs[match.a].label,runs.get(doubles.id).state.pairs[match.b].label]});
@@ -107,8 +120,7 @@ async function verifyOrganiserOfficialAction({base,event,doubles,organiser,match
       await page.context().addCookies([{url:"https://localhost",name:organiser.slice(0,split),value:organiser.slice(split+1),secure:true,httpOnly:true}]);
       page.setDefaultTimeout(15000);
       await page.goto(base+"/event-studio?event="+event.id+"&step=live");
-      const select=page.getByRole("combobox",{name:"Division",exact:true});
-      await select.selectOption(doubles.id);
+      await switchDivision(page,{id:doubles.id});
       if(width===390)await page.getByLabel("View",{exact:true}).selectOption("home");
       else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Overview/}).click();
       if(reported){
@@ -120,7 +132,7 @@ async function verifyOrganiserOfficialAction({base,event,doubles,organiser,match
         await report.getByRole("button",{name:"Cancel",exact:true}).click();
         await report.getByRole("button",{name:"Verify reported score",exact:true}).waitFor();
         await report.getByRole("button",{name:"Close",exact:true}).click();
-        assert.equal(await select.inputValue(),doubles.id);
+        assert.equal(await selectedDivision(page),doubles.id);
         await page.context().close();
         continue;
       }
@@ -129,11 +141,20 @@ async function verifyOrganiserOfficialAction({base,event,doubles,organiser,match
       assert.equal(await row.getAttribute("data-match-id"),match.id);
       await row.getByRole("button",{name:"Enter score",exact:true}).click();
       let panel=page.getByRole("dialog",{name:"Enter score",exact:true});
+      const originalPanel=await panel.elementHandle();
+      const exploreWrites=[];
+      const observe=req=>{if(req.method()==="POST"&&req.url().includes("/api/event-studio/"))exploreWrites.push(req.url());};
+      page.on("request",observe);
+      await panel.getByRole("button",{name:"Change court",exact:true}).press("Enter");
+      panel=page.getByRole("dialog",{name:"Move match",exact:true});
+      await panel.getByLabel("Start time", {exact:true}).waitFor();
+      assert.ok(await panel.evaluate((node, original)=>node===original, originalPanel),"Court uses the same match panel.");
       const action=panel.getByRole("group",{name:"Match actions"}).getByRole("button",{name:"Official",exact:true});
       assert.ok((await action.boundingBox()).height>=44);
       await action.click();
       panel=page.getByRole("dialog",{name:"Match official",exact:true});
       await panel.getByLabel("Official’s WPU Passport ID").waitFor();
+      assert.ok(await panel.evaluate((node, original)=>node===original, originalPanel),"Official uses the same match panel.");
       await panel.getByRole("button",{name:"Change official",exact:true}).waitFor();
       assert.equal(await panel.getByRole("button",{name:"Official",exact:true}).getAttribute("aria-pressed"),"true");
       const selectedColour=await panel.getByRole("button",{name:"Official",exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor);
@@ -144,8 +165,12 @@ async function verifyOrganiserOfficialAction({base,event,doubles,organiser,match
       await panel.getByRole("button",{name:"Score",exact:true}).click();
       panel=page.getByRole("dialog",{name:"Enter score",exact:true});
       await panel.getByRole("spinbutton",{name:/Game 1 score for/}).first().waitFor();
+      assert.ok(await panel.evaluate((node, original)=>node===original, originalPanel),"Scoring returns to the original match panel.");
       await panel.getByRole("button",{name:"Close",exact:true}).click();
-      assert.equal(await select.inputValue(),doubles.id);
+      page.off("request",observe);
+      assert.deepEqual(exploreWrites,[],"Switching tasks or closing changes nothing.");
+      await originalPanel?.dispose();
+      assert.equal(await selectedDivision(page),doubles.id);
       await page.context().close();
     }
     console.log("Organiser official tab: "+(reported?"report review without mutation":"assignment controls and return to score")+" at 390px and 1440px for "+match.id+".");

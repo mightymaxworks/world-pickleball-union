@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {divisionSwitcher,selectedDivision} from "./division-switcher-helper.mjs";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 
@@ -28,7 +29,12 @@ try {
     page.on("request",r=>{if(r.method()==="POST"&&new URL(r.url()).pathname.startsWith("/api/"))writes.push([new URL(r.url()).pathname,r.postDataJSON()?.action]);});
     await page.goto(base+"/event-studio");
     const open=()=>page.getByRole("button",{name:new RegExp(title)}).click();
-    const division=page.getByRole("combobox",{name:"Division",exact:true});
+    const division=divisionSwitcher(page);
+    async function expectSinglesSelection(){
+      assert.equal(await selectedDivision(page),singles);
+      assert.equal(await division.getByRole("button",{name:"Men’s Singles",exact:true}).getAttribute("aria-pressed"),"true");
+      assert.equal(await division.getByRole("button",{name:"Open doubles",exact:true}).getAttribute("aria-pressed"),"false");
+    }
     await open();
     await page.getByRole("heading",{name:"Overview",exact:true}).waitFor();
     assert.equal(await division.count(),0);
@@ -83,7 +89,7 @@ try {
     await button("Start rehearsal").click();
     const pools=page.getByRole("region",{name:"Pool stage standings",exact:true});
     await pools.getByRole("heading",{name:"Group A",exact:true}).waitFor();
-    assert.equal(await division.inputValue(),singles);
+    await expectSinglesSelection();
     const editor=pools.getByRole("region",{name:"Pool assignments",exact:true});
     assert.equal(await editor.getByRole("button",{name:/^Move /}).count(),13);
     assert.equal(await editor.getByRole("listitem").count(),13);
@@ -125,7 +131,7 @@ try {
     await division.waitFor({state:"detached"});
     await scope.selectOption("division");
     await division.waitFor();
-    assert.equal(await division.inputValue(),singles);
+    await expectSinglesSelection();
     const {events}=await (await context.request.get(base+"/api/event-studio")).json();
     const persisted=events.find(e=>e.id===event.id);
     assert.equal(persisted.publishedRevision,null);

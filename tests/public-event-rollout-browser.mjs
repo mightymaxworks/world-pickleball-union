@@ -4,7 +4,9 @@ import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 const image=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=","base64");
 export async function verifyPublicRollout({base,request,query,signIn,organiser,organisation,staff,staffToken}){
-  const date=new Date(Date.now()+12*86400000).toISOString().slice(0,10);
+  const now=new Date();
+  const filteredMonth=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,5));
+  const date=filteredMonth.toISOString().slice(0,10);
   const division=randomUUID(), singles=randomUUID(), title="Calendar Test Cup";
   const {data:{event}}=await request("/api/event-studio",{cookie:organiser,status:201,body:{action:"create",organisation,
     draft:{title,date,timezone:"Asia/Hong_Kong",venue:"Harbour Test Courts",description:"Private test fixture",
@@ -160,7 +162,12 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     const card=guest.getByRole("article").filter({hasText:community});
     assert.equal(await card.locator("img").getAttribute("src"),"/events/community-cover/"+listing);
     assert.equal((await guest.request.get(communityCover)).status(),200);
-    await guest.getByRole("link",{name:"Calendar",exact:true}).click();
+    await guest.getByRole("navigation",{name:"Calendar layout",exact:true}).getByRole("link",{name:"Calendar",exact:true}).click();
+    await guest.waitForURL(url=>url.searchParams.get("month")===date.slice(0,7)&&
+      url.searchParams.get("from")===date&&url.searchParams.get("to")===date);
+    const monthGrid=guest.getByRole("region",{name:"Month grid",exact:true});
+    const expectedMonth=new Intl.DateTimeFormat("en",{month:"long",year:"numeric",timeZone:"UTC"}).format(filteredMonth);
+    await monthGrid.getByRole("heading",{name:expectedMonth,exact:true}).waitFor();
     await guest.getByRole("heading",{name:community}).waitFor();
     assert.equal(await overflow(guest),false);
     await wide.goto(calendar);

@@ -1,3 +1,4 @@
+import {divisionSwitcher,selectedDivision,switchDivision} from "./division-switcher-helper.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -65,8 +66,8 @@ export async function verifyManshiBrowser({base,organiser,title,expectAlternativ
         await panel.waitFor({state:"detached"});
       }else await panel.getByRole("button",{name:"Close",exact:true}).click();
       await board.getByRole("button",{name:"Open division",exact:true}).first().click();
-      const select=page.getByRole("combobox",{name:"Division",exact:true});
-      const switcher=page.getByRole("region",{name:"Switch division",exact:true});
+      const switcher=divisionSwitcher(page);
+      assert.equal(await switcher.getByRole("combobox").count(),0,"One division control is enough for two entries.");
       const singlesButton=switcher.getByRole("button",{name:"Men’s Singles",exact:true});
       await singlesButton.click();
       assert.equal(await singlesButton.getAttribute("aria-pressed"),"true");
@@ -76,7 +77,7 @@ export async function verifyManshiBrowser({base,organiser,title,expectAlternativ
       await doublesButton.click();
       await page.getByText("8 pairs are locked in this division.",{exact:true}).waitFor();
       assert.equal(await doublesButton.getAttribute("aria-pressed"),"true");
-      assert.equal(await select.evaluate(el=>el.selectedOptions[0].text),"Open Doubles");
+      assert.equal(await selectedDivision(page),await doublesButton.getAttribute("data-division-id"));
       assert.ok((await doublesButton.boundingBox()).height>=44);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
       await page.context().close();
@@ -246,7 +247,7 @@ export async function verifyKnockoutTiming({base,organiser,title,match,timezone}
     await page.getByRole("button",{name:new RegExp(title)}).click();
     await page.getByRole("button",{name:"Event day",exact:true}).click();
     await page.getByLabel("View",{exact:true}).selectOption("draw");
-    await page.getByRole("combobox",{name:"Division",exact:true}).selectOption({label:"Men’s Singles"});
+    await switchDivision(page,{label:"Men’s Singles"});
     const nav=page.getByRole("navigation",{name:"Draw stage"});
     await nav.getByRole("button",{name:"Knockout",exact:true}).click();
     const ladder=page.getByRole("region",{name:"Knockout ladder"});
@@ -313,7 +314,7 @@ export async function verifyManshiCloseout({base,organiser,title,slug,division,s
       await page.getByRole("button",{name:"Event day",exact:true}).click();
       if(width===390)await page.getByLabel("View",{exact:true}).selectOption("results");
       else await page.getByRole("navigation",{name:"Tournament progress"}).getByRole("button",{name:/^Results/}).click();
-      await page.getByRole("combobox",{name:"Division",exact:true}).selectOption({label:"Men’s Singles"});
+      await switchDivision(page,{label:"Men’s Singles"});
       const eventCloseout=page.getByRole("region",{name:"Event closeout",exact:true});
       if(width===390){
         await eventCloseout.getByText("Needs review",{exact:true}).waitFor();

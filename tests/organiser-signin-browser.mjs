@@ -35,7 +35,14 @@ export async function verifyOrganiserSignInBrowser({base,seedSignInCode,app}){
       await page.getByRole("button",{name:"Submit application",exact:true}).waitFor();
       assert.equal(page.url(),base+app);
       assert.equal(requests,1);
-      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      await page.evaluate(async()=>{await document.fonts.ready;});
+      const layout=await page.evaluate(()=>{
+        const width=innerWidth,documentWidth=document.documentElement.scrollWidth;
+        const overflowing=documentWidth>width?[...document.body.querySelectorAll("*")].filter(el=>el.getBoundingClientRect().right>width+1)
+          .slice(0,10).map(el=>[el.tagName,el.getAttribute("class"),Math.round(el.getBoundingClientRect().right)]):[];
+        return {width,documentWidth,overflowing};
+      });
+      assert.ok(layout.documentWidth<=layout.width,actor+" application must fit the viewport: "+JSON.stringify(layout));
       await context.close();
     }
   }finally{await browser.close();}

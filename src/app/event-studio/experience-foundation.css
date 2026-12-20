@@ -349,7 +349,10 @@
 }
 [data-waypoint-experience="2.1"] .es-division-select > span { flex:0 0 auto; }
 [data-waypoint-experience="2.1"] .es-division-shortcuts {
-  display:flex; gap:.4rem; flex-wrap:wrap; min-width:0; flex:1 1 300px;
+  display:flex; gap:.4rem; flex-wrap:wrap; align-items:center; min-width:0; flex:1 1 300px;
+}
+[data-waypoint-experience="2.1"] .es-division-shortcuts-label {
+  flex:0 0 auto; margin:0 .35rem 0 0; font-size:.875rem; font-weight:750;
 }
 [data-waypoint-experience="2.1"] .es-division-shortcuts button {
   display:flex; gap:.4rem; justify-content:center; align-items:center; flex:1 1 auto;
@@ -383,6 +386,7 @@
   [data-waypoint-experience="2.1"] .es-division-select { flex:1 1 100%; }
   [data-waypoint-experience="2.1"] .es-division-select select { max-width:none; }
   [data-waypoint-experience="2.1"] .es-division-shortcuts { flex:1 1 100%; }
+  [data-waypoint-experience="2.1"] .es-division-shortcuts-label { flex-basis:100%; margin:0; }
   [data-waypoint-experience="2.1"] .es-day-status .es-status-action { flex:1 1 138px; }
 }
 [data-waypoint-experience="2.1"] :is(.es-division-switcher,.es-day-status) :is(button,select):focus-visible {

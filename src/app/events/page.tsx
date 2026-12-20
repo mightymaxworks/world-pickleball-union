@@ -18,14 +18,17 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
   const q=await searchParams;
   const today=new Date().toISOString().slice(0,10);
   const monthKey=single(q.month);
-  const month=dateKey(monthKey+"-01")?.slice(0,7)??today.slice(0,7);
+  const from=dateKey(single(q.from)),to=dateKey(single(q.to));
+  // Keep a filtered date in view when switching from List to Calendar.
+  // An explicit month remains authoritative when using the month arrows.
+  const month=dateKey(monthKey+"-01")?.slice(0,7)??(from??to??today).slice(0,7);
   const [year,num]=month.split("-").map(Number);
   const isMonth=q.view==="month";
   const first=new Date(month+"-01T00:00:00Z");
   const end=new Date(Date.UTC(year,num,0)).getUTCDate();
   const key=(d:number)=>month+"-"+String(d).padStart(2,"0");
-  const after=dateKey(single(q.from))??(isMonth?key(1):today);
-  const before=dateKey(single(q.to))??(isMonth?key(end):"9999-12-31");
+  const after=from??(isMonth?key(1):today);
+  const before=to??(isMonth?key(end):"9999-12-31");
   const location=single(q.location).trim().slice(0,100);
   const type=eventTypes.find(t=>t===q.type)??"";
   const source=q.source==="wpu"||q.source==="community"?q.source:"";

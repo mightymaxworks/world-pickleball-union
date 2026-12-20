@@ -1,3 +1,4 @@
+import {divisionSwitcher} from "./division-switcher-helper.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -285,7 +286,9 @@ export async function verifyMultiDivisionSetupBrowser({base,host}){
     await page.getByRole("button",{name:"Publish event page",exact:true}).click();
     await page.getByRole("button",{name:"Publish event",exact:true}).click();
     await page.getByText("Share the event",{exact:true}).waitFor();
-    assert.equal(await page.getByLabel("Division",{exact:true}).locator("option").count(),4);
+    const categoryControl=divisionSwitcher(page);
+    assert.equal(await categoryControl.getByRole("button").count(),4);
+    assert.equal(await categoryControl.getByRole("combobox").count(),0);
     const spectator=await browser.newPage({viewport:{width:1440,height:900}});
     await spectator.goto(base+"/events/"+event.slug);
     const categoryLinks=spectator.getByRole("navigation",{name:"Division categories"});

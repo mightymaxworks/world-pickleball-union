@@ -67,6 +67,9 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
     const {data:single}=await command("suggest-court-plan",{date,match:target.id});
     assert.equal(single.moves.length,1);
     assert.equal(single.moves[0].id,target.id);
+    const {data:unbookedLater}=await command("suggest-court-plan",{date,match:target.id,laterOnly:true},422);
+    assert.match(unbookedLater.error,/No later slot.*No booking was changed/);
+    assert.deepEqual(await get({view:"schedule"}),before);
     const {data:batch}=await command("suggest-court-plan",{date});
     assert.deepEqual(new Set(batch.preview.changes.map(c=>c.division)),new Set([singles.id,doubles.id]));
     const matchById=new Map(before.matches.map(m=>[m.id,m]));
@@ -156,7 +159,7 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
         assert.equal(moved.time,change.after.time);
         assert.match(await spectator(),new RegExp(change.after.time));
         // Independent player context: the direct Passport link opens one public booking.
-        const playerPage=await browser.newPage({viewport:{width:390,height:844}});
+        const playerPage=await browser.newPage({viewport:{width:320,height:844}});
         try{
           const playerCookie=players[0].cookie,split=playerCookie.indexOf("=");
           await playerPage.context().addCookies([{url:"https://localhost",name:playerCookie.slice(0,split),value:playerCookie.slice(split+1),secure:true,httpOnly:true}]);
@@ -164,7 +167,10 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
           const shortcut=playerPage.getByRole("region",{name:"My next match"}).getByRole("link",{name:"View my match",exact:true});
           const href=await shortcut.getAttribute("href");
           assert.match(href,/view=courts&match=.+#match-day/);
-          await shortcut.press("Enter");
+          await shortcut.focus();
+          assert.equal(await shortcut.evaluate(el=>el===document.activeElement),true);
+          assert.ok(await shortcut.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+          await playerPage.keyboard.press("Enter");
           await playerPage.getByText("1 matching match",{exact:true}).waitFor();
           assert.equal(await playerPage.getByRole("searchbox",{name:"Find a match"}).inputValue(),new URL(href,base).searchParams.get("match"));
           assert.equal(await playerPage.locator(".wpu-match-times > li").count(),1);
@@ -173,6 +179,75 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
           await playerPage.getByRole("button",{name:"Clear filters",exact:true}).click();
           assert.ok(await playerPage.locator(".wpu-match-times > li").count()>1);
         }finally{await playerPage.close();}
+
+        // Simulate a schedule imported before cross-division booking guards existed.
+        // The test query is bound to the disposable native D1 fixture, not a live service.
+        const scheduled=await get({view:"schedule"});
+        const focus=scheduled.matches.find(m=>m.id===target.id&&m.movable&&m.time);
+        const peer=scheduled.matches.find(m=>m.division===doubles.id&&m.movable&&m.time);
+        assert.ok(focus&&peer);
+        const [oldPeer]=await query("SELECT revision,state_json FROM wpu_tournament_runs WHERE event_id=? AND division_id=?",event.id,doubles.id);
+        const state=JSON.parse(oldPeer.state_json);
+        Object.assign(state.matches.find(m=>m.id===peer.match),{court:focus.court,courtId:focus.courtId,date:focus.day,time:focus.time});
+        let fixtureRevision=oldPeer.revision;
+        const seedPeer=async value=>{
+          const [updated]=await query("UPDATE wpu_tournament_runs SET revision=revision+1,state_json=? WHERE event_id=? AND division_id=? AND revision=? RETURNING revision",
+            value,event.id,doubles.id,fixtureRevision);
+          assert.ok(updated,"The disposable overlap fixture advances and audits its revision.");
+          fixtureRevision=updated.revision;
+        };
+        await seedPeer(JSON.stringify(state));
+        try{
+          const conflicts=await get({view:"attention"});
+          const item=conflicts.attention.items.find(i=>i.matchCode===focus.matchCode&&i.recommendation?.id===focus.id);
+          assert.ok(item,"The actual Attention endpoint returns an actionable task for the exact conflict.");
+          const dashboard=base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"});
+          const openTask=async()=>{
+            const attention=page.getByRole("region",{name:"Event attention",exact:true});
+            await attention.getByRole("heading",{name:/Needs attention/}).waitFor();
+            const row=attention.getByRole("listitem").filter({has:page.getByText(focus.matchCode,{exact:true})});
+            if(!(await row.count())){
+              const expand=attention.getByRole("button",{name:"Show all tasks",exact:true});
+              if(await expand.isVisible())await expand.click();
+            }
+            await row.waitFor();
+            return {attention,row};
+          };
+          await page.setViewportSize({width:390,height:844});
+          await page.goto(dashboard);
+          const {row:mobileTask}=await openTask();
+          const label={"court-conflict":"Review overlapping court bookings","player-conflict":"Review player overlap",
+            "rest-conflict":"Review player rest","referee-conflict":"Review referee conflict"}[item.reason];
+          await mobileTask.getByRole("button",{name:label,exact:true}).click();
+          const exact=page.getByRole("dialog",{name:"Move match",exact:true});
+          const matchPlayers=exact.getByRole("group",{name:"Match players",exact:true});
+          await matchPlayers.waitFor();
+          for(const name of focus.entries.map(e=>e.name))assert.ok((await matchPlayers.innerText()).includes(name));
+          await exact.getByRole("button",{name:"Close",exact:true}).click();
+          await page.setViewportSize({width:1440,height:900});
+          await page.goto(dashboard);
+          const {attention,row:desktopTask}=await openTask();
+          const fix=desktopTask.getByRole("button",{name:"Preview one fix",exact:true});
+          await fix.press("Enter");
+          const movePreview=page.getByRole("dialog",{name:"Move match",exact:true});
+          const recommended=movePreview.getByRole("region",{name:"Recommended move",exact:true}).getByText(new RegExp("Current · .*"+focus.time));
+          await recommended.waitFor();
+          await movePreview.locator(":focus").waitFor();
+          await page.keyboard.press("Escape");
+          await movePreview.waitFor({state:"detached"});
+          await fix.and(page.locator(":focus")).waitFor(); // Cancel returns to the still-available task.
+          let current=(await get({view:"schedule"})).matches.find(m=>m.id===focus.id);
+          assert.equal(current.time,focus.time,"Opening and cancelling the actual Attention preview saves nothing.");
+          await page.keyboard.press("Enter"); // The returned focus can open the same preview without a mouse.
+          await recommended.waitFor();
+          await movePreview.getByRole("button",{name:"Confirm move",exact:true}).press("Enter");
+          await attention.getByRole("status").filter({hasText:"Move saved."}).waitFor();
+          await movePreview.waitFor({state:"detached"});
+          await attention.getByRole("heading",{name:"Event attention",exact:true}).and(page.locator(":focus")).waitFor();
+          current=(await get({view:"schedule"})).matches.find(m=>m.id===focus.id);
+          assert.ok(current.time>focus.time,"Confirm affected the exact planned fixture.");
+          assert.equal((await get({view:"schedule"})).matches.find(m=>m.id===peer.id).time,focus.time,"Confirm kept the peer booking.");
+        }finally{await seedPeer(oldPeer.state_json);}
       }finally{await browser.close();}
     }else{
       await command("event-court-plan",apply);
@@ -180,6 +255,17 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
       await schedule({action:"publish-fixtures",revision:programme.revision,basis:board.publicationBasis});
     }
     await command("event-court-plan",apply,409);
+    const afterBatch=await get({view:"schedule"});
+    const bookedTarget=afterBatch.matches.find(m=>m.movable&&m.time);
+    assert.ok(bookedTarget,"An upcoming booked match is available for the later-only preview.");
+    const {data:attentionMove}=await command("suggest-court-plan",{date,match:bookedTarget.id,laterOnly:true});
+    assert.equal(attentionMove.moves.length,1);
+    assert.equal(attentionMove.moves[0].id,bookedTarget.id);
+    assert.equal(attentionMove.preview.changes[0].before.time,bookedTarget.time);
+    assert.ok(attentionMove.moves[0].time>bookedTarget.time);
+    assert.deepEqual(await get({view:"schedule"}),afterBatch,"Reviewing one later move does not save it.");
+    await command("event-court-plan",{moves:attentionMove.moves,basis:attentionMove.basis,receipt:attentionMove.preview.receipt},422);
+    assert.deepEqual(await get({view:"schedule"}),afterBatch,"Missing confirmation cannot move a booking.");
     const publicCourts=(await request("/events/"+event.slug+"?view=courts")).data;
     assert.match(publicCourts,/wpu-match-times/);
     assert.ok(batch.moves.some(m=>publicCourts.includes(m.time)));

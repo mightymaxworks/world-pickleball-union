@@ -149,7 +149,9 @@ try{
     await publicPage.getByRole("heading",{name:"Club doubles",exact:true}).waitFor();
     await readiness.getByRole("button",{name:"Open live check-in",exact:true}).first().click();
     await page.getByText("No confirmed pairs yet.",{exact:true}).waitFor();
-    assert.equal(await page.getByRole("combobox",{name:"Division",exact:true}).count(),0);
+    const selector=page.getByRole("region",{name:"Switch division",exact:true});
+    assert.equal(await selector.getByRole("combobox").count(),0);
+    assert.equal(await selector.getByRole("button").count(),0,"A single division does not get a switch input.");
     assert.deepEqual(writes,["publish","save-setups","open"]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
     const listed=await (await ctx.request.get(base+"/api/event-studio")).json();

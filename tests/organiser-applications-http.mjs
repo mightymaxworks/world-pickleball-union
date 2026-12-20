@@ -138,6 +138,14 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   const draftWithWrongFormat={...draft,divisions:[{...newDivision("team",randomUUID(),[]),format:"pools",name:"Team One"},{...newDivision("team",randomUUID(),[]),format:"pools",name:"Team Two"}]};
   const create=(d,cookie=host.cookie,status=201)=>request(studio,{cookie,status,body:{action:"create",organisation:organisations[0].id,draft:d}});
   await create(draft,other.cookie,404);
+  if(process.env.WPU_QA_SPORTING_16==="1"){
+    const division={...newDivision("singles",randomUUID(),[]),name:"16-player sporting bracket",format:"single-elimination",capacity:16};
+    const {data:{event}}=await create({...draft,title:"Isolated 16-player sporting bracket",divisions:[division]});
+    assert.ok(isManagedPilotEvent(event.id));
+    assert.ok(!["6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7","efe4f8c4-dbef-4cef-9dcb-8b04e924d732"].includes(event.id));
+    await verifyManagedBracket({request,signIn,query,host,event,division,players:16});
+    return {cookie:host.cookie,eventId:event.id,eventSlug:event.slug};
+  }
   const {data:{event}}=await create(draft);
   assert.equal(isManagedPilotEvent(event.id),true);
   assert.equal(event.publishedRevision,null);

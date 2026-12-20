@@ -1,3 +1,4 @@
+import {switchDivision} from "./division-switcher-helper.mjs";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 
@@ -226,7 +227,7 @@ export async function verifyTeamOverviewPublication({base,event,auth,division,ch
     const view=page.getByLabel("View",{exact:true});
     if(width<640)await view.selectOption("home");
     else await nav.getByRole("button",{name:/^Overview/}).click();
-    await page.getByRole("combobox",{name:"Division",exact:true}).selectOption(division.id);
+    await switchDivision(page,{id:division.id});
     const desk=page.getByRole("region",{name:"Private team tournament desk"});
     const publication=desk.getByRole("region",{name:"Team result publication"});
     const podium=publication.getByRole("region",{name:"Provisional podium",exact:true});
@@ -243,13 +244,31 @@ export async function verifyTeamOverviewPublication({base,event,auth,division,ch
     if(width<640)assert.equal(await view.inputValue(),"home");
     else assert.match(await nav.locator("[aria-current=page]").innerText(),/^Overview/);
     const spectator=await browser.newPage({viewport:{width,height:900}});
-    await spectator.goto(base+"/events/"+event.slug+"/results/"+division.id);
+    const eventPath="/events/"+event.slug;
+    const resultsPath=eventPath+"/results/"+division.id;
+    await spectator.goto(base+eventPath);
+    const resultLink=spectator.locator('#event-divisions').getByRole("link",{name:"View verified results",exact:true}).and(spectator.locator('a[href="'+resultsPath+'"]'));
+    await resultLink.press("Enter");
+    await spectator.waitForURL(base+resultsPath);
     const publicPodium=spectator.getByRole("region",{name:"Final placings",exact:true});
     await publicPodium.waitFor();
     assert.equal(await publicPodium.locator('[data-place="1"] .wp-podium-team > strong').innerText(),champion);
     assert.equal(await publicPodium.locator('[data-place="2"] .wp-podium-team > strong').innerText(),await verified.locator('[data-place="2"] .wp-podium-team > strong').innerText());
     assert.equal(await publicPodium.locator(".wp-podium-roster").count(),0,"Public podium does not disclose private team rosters");
-    console.log("Verified team Overview podium and same-view publication on "+width+"px.");
+    assert.equal(await publicPodium.locator('.wp-podium-team-mark[aria-hidden="true"] svg').count(),2,"Public team podium uses illustrated crests, not player portraits");
+    assert.equal(await publicPodium.locator("img").count(),0);
+    const share=spectator.getByRole("region",{name:"Share verified results"});
+    await share.getByRole("button",{name:"Create podium image",exact:true}).click();
+    await share.getByRole("status").filter({hasText:"Your podium image is ready to download."}).waitFor();
+    const image=share.getByRole("img",{name:/^Verified podium image for /});
+    await image.waitFor();
+    assert.match(await image.getAttribute("src"),/^data:image\/png;base64,/);
+    const download=share.getByRole("link",{name:"Download image",exact:true});
+    assert.equal(await download.getAttribute("download"),"verified-podium.png");
+    assert.equal(await download.getAttribute("href"),await image.getAttribute("src"));
+    await spectator.getByRole("link",{name:/Back to event/}).press("Enter");
+    await spectator.waitForURL(base+eventPath);
+    console.log("Verified team Overview and signed-out exact results, illustrated podium and share PNG on "+width+"px.");
   }finally{await browser.close();}
 }
 

@@ -695,9 +695,16 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {label:"Matches scored",value:liveProgress.scored+" of "+liveProgress.matches,view:"results"},
   ]:[];
   const attentionBusy=busy||savingDraft||dirty||scheduleDirty;
-  const canOpenAttention=(item:AttentionItem)=>eligibleDivisions.some(d=>d.id===item.divisionId);
+  const canOpenAttention=(item:AttentionItem)=>item.team?hasTeamSetup&&draft.divisions.some(d=>d.kind==="team"&&d.id===item.divisionId):
+    eligibleDivisions.some(d=>d.id===item.divisionId);
   function openAttention(item:AttentionItem){
     if(attentionBusy||!canOpenAttention(item))return;
+    if(item.team){
+      setDivision(item.divisionId);
+      chooseView(integrated?"courts":"draw");
+      setCourtTeamMatch({division:item.divisionId,...item.team});
+      return;
+    }
     if(integrated)setDivision(item.divisionId);else setLiveDivision(item.divisionId);
     setEntryProgress(undefined);setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
     if(item.matchId){chooseView("home");setScoreFocus({division:item.divisionId,nonce:++attentionNonce.current,filter:"all",matchId:item.matchId,reason:item.reason});}

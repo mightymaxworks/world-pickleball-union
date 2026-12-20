@@ -481,7 +481,7 @@ export async function updateLiveCourtEstimate(account:string,event:string,comman
 }
 
 /** Recommend checked placements without moving any existing booking in a batch. */
-export async function suggestCourtPlan(account:string,event:string,includeSingles:boolean,date:string,target?:string,wholeEvent=false,destinationCourt?:string){
+export async function suggestCourtPlan(account:string,event:string,includeSingles:boolean,date:string,target?:string,wholeEvent=false,destinationCourt?:string,laterOnly=false){
   const [eligible,live,team]=await Promise.all([
     eventCourtRows(account,event,includeSingles),liveBookingsForTeams(account,event),teamBookingsForLive(event),
   ]);
@@ -545,11 +545,13 @@ export async function suggestCourtPlan(account:string,event:string,includeSingle
         const starts=Array.from({length:Math.max(0,Math.floor((last-first)/5)+1)},(_,i)=>first+i*5);
         const sameDay=!!target&&date===(match.date??run.day);
         const current=match.time&&sameDay?timeMinutes(match.time):undefined;
+        if(laterOnly&&current===undefined)continue;
         if(current!==undefined){
           if(current>=from&&current<=last&&!starts.includes(current))starts.push(current);
           starts.sort((a,b)=>Math.abs(a-current)-Math.abs(b-current)||b-a);
         }
         for(const start of starts){
+          if(laterOnly&&current!==undefined&&start<=current)continue;
           if(booked||trials>=5000)break;
           for(const window of dayWindows){
             if(trials>=5000)break;
@@ -591,7 +593,7 @@ export async function suggestCourtPlan(account:string,event:string,includeSingle
     runs.forEach((run,i)=>{run.state=selected.states[i];});
   }
   const {moves,trials}=selected;
-  if(!moves.length)return fail(422,wholeEvent?"No available slot meets court hours, player rest and match order. Extend venue hours, free a court or review the division windows.":"No available slot meets court hours, player rest and match order on this day. Try another day or review the venue hours.");
+  if(!moves.length)return fail(422,laterOnly?"No later slot on this day passed the court, match order, player rest and referee checks. No booking was changed.":wholeEvent?"No available slot meets court hours, player rest and match order. Extend venue hours, free a court or review the division windows.":"No available slot meets court hours, player rest and match order on this day. Try another day or review the venue hours.");
   const checked=await applyEventCourtPlan(account,event,{moves,basis,preview:true},includeSingles);
   if(!checked.ok)return checked;
   if(!("preview" in checked)||!checked.preview)return fail(409,"Refresh the court board and try again.");
