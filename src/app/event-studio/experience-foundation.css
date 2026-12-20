@@ -750,3 +750,11 @@
 
 /* Override the generic 44px connected-workspace action token only in participant flows. */
 [data-waypoint-experience="2.1"] .es-connected :is(.es-participant-actions,.es-participant-list,.es-participant-search,.es-passport-search) button:is(.es-secondary,.es-primary,.es-back,button){min-height:48px;min-width:48px;box-sizing:border-box}
+
+/* Private preparation: one recommended action, independent destinations. */
+.es-draft-preparation .es-draft-next,.es-draft-preparation .es-draft-publish{padding:1rem;border:1px solid currentColor;border-radius:12px;display:grid;gap:.5rem;justify-items:start}
+.es-draft-preparation .es-draft-steps{list-style:none;padding:0;margin:0;display:grid;gap:.65rem}
+.es-draft-preparation .es-draft-steps li{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.7rem 0;border-bottom:1px solid var(--es-border,#d6dce3)}
+.es-draft-preparation .es-draft-steps p{margin:.2rem 0 0}
+.es-draft-preparation button{min-height:44px;white-space:normal;text-align:center}
+@media(max-width:600px){.es-draft-preparation .es-draft-steps li{align-items:stretch;flex-direction:column;gap:.4rem}.es-draft-preparation button{width:100%}}

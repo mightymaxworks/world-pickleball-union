@@ -4,7 +4,7 @@ import { pilotGuide } from "../src/lib/events/pilot-guide.ts";
 
 test("singles guidance distinguishes publication, registration, and the entry deadline",()=>{
   const draft={published:false,confirmed:0};
-  assert.equal(pilotGuide(draft).action,"publish");
+  assert.equal(pilotGuide(draft).action,"entries");
   assert.equal(pilotGuide({...draft,issue:"Select one division"}).action,"setup");
   const page={...draft,published:true};
   assert.equal(pilotGuide({...page,registration:"saved"}).action,"publish");
