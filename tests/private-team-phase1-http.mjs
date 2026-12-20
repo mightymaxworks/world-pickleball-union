@@ -111,18 +111,26 @@ export async function verifyTeamPhase1(sandbox,id){
       const target=snapshot.tournament.fixtures.find(f=>f.id===fixture);
       const first=rules.slots[0],next=rules.slots[1];
       target.state.courts[next.id]={...target.state.courts[first.id]};
-      const save=state=>query("UPDATE wpu_private_team_editions SET state_json=? WHERE event_id=? AND revision=?",state,id,revision);
-      await save(JSON.stringify(snapshot));
+      await appendTrialEdition(JSON.stringify(snapshot));
+      const edition=revision;
       try{
         const {data:{attention}}=await request("/api/event-studio/run?view=attention&event="+id,{cookie:organiser});
         const item=attention.items.find(i=>i.team?.fixture===fixture&&i.team.line===next.id);
         assert.ok(item,"The published team tie returns an exact team-line Attention task.");
         const {verifyTeamAttentionLine}=await import("./private-team-phase1-browser.mjs");
         await verifyTeamAttentionLine(base,id,organiser,item,slotName(next),slotName(first));
-        const [after]=await query("SELECT state_json FROM wpu_private_team_editions WHERE event_id=? AND revision=?",id,revision);
+        const [after]=await query("SELECT revision,state_json FROM wpu_private_team_editions WHERE event_id=? ORDER BY revision DESC LIMIT 1",id);
+        assert.equal(after.revision,edition,"Opening the exact team line creates no edition.");
         assert.equal(after.state_json,JSON.stringify(snapshot),"Opening the exact team line is read-only.");
-      }finally{await save(original.state_json);}
+      }finally{await appendTrialEdition(original.state_json);}
     }
+  }
+  async function appendTrialEdition(state){
+    // Isolated D1 only. Even a synthetic scenario must preserve append-only history.
+    const [inserted]=await query("INSERT INTO wpu_private_team_editions(event_id,revision,actor_account_id,action,state_json) SELECT event_id,revision+1,actor_account_id,'qa-fixture',? FROM wpu_private_team_editions WHERE event_id=? AND revision=? RETURNING revision",
+      state,id,revision);
+    assert.ok(inserted);
+    revision=inserted.revision;
   }
   const courts=run.fixtures[0].courts;
   const requestBody={fixture,match:"m1",outPlayer:lineups.a.m1[0],reserve,reason:"Test injury"};
