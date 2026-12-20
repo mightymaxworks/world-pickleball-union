@@ -5,6 +5,12 @@ on:
       - '.github/workflows/wpu-dependency-audit.yml'
       - 'package.json'
       - 'package-lock.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wpu-dependency-audit.yml'
+      - 'package.json'
+      - 'package-lock.json'
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -36,7 +43,7 @@ jobs:
           if(report.error||!report.metadata?.vulnerabilities||!report.vulnerabilities)throw new Error('Registry advisory report unavailable');
           console.log(scope,JSON.stringify(report.metadata.vulnerabilities));
           for(const [name,v] of Object.entries(report.vulnerabilities)){
-            if(!['high','critical'].includes(v.severity))continue;
+            if(!['moderate','high','critical'].includes(v.severity))continue;
             console.log(JSON.stringify({name,severity:v.severity,direct:v.isDirect,range:v.range,nodes:v.nodes,via:v.via,fixAvailable:v.fixAvailable}));
           }
           NODE
@@ -44,17 +51,17 @@ jobs:
           audit all --include=dev
           audit production --omit=dev
           git diff --exit-code -- package.json package-lock.json
-      - name: Enforce critical and high advisory release gate
+      - name: Enforce moderate or higher advisory release gate
         shell: bash
         run: |
           node --input-type=module <<'NODE'
           import {readFileSync} from 'node:fs';
           const all=JSON.parse(readFileSync('advisory-reports/all.json','utf8')).metadata.vulnerabilities;
           const production=JSON.parse(readFileSync('advisory-reports/production.json','utf8')).metadata.vulnerabilities;
-          if(all.critical||all.high||production.critical||production.high){
-            throw new Error('Critical or high dependency advisories block this release; review the inventory artifact.');
+          if(all.critical||all.high||all.moderate||production.critical||production.high||production.moderate){
+            throw new Error('Moderate or higher dependency advisories block this release; review the inventory artifact.');
           }
-          console.log('No critical/high advisories in either inventory; lower-severity advisories remain tracked.');
+          console.log('No moderate or higher advisories in either inventory; lower-severity advisories remain tracked.');
           NODE
       - uses: actions/upload-artifact@v4
         if: always()
