@@ -2,6 +2,8 @@ name: Waypoint two-brand final preflight
 on:
   pull_request:
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - 'src/lib/events/tournament-test-event.ts'
       - 'tests/organiser-applications-http.mjs'
       - 'scripts/wpu-scale-proof.mjs'

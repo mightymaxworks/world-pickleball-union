@@ -2,6 +2,8 @@ name: Waypoint reusable venue directory
 on:
   pull_request:
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - .github/workflows/wpu-venues.yml
       - database/wpu-venues-v1.sql
       - scripts/wpu-venues-release.sh

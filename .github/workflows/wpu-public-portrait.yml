@@ -2,6 +2,8 @@ name: Verified public portrait privacy and browser acceptance
 on:
   pull_request:
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - 'src/lib/passport/**'
       - 'src/app/passport/**'
       - 'src/app/api/passport/**'

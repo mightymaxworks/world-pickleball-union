@@ -2,6 +2,8 @@ name: Podium phone and desktop visual acceptance
 on:
   pull_request:
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - 'src/app/event-studio/**'
       - 'src/app/events/**'
       - 'src/lib/tournaments/**'

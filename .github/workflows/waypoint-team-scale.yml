@@ -2,6 +2,8 @@ name: Waypoint isolated 32-team scale acceptance
 on:
   pull_request:
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - 'src/lib/events/tournament-test-event.ts'
       - 'src/lib/team-events/**'
       - 'src/app/event-studio/private-team-*.tsx'

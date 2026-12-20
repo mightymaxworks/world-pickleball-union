@@ -2,6 +2,8 @@ name: WPU community events pilot
 on:
   pull_request:
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - .github/workflows/wpu-community-events.yml
       - database/wpu-community-attendance-v1.sql
       - src/lib/events/**
