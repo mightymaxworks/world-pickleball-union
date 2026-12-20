@@ -69,3 +69,18 @@ jobs:
           name: npm-advisory-inventory
           path: advisory-reports/
           retention-days: 14
+  schema-local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: bash -n scripts/wpu-event-studio-release.sh && bash -n scripts/wpu-event-sanction-release.sh && bash -n scripts/wpu-event-entry-release.sh
+      - run: node --experimental-strip-types --test tests/event-studio.test.mjs tests/event-entries.test.mjs tests/tournament-round-robin.test.mjs tests/tournament-schedule-planner.test.mjs tests/event-closeout.test.mjs tests/mixed-division-entry.test.mjs
