@@ -6,9 +6,9 @@ import { registrationStage } from "@/lib/entries/workspace";
 import type { EventRecord } from "@/lib/events/model";
 import { unavailableReason, type EntryWorkspace } from "./entries";
 
-export default function FirstTournamentGuide({event,workspace,issues,dirty,refresh,busy,onStep,selected,onSelect,onVenue}:{
+export default function FirstTournamentGuide({event,workspace,issues,dirty,refresh,busy,onStep,selected,onSelect,onVenue,onCourtBoard}:{
   event:EventRecord;workspace?:EntryWorkspace;issues:string[];dirty:boolean;refresh:string;busy:boolean;
-  onStep:(action:PilotGuideAction,division?:string)=>void;selected:string;onSelect:(id:string)=>void;onVenue?:()=>void;
+  onStep:(action:PilotGuideAction,division?:string)=>void;selected:string;onSelect:(id:string)=>void;onVenue?:()=>void;onCourtBoard?:()=>void;
 }){
   const [hidden,setHidden]=useState(false);
   const [retry,setRetry]=useState(0);
@@ -61,6 +61,7 @@ export default function FirstTournamentGuide({event,workspace,issues,dirty,refre
     <h2>Set up your venue courts</h2>
     <p>Add court names and opening hours once. You’ll use these same courts to assign matches.</p>
     <button className="es-primary" type="button" disabled={busy} onClick={onVenue}>Set up venue courts</button>
+    <button className="es-secondary" type="button" disabled={busy} onClick={onCourtBoard??onVenue}>Open court board privately</button>
     <button className="es-back" type="button" disabled={busy} onClick={()=>onStep("publish",divisionId)}>Review the event page</button>
   </section>;
   return <section className="es-pilot-guide" aria-label="Tournament guide">
@@ -75,10 +76,11 @@ export default function FirstTournamentGuide({event,workspace,issues,dirty,refre
     {published&&division?.kind==="team"?<button className="es-primary" type="button" disabled={busy} onClick={()=>onStep("setup",divisionId)}>Open team desk</button>:next.action?<button className="es-primary" type="button" disabled={busy} onClick={()=>next.action&&onStep(next.action,divisionId)}>{next.label}</button>:
       needProgress&&active?.error?<button className="es-primary" type="button" onClick={()=>setRetry(n=>n+1)}>Refresh guide</button>:
       !workspace&&published?<button className="es-secondary" type="button" disabled={busy} onClick={()=>onStep("entries",divisionId)}>Open Players</button>:null}
+    {!published&&onCourtBoard&&<button className="es-secondary" type="button" disabled={busy} onClick={onCourtBoard}>Open court board privately</button>}
     <details className="es-pilot-steps">
       <summary>See the full walkthrough</summary>
       <ol>
-        {["Publish the event page","Set up and open entries","Invite players","Check in players, lock the draw and schedule courts",
+        {["Prepare privately; publish the page when ready","Set up and open entries","Invite players","Check in players, lock the draw and schedule courts",
           "Rehearse and confirm Go Live","Run matches and verify scores","Publish verified results","Sign off and download the receipt"].map((step,i)=>
             <li key={step} aria-current={i+1===next.step?"step":undefined}>{step}</li>)}
       </ol>

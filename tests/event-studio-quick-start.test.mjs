@@ -25,7 +25,7 @@ function flatten(node){
 function element(tree,find){
  const value=flatten(tree).find(find);assert.ok(value,"expected control is present");return value;
 }
-test("beginner flow requests only a private draft, then shows the event overview",async()=>{
+for(const eventId of ["event","a2d2e9d7-7a58-8000-8000-000000000001"])test("beginner flow requests only a private draft; court planning remains private ("+eventId+")",async()=>{
  const hooks=[];let cursor=0;
  const mockReact={
   useState(input){const i=cursor++;if(!(i in hooks))hooks[i]=typeof input==="function"?input():input;return [hooks[i],value=>{hooks[i]=typeof value==="function"?value(hooks[i]):value;}];},
@@ -33,13 +33,14 @@ test("beginner flow requests only a private draft, then shows the event overview
   useMemo(make){return make();},useEffect(){},useEffectEvent(fn){return fn;},
  };
  const VenuePicker=()=>null;
+ const SchedulePlanner=()=>null;
  const posts=[];
  const exports={};
  const org={id:"wpu",name:"World Pickleball Union"};
  vm.runInNewContext(outputText,{
   exports,Intl,crypto,fetch:async(url,options)=>{
     const body=JSON.parse(options.body);posts.push({url,body});
-    return {ok:true,json:async()=>({event:{id:"event",slug:"club-test",organisation:org,revision:1,publishedRevision:null,draft:body.draft}})};
+    return {ok:true,json:async()=>({event:{id:eventId,slug:"club-test",organisation:org,revision:1,publishedRevision:null,draft:body.draft}})};
   },
   require(id){
    if(id==="react")return mockReact;
@@ -53,12 +54,13 @@ test("beginner flow requests only a private draft, then shows the event overview
    if(id==="@/lib/events/sanction")return sanction;
    if(id==="@/lib/events/competition")return competition;
    if(id==="./venue-picker")return {default:VenuePicker};
+   if(id==="./schedule-planner")return {default:SchedulePlanner};
    if(id==="next/dynamic")return {default:()=>()=>null};
    if(id==="next/link"||id.startsWith("."))return {default:()=>null,WorkspaceStatus:()=>null,WorkspaceNext:()=>null};
    return require(id);
   },
  },{filename:"studio.tsx"});
- const render=(connected=false)=>{cursor=0;return exports.default({organisations:[org],initialEvents:[],connected});};
+ const render=(connected=false,realScheduleEvent)=>{cursor=0;return exports.default({organisations:[org],initialEvents:[],connected,realScheduleEvent});};
  element(render(),n=>n.type==="button"&&Array.isArray(n.props.children)&&n.props.children[0]?.props?.children==="Doubles").props.onClick();
  let tree=render();
  assert.ok(flatten(tree).some(x=>x.type==="h1"&&x.props.children==="Start a tournament"));
@@ -102,9 +104,26 @@ test("beginner flow requests only a private draft, then shows the event overview
  assert.equal(render(true).props.canEditPage,false,"practice does not surface public event actions");
  render(true).props.onMode("live");
  assert.equal(render(true).type,shell.type);
- assert.equal(render(true).props.view,"courts");
+ assert.equal(render(true).props.view,eventId==="event"?"courts":"home");
  assert.equal(render(true).props.division,"","an unpublished draft is not an eligible Live division");
  render(true).props.onMode("prepare");
  assert.equal(render(true).props.division,posts[0].body.draft.divisions[0].id);
  assert.equal(posts.length,1,"switching views and modes should not send a mutation");
+ // Exercise the special venue/shared-courts route that previously hid the private plan.
+ const draftBoard=render(true,eventId);
+ draftBoard.props.onView("courts");
+ const privateBoard=render(true,eventId);
+ assert.equal(privateBoard.props.mode,"prepare");
+ const planner=element(privateBoard,n=>n.type===SchedulePlanner);
+ assert.equal(planner.props.active,true);
+ assert.equal(planner.props.privateCourtPlan,true);
+ assert.equal(planner.props.published,false);
+ assert.ok(!flatten(privateBoard).some(n=>n.type==="button"&&n.props.children==="Publish schedule"));
+ const venue=element(privateBoard,n=>n.type==="button"&&n.props.children==="Venue setup");
+ venue.props.onClick();
+ const venueBoard=render(true,eventId);
+ assert.equal(element(venueBoard,n=>n.type===SchedulePlanner).props.active,true);
+ element(venueBoard,n=>n.type==="button"&&n.props.children==="Back to court board").props.onClick();
+ assert.equal(element(render(true,eventId),n=>n.type===SchedulePlanner).props.privateCourtPlan,true);
+ assert.equal(posts.length,1,"private court navigation does not publish, launch, or mutate the event");
 });

@@ -15,7 +15,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
   const shownView=displayedWorkspaceView(view);
   const selectedDivision=divisions.find(d=>d.id===division)??divisions[0];
   const boardViews=workspaceNavigation.filter(item=>!guidedJourney||mode!=="prepare"||item.view!=="results").map(item=>({...item,
-    label:scheduleNavigation&&item.view==="courts"&&mode!=="rehearse"?"Court board":guidedJourney&&item.view==="courts"&&mode!=="rehearse"?"Schedule":guidedJourney&&item.view==="entries"?(mode==="prepare"?"Entries":mode==="live"?"Check-in":"Players"):item.label,
+    label:(scheduleNavigation||guidedJourney)&&item.view==="courts"?"Court board":guidedJourney&&item.view==="entries"?(mode==="prepare"?"Entries":mode==="live"?"Check-in":"Players"):item.label,
     detail:milestones.find(m=>m.view===(item.view==="draw"?"groups":item.view))?.detail}));
   function select(action:()=>void){if(options.current)options.current.open=false;action();}
   return <GuidedStudioContext.Provider value={guided}><div className="es-connected" data-mode={mode} data-workspace-view={shownView} data-event-day={eventDay?"true":undefined} data-guided={guided?"true":undefined} data-journey={guidedJourney?"true":undefined}>
@@ -73,7 +73,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
         </select>
       </label>
       {shownView!=="courts"&&!rehearsalNeedsSetup&&!venueSetupOpen&&<button className="wp-court-shortcut" type="button" aria-label="Go to court board" disabled={busy} onClick={()=>onView("courts")}>Court board</button>}
-      {(!guidedJourney||mode==="rehearse")&&!eventDay&&<span className="es-connected-state">{mode==="rehearse"?"Practice only":mode==="live"?"Real event":visibility}</span>}
+      {!eventDay&&<span className="es-connected-state">{mode==="rehearse"?"Practice only":visibility}</span>}
     </div>
     <div className="es-connected-body">
       {eventDay&&<div className="es-day-status" aria-label="Event status">
