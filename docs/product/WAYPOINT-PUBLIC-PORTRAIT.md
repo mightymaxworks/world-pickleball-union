@@ -11,8 +11,7 @@ Previously saved screenshots or downloads cannot be recalled.
 
 Publication records the exact event/division/entry/seat/person mapping in an
 additive, server-only table. Only a new verified publication captures seats;
-existing publications are not backfilled. Imported/external roster data and
-unmatched labels fail closed to illustrations. Names verify the exact public
+existing publications are not backfilled. Imported rosters may resolve portraits from a frozen, exact Passport-linked seat as described below; unlinked seats and unmatched labels fail closed to illustrations. Names verify the exact public
 label but never identify a person. Corrected private drafts cannot rewrite
 the public mapping; the next verified publication can. No official points or
 event state is altered by the migration.
@@ -39,3 +38,19 @@ Release gates:
 5. Confirm production Worker version is current and perform read-only
    Manshi Cup and Harbour checks. Use a disposable fictional event for
    any write-based acceptance. Independent 8/88 acceptance remains required.
+
+## V4B follow-up — imported Passport-linked results
+
+A verified individual result from an organiser-imported roster can resolve its
+already-linked Passport player without republishing, backfilling rows or
+altering sporting data. Require the verified organisation, closed external
+registration, current public revision equal to the run revision, exact frozen
+entry ID and public label, same seat count and every ordered external player
+key matching the saved roster. The saved roster Passport person ID (not a
+name, live search or unclaimed external key) is the identity authority. A
+partially linked doubles pair may show one consenting photo and one
+illustration. Apply the same exact proof to image retrieval; missing consent,
+replacement, revocation, age/account restrictions or mismatched/privately
+corrected revision fall back. The existing native publication snapshot path
+remains unchanged. Unlinked claimed-after-lock rosters, team and public live
+draws remain separate. No production migration or sporting mutation.
