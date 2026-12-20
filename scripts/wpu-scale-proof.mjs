@@ -8,6 +8,7 @@ import {fileURLToPath} from "node:url";
 
 const shapes={
   "community-16":{argument:"--verify-public-rollout",env:{WPU_QA_COMMUNITY_EVENTS:"1"}},
+  "sporting-16":{argument:"--verify-public-rollout",env:{WPU_QA_ORGANISER_APPLICATIONS:"1",WPU_QA_SPORTING_16:"1"}},
   "players-96":{argument:"--verify-external",env:{WPU_QA_EVENT_SCALE:"96"}},
   "players-300":{argument:"--verify-external",env:{WPU_QA_EVENT_SCALE:"300"}},
   "teams-32-elimination":{argument:"--verify-tournament-day",env:{WPU_QA_TEAM_SCALE:"1",WPU_QA_TEAM_SCALE_FORMAT:"elimination"}},

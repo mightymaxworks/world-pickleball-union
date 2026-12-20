@@ -74,6 +74,18 @@ export async function verifyGateBHandoff({request,officialCookie,organiser,outsi
   await live(doubles,"official-assign",{match:match.id,playerCode:await passportFor("gateb-scorer")});
   assert.deepEqual((await assigned()).map(m=>m.id),[match.id]);
   assert.deepEqual(await assigned(outsider),[]);
+  // The disposable legacy booking needs a saved venue plan before its real
+  // Court editor can show (rather than correctly explain missing venue hours).
+  const schedule="/api/event-studio/schedule";
+  const {data:venue}=await request(schedule+"?event="+event.id,{cookie:organiser});
+  const day=match.date??event.draft.date;
+  const courts=Array.from({length:4},(_,i)=>({id:"court-"+(i+1),name:"Court "+(i+1)}));
+  await request(schedule,{cookie:organiser,body:{event:event.id,revision:venue.revision,eventRevision:venue.eventRevision,
+    book:{plans:[{id:"gate-b-test-venue",name:"Fictional Gate B venue",days:[day],courts,
+      windows:courts.map(c=>({date:day,court:c.id,start:480,end:1200})),bookings:[],rules:[],placements:[]}]}}});
+  const {data:{run:checked}}=await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,division:doubles.id,entrantKind:"doubles"}),{cookie:organiser});
+  const resource=checked.venueCourts.find(c=>c.name===match.court);
+  assert.ok(resource&&checked.venueWindows.some(w=>w.date===day&&w.court===resource.id),"The saved venue exposes the booked court and time editor.");
   // The already assigned official should be reachable from the match panel,
   // without changing the score, assignment, selected division or page.
   await verifyOrganiserOfficialAction({base,event,doubles,organiser,match,names:[runs.get(doubles.id).state.pairs[match.a].label,runs.get(doubles.id).state.pairs[match.b].label]});

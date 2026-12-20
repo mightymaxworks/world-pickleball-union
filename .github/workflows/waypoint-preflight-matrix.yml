@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [community-16, players-96, players-300, teams-32-elimination, teams-32-pools]
+        fixture: [community-16, sporting-16, players-96, players-300, teams-32-elimination, teams-32-pools]
     timeout-minutes: 85
     runs-on: ubuntu-latest
     steps:
