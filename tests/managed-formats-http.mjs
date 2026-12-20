@@ -176,6 +176,62 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
           await playerPage.getByRole("button",{name:"Clear filters",exact:true}).click();
           assert.ok(await playerPage.locator(".wpu-match-times > li").count()>1);
         }finally{await playerPage.close();}
+
+        // Simulate a schedule imported before cross-division booking guards existed.
+        // The test query is bound to the disposable native D1 fixture, not a live service.
+        const scheduled=await get({view:"schedule"});
+        const focus=scheduled.matches.find(m=>m.id===target.id&&m.movable&&m.time);
+        const peer=scheduled.matches.find(m=>m.division===doubles.id&&m.movable&&m.time);
+        assert.ok(focus&&peer);
+        const [oldPeer]=await query("SELECT revision,state_json FROM wpu_tournament_runs WHERE event_id=? AND division_id=?",event.id,doubles.id);
+        const state=JSON.parse(oldPeer.state_json);
+        Object.assign(state.matches.find(m=>m.id===peer.match),{court:focus.court,courtId:focus.courtId,date:focus.day,time:focus.time});
+        const seedPeer=value=>query("UPDATE wpu_tournament_runs SET state_json=? WHERE event_id=? AND division_id=? AND revision=?",
+          value,event.id,doubles.id,oldPeer.revision);
+        await seedPeer(JSON.stringify(state));
+        try{
+          const conflicts=await get({view:"attention"});
+          const item=conflicts.attention.items.find(i=>i.matchCode===focus.matchCode&&i.recommendation?.id===focus.id);
+          assert.ok(item,"The actual Attention endpoint returns an actionable task for the exact conflict.");
+          const dashboard=base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live"});
+          const openTask=async()=>{
+            const attention=page.getByRole("region",{name:"Event attention",exact:true});
+            await attention.getByRole("heading",{name:/Needs attention/}).waitFor();
+            const row=attention.getByRole("listitem").filter({has:page.getByText(focus.matchCode,{exact:true})});
+            if(!(await row.count())){
+              const expand=attention.getByRole("button",{name:"Show all tasks",exact:true});
+              if(await expand.isVisible())await expand.click();
+            }
+            await row.waitFor();
+            return {attention,row};
+          };
+          await page.setViewportSize({width:390,height:844});
+          await page.goto(dashboard);
+          const {row:mobileTask}=await openTask();
+          const label={"court-conflict":"Review overlapping court bookings","player-conflict":"Review player overlap",
+            "rest-conflict":"Review player rest","referee-conflict":"Review referee conflict"}[item.reason];
+          await mobileTask.getByRole("button",{name:label,exact:true}).click();
+          const exact=page.getByRole("dialog",{name:"Move match",exact:true});
+          const matchPlayers=exact.getByRole("group",{name:"Match players",exact:true});
+          await matchPlayers.waitFor();
+          for(const name of focus.entries.map(e=>e.name))assert.ok((await matchPlayers.innerText()).includes(name));
+          await exact.getByRole("button",{name:"Close",exact:true}).click();
+          await page.setViewportSize({width:1440,height:900});
+          await page.goto(dashboard);
+          const {attention,row:desktopTask}=await openTask();
+          const fix=desktopTask.getByRole("button",{name:"Preview one fix",exact:true});
+          await fix.press("Enter");
+          const movePreview=page.getByRole("dialog",{name:"Move match",exact:true});
+          await movePreview.getByRole("region",{name:"Recommended move",exact:true}).getByText(new RegExp("Current · .*"+focus.time)).waitFor();
+          let current=(await get({view:"schedule"})).matches.find(m=>m.id===focus.id);
+          assert.equal(current.time,focus.time,"Opening the actual Attention preview saves nothing.");
+          await movePreview.getByRole("button",{name:"Confirm move",exact:true}).press("Enter");
+          await attention.getByRole("status").filter({hasText:"Move saved."}).waitFor();
+          await page.waitForFunction(()=>document.activeElement?.textContent==="Event attention");
+          current=(await get({view:"schedule"})).matches.find(m=>m.id===focus.id);
+          assert.ok(current.time>focus.time,"Confirm affected the exact planned fixture.");
+          assert.equal((await get({view:"schedule"})).matches.find(m=>m.id===peer.id).time,focus.time,"Confirm kept the peer booking.");
+        }finally{await seedPeer(oldPeer.state_json);}
       }finally{await browser.close();}
     }else{
       await command("event-court-plan",apply);

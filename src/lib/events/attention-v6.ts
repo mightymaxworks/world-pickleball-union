@@ -50,7 +50,7 @@ export function deriveAttentionV6(divisions:readonly DivisionSignal[],matches:re
     if(m.officialReport)emit(d,"official-report","action",10,m);
     else if(m.officialFlag)emit(d,"official-flag","action",15,m);
     else if(m.state==="Awaiting score")emit(d,"finished-without-result","action",20,m);
-    else if(m.conflict||m.confirmedConflict)emit(d,m.conflict??"court-conflict","action",25,m);
+    else if(m.confirmedConflict||m.conflict)emit(d,m.confirmedConflict?"court-conflict":m.conflict!,"action",25,m);
     else if(m.state==="Upcoming"&&m.ready&&!m.reservation&&!m.hasBooking)emit(d,"plan-booking","planning",50,m);
   }
   for(const d of divisions){

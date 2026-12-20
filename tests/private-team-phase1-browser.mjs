@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-async function view(base,event,auth,path,step,timezoneId="UTC"){
+async function view(base,event,auth,path,step,timezoneId="UTC",live=false){
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
     const width=Number(process.env.WPU_QA_TEAM_WIDTH??390);
@@ -10,7 +10,7 @@ async function view(base,event,auth,path,step,timezoneId="UTC"){
     await context.addCookies([{domain:"localhost",path:"/",name,value:token.join("="),secure:true}]);
     const page=await context.newPage();
     page.setDefaultTimeout(15000);
-    await page.goto(base+path+"?"+new URLSearchParams({event}));
+    await page.goto(base+path+"?"+new URLSearchParams({event,...(live?{step:"live"}:{})}));
     await step(page);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
   }finally{await browser.close();}
@@ -87,3 +87,21 @@ export async function assignTeamOfficial(base,event,organiser,teams,code){
   });
 }
 
+
+
+export async function verifyTeamAttentionLine(base,event,organiser,item,exactLabel,otherLabel){
+  return view(base,event,organiser,"/event-studio",async page=>{
+    const attention=page.getByRole("region",{name:"Event attention",exact:true});
+    const row=attention.getByRole("listitem").filter({has:page.getByText(item.matchCode,{exact:true})});
+    const label={"court-conflict":"Review overlapping court bookings","player-conflict":"Review player overlap",
+      "rest-conflict":"Review player rest","referee-conflict":"Review referee conflict"}[item.reason];
+    await row.getByRole("button",{name:label,exact:true}).press("Enter");
+    const panel=page.getByRole("dialog",{name:"Team match",exact:true});
+    await panel.getByRole("heading",{name:exactLabel,exact:true}).waitFor();
+    assert.equal(await panel.getByRole("heading",{name:otherLabel,exact:true}).count(),0);
+    await panel.getByRole("button",{name:"Show all matches in this tie",exact:true}).press("Enter");
+    await panel.getByRole("heading",{name:otherLabel,exact:true}).waitFor();
+    await panel.getByRole("button",{name:"Close",exact:true}).press("Enter");
+    await panel.waitFor({state:"hidden"});
+  },"UTC",true);
+}

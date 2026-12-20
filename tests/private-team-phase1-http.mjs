@@ -1,7 +1,7 @@
 import { defaultPlan } from "../src/lib/scheduling/planner.ts";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
-import { clubRules, newFixture, suggestLineup } from "../src/lib/team-events/fixture.ts";
+import { clubRules, newFixture, slotName, suggestLineup } from "../src/lib/team-events/fixture.ts";
 
 export async function verifyTeamPhase1(sandbox,id){
   const {request,signIn,organiser,query,reopen,clockControl,base,managedEvent}=sandbox;
@@ -103,6 +103,26 @@ export async function verifyTeamPhase1(sandbox,id){
     assert.ok(board.publicationBasis);
     await schedule({action:"publish-fixtures",revision:1,basis:board.publicationBasis});
     assert.match((await request(publicBoard)).data,/wpu-match-times/);
+    if(base){
+      // Local native D1 fixture only: two existing bookings overlap as if imported
+      // from a legacy schedule. Keep the production booking guards intact.
+      const [original]=await query("SELECT state_json FROM wpu_private_team_editions WHERE event_id=? AND revision=?",id,revision);
+      const snapshot=JSON.parse(original.state_json);
+      const target=snapshot.tournament.fixtures.find(f=>f.id===fixture);
+      const first=rules.slots[0],next=rules.slots[1];
+      target.state.courts[next.id]={...target.state.courts[first.id]};
+      const save=state=>query("UPDATE wpu_private_team_editions SET state_json=? WHERE event_id=? AND revision=?",state,id,revision);
+      await save(JSON.stringify(snapshot));
+      try{
+        const {data:{attention}}=await request("/api/event-studio/run?view=attention&event="+id,{cookie:organiser});
+        const item=attention.items.find(i=>i.team?.fixture===fixture&&i.team.line===next.id);
+        assert.ok(item,"The published team tie returns an exact team-line Attention task.");
+        const {verifyTeamAttentionLine}=await import("./private-team-phase1-browser.mjs");
+        await verifyTeamAttentionLine(base,id,organiser,item,slotName(next),slotName(first));
+        const [after]=await query("SELECT state_json FROM wpu_private_team_editions WHERE event_id=? AND revision=?",id,revision);
+        assert.equal(after.state_json,JSON.stringify(snapshot),"Opening the exact team line is read-only.");
+      }finally{await save(original.state_json);}
+    }
   }
   const courts=run.fixtures[0].courts;
   const requestBody={fixture,match:"m1",outPlayer:lineups.a.m1[0],reserve,reason:"Test injury"};
