@@ -554,8 +554,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   }
   const preparationNavigation={
     onSetup:()=>{chooseMode("prepare");eventSetup("competition");},
-    onVenue:openVenueSetup,onEntries:()=>{const target=draft.divisions.find(d=>d.kind!=="team");if(teamSelected&&target)reviewEntries(target.id);else if(teamSelected)openTeam(divisionId);else reviewEntries();},
-    onDraw:()=>{const target=draft.divisions.find(d=>d.kind!=="team");if(teamSelected&&target)setDivision(target.id);else if(teamSelected){openTeam(divisionId);return;}chooseView("draw");},
+    onVenue:openVenueSetup,onEntries:()=>{if(teamSelected||teamOnly)chooseView("entries");else reviewEntries(integrated?divisionId:undefined);},
+    onDraw:()=>chooseView("draw"),
     onTeam:integrated?openTeam:undefined,
     onCourtBoard:openCourtBoard,onRehearse:()=>openRehearsal(),onReview:openReview,
   };
