@@ -611,6 +611,7 @@ try{
  const publish=button("Publish verified results");
  assert.equal(await publish.isEnabled(),false,"Publication needs explicit verification");
  await page.getByRole("checkbox",{name:/checked the match outcomes/}).check();
+ const organiserPortraitResponse=publicPortraitQA?page.waitForResponse(r=>new URL(r.url()).searchParams.get("view")==="published-portraits"&&r.status()===200):undefined;
  await publish.click();
  await page.getByRole("link",{name:"View public results"}).waitFor();
  const verifiedPodium=page.getByRole("region",{name:"Final placings",exact:true});
@@ -634,6 +635,14 @@ try{
    const html=await initial.text();
    const renderedPath=html.match(/src="(\/api\/public\/player-portrait\/[0-9a-f-]{36})"/)?.[1];
    assert.ok(renderedPath,"Initial HTML must actually render the authorized photo");
+   const organiserProjection=await (await organiserPortraitResponse).json();
+   assert.ok(Object.values(organiserProjection.identities).flat().some(player=>player.photo===renderedPath),"Organiser receives the same consent-gated projection");
+   const publicChampionPhoto=publicPodium.locator('img[src^="/api/public/player-portrait/"]');
+   if(await publicChampionPhoto.count()){
+     const organiserPhoto=verifiedPodium.locator('img[src^="/api/public/player-portrait/"]').first();
+     await organiserPhoto.waitFor();
+     assert.equal(await organiserPhoto.getAttribute("src"),await publicChampionPhoto.first().getAttribute("src"),"Published organiser and public podium use the same approved portrait");
+   }
    const privateBytes=await (await portraitPage.request.get(base+privatePortraitURL)).body();
    const publicBytes=await (await publicPage.request.get(base+renderedPath)).body();
    assert.ok(publicBytes.equals(privateBytes),"Public image must be the exact sanitized private JPEG bytes");

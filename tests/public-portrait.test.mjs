@@ -91,3 +91,53 @@ test("public portraits: exact identities, explicit current-photo adult consent, 
  assert.equal(JSON.stringify(q("SELECT * FROM wpu_tournament_runs WHERE division_id='old'")),protectedBefore);
  db.close();delete globalThis[Symbol.for("__cloudflare-context__")];
 });
+
+test("imported podium uses exact frozen Passport seats, never name matching or private revisions",async()=>{
+ const db=new DatabaseSync(":memory:");
+ db.exec("PRAGMA foreign_keys=ON");
+ for(const n of [...schemas,"event-external-rosters-v1"])db.exec(sql(n));
+ const q=(s,...p)=>db.prepare(s).all(...p), run=(s,...p)=>db.prepare(s).run(...p);
+ globalThis[Symbol.for("__cloudflare-context__")]={env:{WPU_DB:{prepare:s=>({bind:(...p)=>({all:async()=>({results:q(s,...p)})})})}}};
+ try{
+   const versions={};
+   for(const id of ["a","b"]){
+     run("INSERT INTO wpu_persons(id,display_name,birth_date) VALUES(?,'Same Name','1990-01-01')",id);
+     run("INSERT INTO wpu_accounts(id,person_id,auth_subject,status) VALUES(?,?,?,'active')",id,id,"subject-"+id);
+     run("INSERT INTO wpu_auth_emails(account_id,email_normalized,verified_at) VALUES(?,?,'2025-01-01')",id,id+"@example.test");
+     run("INSERT INTO wpu_player_profiles(person_id,public_player_code) VALUES(?,?)",id,"code-"+id);
+     versions[id]=randomUUID();
+     run("INSERT INTO wpu_player_appearance_v2(person_id,photo_jpeg,photo_version) VALUES(?,?,?)",id,bytes.toString("base64"),versions[id]);
+   }
+   run("INSERT INTO wpu_organisations(id,name,status) VALUES('org','Test','verified')");
+   const programme=JSON.stringify({programme:{title:"Synthetic",date:"2026-01-01",venue:"Venue",timezone:"UTC",divisions:[{id:"d",name:"Doubles",kind:"doubles",capacity:8}]}});
+   run("INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,published_json,published_revision,published_at,actor_account_id) VALUES('e','org','imported','{}',?,1,'2026-01-01','a')",programme);
+   const label="Same Name / Same Name";
+   const entries=[{id:"pair",label,players:[{key:"one",name:"Same Name",passport:{person:"a",code:"code-a"}},{key:"two",name:"Same Name"}]}];
+   const state=JSON.stringify({pairs:[{id:"pair",label,externalPlayers:["one","two"]}]});
+   const result=JSON.stringify({pairs:[label]});
+   run("INSERT INTO wpu_event_external_rosters(event_id,division_id,event_revision,receipt,entries_json,actor_account_id) VALUES('e','d',1,'test',?,'a')",JSON.stringify(entries));
+   run("INSERT INTO wpu_tournament_runs(event_id,division_id,revision,state_json,public_json,public_revision,actor_account_id,action,detail_json) VALUES('e','d',1,?,?,1,'a','publish','{}')",state,result);
+   const before=JSON.stringify(q("SELECT * FROM wpu_tournament_runs"));
+   db.exec(migration);
+   assert.deepEqual(await publishedPortraits("imported","d",1,[label]),{});
+   await setPortraitConsent("a",true,versions.a);await setPortraitConsent("b",true,versions.b);
+   const token=id=>q("SELECT public_token FROM wpu_public_portrait_consent WHERE person_id=?",id)[0].public_token;
+   const expected={0:[{name:"Same Name",photo:"/api/public/player-portrait/"+token("a")},{name:"Same Name"}]};
+   assert.deepEqual(await publishedPortraits("imported","d",1,[label]),expected);
+   assert.deepEqual(Buffer.from(await readPublicPortrait(token("a"))),bytes);
+   assert.equal(await readPublicPortrait(token("b")),undefined,"same-name unlinked player must not resolve");
+   assert.equal(JSON.stringify(q("SELECT * FROM wpu_tournament_runs")),before);
+   assert.equal(q("SELECT * FROM wpu_verified_entrant_portrait_slots").length,0,"no backfill");
+   run("UPDATE wpu_tournament_runs SET revision=2,action='correct' WHERE event_id='e'");
+   assert.deepEqual(await publishedPortraits("imported","d",1,[label]),{});
+   assert.equal(await readPublicPortrait(token("a")),undefined);
+   run("UPDATE wpu_tournament_runs SET revision=3,public_revision=3,action='publish',state_json=? WHERE event_id='e'",JSON.stringify({pairs:[{id:"pair",label,externalPlayers:["two","one"]}]}));
+   assert.deepEqual(await publishedPortraits("imported","d",3,[label]),{});
+   assert.equal(await readPublicPortrait(token("a")),undefined);
+   run("UPDATE wpu_tournament_runs SET revision=4,public_revision=4,action='publish',state_json=? WHERE event_id='e'",state);
+   assert.deepEqual(await publishedPortraits("imported","d",4,[label]),expected);
+   await setPortraitConsent("a",false);
+   assert.deepEqual(await publishedPortraits("imported","d",4,[label]),{});
+   assert.equal(await readPublicPortrait(token("a")),undefined);
+ }finally{db.close();delete globalThis[Symbol.for("__cloudflare-context__")];}
+});

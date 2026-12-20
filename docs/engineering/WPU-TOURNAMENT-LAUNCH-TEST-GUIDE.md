@@ -329,3 +329,9 @@ With an authorised organiser and a fresh unpublished synthetic event, open Court
 ## C8B private preparation acceptance
 
 Run `node --test tests/draft-preparation.test.mjs tests/pilot-guide.test.mjs tests/event-studio-quick-start.test.mjs` and the guided browser suite. Verify the private guide offers entries, draw preview and court board before the publication review, that the suggested step changes after saving venue hours, and that unknown readiness is not marked complete. Check explicit publication and post-publication registration separately. Verify team desk remains accessible and no mutation is caused by navigation, including at mobile widths. Record exact-head CI, deployment and independent human acceptance separately.
+
+## Imported Passport-linked podium portrait acceptance
+
+Run `node --test tests/public-portrait.test.mjs tests/public-portrait-d1.test.mjs`. Test an already-published fictional imported doubles pair with one exact frozen Passport seat, another same-name unlinked player, explicit current-photo consent, name-only denial, private revision and changed seat-order denial, revocation, and unchanged sporting rows/no snapshot backfill. Real isolated D1 must deliver the same result. Run the existing 390/1440 public portrait browser flow, including upload, consent, image decode and revocation; it exercises the common public renderer. The actual Manshi Cup result is read-only, never republished to test. Independent user acceptance requires their own explicit Passport consent; no automatic photo-sharing toggle.
+
+Verify that after explicit result publication the organiser podium retrieves the same consent-gated projection as the spectator page; no request is made from a provisional podium. Compare the actual opaque image URL when the consenting player has a podium placing.
