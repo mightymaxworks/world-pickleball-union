@@ -1,12 +1,14 @@
 "use client";
 
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
+import CourtPlanHelper from "./court-plan-helper";
 import type {AttentionItem,AttentionReason,AttentionView} from "@/lib/events/attention-v6";
 
-type Snapshot=AttentionView&{conflictCoverage:"not-checked"|"booked-courts-only";teamCoverage:"not-checked"};
+type Snapshot=AttentionView&{conflictCoverage:"not-checked"|"booked-courts-only";teamCoverage:"not-checked";bookingRisksChecked?:boolean};
 const labels:Record<AttentionReason,string>={
   "official-report":"Review reported score","official-flag":"Review official flag","finished-without-result":"Enter finished match score",
-  "court-conflict":"Review overlapping court bookings","plan-booking":"Assign court","draw-review":"Review draw",
+  "court-conflict":"Review overlapping court bookings","player-conflict":"Review player overlap",
+  "rest-conflict":"Review player rest","referee-conflict":"Review referee conflict","plan-booking":"Assign court","draw-review":"Review draw",
   "result-correction":"Review result correction","publication-review":"Review results for publication",
 };
 
@@ -16,6 +18,14 @@ export default function EventAttention({event,refresh,busy,canOpen,onOpen}:{even
   const [problem,setProblem]=useState("");
   const [retry,setRetry]=useState(0);
   const [expanded,setExpanded]=useState(false);
+  const [review,setReview]=useState<AttentionItem>();
+  const [feedback,setFeedback]=useState("");
+  const initiator=useRef<HTMLButtonElement|null>(null);
+  const heading=useRef<HTMLHeadingElement>(null);
+  function closeReview(afterSave=false){
+    setReview(undefined);
+    window.requestAnimationFrame(()=>{if(!afterSave&&initiator.current?.isConnected)initiator.current.focus();else heading.current?.focus();});
+  }
   useEffect(()=>{
     const abort=new AbortController();
     let inFlight=false;
@@ -39,16 +49,22 @@ export default function EventAttention({event,refresh,busy,canOpen,onOpen}:{even
   const visible=(items:AttentionItem[])=>expanded?items:items.slice(0,3);
   function task(item:AttentionItem){
     return <li key={item.id}><div><strong>{item.divisionName}</strong>{item.matchCode&&<small>{item.matchCode}</small>}</div>
-      <button type="button" className="es-secondary" disabled={busy||loading||!canOpen(item)} onClick={()=>onOpen(item)}>{labels[item.reason]}</button></li>;
+      <button type="button" className="es-secondary" disabled={busy||loading||!canOpen(item)} onClick={()=>onOpen(item)}>{labels[item.reason]}</button>
+      {item.recommendation&&<button type="button" className="es-secondary" disabled={busy||loading||!canOpen(item)}
+        onClick={e=>{initiator.current=e.currentTarget;setFeedback("");setReview(item);}}>Preview one fix</button>}</li>;
   }
   return <section className="es-attention es-connected-surface" aria-label="Event attention">
-    <header><h2>Event attention</h2><button className="es-secondary" type="button" disabled={loading} onClick={()=>{setLoading(true);setRetry(n=>n+1);}}>Refresh</button></header>
+    <header><h2 ref={heading} tabIndex={-1}>Event attention</h2><button className="es-secondary" type="button" disabled={loading} onClick={()=>{setLoading(true);setRetry(n=>n+1);}}>Refresh</button></header>
+    {feedback&&<p role="status">{feedback}</p>}
+    {review?.recommendation&&<CourtPlanHelper event={event} day={review.recommendation.day}
+      booking={{...review.recommendation,divisionName:review.divisionName,entries:[]}} laterOnly
+      close={()=>closeReview()} saved={()=>{setFeedback("Move saved. Event attention is refreshing.");closeReview(true);setRetry(n=>n+1);}}/>}
     {loading&&!snapshot?<p role="status">Checking event tasks…</p>:problem?<p role="alert">{problem}</p>:snapshot&&<>
       {action.length>0?<><h3>Needs attention · {action.length}</h3><ul>{visible(action).map(task)}</ul></>:<p>No covered actions detected.</p>}
       {planning.length>0&&<><h3>Planning · {planning.length}</h3><ul>{visible(planning).map(task)}</ul></>}
       {(action.length>3||planning.length>3)&&<button type="button" className="es-secondary" onClick={()=>setExpanded(x=>!x)}>{expanded?"Show fewer tasks":"Show all tasks"}</button>}
       {snapshot.unknownDivisionIds.length>0&&<p role="status">{snapshot.unknownDivisionIds.length} {snapshot.unknownDivisionIds.length===1?"division is":"divisions are"} not fully checked. Team events and incomplete snapshots may need separate review.</p>}
-      <p className="es-attention-note">{snapshot.conflictCoverage==="booked-courts-only"?"Checked identified overlapping court bookings. Players, rest, officials and teams still need separate Court board review.":"Court conflict checks are separate in Court board."}</p>
+      <p className="es-attention-note">{snapshot.bookingRisksChecked?"Checked confirmed bookings for court, player, rest and referee conflicts. Unlinked players, unscheduled matches and team lines not shown still need separate review.":snapshot.conflictCoverage==="booked-courts-only"?"Checked identified overlapping court bookings. Players, rest, officials and teams still need separate Court board review.":"Court conflict checks are separate in Court board."}</p>
     </>}
   </section>;
 }

@@ -7,11 +7,11 @@ import type {eventScheduleBoard} from "@/lib/tournaments/service";
 import {displayDate} from "@/lib/events/model";
 import WorkspacePanel from "./workspace-panel";
 
-type Booking=Awaited<ReturnType<typeof eventScheduleBoard>>["matches"][number];
+type Booking=Pick<Awaited<ReturnType<typeof eventScheduleBoard>>["matches"][number],"id"|"title"|"divisionName"|"time"|"entries">;
 type Proposal={moves:EventCourtMove[];basis:string;preview:EventCourtReview;remaining:number;teamLinesPending?:number;needsDraw?:string[];capacity?:ReturnType<typeof scheduleEntryCapacity>;waiting?:{division:string;title:string;reason:string}[]};
 
-export default function CourtPlanHelper({event,day,booking,close,manual,saved,publicFixtures=true,legacyVisibility=false,compactReview=false,wholeEvent=false,destinationCourt}:{
-  event:string;day:string;booking?:Booking;wholeEvent?:boolean;destinationCourt?:string;compactReview?:boolean;publicFixtures?:boolean;legacyVisibility?:boolean;close:()=>void;manual:()=>void;saved:(count:number)=>void;
+export default function CourtPlanHelper({event,day,booking,close,manual,saved,publicFixtures=true,legacyVisibility=false,compactReview=false,wholeEvent=false,destinationCourt,laterOnly=false}:{
+  event:string;day:string;booking?:Booking;wholeEvent?:boolean;destinationCourt?:string;laterOnly?:boolean;compactReview?:boolean;publicFixtures?:boolean;legacyVisibility?:boolean;close:()=>void;manual?:()=>void;saved:(count:number)=>void;
 }){
   const [proposal,setProposal]=useState<Proposal>();
   const [error,setError]=useState("");
@@ -21,7 +21,7 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
     async function suggest(){
       try{
         const response=await fetch("/api/event-studio/run",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({event,date:day,match:booking?.id,wholeEvent,destinationCourt,action:"suggest-court-plan"})});
+          body:JSON.stringify({event,date:day,match:booking?.id,wholeEvent,destinationCourt,laterOnly,action:"suggest-court-plan"})});
         const result=await response.json();
         if(controller.signal.aborted)return;
         if(response.ok)setProposal(result);
@@ -30,7 +30,7 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
     }
     void suggest();
     return ()=>controller.abort();
-  },[event,day,booking?.id,wholeEvent,destinationCourt]);
+  },[event,day,booking?.id,wholeEvent,destinationCourt,laterOnly]);
   async function confirm(){
     if(!proposal||saving)return;
     setSaving(true);setError("");
@@ -70,7 +70,7 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
             {change.before&&<p>Current · {change.before.court} · {displayDate(change.before.date)} · {change.before.time}</p>}
             <p><strong>{change.after.court} · {change.after.time}</strong> · {displayDate(change.after.date)}</p>
           </div>)}
-          <p>Checked against venue hours, match order, player rest and other court bookings.</p>
+          <p>Checked against venue hours, match order, player rest, referee duties and other court bookings.</p>
           {proposal.remaining>0&&<p>{proposal.remaining} matches still need a court. You can review them after applying these bookings.</p>}
         </section>}
         {(!compactReview||booking)&&<p>{legacyVisibility?"Confirming saves the bookings on the event’s schedule.":publicFixtures?"Confirming updates the public fixtures.":"Confirming saves the bookings in Event Studio. Publish detailed fixtures when they’re ready to share."}</p>}
@@ -91,7 +91,7 @@ export default function CourtPlanHelper({event,day,booking,close,manual,saved,pu
         {proposal&&<button type="button" className="es-primary" disabled={saving} onClick={()=>void confirm()}>
           {saving?"Saving…":booking?.time?"Confirm move":booking?"Assign court":compactReview?"Save "+proposal.preview.changes.length+(proposal.preview.changes.length===1?" booking":" bookings"):"Confirm schedule"}
         </button>}
-        {booking&&<button type="button" className="es-secondary" disabled={saving} onClick={manual}>Other times</button>}
+        {booking&&manual&&<button type="button" className="es-secondary" disabled={saving} onClick={manual}>Other times</button>}
       </div>
     </div>
   </WorkspacePanel>;

@@ -11,6 +11,8 @@ import { externalSinglesInUse } from "@/lib/entries/external-roster";
 import { seedHarbourCourts,takeHarbourTestRole } from "@/lib/tournaments/harbour-court-fixtures";
 import { privateRankingPreview } from "@/lib/tournaments/ranking-preview-service";
 import { eventCloseoutReady, readEventCloseout, signEventCloseout } from "@/lib/tournaments/event-closeout-service";
+import { liveBookingsForTeams, sharedCourtsEnabled, teamBookingsForLive } from "@/lib/scheduling/shared-court-service";
+import { attentionBookingKey, attentionConflicts } from "@/lib/scheduling/attention-conflicts";
 import { attentionFromSnapshots } from "@/lib/events/attention-v6-snapshot";
 import { verifiedMatchesCsv } from "@/lib/tournaments/closeout";
 import { suggestCourtPlan, updateLiveCourtEstimate, reviewLiveCourtRecommendation, applyEventCourtPlan, divisionCloseout, changeEventCourtDelay, changeRun, eventCourtRecommendations, eventScheduleBoard, placeEventMatch, eventCourtBoard, eventRunChoices, liveCourtRehearsal, runChoices, runWorkspace, tournamentRunReady } from "@/lib/tournaments/service";
@@ -86,13 +88,49 @@ export async function GET(request:Request) {
       if(ctx.record.publishedRevision===null)return controlError(409,"Publish the event programme before reviewing live attention.");
       if(!await eventCloseoutReady())return controlError(503,"Event attention is temporarily unavailable.");
       const [closeout,schedule]=await Promise.all([
-        readEventCloseout(ctx.account,ctx.event),eventScheduleBoard(ctx.account,ctx.event,includeSingles),
+        readEventCloseout(ctx.account,ctx.event),eventScheduleBoard(ctx.account,ctx.event,includeSingles,true),
       ]);
+
+      const live=await liveBookingsForTeams(ctx.account,ctx.event).catch(()=>undefined);
+      const useTeams=sharedCourtsEnabled(ctx.event)&&closeout?.divisions.some(d=>d.kind==="team");
+      const team=useTeams?await teamBookingsForLive(ctx.event).catch(()=>undefined):undefined;
       const current=await getEvent(ctx.account,ctx.event);
       if(!current||!closeout)return controlError(404,"Tournament not available in your workspace.");
       if(current.publishedRevision!==ctx.record.publishedRevision||closeout.eventBlock)
         return controlError(409,"The published programme changed. Refresh event attention.");
-      return controlJson({attention:attentionFromSnapshots(closeout.divisions,schedule.matches,{basis:schedule.basis,courts:schedule.courts,days:schedule.days})});
+
+      const revisions=new Map(live?.rows.map(r=>[r.division_id,Number(r.revision)]));
+      const individual=schedule.matches.filter(m=>!m.team);
+      const teamRows=schedule.matches.filter(m=>m.team);
+      const sameSnapshot=live&&individual.every(m=>revisions.get(m.division)===m.revision)&&
+        live.rows.every(r=>schedule.matches.some(m=>m.division===r.division_id&&m.revision===Number(r.revision)));
+      const zones=new Set([...(live?.rows.map(r=>String(r.time_zone))??[]),...teamRows.map(m=>m.timezone)]);
+      const readyBookings=new Set(schedule.matches.filter(m=>m.ready&&!m.reservation).map(m=>attentionBookingKey(m.division,m.match)));
+      const risks=sameSnapshot&&live&&zones.size===1?attentionConflicts([
+        ...live.bookings.filter(b=>readyBookings.has(attentionBookingKey(b.division,b.id))),...(team?.bookings??[]),
+      ],[...zones][0]):undefined;
+      const attention=attentionFromSnapshots(closeout.divisions,individual,
+        {basis:schedule.basis,courts:schedule.courts,days:schedule.days,conflicts:risks?.found});
+
+      const byBooking=new Map(individual.map(m=>[attentionBookingKey(m.division,m.match),m]));
+      const items=attention.items.map(item=>{
+        const booking=item.matchId?byBooking.get(attentionBookingKey(item.divisionId,item.matchId)):undefined;
+        return booking?.movable&&booking.time&&["court-conflict","player-conflict","rest-conflict","referee-conflict"].includes(item.reason)&&
+          (isManagedPilotEvent(ctx.event)||externalRosterEnabled(ctx.event))
+          ?{...item,recommendation:{id:booking.id,day:booking.day,title:booking.title,time:booking.time}}:item;
+      });
+      for(const row of teamRows){
+        if(!row.team||!team||team.revision!==row.revision||row.state==="Finished")continue;
+        const reason=risks?.found.get(attentionBookingKey("teams",row.team.fixture+"/"+row.team.match));
+        if(reason)items.push({id:JSON.stringify([row.division,row.team.fixture,row.team.match,reason]),
+          divisionId:row.division,divisionName:row.divisionName,matchCode:row.matchCode,reason,lane:"action",priority:25,
+          team:{fixture:row.team.fixture,line:row.team.match}});
+      }
+      items.sort((a,b)=>a.priority-b.priority||a.divisionId.localeCompare(b.divisionId)||a.id.localeCompare(b.id));
+      return controlJson({attention:{...attention,items,status:items.some(item=>item.lane==="action")?"action-needed":attention.status,
+        bookingRisksChecked:!!risks&&!risks.limited&&(!useTeams||!!team)}});
+
+
     }
     if(q.get("view")==="desk")return controlJson({divisions:await eventRunChoices(ctx.account,ctx.event,includeSingles)});
     if(q.get("view")==="court-recommendations"){
@@ -183,8 +221,9 @@ export async function POST(request:Request) {
       const court=body.destinationCourt;
       if(court!==undefined&&(body.match===undefined||typeof court!=="string"||!/^[-\w]{1,48}$/.test(court)))
         return controlError(400,"Choose a court for this match.");
+      if(body.laterOnly===true&&typeof body.match!=="string")return controlError(400,"Choose a booked match to move later.");
       const result=await suggestCourtPlan(ctx.account,ctx.event,includeSingles,body.date,body.match as string|undefined,
-        body.wholeEvent===true&&body.match===undefined,court as string|undefined);
+        body.wholeEvent===true&&body.match===undefined,court as string|undefined,body.laterOnly===true);
       return result.ok?controlJson(result):controlError(result.status,result.error);
     }
     if(body.action==="event-court-plan"){

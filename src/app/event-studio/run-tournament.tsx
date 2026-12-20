@@ -268,13 +268,14 @@ function DrawWorkspace({run,eventId,initialMatch,panelOnly=false,onPanelClose,bo
     setLastExactFocus(scoreFocus);
     const m=matches.find(item=>item.id===scoreFocus.matchId);
     const reason=scoreFocus.reason;
+    const bookingRisk=reason==="court-conflict"||reason==="player-conflict"||reason==="rest-conflict"||reason==="referee-conflict";
     const valid=m&&!m.outcome&&(reason==="official-report"?Boolean(m.officialReport):
       reason==="official-flag"?Boolean(m.officialFlag)&&!m.officialReport:
       reason==="finished-without-result"?Boolean(m.finishedAt)&&!m.officialReport&&!m.officialFlag:
-      reason==="court-conflict"?m.a>=0&&m.b>=0&&Boolean(m.court&&m.time)&&!m.finishedAt&&!m.officialReport&&!m.officialFlag:
+      bookingRisk?m.a>=0&&m.b>=0&&Boolean(m.court&&m.time)&&!m.finishedAt&&!m.officialReport&&!m.officialFlag:
       reason==="plan-booking"?m.a>=0&&m.b>=0&&!m.startedAt&&!m.finishedAt&&!matchInPlay(m)&&!m.officialReport&&!m.officialFlag&&!(m.court&&m.time)&&!courtMatchLocked(run.state,m):false);
     if(!m||!valid){setEditing(null);setMatchFeedback("This task changed. Refresh Event attention to see the current list.");}
-    else{setMatchFeedback("");setEditing(m.id);setMatchTask(reason==="court-conflict"?(courtMatchLocked(run.state,m)?"summary":"court"):reason==="plan-booking"?"court":reason==="official-flag"?(canManageOfficial(m)?"official":"summary"):"score");}
+    else{setMatchFeedback("");setEditing(m.id);setMatchTask(bookingRisk?(courtMatchLocked(run.state,m)?"summary":"court"):reason==="plan-booking"?"court":reason==="official-flag"?(canManageOfficial(m)?"official":"summary"):"score");}
   }
   const scoreLabel=(m:Match)=>m.outcome?"Correct score":m.officialReport?"Review report":completedEntry(m)?"Record result":"Enter score";
   const result=knockout.filter(m=>!m.placement).at(-1);

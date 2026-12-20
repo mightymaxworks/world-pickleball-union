@@ -67,6 +67,9 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
     const {data:single}=await command("suggest-court-plan",{date,match:target.id});
     assert.equal(single.moves.length,1);
     assert.equal(single.moves[0].id,target.id);
+    const {data:unbookedLater}=await command("suggest-court-plan",{date,match:target.id,laterOnly:true},422);
+    assert.match(unbookedLater.error,/No later slot.*No booking was changed/);
+    assert.deepEqual(await get({view:"schedule"}),before);
     const {data:batch}=await command("suggest-court-plan",{date});
     assert.deepEqual(new Set(batch.preview.changes.map(c=>c.division)),new Set([singles.id,doubles.id]));
     const matchById=new Map(before.matches.map(m=>[m.id,m]));
@@ -180,6 +183,17 @@ export async function verifyManagedFormats({request,signIn,query,host,event,sing
       await schedule({action:"publish-fixtures",revision:programme.revision,basis:board.publicationBasis});
     }
     await command("event-court-plan",apply,409);
+    const afterBatch=await get({view:"schedule"});
+    const bookedTarget=afterBatch.matches.find(m=>m.movable&&m.time);
+    assert.ok(bookedTarget,"An upcoming booked match is available for the later-only preview.");
+    const {data:attentionMove}=await command("suggest-court-plan",{date,match:bookedTarget.id,laterOnly:true});
+    assert.equal(attentionMove.moves.length,1);
+    assert.equal(attentionMove.moves[0].id,bookedTarget.id);
+    assert.equal(attentionMove.preview.changes[0].before.time,bookedTarget.time);
+    assert.ok(attentionMove.moves[0].time>bookedTarget.time);
+    assert.deepEqual(await get({view:"schedule"}),afterBatch,"Reviewing one later move does not save it.");
+    await command("event-court-plan",{moves:attentionMove.moves,basis:attentionMove.basis,receipt:attentionMove.preview.receipt},422);
+    assert.deepEqual(await get({view:"schedule"}),afterBatch,"Missing confirmation cannot move a booking.");
     const publicCourts=(await request("/events/"+event.slug+"?view=courts")).data;
     assert.match(publicCourts,/wpu-match-times/);
     assert.ok(batch.moves.some(m=>publicCourts.includes(m.time)));

@@ -57,3 +57,13 @@ test("two explicit in-play bookings on the same identified court require review 
   assert.deepEqual(view.items.map(x=>x.reason),["court-conflict","court-conflict"]);
   assert.equal(attentionFromSnapshots([div()],[booking("1"),booking("2")],{...courtEvidence,basis:undefined}).conflictCoverage,"not-checked");
 });
+
+test("risk tasks target the exact match without leaking server-only evidence",()=>{
+  const evidence={...courtEvidence,conflicts:new Map([[JSON.stringify(["a","1"]),"referee-conflict"]])};
+  const current=attentionFromSnapshots([div({total:1})],[booking("1")],evidence);
+  assert.deepEqual(current.items.map(x=>[x.divisionId,x.matchId,x.reason]),[["a","1","referee-conflict"]]);
+  assert.equal("conflicts" in current,false);
+  const stale=attentionFromSnapshots([div({total:1})],[booking("1",{revision:3})],evidence);
+  assert.deepEqual(stale.items,[]);
+  assert.deepEqual(stale.unknownDivisionIds,["a"]);
+});
