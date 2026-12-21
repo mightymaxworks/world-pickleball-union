@@ -11,7 +11,7 @@ function PlayerPortrait({player,position,large}:{player:PlayerIdentity;position:
   const src=!failed.includes(preferred)?preferred:!failed.includes(fallback)?fallback:undefined;
   const initials=player.name.trim().replace(/\s*·\s*\d+$/,"").split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join("").toUpperCase();
   return <span className="es-player-avatar" aria-hidden="true" title={src?.startsWith("/player-avatars/")?"Illustrative sporting avatar":undefined}>
-    {src?(src.startsWith("/api/public/player-portrait/")?
+    {src?((src.startsWith("/api/public/player-portrait/")||src.startsWith("/api/public/sporting-profile/"))?
       // Revocable same-origin images must not go through Next's image pipeline/cache.
       // The source has already passed the exact opaque-path allowlist.
       // eslint-disable-next-line @next/next/no-img-element
@@ -28,4 +28,5 @@ export default function PlayerLabel({name,players,variant="compact",position=0}:
       <PlayerPortrait player={player} position={position+i} large={variant==="podium"}/><span>{player.name}</span>
     </span>)}</span>;
 }
+
 

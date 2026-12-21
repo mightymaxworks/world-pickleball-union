@@ -1,0 +1,35 @@
+name: WPU sporting visibility isolation
+on:
+  pull_request:
+    paths:
+      - 'database/wpu-sporting-visibility-v1.sql'
+      - 'src/lib/passport/sporting-visibility.ts'
+      - 'src/lib/passport/signup-visibility.ts'
+      - 'src/app/api/auth/verify-code/**'
+      - 'src/app/join/**'
+      - 'src/app/workspaces/organiser-application/**'
+      - 'src/app/api/passport/sporting-visibility/**'
+      - 'src/app/api/public/sporting-profile/**'
+      - 'src/app/players/**'
+      - 'src/app/passport/**'
+      - 'tests/sporting-visibility.test.mjs'
+      - '.github/workflows/wpu-sporting-visibility.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/sporting-visibility.test.mjs
+      - run: npm ci
+      - name: Apply the additive schema to isolated native D1
+        run: |
+          for name in identity-foundation-v1 passwordless-auth-v1 player-appearance-v1 player-appearance-v2 sporting-visibility-v1; do
+            npx wrangler d1 execute wpu-supporters --local --file "database/wpu-$name.sql"
+          done
+          npx wrangler d1 execute wpu-supporters --local --command "SELECT count(*) AS profiles FROM wpu_sporting_visibility"
+

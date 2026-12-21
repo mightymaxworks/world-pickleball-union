@@ -6,15 +6,16 @@ export default function PublicPortraitConsent({version}:{version?:string}){
   useEffect(()=>{const controller=new AbortController();fetch("/api/passport/public-portrait",{signal:controller.signal,cache:"no-store"}).then(r=>r.ok?r.json():undefined).then(s=>{if(!controller.signal.aborted)setStatus(s);}).catch(()=>{});return()=>controller.abort();},[version]);
   async function update(share:boolean){
     setBusy(true);setNotice("");
-    try{const r=await fetch("/api/passport/public-portrait",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(share?{share,version}:{share})});const data=await r.json();if(!r.ok)throw Error(data.error||"Could not save photo sharing.");setStatus(data);setNotice(data.enabled?"Your current photo can appear on verified results linked to your Passport.":"Your photo is private again.");}
+    try{const r=await fetch("/api/passport/public-portrait",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(share?{share,version}:{share})});const data=await r.json();if(!r.ok)throw Error(data.error||"Could not save photo sharing.");setStatus(data);setNotice(data.enabled?"Your current photo can appear on verified results linked to your Passport.":"Separate result-photo permission removed. Your public profile settings still apply.");}
     catch(e){setNotice(e instanceof Error?e.message:"Could not save photo sharing.");}finally{setBusy(false);}
   }
   if(!status?.available)return null;
   return <section className="pp-public-portrait" aria-label="Public result photo">
-    <h3>Public result photo</h3>
-    <p><strong>{status.enabled?"Sharing enabled":"Private"}</strong> — {status.enabled?"Your current photo may appear in verified results linked to your Passport, including eligible imported rosters.":"Your photo stays private unless you choose to share it."}</p>
-    <p className="pp-help">Verified adults can choose to display their current photo on public verified individual results that are linked to their Passport. An illustration remains where the identity cannot be verified. Anyone who sees it can save a copy. Replacing or removing the photo stops sharing; you can also turn it off here. Previously saved copies cannot be recalled.</p>
+    <h3>Public result photo</h3> <p className="pp-help">Separate permission for photos on verified results even when your sporting profile is private. To manage your public profile photo, use Profile visibility.</p>
+    <p><strong>{status.enabled?"Sharing enabled":"No separate permission"}</strong> — {status.enabled?"Your current photo may appear in verified results linked to your Passport, including eligible imported rosters.":"The public profile setting still applies. You can allow results-only sharing here."}</p>
+    <p className="pp-help">Verified adults can choose to display their current photo on public verified individual results that are linked to their Passport. An illustration remains where the identity cannot be verified. Anyone who sees it can save a copy. Replacing or removing the photo stops sharing; you can also turn it off here. This does not change your public profile visibility. Previously saved copies cannot be recalled.</p>
     {status.enabled?<button className="pp-button pp-secondary" type="button" disabled={busy} onClick={()=>void update(false)}>Stop sharing photo</button>:status.eligible&&version?<button className="pp-button pp-primary" type="button" disabled={busy} onClick={()=>void update(true)}>Allow current photo on public results</button>:<p className="pp-help">A saved photo and verified adult birth date are required.</p>}
     {notice&&<p role="status">{notice}</p>}
   </section>;
 }
+

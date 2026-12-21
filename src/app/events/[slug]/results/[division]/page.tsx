@@ -71,7 +71,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
         <p>{published.title} · {displayDate(published.eventDate)} · {pools?(pools.some(pool=>pool.advances>0)?"Pools, then knockout":"Pool standings"):format==="double-elimination"?"Double elimination":bracket?"Single elimination":"Round robin"}</p></header>
       <ResultPodium identities={identities} entries={individualPodium(published.result)} division={published.name}/>
       <VerifiedResultShare path={sharePath} facts={{brand,event:published.title,division:published.name,date:displayDate(published.eventDate),team:false,entries:individualPodium(published.result).map(({place,name})=>({place,name}))}}/>
-      {bracket&&format!=="double-elimination"&&<DrawLadder slots={bracket.seats.length} matches={buildMatchLadder(pairs,bracket,matches.filter(m=>m.stage==="knockout"),true)}/>}
+      {bracket&&format!=="double-elimination"&&<DrawLadder slots={bracket.seats.length} matches={buildMatchLadder(pairs,bracket,matches.filter(m=>m.stage==="knockout"),true,undefined,undefined,undefined,undefined,identities)}/>}
       {pools?<details className="es-run-card"><summary>View pool standings</summary>
         {pools.map(p=><RunStandings key={p.name} title={p.name} rows={p.rows} pairs={pairs} identities={identities} scoring={scoring} advances={p.advances} totalPointTieBreak={totalPointTieBreak}/>)}
       </details>:!bracket&&<RunStandings rows={standings} pairs={pairs} identities={identities} scoring={scoring}/>}
@@ -80,12 +80,13 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
         <p>{matchReference(slug,division,m.id)}</p>
         <strong><PlayerLabel name={pairs[m.a]} players={identities[m.a]} position={m.a*2}/> <span className="es-run-versus">vs</span> <PlayerLabel name={pairs[m.b]} players={identities[m.b]} position={m.b*2}/></strong>
         {m.gameRules&&<p>{gameRuleLabel(m.gameRules)}{m.gameRules.start.some(Boolean)?" · Starts "+m.gameRules.start.join("–"):""}</p>}
-        {m.outcome&&<MatchWinner name={pairs[m[outcomeWinner(m.outcome)]]} detail={outcomeText(m.outcome)}/>}
+        {m.outcome&&<MatchWinner name={pairs[m[outcomeWinner(m.outcome)]]} players={identities[m[outcomeWinner(m.outcome)]]} detail={outcomeText(m.outcome)}/>}
       </li>)}</ul></section>
       <p className="es-comp-help">Official WPU ranking points are not calculated by this pilot.</p>
     </div>
     <footer className="es-footer">Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.</footer>
   </main>;
 }
+
 
 

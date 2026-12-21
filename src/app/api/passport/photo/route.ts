@@ -38,7 +38,11 @@ export async function POST(request:Request){
     }finally{reader.releaseLock();}
     const clean=cleanPlayerJpeg(data.subarray(0,size));
     if(!clean)return fail("We could not read this photo. Please choose another image.",400);
-    const appearance=await savePlayerPhoto(account,clean);
+    const disclosed=request.headers.get("x-wpu-sporting-photo");
+    const choice=disclosed?.match(/^(public|private):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/);
+    if(disclosed!==null&&!choice)return fail("Invalid photo visibility choice.",400);
+    const appearance=await savePlayerPhoto(account,clean,choice?{public:choice[1]==="public",key:choice[2]}:undefined);
     return appearance?Response.json({ok:true,appearance},{headers}):fail("Your verified Passport photo storage is unavailable.",409);
   }catch{return fail("Photo could not be saved. Please try again.",503);}
 }
+

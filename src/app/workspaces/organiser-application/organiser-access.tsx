@@ -4,7 +4,9 @@ import { useState,type FormEvent } from "react";
 import Link from "next/link";
 import { residenceCountries } from "@/lib/passport/regions";
 
-const blankProfile={givenName:"",familyName:"",country:"",locality:"",gender:"",adult:false,consent:false};
+import {SPORTING_NOTICE,parseSignupVisibility} from "@/lib/passport/signup-visibility";
+
+const blankProfile={givenName:"",familyName:"",country:"",locality:"",gender:"",adult:false,consent:false,birthDate:"",sportingPublic:true};
 
 export default function OrganiserAccess(){
   const [step,setStep]=useState<"email"|"code"|"profile">("email");
@@ -28,10 +30,12 @@ export default function OrganiserAccess(){
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(step==="email"){await sendCode();return;}
+    const sportingVisibility={notice:SPORTING_NOTICE,birthDate:profile.birthDate,public:profile.sportingPublic};
+    if(step==="profile"&&!parseSignupVisibility(sportingVisibility)){setError("Enter a valid date of birth. You must be 18 or older.");return;}
     setBusy(true);setError("");setNotice("");
     try{
       const response=await fetch("/api/auth/verify-code",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({email:email.trim(),code,flow:"organiser-application",...(step==="profile"?profile:{})})});
+        body:JSON.stringify({email:email.trim(),code,flow:"organiser-application",...(step==="profile"?{...profile,sportingVisibility}:{})})});
       const result=await response.json();
       if(!response.ok)throw Error(response.status===400?
         "This code is incorrect or has expired. Check it or request another code.":
@@ -63,6 +67,8 @@ export default function OrganiserAccess(){
         <label><span id="organiser-country-label">Country of residence</span><select aria-labelledby="organiser-country-label" required autoComplete="country" value={profile.country} onChange={e=>update("country",e.target.value)}>
           <option value="">Select your country or territory</option>{residenceCountries.map(c=><option value={c.code} key={c.code}>{c.name}</option>)}</select></label>
         <label>City, town or locality<input required autoComplete="address-level2" maxLength={120} value={profile.locality} onChange={e=>update("locality",e.target.value)}/></label>
+        <label>Date of birth (private)<input required type="date" autoComplete="bday" value={profile.birthDate} onChange={e=>update("birthDate",e.target.value)}/></label>
+        <label>Sporting profile<select value={profile.sportingPublic?"public":"private"} onChange={e=>update("sportingPublic",e.target.value==="public")}><option value="public">Public (recommended)</option><option value="private">Private</option></select><small>Your sporting name and avatar are visible to anyone with your link when public. Email and birth date stay private. Change this in Passport.</small></label>
         <label className="wpe-check"><input required type="checkbox" checked={profile.adult} onChange={e=>update("adult",e.target.checked)}/> I confirm I am 18 years of age or older.</label>
         <label className="wpe-check"><input required type="checkbox" checked={profile.consent} onChange={e=>update("consent",e.target.checked)}/>
           <span>I agree to the <Link className="wpe-inline" href="/membership/terms" target="_blank" rel="noopener noreferrer">Terms of Membership</Link> and acknowledge the <Link className="wpe-inline" href="/membership/privacy" target="_blank" rel="noopener noreferrer">Privacy Notice</Link>.</span></label>
@@ -75,3 +81,4 @@ export default function OrganiserAccess(){
     </form>
   </section>;
 }
+

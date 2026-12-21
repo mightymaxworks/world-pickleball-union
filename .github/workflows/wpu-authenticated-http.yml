@@ -21,7 +21,7 @@ jobs:
       - name: Prepare isolated local database
         run: |
           set -euo pipefail
-          for file in wpu-identity-foundation-v1 wpu-identity-invariants-v1 wpu-passwordless-auth-v1 wpu-passwordless-auth-v2 wpu-passwordless-auth-v3 wpu-organisation-foundation-v2; do
+          for file in wpu-identity-foundation-v1 wpu-identity-invariants-v1 wpu-passwordless-auth-v1 wpu-passwordless-auth-v2 wpu-passwordless-auth-v3 wpu-organisation-foundation-v2 wpu-player-appearance-v1 wpu-player-appearance-v2 wpu-sporting-visibility-v1; do
             npx wrangler d1 execute wpu-supporters --local --file "database/$file.sql"
           done
           node tests/seed-auth-http.mjs > /tmp/wpu-seed.sql
@@ -41,3 +41,4 @@ jobs:
           node tests/seed-auth-returning.mjs > /tmp/wpu-returning.sql
           npx wrangler d1 execute wpu-supporters --local --file /tmp/wpu-returning.sql
           EXPECTED_PLAYER_CODE="$(cat /tmp/wpu-test-player-code)" node tests/auth-http-returning.mjs
+
