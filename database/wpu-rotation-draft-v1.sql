@@ -1,0 +1,43 @@
+-- C9 isolated development schema. Do not apply to production until the
+-- rotation format, roster, shared-court and publication contracts are integrated.
+-- No backfill, ranking points or modifications to existing tournament tables.
+CREATE TABLE IF NOT EXISTS wpu_rotation_drafts(
+ event_id TEXT NOT NULL REFERENCES wpu_studio_events(id),
+ division_id TEXT NOT NULL,
+ event_revision INTEGER NOT NULL CHECK(event_revision>=1),
+ revision INTEGER NOT NULL CHECK(revision>=1),
+ state_json TEXT NOT NULL CHECK(json_valid(state_json) AND length(CAST(state_json AS BLOB))<=750000),
+ actor_account_id TEXT NOT NULL REFERENCES wpu_accounts(id),
+ action TEXT NOT NULL CHECK(action IN ('create','start','score','correct','replace-round')),
+ detail_json TEXT NOT NULL CHECK(json_valid(detail_json) AND length(CAST(detail_json AS BLOB))<=32768),
+ PRIMARY KEY(event_id,division_id),
+ CHECK(COALESCE(json_extract(state_json,'$.version')=1 AND json_extract(state_json,'$.revision')=revision,0))
+);
+CREATE TABLE IF NOT EXISTS wpu_rotation_draft_audit(
+ event_id TEXT NOT NULL,
+ division_id TEXT NOT NULL,
+ revision INTEGER NOT NULL,
+ actor_account_id TEXT NOT NULL REFERENCES wpu_accounts(id),
+ action TEXT NOT NULL,
+ detail_json TEXT NOT NULL CHECK(json_valid(detail_json)),
+ recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ PRIMARY KEY(event_id,division_id,revision),
+ FOREIGN KEY(event_id,division_id) REFERENCES wpu_rotation_drafts(event_id,division_id)
+);
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_draft_first_revision BEFORE INSERT ON wpu_rotation_drafts
+WHEN NEW.revision<>1 OR NEW.action<>'create'
+BEGIN SELECT RAISE(ABORT,'invalid first rotation revision'); END;
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_draft_next_revision BEFORE UPDATE ON wpu_rotation_drafts
+WHEN NEW.revision<>OLD.revision+1 OR NEW.event_id<>OLD.event_id OR NEW.division_id<>OLD.division_id
+ OR NEW.event_revision<>OLD.event_revision OR NEW.action='create'
+BEGIN SELECT RAISE(ABORT,'invalid rotation revision'); END;
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_draft_audit_insert AFTER INSERT ON wpu_rotation_drafts
+BEGIN
+ INSERT INTO wpu_rotation_draft_audit(event_id,division_id,revision,actor_account_id,action,detail_json)
+ VALUES(NEW.event_id,NEW.division_id,NEW.revision,NEW.actor_account_id,NEW.action,NEW.detail_json);
+END;
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_draft_audit_update AFTER UPDATE ON wpu_rotation_drafts
+BEGIN
+ INSERT INTO wpu_rotation_draft_audit(event_id,division_id,revision,actor_account_id,action,detail_json)
+ VALUES(NEW.event_id,NEW.division_id,NEW.revision,NEW.actor_account_id,NEW.action,NEW.detail_json);
+END;

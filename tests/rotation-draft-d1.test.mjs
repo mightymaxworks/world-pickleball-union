@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {readFileSync} from "node:fs";
+import {Miniflare,convertV4MiniflareOptions} from "miniflare";
+import {unstable_splitSqlQuery} from "wrangler";
+import {initialiseRotationDraft,updateRotationDraft,loadRotationDraft} from "../src/lib/tournaments/rotation-draft-service.ts";
+test("native isolated D1 rotation revisions and audit survive a concurrent score attempt",async()=>{
+ const worker=new Miniflare(convertV4MiniflareOptions({modules:true,script:"export default {fetch(){return new Response('QA only')}}",compatibilityDate:"2026-11-18",d1Databases:{WPU_DB:"rotation-draft-qa"}}));
+ const binding=Symbol.for("__cloudflare-context__");
+ try{
+  const db=await worker.getD1Database("WPU_DB");
+  globalThis[binding]={env:{WPU_DB:db}};
+  const run=async(s,...p)=>(await db.prepare(s).bind(...p).all()).results;
+  const apply=async name=>{const source=readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8");for(const s of unstable_splitSqlQuery(source))if(s.trim())await db.prepare(s).run();};
+  for(const n of ["identity-foundation-v1","passwordless-auth-v1","event-studio-v1","rotation-draft-v1","rotation-draft-v1"])await apply(n);
+  await run("INSERT INTO wpu_persons(id,display_name) VALUES('owner','Synthetic Owner')");
+  await run("INSERT INTO wpu_accounts(id,person_id,auth_subject) VALUES('a','owner','synthetic')");
+  await run("INSERT INTO wpu_auth_emails(account_id,email_normalized,verified_at) VALUES('a','synthetic@example.test','2026-01-01')");
+  await run("INSERT INTO wpu_organisations(id,name,status) VALUES('org','Synthetic','verified')");
+  await run("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) VALUES('role','a','organiser','organisation','org')");
+  for(const [id,kind] of [["e","rotational-doubles"],["legacy","doubles"]])await run("INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id) VALUES(?,'org',?,?,'a')",id,id,JSON.stringify({programme:{divisions:[{id:"d",kind,format:kind}]}}));
+  const before=await run("SELECT * FROM wpu_studio_events ORDER BY id");
+  const input={players:Array.from({length:12},(_,i)=>"p"+i),courts:3,rounds:6};
+  const scoring={bestOf:1,settings:{mode:"rally",target:11,margin:2}};
+  assert.equal((await initialiseRotationDraft("a","legacy","d",1,input,scoring)).status,"unavailable");
+  const created=await initialiseRotationDraft("a","e","d",1,input,scoring);
+  assert.equal(created.status,"ready");
+  assert.equal((await initialiseRotationDraft("a","e","d",1,input,scoring)).status,"conflict");
+  const first={action:"score",fixture:"R1-M1",outcome:{kind:"score",a:11,b:7}};
+  const attempts=await Promise.all([updateRotationDraft("a","e","d",1,1,first),updateRotationDraft("a","e","d",1,1,first)]);
+  assert.equal(attempts.filter(x=>x.status==="ready").length,1);
+  assert.equal(attempts.filter(x=>x.status==="conflict").length,1);
+  assert.equal((await loadRotationDraft("a","e","d",1)).revision,2);
+  assert.equal((await updateRotationDraft("a","e","d",1,2,{action:"correct",fixture:"R1-M1",outcome:{kind:"score",a:7,b:11},reason:"Synthetic correction"})).status,"ready");
+  assert.deepEqual((await run("SELECT revision,action FROM wpu_rotation_draft_audit ORDER BY revision")).map(x=>[x.revision,x.action]),[[1,"create"],[2,"score"],[3,"correct"]]);
+  assert.deepEqual(await run("SELECT * FROM wpu_studio_events ORDER BY id"),before);
+  await run("UPDATE wpu_role_assignments SET revoked_at=datetime('now') WHERE id='role'");
+  assert.equal(await loadRotationDraft("a","e","d",1),undefined);
+ }finally{delete globalThis[binding];await worker.dispose();}
+});

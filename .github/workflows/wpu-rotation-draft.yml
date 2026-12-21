@@ -1,0 +1,23 @@
+name: WPU isolated rotational doubles draft
+on:
+  pull_request:
+    paths:
+      - 'src/lib/tournaments/rotation-*.ts'
+      - 'src/lib/tournaments/rotational-doubles.ts'
+      - 'database/wpu-rotation-draft-v1.sql'
+      - 'tests/rotation*.test.mjs'
+      - '.github/workflows/wpu-rotation-draft.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/rotational-doubles.test.mjs tests/rotation-standings.test.mjs tests/rotation-run.test.mjs tests/rotation-draft.test.mjs tests/rotation-draft-d1.test.mjs
