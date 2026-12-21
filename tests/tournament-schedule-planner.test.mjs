@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { bookingIssue, defaultPlan, defaultRule, drawForPlan, generatePlan, parseScheduleBook, placementIssue } from "../src/lib/scheduling/planner.ts";
+import { bookingIssue, defaultPlan, defaultRule, drawForPlan, generatePlan, initialSchedulePublication, parseScheduleBook, placementIssue } from "../src/lib/scheduling/planner.ts";
 import { loadSchedule, saveSchedule, scheduleReady } from "../src/lib/scheduling/service.ts";
 import { createEvent, changeEvent, getPublicEvent } from "../src/lib/events/service.ts";
 import { newDivision } from "../src/lib/events/competition.ts";
@@ -105,6 +105,7 @@ test("private D1 drafts are organisation-scoped, revision-checked and never touc
  const event=await createEvent("host","one",{title:"WPU rehearsal",date:saturday,venue:"Court hall",description:"",timezone:"Asia/Shanghai",activities:[],divisions:[d]});
  const first=await loadSchedule("host",event.id);
  assert.equal(first.revision,0);
+ assert.equal(first.neverPublished,true);
  assert.deepEqual(first.book.plans[0].days,[saturday]);
  assert.equal(await loadSchedule("other",event.id),null);
  const plan=first.book.plans[0];
@@ -117,6 +118,7 @@ test("private D1 drafts are organisation-scoped, revision-checked and never touc
  assert.equal(await getPublicEvent(event.slug),null);
  assert.equal((await changeEvent("host",event.id,event.revision,"publish")).status,"ok");
  const publicBefore=await getPublicEvent(event.slug);
+ assert.equal((await saveSchedule("host",event.id,1,{...first.book,publication:{stage:"private",windows:[]}},event.revision,true)).status,"stale","cannot activate a private plan after publication");
  const before=db.prepare("SELECT revision,published_revision,published_json FROM wpu_studio_events WHERE id=?").get(event.id);
  assert.equal((await saveSchedule("host",event.id,0,first.book)).status,"stale");
  assert.deepEqual(await saveSchedule("host",event.id,1,first.book),{status:"ok",revision:2});
@@ -127,4 +129,15 @@ test("private D1 drafts are organisation-scoped, revision-checked and never touc
  db.exec("UPDATE wpu_role_assignments SET revoked_at='2026-01-01' WHERE id='host'");
  assert.equal((await saveSchedule("host",event.id,2,first.book)).status,"missing");
  assert.equal(await loadSchedule("host",event.id),null);
+});
+
+test("private publication is first-save only and preserves both legacy and explicit stages",()=>{
+ const privateStage={stage:"private",windows:[]};
+ const programme={stage:"programme",windows:[{division:"d",date:saturday,start:540,end:600}]};
+ assert.deepEqual(initialSchedulePublication(undefined,0,true,false),privateStage);
+ assert.equal(initialSchedulePublication(undefined,0,false,false),undefined);
+ assert.equal(initialSchedulePublication(undefined,0,true,true),undefined);
+ assert.equal(initialSchedulePublication(undefined,1,true,false),undefined);
+ for(const previous of [privateStage,programme,{stage:"fixtures",windows:[]}])
+  assert.equal(initialSchedulePublication(previous,1,true,false),previous);
 });

@@ -4,7 +4,7 @@ import { defaultPlan, parseScheduleBook, type ScheduleBook } from "./planner.ts"
 import { getVenue, venuesReady } from "../venues/service.ts";
 
 const authorised=organiserPredicate("e.organisation_id");
-export type ScheduleWorkspace={revision:number;book:ScheduleBook;eventRevision:number};
+export type ScheduleWorkspace={revision:number;book:ScheduleBook;eventRevision:number;neverPublished?:boolean};
 
 export async function scheduleReady() {
   const [row]=await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='wpu_event_schedule_drafts'");
@@ -12,7 +12,8 @@ export async function scheduleReady() {
 }
 
 export async function loadSchedule(account:string,eventId:string):Promise<ScheduleWorkspace|null> {
-  const [row]=await queryD1(`SELECT p.revision,p.plan_json,e.revision AS event_revision,e.organisation_id,e.draft_json,json_extract(e.draft_json,'$.date') AS date
+  const [row]=await queryD1(`SELECT p.revision,p.plan_json,e.revision AS event_revision,e.organisation_id,e.draft_json,json_extract(e.draft_json,'$.date') AS date,
+    (e.published_revision IS NULL AND NOT EXISTS(SELECT 1 FROM wpu_studio_event_audit a WHERE a.event_id=e.id AND a.action IN ('published','unpublished'))) AS never_published
     FROM wpu_studio_events e LEFT JOIN wpu_event_schedule_drafts p ON p.event_id=e.id
     WHERE e.id=? AND ${authorised}`,[eventId,account]);
   if(!row)return null;
@@ -31,14 +32,14 @@ export async function loadSchedule(account:string,eventId:string):Promise<Schedu
         }
       }
     }
-    return {revision:0,eventRevision:Number(row.event_revision),book:{plans:[plan]}};
+    return {revision:0,eventRevision:Number(row.event_revision),book:{plans:[plan]},neverPublished:row.never_published===1};
   }
   const book=parseScheduleBook(JSON.parse(String(row.plan_json)));
   if(!book)throw new Error("Invalid saved schedule");
   return {revision:Number(row.revision),eventRevision:Number(row.event_revision),book};
 }
 
-export async function saveSchedule(account:string,eventId:string,revision:number,book:ScheduleBook,eventRevision:number|null=null) {
+export async function saveSchedule(account:string,eventId:string,revision:number,book:ScheduleBook,eventRevision:number|null=null,requireUnpublished=false) {
   const [runTable]=await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='wpu_tournament_runs'");
   // Check live references inside the same statement as the plan write. An older
   // name-only booking must be attached to its ID before the court can be renamed.
@@ -56,10 +57,12 @@ export async function saveSchedule(account:string,eventId:string,revision:number
   const [row]=await queryD1(`INSERT INTO wpu_event_schedule_drafts(event_id,revision,plan_json,actor_account_id)
     SELECT e.id,1,?,? FROM wpu_studio_events e WHERE e.id=? AND ${authorised} AND (? IS NULL OR e.revision=?)
       AND (?=0 OR EXISTS(SELECT 1 FROM wpu_event_schedule_drafts WHERE event_id=e.id))
+      AND (?=0 OR e.published_json IS NULL AND e.published_revision IS NULL
+        AND NOT EXISTS(SELECT 1 FROM wpu_studio_event_audit a WHERE a.event_id=e.id AND a.action IN ('published','unpublished')))
     ${runTable?.ready===1?`AND NOT ${liveReferences}`:""}
     ON CONFLICT(event_id) DO UPDATE SET revision=wpu_event_schedule_drafts.revision+1,
       plan_json=excluded.plan_json,actor_account_id=excluded.actor_account_id,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-    WHERE wpu_event_schedule_drafts.revision=? RETURNING revision`,[json,account,eventId,account,eventRevision,eventRevision,revision,...(runTable?.ready===1?[json,json]:[]),revision]);
+    WHERE wpu_event_schedule_drafts.revision=? RETURNING revision`,[json,account,eventId,account,eventRevision,eventRevision,revision,requireUnpublished?1:0,...(runTable?.ready===1?[json,json]:[]),revision]);
   if(row)return {status:"ok",revision:Number(row.revision)} as const;
   const [scope]=await queryD1(`SELECT 1 FROM wpu_studio_events e WHERE e.id=? AND ${authorised}`,[eventId,account]);
   if(scope&&runTable?.ready===1&&await queryD1(`SELECT e.id FROM wpu_studio_events e WHERE e.id=? AND ${authorised} AND ${liveReferences}`,

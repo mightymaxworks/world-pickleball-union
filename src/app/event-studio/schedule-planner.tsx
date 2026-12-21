@@ -90,7 +90,7 @@ export default function SchedulePlanner({courtNavigation,active,eventId,publishe
     if(guidedVenue&&!clean.plans[0].timing)clean.plans[0].timing={minutes:20,rest:15};
     savingRef.current=true;setSaving(true);setSaveError("");
     try {
-      const response=await fetch("/api/event-studio/schedule",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:eventId,revision:workspace.revision,book:clean,privateFixtures:guidedVenue})});
+      const response=await fetch("/api/event-studio/schedule",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:eventId,revision:workspace.revision,book:clean,privateFixtures:guidedVenue||!published})});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||"Couldn’t save the schedule.");
       setBook(latest=>latest===snapshot?result.book:latest);

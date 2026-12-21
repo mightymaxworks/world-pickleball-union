@@ -14,6 +14,12 @@ export type ProgrammeWindow={division:string;date:string;start:number;end:number
 export type SchedulePublication={stage:"private"|"programme"|"fixtures";windows:ProgrammeWindow[]};
 export type ScheduleBook={plans:Plan[];publication?:SchedulePublication};
 
+/** An existing plan without a publication is legacy, not a private plan.
+ * Never silently withdraw fixtures or change the stage on a venue save. */
+export function initialSchedulePublication(previous:SchedulePublication|undefined,revision:number,eligible:boolean,hasBookings:boolean):SchedulePublication|undefined {
+  return previous??(revision===0&&eligible&&!hasBookings?{stage:"private",windows:[]}:undefined);
+}
+
 export function programmeWindows(plan:Plan,divisions:readonly {id:string}[]):ProgrammeWindow[]{
   return divisions.flatMap(d=>{
     const rule=plan.rules.find(r=>r.division===d.id);

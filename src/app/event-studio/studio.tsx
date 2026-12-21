@@ -821,6 +821,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       {managedPilot&&scheduleStep==="publish"&&<SchedulePublishing event={current.id} url={isPublic?"/events/"+current.slug:undefined}/>}
     </section>}
     {editor}
+    {!scheduleWorkspace&&view==="edit"&&!settings&&!review&&workspaceView==="courts"&&mode!=="rehearse"&&!scheduleDirty&&
+      <SchedulePublishing key={current.id} event={current.id} url={isPublic?"/events/"+current.slug:undefined} quiet/>}
     {scheduleOpen&&scheduleStep==="venue"&&<div className="es-reg-actions">
       <button className="es-primary" type="button" disabled={scheduleDirty} onClick={openCourtBoard}>Back to court board</button>
     </div>}
