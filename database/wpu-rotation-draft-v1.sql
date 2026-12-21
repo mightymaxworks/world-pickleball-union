@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS wpu_rotation_drafts(
  event_id TEXT NOT NULL REFERENCES wpu_studio_events(id),
  division_id TEXT NOT NULL,
  event_revision INTEGER NOT NULL CHECK(event_revision>=1),
+ roster_receipt TEXT NOT NULL,
+ roster_digest TEXT NOT NULL CHECK(length(roster_digest)=64),
  revision INTEGER NOT NULL CHECK(revision>=1),
  state_json TEXT NOT NULL CHECK(json_valid(state_json) AND length(CAST(state_json AS BLOB))<=750000),
  actor_account_id TEXT NOT NULL REFERENCES wpu_accounts(id),
@@ -29,7 +31,7 @@ WHEN NEW.revision<>1 OR NEW.action<>'create'
 BEGIN SELECT RAISE(ABORT,'invalid first rotation revision'); END;
 CREATE TRIGGER IF NOT EXISTS wpu_rotation_draft_next_revision BEFORE UPDATE ON wpu_rotation_drafts
 WHEN NEW.revision<>OLD.revision+1 OR NEW.event_id<>OLD.event_id OR NEW.division_id<>OLD.division_id
- OR NEW.event_revision<>OLD.event_revision OR NEW.action='create'
+ OR NEW.event_revision<>OLD.event_revision OR NEW.roster_receipt<>OLD.roster_receipt OR NEW.roster_digest<>OLD.roster_digest OR NEW.action='create'
 BEGIN SELECT RAISE(ABORT,'invalid rotation revision'); END;
 CREATE TRIGGER IF NOT EXISTS wpu_rotation_draft_audit_insert AFTER INSERT ON wpu_rotation_drafts
 BEGIN
