@@ -4,6 +4,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {ownPortraitConsent,setPortraitConsent,publishedPortraits,readPublicPortrait} from "../src/lib/passport/public-portrait-service.ts";
+import {setSportingVisibility} from "../src/lib/passport/sporting-visibility.ts";
 import {playerAvatar} from "../src/lib/tournaments/player-avatar.ts";
 const schemas=["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","player-appearance-v1","player-appearance-v2","organisation-foundation-v2","event-studio-v1","event-entries-v1","tournament-run-v1"];
 const sql=n=>readFileSync(new URL("../database/wpu-"+n+".sql",import.meta.url),"utf8");
@@ -85,6 +86,16 @@ test("public portraits: exact identities, explicit current-photo adult consent, 
  let newToken=q("SELECT public_token FROM wpu_public_portrait_consent WHERE person_id='a'")[0].public_token;
  assert.notEqual(newToken,rotated);
  assert.deepEqual(Buffer.from(await readPublicPortrait(newToken)),bytes);
+ // A public selected avatar appears for the exact linked seat, even with
+ // duplicate display names. No event record or result photo consent is edited.
+ db.exec(sql("sporting-visibility-v1"));
+ run("UPDATE wpu_player_appearance_v2 SET photo_jpeg=NULL,photo_version=NULL,avatar_choice=12 WHERE person_id='b'");
+ const eventBefore=q("SELECT * FROM wpu_tournament_runs");
+ await setSportingVisibility("b",{public:true});
+ assert.deepEqual(await publishedPortraits("isolated","new",4,["Same Name","Same Name"]),{0:[{name:"Same Name",avatar:"/player-avatars/waypoint-12.webp"}],1:[{name:"Same Name",photo:"/api/public/player-portrait/"+newToken}]});
+ await setSportingVisibility("b",{public:false});
+ assert.deepEqual(await publishedPortraits("isolated","new",4,["Same Name","Same Name"]),{1:[{name:"Same Name",photo:"/api/public/player-portrait/"+newToken}]});
+ assert.deepEqual(q("SELECT * FROM wpu_tournament_runs"),eventBefore);
  run("UPDATE wpu_organisations SET status='suspended' WHERE id='org'");
  assert.equal(await readPublicPortrait(newToken),undefined);
  assert.deepEqual(await publishedPortraits("isolated","new",4,["Same Name","Same Name"]),{});
@@ -139,5 +150,15 @@ test("imported podium uses exact frozen Passport seats, never name matching or p
    await setPortraitConsent("a",false);
    assert.deepEqual(await publishedPortraits("imported","d",4,[label]),{});
    assert.equal(await readPublicPortrait(token("a")),undefined);
+   db.exec(sql("sporting-visibility-v1"));
+   run("UPDATE wpu_player_appearance_v2 SET photo_jpeg=NULL,photo_version=NULL,avatar_choice=10 WHERE person_id='a'");
+   run("UPDATE wpu_player_appearance_v2 SET photo_jpeg=NULL,photo_version=NULL,avatar_choice=12 WHERE person_id='b'");
+   const beforeAvatar=q("SELECT * FROM wpu_tournament_runs");
+   await setSportingVisibility("a",{public:true});await setSportingVisibility("b",{public:true});
+   assert.deepEqual(await publishedPortraits("imported","d",4,[label]),{0:[{name:"Same Name",avatar:"/player-avatars/waypoint-10.webp"},{name:"Same Name"}]});
+   await setSportingVisibility("a",{public:false});
+   assert.deepEqual(await publishedPortraits("imported","d",4,[label]),{});
+   assert.deepEqual(q("SELECT * FROM wpu_tournament_runs"),beforeAvatar);
  }finally{db.close();delete globalThis[Symbol.for("__cloudflare-context__")];}
 });
+

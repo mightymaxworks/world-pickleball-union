@@ -1,5 +1,6 @@
 import {randomUUID} from "node:crypto";
 import {queryD1} from "../supporters-db.ts";
+import {avatarChoicePath,isAvatarChoice} from "./appearance-choice.ts";
 import type {PlayerIdentity} from "../tournaments/player-avatar.ts";
 
 const tokenPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -87,21 +88,31 @@ const portraitPath=(token:string)=>"/api/public/player-portrait/"+token;
 // an opaque revocable image URL. Person IDs and account details stay server-side.
 export async function publishedPortraits(slug:string,division:string,revision:number,pairs:readonly string[]):Promise<Record<number,PlayerIdentity[]>>{
   if(!await ready())return {};
-  const rows=await queryD1(`SELECT s.pair_index,s.seat,s.name,CASE WHEN ${activeConsent} THEN c.public_token END AS token
+  // The new optional visibility schema adds selected/automatic avatars only
+  // for exactly linked, currently public adult identities. Existing explicit
+  // result-photo consent is independent and retains precedence.
+  const [visibility]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_sporting_visibility','wpu_player_appearance')");
+  const sharedAvatar=visibility?.n===2;
+  const avatarCols=sharedAvatar?`,CASE WHEN sp.profile_public=1 AND ${adult} AND ${verified} THEN pp.public_player_code END AS avatar_code,
+    CASE WHEN v.person_id IS NULL THEN av.avatar_choice ELSE v.avatar_choice END AS avatar_choice`:"";
+  const avatarJoins=sharedAvatar?` LEFT JOIN wpu_sporting_visibility sp ON sp.person_id=n.id
+    LEFT JOIN wpu_player_profiles pp ON pp.person_id=n.id LEFT JOIN wpu_player_appearance av ON av.person_id=n.id`:"";
+  const rows=await queryD1(`SELECT s.pair_index,s.seat,s.name,CASE WHEN ${activeConsent} THEN c.public_token END AS token${avatarCols}
     FROM wpu_verified_entrant_portrait_slots s ${publishedJoin} JOIN wpu_persons n ON n.id=s.person_id
-    LEFT JOIN wpu_public_portrait_consent c ON c.person_id=n.id LEFT JOIN wpu_player_appearance_v2 v ON v.person_id=n.id
+    LEFT JOIN wpu_public_portrait_consent c ON c.person_id=n.id LEFT JOIN wpu_player_appearance_v2 v ON v.person_id=n.id${avatarJoins}
     WHERE event.slug=? AND s.division_id=? AND s.revision=? AND x.public_json IS NOT NULL ORDER BY s.pair_index,s.seat`,[slug,division,revision]);
-  if(await externalReady())rows.push(...await queryD1(`SELECT position.key AS pair_index,player.key AS seat,${externalName} AS name,CASE WHEN ${activeConsent} THEN c.public_token END AS token\n    ${externalJoin} WHERE ${externalProof} AND event.slug=? AND x.division_id=? AND x.public_revision=? ORDER BY position.key,player.key`,[slug,division,revision]));
-  const grouped=new Map<number,{seat:number;name:string;token:string|null}[]>();
+  if(await externalReady())rows.push(...await queryD1(`SELECT position.key AS pair_index,player.key AS seat,${externalName} AS name,CASE WHEN ${activeConsent} THEN c.public_token END AS token${avatarCols}\n    ${externalJoin}${avatarJoins} WHERE ${externalProof} AND event.slug=? AND x.division_id=? AND x.public_revision=? ORDER BY position.key,player.key`,[slug,division,revision]));
+  const grouped=new Map<number,{seat:number;name:string;token:string|null;avatar?:string}[]>();
   for(const r of rows){
     const i=Number(r.pair_index);if(!Number.isInteger(i)||i<0||i>=pairs.length||typeof r.name!=="string")continue;
-    const group=grouped.get(i)??[];group.push({seat:Number(r.seat),name:r.name,token:typeof r.token==="string"&&tokenPattern.test(r.token)?r.token:null});grouped.set(i,group);
+    const group=grouped.get(i)??[];group.push({seat:Number(r.seat),name:r.name,token:typeof r.token==="string"&&tokenPattern.test(r.token)?r.token:null,
+      ...(typeof r.avatar_code==="string"?{avatar:avatarChoicePath(isAvatarChoice(r.avatar_choice)?r.avatar_choice:null,r.avatar_code)}:{})});grouped.set(i,group);
   }
   const result:Record<number,PlayerIdentity[]>={};
   for(const [i,group] of grouped){
     // Fail closed if a historical or malformed result cannot be matched to exact slots.
-    if(group.length>2||!group.every((r,index)=>r.seat===index)||group.map(r=>r.name).join(" / ")!==pairs[i]||!group.some(r=>r.token))continue;
-    result[i]=group.map(r=>({name:r.name,...(r.token?{photo:portraitPath(r.token)}:{})}));
+    if(group.length>2||!group.every((r,index)=>r.seat===index)||group.map(r=>r.name).join(" / ")!==pairs[i]||!group.some(r=>r.token||r.avatar))continue;
+    result[i]=group.map(r=>({name:r.name,...(r.token?{photo:portraitPath(r.token)}:r.avatar?{avatar:r.avatar}:{})}));
   }
   return result;
 }
@@ -116,3 +127,4 @@ export async function readPublicPortrait(token:string):Promise<Uint8Array<ArrayB
   const [external]=await queryD1(`SELECT v.photo_jpeg ${externalJoin} WHERE c.public_token=? AND ${activeConsent} AND ${externalProof} LIMIT 1`,[token]);
   return typeof external?.photo_jpeg==="string"?Uint8Array.from(Buffer.from(external.photo_jpeg,"base64")):undefined;
 }
+
