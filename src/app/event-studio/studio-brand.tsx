@@ -7,6 +7,9 @@ function instanceEnvironment(){
  const runtime=globalThis as unknown as Record<symbol,{env?:{WAYPOINT_INSTANCE_NAME?:string;WAYPOINT_INSTANCE_MANIFEST?:string}}|undefined>;
  return runtime[Symbol.for("__cloudflare-context__")]?.env;
 }
+export function studioInstanceManifest(){
+ const env=instanceEnvironment();return configuredWaypointInstance(env?.WAYPOINT_INSTANCE_MANIFEST??process.env.WAYPOINT_INSTANCE_MANIFEST);
+}
 export function instanceName(){
  const env=instanceEnvironment(),manifest=configuredWaypointInstance(env?.WAYPOINT_INSTANCE_MANIFEST??process.env.WAYPOINT_INSTANCE_MANIFEST);
  return manifest?.displayName??(env?.WAYPOINT_INSTANCE_NAME??process.env.WAYPOINT_INSTANCE_NAME)?.trim();

@@ -20,3 +20,11 @@ test("language preference is separate from timezone and sporting values",()=>{
  assert.match(formatWaypointDate("2030-05-25","zh-Hans"),/2030/);
  assert.equal(formatWaypointNumber(.5,"zh-Hans",{style:"percent"}),"50%");
 });
+test("organiser navigation catalogue has parity and stable terminology",async()=>{
+ const {studioMessages,competitionGlossary}=await import("../src/lib/waypoint/studio-messages.ts");
+ const en=studioMessages("en"),zh=studioMessages("zh-Hans");
+ assert.deepEqual(Object.keys(en),Object.keys(zh));
+ assert.equal(zh.courtBoard,"场地看板");assert.equal(zh.reviewPublish,"审核并发布");
+ assert.equal(competitionGlossary.rotationalDoubles,"轮转双打");
+ assert.ok(Object.values(zh).every(v=>/[\u3400-\u9fff]/u.test(v)));
+});

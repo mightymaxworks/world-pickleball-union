@@ -3,7 +3,8 @@ import { pilotOrganiserPrefix, tournamentTestEventId } from "@/lib/events/tourna
 import type { Metadata } from "next";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
-import { StudioBrand } from "./studio-brand";
+import { StudioBrand, studioInstanceManifest } from "./studio-brand";
+import { StudioLocaleProvider } from "./studio-locale";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signedInAccount } from "@/lib/control/http";
@@ -51,7 +52,8 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
       <Link className="es-secondary" href="/passport">Go to Player Passport</Link></section>;
   const publicGate=state.status==="signed-out";
   return <>{publicGate?<SiteHeader/>:<StudioBrand/>}
-    <main className="es es-wpu-studio" data-waypoint-experience="2.1"><div className="es-shell">{content}</div></main>
+    <main className="es es-wpu-studio" data-waypoint-experience="2.1"><div className="es-shell"><StudioLocaleProvider config={publicGate?undefined:studioInstanceManifest()}>{content}</StudioLocaleProvider></div></main>
     {publicGate&&<SiteFooter/>}
   </>;
 }
+

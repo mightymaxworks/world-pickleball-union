@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { once } from "node:events";
+import { chromium } from "playwright";
 
 const buildId = (await readFile(new URL("../.next/BUILD_ID", import.meta.url), "utf8")).trim();
 const basePort = Number(process.env.WAYPOINT_PROOF_PORT ?? 3210);
@@ -66,6 +67,25 @@ try {
     await verify(home.origin, "/events/" + home.eventSlug, 200);
     await verify(home.origin, "/events/" + remote.eventSlug, 404);
     console.log(home.origin, "own event and configured brand visible, foreign session and event rejected");
+    if(home===partner){
+      const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+      try{
+        const context=await browser.newContext({viewport:{width:390,height:850}});
+        const split=home.cookie.indexOf("=");
+        await context.addCookies([{url:home.origin,name:home.cookie.slice(0,split),value:home.cookie.slice(split+1),secure:true,httpOnly:true}]);
+        const page=await context.newPage();
+        await page.goto(home.origin+"/event-studio?event="+encodeURIComponent(home.eventId));
+        await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        await page.getByRole("button",{name:"所有赛事",exact:true}).waitFor();
+        assert.equal(await page.getByLabel("视图",{exact:true}).isVisible(),true);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+        await page.reload();
+        await page.getByRole("button",{name:"所有赛事",exact:true}).waitFor();
+        await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+        await page.getByRole("button",{name:"All events",exact:true}).waitFor();
+        await context.close();
+      }finally{await browser.close();}
+    }
   }
 } finally {
   for (const {child} of instances) {
