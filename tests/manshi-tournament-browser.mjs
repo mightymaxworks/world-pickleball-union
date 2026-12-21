@@ -125,6 +125,19 @@ export async function verifyManshiScheduleBrowser({base,organiser,title,nextDay,
       await board.getByRole("button",{name:"Detailed timeline",exact:true}).click();
       assert.equal(await board.getByLabel("Event day").inputValue(),nextDay);
       if(hasCourtFilter)assert.equal(await board.getByRole("combobox",{name:"Court",exact:true}).evaluate(s=>s.selectedOptions[0].text),"Centre Court");
+      // Leaving Courts unmounts the shared board. Return to the same date, court and presentation.
+      if(width===390){
+        await page.getByLabel("View",{exact:true}).selectOption("home");
+        await page.getByLabel("View",{exact:true}).selectOption("courts");
+      }else{
+        const navigation=page.getByRole("navigation",{name:"Tournament progress"});
+        await navigation.getByRole("button",{name:/^Overview/}).click();
+        await navigation.getByRole("button",{name:/^Courts/}).click();
+      }
+      await board.getByRole("button",{name:"Detailed timeline",exact:true}).waitFor();
+      assert.equal(await board.getByRole("button",{name:"Detailed timeline",exact:true}).getAttribute("aria-pressed"),"true");
+      assert.equal(await board.getByLabel("Event day").inputValue(),nextDay);
+      if(hasCourtFilter)assert.equal(await board.getByRole("combobox",{name:"Court",exact:true}).evaluate(s=>s.selectedOptions[0].text),"Centre Court");
       const article=board.getByRole("article",{name:"Centre Court"});
       await article.getByText("Men’s Singles",{exact:true}).waitFor();
       const boardDate=await board.getByLabel("Event day").inputValue();
