@@ -114,3 +114,23 @@ VALUES(NEW.event_id,NEW.division_id,NEW.revision,NEW.active,NEW.booking_json,NEW
 CREATE TRIGGER IF NOT EXISTS wpu_rotation_active_audit_update AFTER UPDATE ON wpu_rotation_active_allocations
 BEGIN INSERT INTO wpu_rotation_active_allocation_audit(event_id,division_id,revision,active,booking_json,actor_account_id)
 VALUES(NEW.event_id,NEW.division_id,NEW.revision,NEW.active,NEW.booking_json,NEW.actor_account_id); END;
+
+-- A private reservation must remain bound to the reviewed revision and roster.
+-- Until scoring has its own atomic run/allocation transaction no run edits
+-- are allowed while reserved. Release is available only before play begins.
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_reserved_event BEFORE UPDATE OF revision,draft_json,published_json,published_revision ON wpu_studio_events
+WHEN EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=OLD.id AND a.active=1)
+ AND (NEW.revision<>OLD.revision OR NEW.draft_json<>OLD.draft_json OR NEW.published_json IS NOT OLD.published_json OR NEW.published_revision IS NOT OLD.published_revision)
+BEGIN SELECT RAISE(ABORT,'release private rotation courts first'); END;
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_reserved_roster_insert BEFORE INSERT ON wpu_event_external_rosters
+WHEN EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=NEW.event_id AND a.division_id=NEW.division_id AND a.active=1)
+BEGIN SELECT RAISE(ABORT,'release private rotation courts first'); END;
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_reserved_roster_update BEFORE UPDATE ON wpu_event_external_rosters
+WHEN EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=OLD.event_id AND a.division_id=OLD.division_id AND a.active=1)
+BEGIN SELECT RAISE(ABORT,'release private rotation courts first'); END;
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_reserved_roster_delete BEFORE DELETE ON wpu_event_external_rosters
+WHEN EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=OLD.event_id AND a.division_id=OLD.division_id AND a.active=1)
+BEGIN SELECT RAISE(ABORT,'release private rotation courts first'); END;
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_reserved_run BEFORE UPDATE ON wpu_rotation_drafts
+WHEN EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=OLD.event_id AND a.division_id=OLD.division_id AND a.active=1)
+BEGIN SELECT RAISE(ABORT,'release private rotation courts first'); END;

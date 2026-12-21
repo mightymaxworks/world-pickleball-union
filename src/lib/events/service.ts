@@ -152,6 +152,7 @@ export async function changeEvent(account: string, id: string, revision: number,
     ${rosterCheck?`AND ${externalRosterReceiptSQL("wpu_studio_events")}=?`:""} RETURNING id`,
     [...params,account,id,revision,current.publishedRevision,account,...(rosterCheck?[rosterCheck.version]:[])]).catch((error:unknown)=>{
       if(error instanceof Error){
+        if(error.message.includes("release private rotation courts first"))return {issue:"Release the private rotation court reservations before changing event rules."};
         if(error.message.includes("community attendance locks published event settings"))
           return {issue:"Keep the registered event’s date, venue, time zone and entry mode, and retain enough places for current attendees."};
         if(error.message.includes("archived event cannot be published"))return {issue:"This event is archived. Restore the event from Deleted before publishing."};
@@ -178,8 +179,10 @@ export async function setEventArchived(account:string,id:string,revision:number,
     return rows.length?"ok":"conflict";
   }
   try{
+    const [rotation]=await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='wpu_rotation_active_allocations'");
     const rows=await queryD1(`INSERT INTO wpu_studio_event_archives(event_id,actor_account_id)
       SELECT e.id,? FROM wpu_studio_events e WHERE e.id=? AND e.revision=? AND ${eligible("e.organisation_id")}
+      ${rotation?.ready===1?"AND NOT EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=e.id AND a.active=1)":""}
       ON CONFLICT(event_id) DO NOTHING RETURNING event_id`,[account,...params]);
     return rows.length?"ok":"conflict";
   }catch(error){
@@ -200,3 +203,4 @@ export async function getPublicEvent(slug: string): Promise<PublicEvent | null> 
   const tiers=programme.divisions.length&&!isAcceptanceEvent(String(row.id)) ? await publishedSanctions(String(row.id),programme,snapshot.sanctionPolicy) : {};
   return { organiser:snapshot.organiser,programme:publicProgramme(programme),tiers,...(isAcceptanceEvent(String(row.id))?{testEvent:true}:{}) };
 }
+

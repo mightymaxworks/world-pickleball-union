@@ -9,7 +9,7 @@ test("active rotation lease is event scoped, observes first activation and revis
  globalThis[binding]={env:{WPU_DB:{prepare:sql=>({bind:(...args)=>({all:async()=>({results:db.prepare(sql).all(...args)})})})}}};
  t.after(()=>{delete globalThis[binding];db.close();});
  assert.deepEqual(await readRotationCourtLease("event"),{enabled:false,guard:"[]",bookings:[]});
- db.exec("CREATE TABLE wpu_studio_events(id TEXT PRIMARY KEY);CREATE TABLE wpu_accounts(id TEXT PRIMARY KEY);INSERT INTO wpu_studio_events VALUES('event'),('other');INSERT INTO wpu_accounts VALUES('owner')");
+ db.exec("CREATE TABLE wpu_studio_events(id TEXT PRIMARY KEY,revision INTEGER,draft_json TEXT,published_json TEXT,published_revision INTEGER);CREATE TABLE wpu_event_external_rosters(event_id TEXT,division_id TEXT);CREATE TABLE wpu_accounts(id TEXT PRIMARY KEY);INSERT INTO wpu_studio_events(id) VALUES('event'),('other');INSERT INTO wpu_accounts VALUES('owner')");
  db.exec(readFileSync(new URL("../database/wpu-rotation-draft-v1.sql",import.meta.url),"utf8"));
  const row=(sql,...args)=>db.prepare(sql).run(...args),rows=(sql,...args)=>db.prepare(sql).all(...args);
  for(const event of ["event","other"])row("INSERT INTO wpu_rotation_drafts VALUES(?,'rotation',1,'receipt',?,1,?,'owner','create','{}')",event,"0".repeat(64),JSON.stringify({version:1,revision:1}));

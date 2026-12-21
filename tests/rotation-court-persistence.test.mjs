@@ -49,6 +49,10 @@ test("private allocation review is scoped, revisioned, audited and rejected when
  assert.equal(await activateReviewedCourtPlan("owner","event","div",1,promotable,proposal,[{...active[0],players:["q0","q1","q2","q3"]}]),false);
  const promotions=await Promise.all([1,2].map(()=>activateReviewedCourtPlan("owner","event","div",1,promotable,proposal,active)));
  assert.equal(promotions.filter(x=>x===1).length,1);assert.equal(promotions.filter(x=>x===false).length,1);
+ assert.throws(()=>exec("UPDATE wpu_studio_events SET revision=revision+1 WHERE id='event'"),/release private rotation courts first/);
+ assert.throws(()=>exec("UPDATE wpu_event_external_rosters SET receipt='changed' WHERE event_id='event'"),/release private rotation courts first/);
+ assert.throws(()=>exec("DELETE FROM wpu_event_external_rosters WHERE event_id='event'"),/release private rotation courts first/);
+ await assert.rejects(updateRotationDraft("owner","event","div",1,1,{action:"start",fixture:"R1-M1"}),/release private rotation courts first/);
  assert.equal(await releaseUnstartedRotationAllocation("stranger","event","div",1,1),false);
  assert.equal(await releaseUnstartedRotationAllocation("owner","event","div",1,1),2);
  assert.equal(await releaseUnstartedRotationAllocation("owner","event","div",1,1),false);

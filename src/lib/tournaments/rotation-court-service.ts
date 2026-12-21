@@ -1,3 +1,4 @@
+import {readRotationCourtLease} from "../scheduling/rotation-court-lease.ts";
 import {liveBookingsForTeams,teamBookingsForLive} from "../scheduling/shared-court-service.ts";
 import {loadRotationSchedulingState} from "./rotation-draft-service.ts";
 import {recommendRotationCourtBookings} from "./rotation-court-preview.ts";
@@ -37,11 +38,25 @@ async function buildReview(account:string,event:string,division:string,eventRevi
  // No identity keys or peer bookings leave the service.
  const reviewed:PrivateCourtPlan={courtIds,bookings:result.bookings.map(b=>({fixture:b.id,date:b.date,court:b.court,courtId:b.courtId,start:b.start,minutes:b.minutes}))};
  const alreadySaved=before.savedDigest===sourceDigest(before.snapshot)&&before.savedPlan===JSON.stringify(reviewed);
- const confirmation=alreadySaved?{status:"saved" as const,revision:before.savedRevision}:
+ const confirmation=alreadySaved?{status:"saved" as const,revision:before.savedRevision,receipt:courtPlanReceipt(event,division,eventRevision,before,reviewed)}:
  {status:"review" as const,revision:before.savedRevision,receipt:courtPlanReceipt(event,division,eventRevision,before,reviewed)};
  return {status:"prepared" as const,source:before,reviewed,activeBookings:result.bookings,view:{...meta,status:"ready" as const,applyEligible:false as const,bookings:reviewed.bookings,confirmation}};
 }
 export async function reviewRotationCourts(account:string,event:string,division:string,eventRevision:number,requested:readonly string[]){
+ const bound=await loadRotationSchedulingState(account,event,division,eventRevision);
+ if(bound){
+   const lease=await readRotationCourtLease(event);
+   const own=lease.bookings.filter(b=>b.division===division);
+   if(own.length){
+     const row=(JSON.parse(lease.guard) as [string,number,number][]).find(r=>r[0]===division&&r[2]===1);
+     const after=await loadRotationSchedulingState(account,event,division,eventRevision);
+     const again=await readRotationCourtLease(event);
+     if(!row||!after||JSON.stringify(bound)!==JSON.stringify(after)||lease.guard!==again.guard)
+       return failure("The reservation changed. Refresh and try again.","conflict");
+     return {status:"active" as const,revision:row[1],applyEligible:false as const,
+       bookings:own.map(b=>({fixture:b.id,date:b.date,court:b.court,courtId:b.courtId,start:b.start,minutes:b.minutes}))};
+   }
+ }
  const result=await buildReview(account,event,division,eventRevision,requested);
  return result.status==="prepared"?result.view:result;
 }

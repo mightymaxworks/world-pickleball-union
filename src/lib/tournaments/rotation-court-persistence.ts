@@ -78,10 +78,12 @@ export async function activateReviewedCourtPlan(account:string,event:string,divi
    return JSON.stringify(players)!==JSON.stringify([...b.players].sort());
  }))return false;
  if(active.some(b=>b.status!=="scheduled"||b.official||b.finishedAt)||JSON.stringify(active.map(b=>({fixture:b.id,date:b.date,court:b.court,courtId:b.courtId,start:b.start,minutes:b.minutes})))!==JSON.stringify(plan.bookings))return false;
+ const [archive]=await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='wpu_studio_event_archives'");
  const [row]=await queryD1(`INSERT INTO wpu_rotation_active_allocations(event_id,division_id,revision,active,booking_json,actor_account_id)
  SELECT e.id,r.division_id,1,1,?,? ${from}
  WHERE ${scope} AND ${snapshot}=? AND c.revision=? AND c.source_digest=? AND c.plan_json=?
  AND e.published_json IS NULL AND e.published_revision IS NULL
+ ${archive?.ready===1?"AND NOT EXISTS(SELECT 1 FROM wpu_studio_event_archives a WHERE a.event_id=e.id)":""}
  AND NOT EXISTS (SELECT 1 FROM wpu_studio_event_audit audit WHERE audit.event_id=e.id AND audit.action IN ('published','unpublished'))
  AND NOT EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=e.id AND a.division_id=r.division_id AND a.active=1)
  AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.rounds') rr,json_each(rr.value,'$.matches') m WHERE json_extract(m.value,'$.status') IS NOT 'planned')

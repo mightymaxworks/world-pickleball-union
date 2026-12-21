@@ -110,24 +110,49 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
  assert.deepEqual(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id),before);
  assert.equal((await query("SELECT count(*) AS n FROM wpu_event_registration WHERE event_id=?",event.id))[0].n,0);
  assert.equal((await query("SELECT count(*) AS n FROM wpu_tournament_runs WHERE event_id=?",event.id))[0].n,0);
- // Exercise the internal activation transaction against the fictional
- // native D1 event; no organiser HTTP endpoint is enabled until release gates.
- assert.equal((await query("SELECT count(*) AS n FROM wpu_rotation_active_allocations WHERE event_id=?",event.id))[0].n,0);
- const [runRow]=await query("SELECT actor_account_id FROM wpu_rotation_drafts WHERE event_id=? AND division_id=?",event.id,rotation.id);
- const {reviewRotationActivation,activateRotationCourts}=await import("../src/lib/tournaments/rotation-court-service.ts");
- const {releaseUnstartedRotationAllocation}=await import("../src/lib/tournaments/rotation-court-persistence.ts");
- const actor=runRow.actor_account_id;
- const activation=await reviewRotationActivation(actor,event.id,rotation.id,event.revision,revised.courtIds);
- assert.equal(activation.status,"ready");assert.equal(activation.matchCount,18);
- assert.equal((await activateRotationCourts(actor,event.id,rotation.id,event.revision,revised.courtIds,activation.revision,"0".repeat(64))).status,"conflict");
- const active=await activateRotationCourts(actor,event.id,rotation.id,event.revision,revised.courtIds,activation.revision,activation.receipt);
+ // Exercise the actual organiser HTTP contract and preserve the private event.
+ const ready=(await request(courtRoute,{cookie:organiser})).data;
+ const activate={...saveCourt,action:"activate-rotation-courts",receipt:ready.confirmation.receipt,planRevision:ready.confirmation.revision};
+ await request(endpoint,{cookie:outsider,status:404,body:activate});
+ await request(endpoint,{cookie:organiser,status:409,body:{...activate,receipt:"0".repeat(64)}});
+ const active=(await request(endpoint,{cookie:organiser,body:activate})).data;
  assert.equal(active.status,"active");
  assert.equal((await query("SELECT json_array_length(booking_json) AS n FROM wpu_rotation_active_allocations WHERE event_id=?",event.id))[0].n,18);
- assert.equal((await activateRotationCourts(actor,event.id,rotation.id,event.revision,revised.courtIds,activation.revision,activation.receipt)).status,"invalid");
- assert.equal((await request(courtRoute,{cookie:organiser})).data.status,"invalid");
+ await request(endpoint,{cookie:organiser,status:422,body:activate});
+ const activeView=(await request(courtRoute,{cookie:organiser})).data;
+ assert.equal(activeView.status,"active");assert.equal(activeView.bookings.length,18);assert.ok(activeView.bookings.every(b=>!b.players));
+ await request("/api/event-studio",{cookie:organiser,status:422,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,title:"Changed synthetic event"}}});
  await request("/api/event-studio/schedule",{cookie:organiser,status:409,body:{event:event.id,revision:2,eventRevision:event.revision,book:newBook}});
  assert.equal((await query("SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=?",event.id))[0].revision,2);
- assert.equal(await releaseUnstartedRotationAllocation(actor,event.id,rotation.id,event.revision,active.revision),2);
+ // Refresh on a real phone-width browser: the active state must survive reload.
+ const activeBrowser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+ try{
+   const ctx=await activeBrowser.newContext({viewport:{width:390,height:850}});
+   await ctx.addCookies([{domain:"localhost",path:"/",name:organiser.split("=")[0],value:organiser.slice(organiser.indexOf("=")+1),secure:true}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(12000);
+   await page.goto(base+"/event-studio");
+   await page.getByRole("button",{name:new RegExp(title)}).click();
+   const select=page.getByLabel("View",{exact:true});
+   if(await select.isVisible())await select.selectOption("entries");
+   else{
+     const navigation=page.getByRole("navigation",{name:"Tournament progress"});
+     if(await navigation.isVisible())await navigation.getByRole("button",{name:/^(Players|Entries)/}).click();
+     else await page.getByRole("button",{name:"Registration & payments",exact:true}).click();
+   }
+   await page.getByRole("button",{name:"Preview rounds",exact:true}).click();
+   const region=page.getByRole("region",{name:"Private rotation preview"}).getByRole("region",{name:"Rotation court suggestion"});
+   await region.getByRole("button",{name:"Suggest court times",exact:true}).click();
+   await region.getByText("Courts reserved privately.",{exact:true}).waitFor();
+   assert.equal(await region.getByRole("button",{name:"Release unstarted reservations"}).count(),1);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+   await ctx.close();
+ }finally{await activeBrowser.close();}
+ const release={action:"release-rotation-courts",event:event.id,division:rotation.id,eventRevision:event.revision,activeRevision:active.revision};
+ await request(endpoint,{cookie:outsider,status:404,body:release});
+ await request(endpoint,{cookie:organiser,status:409,body:{...release,activeRevision:99}});
+ assert.equal((await request(endpoint,{cookie:organiser,body:release})).data.revision,2);
+ await request(endpoint,{cookie:organiser,status:409,body:release});
  assert.equal((await request(courtRoute,{cookie:organiser})).data.status,"ready");
+ assert.deepEqual(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id),before);
  console.log("Private rotational doubles: scoped 12-player import, 18-match confirmed private plan and audited private court plan, blocked publish, phone/desktop and unchanged event revision.");
 }
