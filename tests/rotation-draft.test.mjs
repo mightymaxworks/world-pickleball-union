@@ -17,12 +17,14 @@ test("rotation draft scoped to verified organiser and exact event/format/revisio
    db.prepare("INSERT INTO wpu_auth_emails(account_id,email_normalized,verified_at) VALUES(?,?,datetime('now'))").run(id,id+"@test.invalid");
  }
  db.exec("INSERT INTO wpu_organisations(id,name,status) VALUES('org','Synthetic','verified');INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) VALUES('role','owner','organiser','organisation','org')");
- const createEvent=(id,kind)=>db.prepare("INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id) VALUES(?,'org',?,?,'owner')").run(id,id,JSON.stringify({programme:{divisions:[{id:"div",kind,format:kind}]}}));
+ const createEvent=(id,kind)=>db.prepare("INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id) VALUES(?,'org',?,?,'owner')").run(id,id,JSON.stringify({title:"Synthetic event",date:"2027-01-02",timezone:"Asia/Singapore",venue:"Synthetic",description:"",activities:[],divisions:[{id:"div",kind,format:kind}]}));
  createEvent("rotation","rotational-doubles");createEvent("old-fixed","doubles");createEvent("old-team","team");
+ createEvent("wrapped","rotational-doubles");
+ db.prepare("UPDATE wpu_studio_events SET draft_json=? WHERE id='wrapped'").run(JSON.stringify({programme:{divisions:[{id:"div",kind:"rotational-doubles",format:"rotational-doubles"}]}}));
  const snapshot=db.prepare("SELECT * FROM wpu_studio_events ORDER BY id").all();
  assert.equal((await initialiseRotationDraft("owner","rotation","div",1,input,format)).status,"unavailable");
  apply("rotation-draft-v1");apply("rotation-draft-v1");
- for(const [account,event,division,revision] of [["stranger","rotation","div",1],["owner","old-fixed","div",1],["owner","old-team","div",1],["owner","rotation","wrong",1],["owner","rotation","div",2]])
+ for(const [account,event,division,revision] of [["stranger","rotation","div",1],["owner","old-fixed","div",1],["owner","old-team","div",1],["owner","wrapped","div",1],["owner","rotation","wrong",1],["owner","rotation","div",2]])
    assert.equal((await initialiseRotationDraft(account,event,division,revision,input,format)).status,"unavailable");
  const created=await initialiseRotationDraft("owner","rotation","div",1,input,format);
  assert.equal(created.status,"ready");assert.equal((await initialiseRotationDraft("owner","rotation","div",1,input,format)).status,"conflict");
