@@ -48,6 +48,18 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   const scheduleMarkup=async cookie=>(await request("/passport/entries",{cookie})).data.match(/<section class="es-player-match".*?<\/section>/s)?.[0].replace(/<!--.*?-->/g,"");
   const pairIndex=run.state.pairs.findIndex(p=>p.id===confirmed.id);
   const upcoming=run.state.matches.filter(m=>m.a===pairIndex||m.b===pairIndex).sort((a,b)=>a.time.localeCompare(b.time))[0];
+  assert.equal(await scheduleMarkup(captain),undefined,"A private booking must not reach the player");
+  const scheduleApi="/api/event-studio/schedule";
+  const {data:{book,revision}}=await request(scheduleApi+"?event="+event.id,{cookie:organiser});
+  // This isolated fixture exercises four courts and early/late correction paths.
+  const plan=book.plans[0];
+  plan.courts=courts.map((name,i)=>({id:"court-"+(i+1),name}));
+  plan.windows=plan.days.flatMap(date=>plan.courts.map(c=>({date,court:c.id,start:0,end:1440})));
+  await request(scheduleApi,{cookie:organiser,body:{event:event.id,revision,book}});
+  const {data:release}=await request(scheduleApi+"?view=publication&event="+event.id,{cookie:organiser});
+  assert.equal(release.stage,"private");
+  await request(scheduleApi,{cookie:organiser,body:{event:event.id,action:"publish-fixtures",revision:release.revision,
+    eventRevision:release.eventRevision,publishedRevision:release.publishedRevision,basis:release.basis,confirmed:true}});
   const initialCard=await scheduleMarkup(captain);
   assert.ok(initialCard?.includes(upcoming.time+" · "+upcoming.court),initialCard??"No upcoming match card");
   assert.equal(await scheduleMarkup(partner),initialCard);
@@ -98,7 +110,7 @@ export async function verify({assert,request,signIn,entry,closeEntries,event,div
   assert.equal(run.revision,latest.revision+1);
   assert.deepEqual(run.state,{...before,matches:before.matches.map(m=>{
     const next=moves.find(move=>move.match===m.id);
-    return next?{...m,time:next.time,court:next.court}:m;
+    return next?{...m,time:next.time,court:next.court,courtId:"court-4"}:m;
   })});
   assert.equal(run.publishedRevision,null);
   assert.deepEqual((await passport(captain)).data.passport.sportingRecord,{records:[],seasons:[]});
