@@ -253,6 +253,10 @@ export async function verifySharedCourts({assert,request,signIn,organiser,organi
   assert.equal((await board()).length,12);
   const cards=async cookie=>[...(await request("/passport/entries",{cookie})).data.matchAll(/<section class="es-player-match".*?<\/section>/gs)]
     .map(([card])=>card.replace(/<!--.*?-->/g,""));
+  assert.deepEqual(await cards(captain),[],"Both unreleased divisions remain private");
+  const {data:release}=await request(studio+"/schedule?view=publication&event="+event.id,{cookie:organiser});
+  await send(studio+"/schedule",{event:event.id,action:"publish-fixtures",revision:release.revision,eventRevision:release.eventRevision,
+    publishedRevision:release.publishedRevision,basis:release.basis,confirmed:true});
   const original=await cards(captain);
   assert.equal(original.length,2);
   assert.deepEqual(await cards(partner),original);
