@@ -72,6 +72,17 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
      await page.getByRole("button",{name:"Edit player list",exact:true}).click();
      await page.getByRole("heading",{name:"Edit player list",exact:true}).waitFor();
+     if(width===1440){
+       const nav=page.getByRole("navigation",{name:"Tournament progress"});
+       if(await select.isVisible())await select.selectOption("courts");
+       else if(await nav.isVisible())await nav.getByRole("button",{name:/^Courts/}).click();
+       else await page.getByRole("button",{name:/^Schedule$/}).click();
+       const planDetails=page.locator("details").filter({has:page.locator("summary").filter({hasText:rotation.name+" · private court plan"})});
+       await planDetails.locator("summary").click();
+       await planDetails.getByRole("button",{name:"Suggest court times",exact:true}).click();
+       await planDetails.getByText("Private court plan saved.",{exact:true}).waitFor();
+       assert.equal(await planDetails.getByRole("button",{name:"Prepare players and rounds",exact:true}).count(),1);
+     }
      await ctx.close();
    }
  }finally{await browser.close();}

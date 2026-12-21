@@ -26,6 +26,7 @@ import EventAttention from "./event-attention";
 import type {AttentionItem} from "@/lib/events/attention-v6";
 import type {MatchBoardActions} from "./match-actions";
 import SchedulePlanner from "./schedule-planner";
+import RotationCourts from "./rotation-courts";
 import type {CourtBoardNavigation} from "./court-timeline";
 import SchedulePublishing from "./schedule-publishing";
 import LiveCourtRehearsal from "./live-court-rehearsal";
@@ -700,6 +701,13 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         </aside>}
       <SchedulePlanner courtNavigation={useConnected?courtNavigation:undefined} privateCourtPlan={privateCourtPlan} simpleVenue={scheduleWorkspace} guidedVenue={managedPilot} key={(current?.id??"new")+"-"+planningRefresh} active={useConnected?connectedSchedule:view==="edit"&&section==="schedule"} eventId={current?.id} published={isPublic} draft={draft} onDirty={setScheduleDirty}
         saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>useConnected?eventSetup("competition"):setSection("competition")} onRehearse={openRehearsal} onPreview={previewSchedule}/>
+      {current&&!isPublic&&!dirty&&!scheduleDirty&&(useConnected?connectedSchedule&&(!scheduleWorkspace||privateCourtPlan):section==="schedule")&&
+        current.draft.divisions.filter(d=>d.kind==="rotational-doubles").map(d=><details key={current.id+d.id+current.revision+planningRefresh} className="es-multi-panel">
+          <summary>{d.name} · private court plan</summary>
+          <p>Review proposed rotation times on this shared planning board. Live bookings and published schedules remain separate.</p>
+          <button type="button" className="es-secondary" onClick={()=>useConnected?reviewEntries(d.id):setSection("registration")}>Prepare players and rounds</button>
+          <RotationCourts event={current.id} division={d.id} revision={current.revision} onCourts={scheduleWorkspace?openVenueSetup:undefined}/>
+        </details>)}
     </fieldset>
   </div>;
   if(!useConnected)return editor;
