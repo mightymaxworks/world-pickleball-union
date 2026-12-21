@@ -8,7 +8,7 @@ const page=await browser.newPage({viewport:{width,height:900}});
 page.setDefaultTimeout(8000);
 const btn=(name,within=page)=>within.getByRole("button",{name,exact:true});
 const heading=(name)=>page.getByRole("heading",{name,exact:true});
-const errors=[],writes=[],navigations=[];
+const errors=[],writes=[],navigations=[],documentRequests=[];
 page.on("pageerror",e=>errors.push(e.message));
 try{
   await page.goto(base+"/_solo");
@@ -18,6 +18,15 @@ try{
   await page.getByRole("button",{name:/^Team Practice Cup/}).click();
   await page.getByText("Team Practice Cup",{exact:true}).waitFor();
   page.on("request",r=>{if(!["GET","HEAD","OPTIONS"].includes(r.method())&&new URL(r.url()).pathname.startsWith("/api/"))writes.push(r.url());});
+  // A history.replaceState bookmark emits framenavigated in Playwright, but
+  // must not reload the document, lose the event, or send a sporting write.
+  await page.waitForURL(url=>url.pathname==="/event-studio"&&!!url.searchParams.get("event")&&!!url.searchParams.get("division"));
+  const bookmark=new URL(page.url());
+  const documentMarker=await page.evaluate(()=>{
+    window.__wpuRehearsalDocument=crypto.randomUUID();
+    return window.__wpuRehearsalDocument;
+  });
+  page.on("request",r=>{if(r.isNavigationRequest()&&r.resourceType()==="document"&&r.frame()===page.mainFrame())documentRequests.push(r.url());});
   page.on("framenavigated",f=>{if(f===page.mainFrame())navigations.push(f.url());});
   await btn("Rehearse").click();
   await btn("Try team event rehearsal").click();
@@ -49,6 +58,7 @@ try{
   await btn("Review draw").click();
   await btn("Lock and reveal lineups").click();
   await btn("Open courts").click();
+  await page.waitForURL(url=>url.searchParams.get("step")==="rehearse"&&url.searchParams.get("view")==="courts");
   await btn("Assign courts").click();
   await btn("Simulate remaining scheduled matches").click();
   await btn("Review results").click();
@@ -98,7 +108,17 @@ try{
   await page.getByText("9 of 9 fixtures verified · Fictional rosters",{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
   assert.deepEqual(writes,[]);
-  assert.deepEqual(navigations,[]);
+  await page.waitForURL(url=>url.searchParams.get("step")==="rehearse"&&url.searchParams.get("event")===bookmark.searchParams.get("event"));
+  assert.deepEqual(documentRequests,[],"Team rehearsal requested a new main document");
+  assert.equal(await page.evaluate(()=>window.__wpuRehearsalDocument),documentMarker,"Team rehearsal replaced the document");
+  assert.ok(navigations.some(raw=>new URL(raw).searchParams.get("view")==="courts"),"Court rehearsal must update the URL bookmark");
+  for(const raw of navigations){
+    const url=new URL(raw);
+    assert.equal(url.origin,bookmark.origin);
+    assert.equal(url.pathname,bookmark.pathname);
+    assert.equal(url.searchParams.get("event"),bookmark.searchParams.get("event"),"Rehearsal left its event");
+    assert.equal(url.searchParams.get("division"),bookmark.searchParams.get("division"),"Rehearsal lost its selected division");
+  }
   assert.deepEqual(errors,[]);
   console.log("Six-team tournament browser acceptance passed at "+width+" px.");
 }finally{await browser.close();}
