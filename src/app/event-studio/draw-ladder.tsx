@@ -1,10 +1,10 @@
 "use client";
 
 import type { LadderTiming } from "@/lib/tournaments/ladder-clock";
-import PlayerLabel from "./player-label";
+import PlayerLabel, {type PlayerIdentity} from "./player-label";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
-export type LadderSide={name:string;source?:string;from?:string;seed?:number;score?:number|string;won?:boolean;projection?:ReactNode};
+export type LadderSide={name:string;players?:readonly PlayerIdentity[];source?:string;from?:string;seed?:number;score?:number|string;won?:boolean;projection?:ReactNode};
 export type LadderMatch={id:string;label:string;round:string;position?:number;sides:[LadderSide,LadderSide];status:string;timing?:LadderTiming;meta?:string;action?:ReactNode};
 
 export default function DrawLadder({matches,label="Knockout ladder",slots,note,revealMatch,stackOnMobile=false,onOpenMatch}:{matches:LadderMatch[];label?:string;slots?:number;note?:string;revealMatch?:string;stackOnMobile?:boolean;onOpenMatch?:(id:string)=>void}){
@@ -97,7 +97,7 @@ export default function DrawLadder({matches,label="Knockout ladder",slots,note,r
               <small>{side.source}</small>);
             const sourceIsName=side.source===side.name;
             return <li key={i} id={anchors.get(m.id)+"-side-"+i} data-won={side.won||undefined}>
-              <div><strong>{sourceIsName?source:<PlayerLabel name={side.name}/>}</strong>
+              <div><strong>{sourceIsName?source:<PlayerLabel name={side.name} players={side.players}/>}</strong>
                 {side.seed!==undefined&&<span className="es-ladder-seed">Seed {side.seed}</span>}{!sourceIsName&&source}{side.projection}</div>
               {side.score!==undefined&&<span className="es-ladder-score">{side.score}</span>}{side.won&&<span className="es-winner-badge">Winner</span>}
             </li>;
@@ -117,3 +117,4 @@ export default function DrawLadder({matches,label="Knockout ladder",slots,note,r
     {active+1<rounds.length&&<button className="es-secondary es-ladder-next" type="button" onClick={()=>jump(prefix+"-round-"+(active+1),active+1)}>Next · {rounds[active+1]}</button>}
   </section>;
 }
+

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Passport, PassportProfile } from "@/lib/passport/profile";
 import {playerAppearancePath,type AvatarChoice,type PlayerAppearance} from "@/lib/passport/appearance-choice";
 import PlayerAppearancePicker from "./player-appearance";
+import SportingVisibilityControl from "./sporting-visibility-control";
 import { regionLabel, residenceCountries } from "@/lib/passport/regions";
 
 import { federationDirectory } from "@/lib/public-paths";
@@ -133,14 +134,14 @@ export default function PassportDashboard() {
     setState({ kind: "signed-out" });
   }
 
-  async function update(area: "profile" | "privacy" | "appearance", changes: Partial<Draft> | { organiserDiscovery: boolean } | {avatarChoice:AvatarChoice} | Blob) {
+  async function update(area: "profile" | "privacy" | "appearance", changes: Partial<Draft> | { organiserDiscovery: boolean } | {avatarChoice:AvatarChoice} | Blob, photoSharing?:{public:boolean;key:string}) {
     setBusy(area);
     setNotice(null);
     try {
       const photo=changes instanceof Blob;
       const response = await fetch(photo?"/api/passport/photo":"/api/passport", {
         method: photo?"POST":"PATCH",
-        headers: { "Content-Type": photo?"image/jpeg":"application/json" },
+        headers: { "Content-Type": photo?"image/jpeg":"application/json",...(photo&&photoSharing?{"x-wpu-sporting-photo":(photoSharing.public?"public:":"private:")+photoSharing.key}:{}) },
         body: photo?changes:JSON.stringify(changes),
       });
       if (response.status === 401) { signInRequired(); return; }
@@ -222,7 +223,7 @@ export default function PassportDashboard() {
           <WorkspaceNext title="Your tournament entries" detail="Check your partner, payment and confirmation in one place."
             action={<Link className="pp-button pp-primary" href="/passport/entries">View my entries</Link>} />
           <nav className="pp-nav" aria-label="Passport sections">
-            <a href="#credential">Credential</a><a href="#profile">My profile</a>{passport.appearance&&<a href="#player-image">Player image</a>}<a href="#sporting-record">Sporting record</a>
+            <a href="#credential">Credential</a><a href="#profile">My profile</a>{passport.appearance&&<a href="#player-image">Player image</a>}<a href="#visibility">Profile visibility</a><a href="#sporting-record">Sporting record</a>
           </nav>
           <div className="pp-grid">
             <div className="pp-stack">
@@ -236,7 +237,7 @@ export default function PassportDashboard() {
                 </div>
               </section>
 
-              {passport.appearance&&<><PlayerAppearancePicker key={passport.appearance.photoVersion??String(passport.appearance.avatarChoice)} appearance={passport.appearance} playerCode={passport.playerCode} busy={busy!==null} saving={busy==="appearance"} onSave={avatarChoice=>void update("appearance",{avatarChoice})} onPhoto={photo=>void update("appearance",photo)}/>
+              {passport.appearance&&<><PlayerAppearancePicker key={passport.appearance.photoVersion??String(passport.appearance.avatarChoice)} appearance={passport.appearance} playerCode={passport.playerCode} busy={busy!==null} saving={busy==="appearance"} onSave={avatarChoice=>void update("appearance",{avatarChoice})} onPhoto={(photo,sharing)=>void update("appearance",photo,sharing)}/>
                 {fieldNotice("appearance")}</>}
 
               <section className="pp-panel" id="profile" aria-labelledby="pp-profile-title">
@@ -320,7 +321,8 @@ export default function PassportDashboard() {
               <section className="pp-panel" aria-labelledby="pp-privacy-title">
                 <div className="pp-section-title"><div><p className="pp-eyebrow">You control your details</p><h2 id="pp-privacy-title">Privacy &amp; account</h2></div><span className="pp-tile-icon"><Icon name="lock" /></span></div>
                 {passport.emailVerified && <p className="pp-verified"><Icon name="check" /> Email verified</p>}
-                <p>Your profile is not published. Authorised tournament administrators can look up your name and Passport ID when managing an event roster. Search never shows your contact details or date of birth.</p>
+                <div id="visibility"><SportingVisibilityControl version={passport.appearance?.photoVersion}/></div>
+                <p>Authorised tournament administrators can look up your name and Passport ID when managing an event roster. Search never shows your contact details or date of birth.</p>
                 {fieldNotice("privacy")}
                 <Link className="pp-link" href="/membership/privacy">Read the privacy notice <Icon name="arrow" /></Link>
               </section>
@@ -339,4 +341,5 @@ export default function PassportDashboard() {
     </div>
   );
 }
+
 
