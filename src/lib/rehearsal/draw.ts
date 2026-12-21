@@ -51,6 +51,8 @@ export function makeDraw(divisions:Division[]):Draw {
   const games:Game[]=[],groups:Group[]=[];
   const all=new Map(divisions.flatMap(d=>d.entries.map(e=>[e.id,e] as const)));
   for(const d of divisions) {
+    // Never generate fixed-pair/knockout games for a rotation division.
+    if(d.format==="rotational-doubles")continue;
     let number=0;
     function game(stage:string,round:number,a:Source,b:Source,group?:string,onlyIfBWon?:string,fixtureKey?:string):Game {
       number++;
@@ -248,3 +250,4 @@ export function possibleEntries(draw:Draw,results:Map<string,Result>) {
   }
   return get;
 }
+

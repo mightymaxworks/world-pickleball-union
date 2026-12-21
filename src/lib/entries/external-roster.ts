@@ -3,7 +3,7 @@ import { usesStartingScoreRules } from "../events/starting-score.ts";
 import { completePassport, searchRosterPassports, verifiedRosterPassport } from "./roster-passports.ts";
 import { createHash,randomUUID } from "node:crypto";
 import { organiserPredicate } from "../events/organiser-scope.ts";
-import { isSinglesKind,type Division } from "../events/competition.ts";
+import { isIndividualEntryKind,type Division } from "../events/competition.ts";
 import { type EventRecord } from "../events/model.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { externalRosterEnabled, type Entrant } from "../tournaments/entrant.ts";
@@ -44,8 +44,9 @@ export async function organiserRosterEditingReady(){
   const [row]=await queryD1("SELECT 1 AS ok FROM sqlite_master WHERE type='trigger' AND name='wpu_external_roster_edit_before_lock'");
   return row?.ok===1;
 }
-const kindOf=(d:Division)=>isSinglesKind(d.kind)?"singles":"doubles";
+const kindOf=(d:Division)=>isIndividualEntryKind(d.kind)?"singles":"doubles";
 export function canImportExternalDivision(d:Division,managed=false){
+  if(d.kind==="rotational-doubles")return d.format===d.kind&&d.entry.mode==="open"&&!!d.rotation&&Number.isInteger(d.capacity)&&d.capacity!==null&&d.capacity>=4&&d.capacity<=48;
   if(d.entry.mode!=="open"||!canRegisterDivision(d,managed)||!d.capacity)return false;
   return d.format==="pools"?d.capacity>=MIN_POOL_PAIRS&&d.capacity<=MAX_POOL_PAIRS:
     d.format==="round-robin"&&d.capacity>=MIN_PAIRS&&d.capacity<=MAX_PAIRS;
@@ -108,7 +109,8 @@ async function context(account:string,event:EventRecord,divisionId:string){
   if(!status)return bad(409,editableError);
   if(status.ordinary)return bad(409,"This division uses Passport registration. Use Manage entries to change its player list.");
   const division=typeof status.division_json==="string"?JSON.parse(status.division_json) as Division:event.draft.divisions.find(d=>d.id===divisionId);
-  if(!division||!canImportExternalDivision(division,isManagedPilotEvent(event.id)))return bad(422,"Use a supported singles or doubles division in Round Robin or Pools + Knockout.");
+  if(!division||!canImportExternalDivision(division,isManagedPilotEvent(event.id)))return bad(422,"Use a supported singles, doubles or private rotational doubles division.");
+  if(division.kind==="rotational-doubles"&&(!privateEnabled||status.division_json))return bad(409,"Rotation entries are private preparation only.");
   const rows=await readExternalRoster(account,event.id);
   const current=rows.find(r=>r.divisionId===divisionId);
   return {ok:true as const,division,rows,current,date:typeof status.event_date==="string"?status.event_date:event.draft.date,
@@ -282,3 +284,4 @@ export async function editExternalRoster(account:string,event:EventRecord,divisi
   if(!updated.ok)return updated;
   return bad(409,updated.locked?"The live draw has just been locked. The roster was not changed.":editableError);
 }
+

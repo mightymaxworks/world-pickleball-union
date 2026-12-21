@@ -1,3 +1,4 @@
+import {defaultRotationConfig,parseRotationConfig,type RotationConfig} from "./rotation-config.ts";
 import { parseGameSettings } from "./starting-score.ts";
 import { knockoutRuleLabels, type MatchFormats, type KnockoutRule, type ScoreFormat } from "../tournaments/round-robin.ts";
 import { parseLeagueScoring, type LeagueScoring } from "../tournaments/league.ts";
@@ -11,6 +12,7 @@ export const divisionKinds = {
   "mens-doubles": { label:"Men’s Doubles", description:"Men’s pairs", capacity:16, units:"pairs", preset:"Men’s Doubles" },
   "womens-doubles": { label:"Women’s Doubles", description:"Women’s pairs", capacity:16, units:"pairs", preset:"Women’s Doubles" },
   mixed: { label:"Mixed Doubles", description:"Mixed-gender pairs", capacity:16, units:"pairs", preset:"Open mixed doubles" },
+  "rotational-doubles": {label:"Rotational doubles",description:"Individual players rotate partners each round",capacity:12,units:"players",preset:"Rotational doubles"},
   team: { label:"Team event", description:"A roster per entry", capacity:8, units:"teams", preset:"Open teams" },
 } as const;
 
@@ -19,6 +21,7 @@ export const drawFormats = {
   "round-robin":"Round robin",
   pools:"Round Robin + Knockout",
   "single-elimination":"Single elimination",
+  "rotational-doubles":"Rotational doubles",
 } as const;
 
 export const rankingTracks = {
@@ -34,6 +37,7 @@ export type DivisionKind = keyof typeof divisionKinds;
 export const singlesKinds=["mens-singles","womens-singles","singles"] as const;
 export type SinglesKind=(typeof singlesKinds)[number];
 export const isSinglesKind=(value:unknown):value is SinglesKind=>singlesKinds.some(kind=>kind===value);
+export const isIndividualEntryKind=(value:unknown)=>isSinglesKind(value)||value==="rotational-doubles";
 export const singlesCategoryLabel=(kind:SinglesKind)=>kind==="singles"?"Open Singles":divisionKinds[kind].label;
 export const doublesKinds=["mens-doubles","womens-doubles","mixed","doubles"] as const;
 export type DoublesKind=(typeof doublesKinds)[number];
@@ -55,6 +59,7 @@ export type Division = {
   capacity:number | null;
   entry:EntryRule;
   minimumAge?:number;
+  rotation?:RotationConfig;
   startingScore?:StartingScorePlan;
   leagueScoring?:LeagueScoring;
   matchFormats?:MatchFormats;
@@ -75,10 +80,12 @@ export const tracksFor:Record<DivisionKind, readonly RankingTrack[]> = {
   "womens-doubles":["womens-doubles"],
   mixed:["mixed-doubles"],
   team:["team"],
+  "rotational-doubles":[],
 };
 
 export function newDivision(kind:DivisionKind,id:string,existing:readonly Division[]):Division {
   const name=nextDivisionName(divisionKinds[kind].preset,existing);
+  if(kind==="rotational-doubles")return {id,kind,name,format:kind,capacity:12,entry:{mode:"open"},rotation:defaultRotationConfig()};
   return {id,kind,name,format:kind==="team"?"round-robin":"pools",capacity:divisionKinds[kind].capacity,entry:{mode:"open"}};
 }
 
@@ -155,7 +162,7 @@ export function parseDivisions(input:unknown,validId:(value:unknown)=>value is s
   if (!Array.isArray(input) || input.length>MAX_DIVISIONS) return null;
   const ids=new Set<string>(), divisions:Division[]=[];
   for (const value of input) {
-    if (!object(value) || !hasOnly(value,["id","kind","name","format","capacity","entry","startingScore","minimumAge","leagueScoring","matchFormats","poolAdvance","knockoutSeeding"])) return null;
+    if (!object(value) || !hasOnly(value,["id","kind","name","format","capacity","entry","startingScore","minimumAge","leagueScoring","matchFormats","poolAdvance","knockoutSeeding","rotation"])) return null;
     const {id,kind,name,format,capacity,poolAdvance,knockoutSeeding}=value;
     if(poolAdvance!==undefined&&(format!=="pools"||kind==="team"||poolAdvance!==1&&poolAdvance!==2))return null;
     if(knockoutSeeding!==undefined&&(format!=="pools"||kind==="team"||knockoutSeeding!=="seeded"&&knockoutSeeding!=="random"&&knockoutSeeding!=="crossover"))return null;
@@ -163,6 +170,11 @@ export function parseDivisions(input:unknown,validId:(value:unknown)=>value is s
     if (typeof name!=="string" || name.length>MAX_DIVISION_NAME || (capacity!==null && !draftNumber(capacity))) return null;
     const entry=parseEntry(value.entry,kind);
     if (!entry) return null;
+    const rotation=parseRotationConfig(value.rotation);
+    if(kind==="rotational-doubles"){
+      if(format!==kind||!rotation||entry.mode!=="open"||value.startingScore!==undefined||value.matchFormats!==undefined||
+        value.leagueScoring!==undefined||poolAdvance!==undefined||knockoutSeeding!==undefined)return null;
+    }else if(format==="rotational-doubles"||value.rotation!==undefined)return null;
     const startingScore=value.startingScore===undefined?undefined:parseStartingScores(value.startingScore);
     if (value.startingScore!==undefined && (!startingScore || kind!=="doubles")) return null;
     const matchFormats=parseMatchFormats(value.matchFormats);
@@ -172,7 +184,7 @@ export function parseDivisions(input:unknown,validId:(value:unknown)=>value is s
     const minimumAge=value.minimumAge;
     if (minimumAge!==undefined && (!validMinimumAge(minimumAge)||kind==="team")) return null;
     ids.add(id);
-    divisions.push({id,kind,name:name.trim(),format,capacity,entry,...(poolAdvance?{poolAdvance}:{}),...(knockoutSeeding?{knockoutSeeding}:{}),...(startingScore?{startingScore}:{}),...(leagueScoring?{leagueScoring}:{}),...(matchFormats?{matchFormats}:{}),...(minimumAge===undefined?{}:{minimumAge})});
+    divisions.push({id,kind,name:name.trim(),format,capacity,entry,...(rotation?{rotation}:{}),...(poolAdvance?{poolAdvance}:{}),...(knockoutSeeding?{knockoutSeeding}:{}),...(startingScore?{startingScore}:{}),...(leagueScoring?{leagueScoring}:{}),...(matchFormats?{matchFormats}:{}),...(minimumAge===undefined?{}:{minimumAge})});
   }
   return divisions;
 }
@@ -185,7 +197,11 @@ export function divisionIssues(divisions:readonly Division[],eventDate:string) {
     if (!d.name.trim()) issues.push(label+" needs a name.");
     else if (names.has(d.name.trim().toLowerCase())) issues.push(label+" needs a distinct name.");
     names.add(d.name.trim().toLowerCase());
-    if (!capacityValid(d.capacity)) issues.push(label+" needs a capacity of 2 to "+MAX_DIVISION_CAPACITY+" "+divisionKinds[d.kind].units+".");
+    if(d.kind==="rotational-doubles"){
+      if(d.capacity===null||!Number.isInteger(d.capacity)||d.capacity<4||d.capacity>48)issues.push(label+" needs a capacity of 4 to 48 players.");
+      if(!d.rotation||!parseRotationConfig(d.rotation))issues.push(label+" needs valid rotation rules.");
+      else if(d.capacity!==null&&d.rotation.courts>Math.floor(d.capacity/4))issues.push(label+" has more courts than four players per court.");
+    }else if (!capacityValid(d.capacity)) issues.push(label+" needs a capacity of 2 to "+MAX_DIVISION_CAPACITY+" "+divisionKinds[d.kind].units+".");
     if (d.startingScore) issues.push(...startingScoreIssues(d.startingScore).map(issue=>label+" — "+issue));
     if (d.entry.mode==="ranking") {
       if (!d.entry.track || !tracksFor[d.kind].includes(d.entry.track)) issues.push(label+" needs a WPU leaderboard.");
@@ -208,8 +224,8 @@ export function describeEntry(division:Division,formatDate:(date:string)=>string
 }
 
 export function publicDivisions(divisions:readonly Division[]) {
-  return divisions.map(({id,kind,name,format,capacity,entry,startingScore,minimumAge,leagueScoring,matchFormats,poolAdvance,knockoutSeeding}):Division=>({
-    id,kind,name,format,capacity,
+  return divisions.map(({id,kind,name,format,capacity,entry,startingScore,minimumAge,leagueScoring,matchFormats,poolAdvance,knockoutSeeding,rotation}):Division=>({
+    id,kind,name,format,capacity,...(rotation?{rotation}:{}),
     ...(poolAdvance?{poolAdvance}:{}),...(knockoutSeeding?{knockoutSeeding}:{}),
     ...(startingScore?{startingScore}:{}),
     ...(leagueScoring?{leagueScoring}:{}),...(matchFormats?{matchFormats}:{}),
@@ -246,3 +262,4 @@ export function parseMatchFormats(value:unknown):MatchFormats|undefined{
   if(rules.pool!==undefined&&!poolRules||rules.knockout!==undefined&&!knockoutRules)return undefined;
   return {...result,rules:{...(poolRules?{pool:poolRules}:{}),...(knockoutRules?{knockout:knockoutRules}:{})}};
 }
+

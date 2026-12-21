@@ -20,4 +20,4 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --test tests/rotational-doubles.test.mjs tests/rotation-standings.test.mjs tests/rotation-run.test.mjs tests/rotation-draft.test.mjs tests/rotation-draft-d1.test.mjs tests/rotation-court-preview.test.mjs tests/rotation-roster.test.mjs
+      - run: node --test tests/rotational-doubles.test.mjs tests/rotation-standings.test.mjs tests/rotation-run.test.mjs tests/rotation-draft.test.mjs tests/rotation-draft-d1.test.mjs tests/rotation-court-preview.test.mjs tests/rotation-roster.test.mjs tests/rotation-division.test.mjs

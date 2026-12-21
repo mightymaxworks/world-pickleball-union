@@ -2,12 +2,11 @@ import {queryD1} from "../supporters-db.ts";
 import {organiserPredicate} from "../events/organiser-scope.ts";
 import {createRotationRun,changeRotationRun,rotationRunIssue,type RotationRun,type RotationCommand,type RotationRunResult} from "./rotation-run.ts";
 import {parseRotationRoster} from "./rotation-roster.ts";
-import type {RotationInput} from "./rotational-doubles.ts";
-import type {RotationTieBreak} from "./rotation-standings.ts";
-import type {ScoreFormat} from "./round-robin.ts";
+import {previewSavedRotation} from "./rotation-preview.ts";
+import {parseRotationConfig,rotationTieBreaks} from "../events/rotation-config.ts";
 
-// Private internal only; the format remains unavailable in HTTP/UI until the
-// registration, eligibility and shared court/publication gates are complete.
+// Private run storage. Saved division rules and saved organiser roster are
+// authoritative. No route applies court bookings or publishes results yet.
 const divisionScope=`AND (SELECT count(*) FROM json_each(e.draft_json,'$.divisions') d
  WHERE json_extract(d.value,'$.id')=? AND json_extract(d.value,'$.kind')='rotational-doubles'
  AND json_extract(d.value,'$.format')='rotational-doubles')=1`;
@@ -26,13 +25,18 @@ function decode(raw:unknown):RotationRun|undefined{
  try{const run=JSON.parse(raw) as RotationRun;return rotationRunIssue(run)?undefined:run;}catch{return undefined;}
 }
 async function savedRoster(account:string,event:string,division:string,eventRevision:number){
- const [r]=await queryD1(`SELECT x.receipt,x.entries_json,json_extract(d.value,'$.capacity') AS capacity
+ const [r]=await queryD1(`SELECT x.receipt,x.entries_json,json_extract(d.value,'$.capacity') AS capacity,json_extract(d.value,'$.rotation') AS configuration
  FROM wpu_studio_events e JOIN wpu_event_external_rosters x ON x.event_id=e.id
  JOIN json_each(e.draft_json,'$.divisions') d ON json_extract(d.value,'$.id')=x.division_id
  WHERE x.division_id=? AND ${scope}`,[division,event,eventRevision,account,division]);
  if(!r||typeof r.receipt!=="string"||!r.receipt||typeof r.entries_json!=="string")return;
  const parsed=parseRotationRoster(r.entries_json,r.capacity);
- if(parsed)return {...parsed,receipt:r.receipt,raw:r.entries_json};
+ let config;try{config=parseRotationConfig(JSON.parse(String(r.configuration)));}catch{return;}
+ if(parsed&&config)return {...parsed,config,capacity:r.capacity,receipt:r.receipt,raw:r.entries_json};
+}
+export async function previewRotationDraft(account:string,event:string,division:string,eventRevision:number){
+ const roster=await savedRoster(account,event,division,eventRevision);
+ return roster?previewSavedRotation(roster.raw,roster.capacity,roster.config):unavailable;
 }
 async function loadBound(account:string,event:string,division:string,eventRevision:number){
  if(!await ready())return;
@@ -43,18 +47,17 @@ async function loadBound(account:string,event:string,division:string,eventRevisi
  [division,roster.receipt,event,eventRevision,account,division,division,roster.receipt,roster.raw]);
  if(row?.roster_digest!==roster.digest)return;
  const run=decode(row?.state_json);
- if(!run||JSON.stringify(run.players)!==JSON.stringify(roster.players.map(p=>p.id)))return;
+ if(!run||JSON.stringify(run.players)!==JSON.stringify(roster.players.map(p=>p.id))||run.courts!==roster.config.courts||run.rounds.length!==roster.config.rounds||JSON.stringify(run.scoring)!==JSON.stringify(roster.config.scoring)||JSON.stringify(run.tieBreaks)!==JSON.stringify(rotationTieBreaks(roster.config)))return;
  return {run,roster};
 }
 export async function loadRotationDraft(account:string,event:string,division:string,eventRevision:number):Promise<RotationRun|undefined>{
  return (await loadBound(account,event,division,eventRevision))?.run;
 }
-export async function initialiseRotationDraft(account:string,event:string,division:string,eventRevision:number,input:Omit<RotationInput,"players">,
- scoring:ScoreFormat,tieBreaks?:readonly RotationTieBreak[]):Promise<DraftResult>{
+export async function initialiseRotationDraft(account:string,event:string,division:string,eventRevision:number):Promise<DraftResult>{
  if(!await ready())return unavailable;
  const roster=await savedRoster(account,event,division,eventRevision);
  if(!roster)return unavailable;
- const result=createRotationRun({...input,players:roster.players.map(p=>p.id)},scoring,tieBreaks);
+ const result=createRotationRun({courts:roster.config.courts,rounds:roster.config.rounds,players:roster.players.map(p=>p.id)},roster.config.scoring,rotationTieBreaks(roster.config));
  if(result.status!=="ready")return result;
  const [saved]=await queryD1(`INSERT INTO wpu_rotation_drafts(event_id,division_id,event_revision,roster_receipt,roster_digest,revision,state_json,actor_account_id,action,detail_json)
  SELECT e.id,?,e.revision,?,?,1,?,?,'create',? FROM wpu_studio_events e WHERE ${scope} AND ${rosterScope}

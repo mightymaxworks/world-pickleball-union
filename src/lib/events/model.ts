@@ -59,7 +59,7 @@ export function parseDraft(input: unknown): EventDraft | null {
   return divisions ? {title:title!,date:date!,timezone,venue:venue!,...(typeof venueId==="string"?{venueId,venueCourtIds:venueCourtIds as string[]}:{}),description:description!,...(community?{community}:{}),...(input.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}),activities,divisions} : null;
 }
 
-export function publishIssues(draft: EventDraft) {
+export function draftSetupIssues(draft: EventDraft) {
   const issues: string[] = [];
   if (!draft.title.trim()) issues.push("Add an event name.");
   if (!draft.date) issues.push("Set the event date.");
@@ -69,6 +69,12 @@ export function publishIssues(draft: EventDraft) {
   if(draft.community&&draft.activities.some(item=>!item.time||!item.title||!item.location))
     issues.push("Add a time, name and location for every programme activity.");
   return [...issues,...divisionIssues(draft.divisions,draft.date)];
+}
+
+// Rotation has a private setup path, but no public release until the dedicated
+// scoring, shared schedule and verified public projection are integrated.
+export function publishIssues(draft:EventDraft){
+  return [...draftSetupIssues(draft),...draft.divisions.filter(d=>d.kind==="rotational-doubles").map(d=>d.name+" is private preparation only. Its competition desk is not ready for publication.")];
 }
 
 export function publicProgramme(draft: EventDraft): EventDraft {
@@ -88,3 +94,4 @@ export function eventSlug(title: string, id: string) {
 export function displayDate(date: string) {
   return isCalendarDate(date) ? new Intl.DateTimeFormat("en-GB",{dateStyle:"full",timeZone:"UTC"}).format(new Date(date+"T00:00:00Z")) : "Date to be added";
 }
+

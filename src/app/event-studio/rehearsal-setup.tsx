@@ -40,7 +40,8 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
   const saved=state.preferences;
   const savedTiming=saved?.plan===plan?.id?saved:undefined;
   const defaultTiming=previewTiming??plan?.timing??(draft.divisions.every(d=>plan?.rules.some(r=>r.division===d.id))?plan?.rules[0]:undefined);
-  const ready=!!event&&!!ws&&!!plan?.windows.length&&!!draft.venue.trim()&&!!draft.date&&plan.days[0]===draft.date&&!!draft.divisions.length;
+  const hasRotation=draft.divisions.some(d=>d.kind==="rotational-doubles");
+  const ready=!hasRotation&&!!event&&!!ws&&!!plan?.windows.length&&!!draft.venue.trim()&&!!draft.date&&plan.days[0]===draft.date&&!!draft.divisions.length;
   function remember(form:FormData,entryMode=mode){
     if(!eventId||!plan)return;
     const minutes=Number(form.get("minutes")),rest=Number(form.get("rest"));
@@ -92,7 +93,7 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
     !ws?<p role="status">Loading your schedule…</p>:<>
       {!ready&&<div className="rh-panel">
         <h2>Before you can start</h2>
-        {!draft.date||!draft.venue.trim()||!draft.divisions.length?<p>Add a date, venue and at least one division in Event settings.</p>:
+        {hasRotation?<p>Use Players → Preview rounds for rotational doubles. Combined rehearsal is not yet enabled.</p>:!draft.date||!draft.venue.trim()||!draft.divisions.length?<p>Add a date, venue and at least one division in Event settings.</p>:
           <><p>{plan?.days[0]!==draft.date?"The saved schedule must start on your event date.":"Add court hours to your saved schedule."}</p>
             <button className="es-primary" type="button" onClick={onOpenSchedule}>Open schedule setup</button></>}
       </div>}
@@ -130,3 +131,4 @@ export default function RehearsalSetup({draft,event,onSaveEvent,savingEvent,even
     </>}
   </section>;
 }
+

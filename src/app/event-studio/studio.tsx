@@ -10,7 +10,7 @@ import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, type Activity, type ActivityKind, type PublishRecovery, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
+import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, draftSetupIssues, type Activity, type ActivityKind, type PublishRecovery, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
 import { divisionKinds, drawFormats, isSinglesKind, isStandaloneFormat, newDivision, type DivisionKind } from "@/lib/events/competition";
 import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
@@ -159,6 +159,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const scheduleWorkspace=managedPilot||realSchedule;
   const pilotIssues=managedPilot?managedPilotPublishIssues(draft.divisions):[];
   const issues=[...publishIssues(draft),...pilotIssues];
+  const privateRotationReady=draft.divisions.some(d=>d.kind==="rotational-doubles")&&!draftSetupIssues(draft).length;
   const sanctionId=view!=="list" && draft.divisions.length ? current?.id : undefined;
   const sanctionKey=sanctionId ? [sanctionId,current?.revision,current?.publishedRevision,sanctionReload].join(":") : "";
   useEffect(()=>{
@@ -474,7 +475,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     <form className="es-fields" onSubmit={e=>{
       e.preventDefault();if(!draft.title.trim()||!draft.venue.trim()||!draft.date)return;
       const first=newDivision(starterKind,crypto.randomUUID(),[]);
-      void save("create",false,{...draft,divisions:[{...first,format:pilotWorkspace?(starterKind==="team"?"pools":starterFormat):"round-robin"}]});
+      void save("create",false,{...draft,divisions:[{...first,format:starterKind==="rotational-doubles"?first.format:pilotWorkspace?(starterKind==="team"?"pools":starterFormat):"round-robin"}]});
     }}>
       <fieldset disabled={busy} className="es-fields">
         <label>Tournament name<input required maxLength={100} value={draft.title} onChange={e=>change("title",e.target.value)} placeholder="e.g. Saturday Club Open"/></label>
@@ -482,16 +483,16 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         <VenuePicker draft={draft} change={change} organisation={organisation} required/>
         {pilotWorkspace&&<div className="es-quick-formats" role="group" aria-label="Competition type">
           {(["singles","doubles","team"] as const).map(kind=><button key={kind} type="button" className="es-secondary"
-            aria-pressed={kind==="team"?starterKind==="team":kind==="singles"?isSinglesKind(starterKind):starterKind!=="team"&&!isSinglesKind(starterKind)}
+            aria-pressed={kind==="team"?starterKind==="team":kind==="singles"?isSinglesKind(starterKind):starterKind!=="team"&&starterKind!=="rotational-doubles"&&!isSinglesKind(starterKind)}
             onClick={()=>setStarterKind(kind)}>{kind==="singles"?"Singles":kind==="doubles"?"Doubles":"Teams"}</button>)}
         </div>}
         <label>First division<select value={starterKind} onChange={e=>{const k=e.target.value;if(Object.hasOwn(divisionKinds,k))setStarterKind(k as DivisionKind);}}>
           {Object.entries(divisionKinds).map(([key,value])=><option key={key} value={key}>{key==="doubles"?"Open doubles":key==="singles"?"Open singles":value.label}</option>)}</select></label>
-        {pilotWorkspace&&starterKind!=="team"&&<label>Draw format<select value={starterFormat} onChange={e=>setStarterFormat(e.target.value==="pools"?"pools":isStandaloneFormat(e.target.value)?e.target.value:"round-robin")}>
+        {pilotWorkspace&&starterKind!=="team"&&starterKind!=="rotational-doubles"&&<label>Draw format<select value={starterFormat} onChange={e=>setStarterFormat(e.target.value==="pools"?"pools":isStandaloneFormat(e.target.value)?e.target.value:"round-robin")}>
           <option value="round-robin">Round robin</option><option value="pools">Round robin + knockout</option><option value="single-elimination">Single elimination</option><option value="double-elimination">Double elimination</option>
         </select></label>}
       </fieldset>
-      <p className="es-comp-help">{pilotWorkspace?"Nothing is published and entries stay closed.":"Starts with a round robin. No registration opens and nothing is published."}</p>
+      <p className="es-comp-help">{starterKind==="rotational-doubles"?"Start with six rounds and three courts. Change rotation rules after saving privately.":pilotWorkspace?"Nothing is published and entries stay closed.":"Starts with a round robin. No registration opens and nothing is published."}</p>
       {draftSaveError&&<p className="es-error" role="alert">{draftSaveError}</p>}
       <button type="submit" className="es-primary" disabled={busy}>{busy?"Creating draft…":"Create private draft"}</button>
     </form></section>;
@@ -648,9 +649,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       {section==="overview" ? <section className="es-comp-shell es-event-overview">
         <header className="es-reg-head"><p className="es-kicker">{organiser.name}</p><h1>{draft.title||"Untitled event"}</h1>
           <p>{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""} · {isPublic?"Public event":"Private draft"}</p></header>
-        <WorkspaceNext title={issues.length?"Get your event ready":isPublic?"Manage your event":"Plan your court time"}
-          detail={issues.length?"Start with event details and divisions. Save registration and timing privately.":isPublic?"See registrations or go straight to the live desk on event day.":"See how many courts and days you need before opening registration. Nothing is public yet."}
-          action={<button className="es-primary" onClick={()=>setSection(issues.length?"competition":isPublic?"registration":"schedule")}>{issues.length?"Review event setup":isPublic?"Manage registration":"Estimate timing"}</button>}/>
+        <WorkspaceNext title={privateRotationReady?"Add players and preview rounds":issues.length?"Get your event ready":isPublic?"Manage your event":"Plan your court time"}
+          detail={privateRotationReady?"Add individual players, then preview their rotations privately.":issues.length?"Start with event details and divisions. Save registration and timing privately.":isPublic?"See registrations or go straight to the live desk on event day.":"See how many courts and days you need before opening registration. Nothing is public yet."}
+          action={<button className="es-primary" onClick={()=>setSection(privateRotationReady?"registration":issues.length?"competition":isPublic?"registration":"schedule")}>{privateRotationReady?"Open player list":issues.length?"Review event setup":isPublic?"Manage registration":"Estimate timing"}</button>}/>
         <div className="es-overview-steps">
           {([["competition","Event details and divisions",draft.divisions.length+" divisions"],["programme","Programme",draft.activities.length+" activities"],["registration","Registration and payments","Set fees and see entries"],["schedule","Schedule","Estimate timing or organise courts"],["run","Live desk","Check in and score supported divisions"]] as const).map(([key,label,detail])=>
             <button className="es-existing" key={key} type="button" onClick={()=>setSection(key)}><span><strong>{label}</strong><small>{detail}</small></span><span className="es-pill">Open</span></button>)}
@@ -971,5 +972,6 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         onProposal:proposal=>{setCourtProposal(proposal);if(integrated)setDivision(proposal.division);else setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
   </ConnectedWorkspace>;
 }
+
 
 

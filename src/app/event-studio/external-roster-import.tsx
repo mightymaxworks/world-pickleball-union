@@ -3,10 +3,10 @@
 import { useRef,useState } from "react";
 import { ORGANISER_CSV_HEADER, EXTERNAL_CSV_LIMIT } from "@/lib/entries/external-csv";
 
-import { isSinglesKind } from "@/lib/events/competition";
+import { isIndividualEntryKind } from "@/lib/events/competition";
 
 export default function ExternalRosterImport({event,division,onDone,onCancel}:{event:string;division:{id:string;name:string;kind:string};onDone:(message:string)=>void;onCancel:()=>void}){
-  const doubles=!isSinglesKind(division.kind);
+  const doubles=!isIndividualEntryKind(division.kind);
   const template="/templates/wpu-"+(doubles?"doubles":"singles")+"-roster";
   const [csv,setCsv]=useState(ORGANISER_CSV_HEADER+"\n");
   const [preview,setPreview]=useState<{receipt:string;preview:string[]}>();
@@ -68,3 +68,4 @@ export default function ExternalRosterImport({event,division,onDone,onCancel}:{e
     </div>
   </div>;
 }
+

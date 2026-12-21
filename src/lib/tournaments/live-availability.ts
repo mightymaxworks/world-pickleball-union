@@ -16,6 +16,7 @@ export type DivisionAvailability={status:"supported"|"rehearsal-only"|"setup-req
 
 export function divisionLiveAvailability(division:Input,settings:{singlesLive?:boolean;fee?:number|null;standalone?:boolean}={}):DivisionAvailability{
   const {kind,format,capacity,entry,startingScore}=division;
+  if(kind==="rotational-doubles"||format==="rotational-doubles")return {status:"rehearsal-only",reason:"Rotational doubles uses its own private competition desk. Live scoring is not yet enabled.",fix:null};
   if(kind==="team")return {status:"rehearsal-only",reason:"Team divisions aren’t available in the Live desk yet.",fix:null};
   const knockout=isStandaloneFormat(format)&&settings.standalone===true;
   if(format!=="pools"&&format!=="round-robin"&&!knockout)
@@ -34,3 +35,4 @@ export function divisionLiveAvailability(division:Input,settings:{singlesLive?:b
     return {status:"setup-required",reason:(knockout?drawFormats[format]:"Live round robin")+" only supports free entry. Use free entry or choose Round Robin + Knockout.",fix:"entries"};
   return {status:"supported",reason:"This format can run in Live once players and courts are ready.",fix:null};
 }
+

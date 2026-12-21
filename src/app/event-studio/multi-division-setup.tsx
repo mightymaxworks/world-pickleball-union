@@ -3,7 +3,7 @@
 import {useRef,useState} from "react";
 import {describeEntry,divisionKinds,drawFormats,MAX_DIVISION_NAME,type Division,type DrawFormat} from "@/lib/events/competition";
 import {managedPilotPublishIssues} from "@/lib/events/managed-pilot";
-import {displayDate,publishIssues,type EventDraft} from "@/lib/events/model";
+import {displayDate,draftSetupIssues,type EventDraft} from "@/lib/events/model";
 import type {MatchFormats} from "@/lib/tournaments/round-robin";
 import {BulkDivisions,DivisionEntryRules,DivisionRuleSummary,DivisionRules,divisionFormatPatch} from "./competition";
 import MatchFormatSettings from "./match-format-settings";
@@ -25,8 +25,8 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
   const divisionPanels=useRef(new Map<string,HTMLDetailsElement>());
   const divisions=draft.divisions;
   const issues=[
-    ...publishIssues(draft),
-    ...(managed?managedPilotPublishIssues(divisions):[]),
+    ...draftSetupIssues(draft),
+    ...(managed?managedPilotPublishIssues(divisions.filter(d=>d.kind!=="rotational-doubles")):[]),
     ...divisions.filter(d=>d.kind==="team"&&((d.capacity??0)<4||(d.capacity??0)>32))
       .map(d=>d.name+" needs a capacity from 4 to 32 teams for the starting pools format."),
   ];
@@ -47,7 +47,7 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
   }
   function applyRules(formats:MatchFormats){
     setDefaults(formats);
-    onChange("divisions",divisions.map(d=>d.kind==="team"?d:{...d,matchFormats:d.format==="round-robin"?{pool:formats.pool,knockout:1,...(formats.rules?.pool?{rules:{pool:formats.rules.pool}}:{})}:formats}));
+    onChange("divisions",divisions.map(d=>d.kind==="team"||d.kind==="rotational-doubles"?d:{...d,matchFormats:d.format==="round-robin"?{pool:formats.pool,knockout:1,...(formats.rules?.pool?{rules:{pool:formats.rules.pool}}:{})}:formats}));
     setNotice("Scoring rules applied. You can still change them for an individual division.");
   }
 
@@ -68,7 +68,7 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
     {step===1&&<div className="es-fields">
       <p>Choose categories and age brackets. Review the combinations before adding them.</p>
       <BulkDivisions embedded oneTeam={managed} existing={divisions} onAdd={rows=>onChange("divisions",[
-        ...divisions,...rows.map(d=>d.kind==="team"?{...d,format:"pools" as const}:{...d,...(defaults?{matchFormats:defaults}:{})}),
+        ...divisions,...rows.map(d=>d.kind==="team"?{...d,format:"pools" as const}:d.kind==="rotational-doubles"?d:{...d,...(defaults?{matchFormats:defaults}:{})}),
       ])}/>
       {managed&&<p>Approved organiser test events support one team division.</p>}
       <section aria-labelledby="es-multi-selected">
@@ -84,7 +84,7 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
       </div>
     </div>}
     {step===2&&<div className="es-fields">
-      {divisions.some(d=>d.kind!=="team")&&<details className="es-multi-panel">
+      {divisions.some(d=>d.kind!=="team"&&d.kind!=="rotational-doubles")&&<details className="es-multi-panel">
         <summary>Set shared scoring rules</summary>
         <p>Apply these scoring rules to every singles and doubles division, then edit individual divisions below.</p>
         <MatchFormatSettings current={defaults} stages={["pool","knockout"]} label="Apply to singles and doubles" onSave={applyRules}/>
@@ -95,10 +95,10 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
         <div className="es-fields">
           <label>Division name<input maxLength={MAX_DIVISION_NAME} value={d.name} onChange={e=>update(d.id,{name:e.target.value})}/></label>
           <div className="es-comp-edit-row">
-            {d.kind!=="team"&&<label>Draw format<select value={d.format} onChange={e=>update(d.id,divisionFormatPatch(d,e.target.value as DrawFormat))}>
+            {d.kind!=="team"&&d.kind!=="rotational-doubles"&&<label>Draw format<select value={d.format} onChange={e=>update(d.id,divisionFormatPatch(d,e.target.value as DrawFormat))}>
               {defaultFormats.map(format=><option key={format} value={format}>{drawFormats[format]}</option>)}
             </select></label>}
-            <label>Capacity ({divisionKinds[d.kind].units})<input type="number" min={2} max={d.kind==="team"?16:64} value={d.capacity??""}
+            <label>Capacity ({divisionKinds[d.kind].units})<input type="number" min={d.kind==="rotational-doubles"?4:2} max={d.kind==="rotational-doubles"?48:d.kind==="team"?16:64} value={d.capacity??""}
               onChange={e=>update(d.id,{capacity:Number.isSafeInteger(e.target.valueAsNumber)?e.target.valueAsNumber:null})}/></label>
           </div>
           <p>{d.kind==="team"?"Configure team format, rosters and entry in the Team Desk after saving.":describeEntry(d,displayDate)}</p>
@@ -136,4 +136,5 @@ export default function MultiDivisionSetup({draft,onChange,organisation,busy,err
     </div>}
   </section>;
 }
+
 
