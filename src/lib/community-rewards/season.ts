@@ -14,11 +14,12 @@ type CalendarResult={status:"ready";candidates:SeasonCandidate[];sameDayReviews:
   {status:"invalid";reason:string;applyEligible:false};
 const fail=(reason:string):CalendarResult=>({status:"invalid",reason,applyEligible:false});
 const id=(x:unknown):x is string=>typeof x==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(x);
+const orgId=(x:unknown):x is string=>typeof x==="string"&&/^[a-zA-Z0-9:_-]{1,128}$/.test(x);
 const date=(x:unknown):x is string=>typeof x==="string"&&/^20\d\d-\d\d-\d\d$/.test(x)&&
   Number.isFinite(Date.parse(x+"T00:00:00Z"))&&new Date(x+"T00:00:00Z").toISOString().slice(0,10)===x;
 const day=(x:unknown,min:number,max:number)=>x===null||typeof x==="number"&&Number.isInteger(x)&&x>=min&&x<=max;
 export function previewSeasonCalendar(input:SeasonSetup):CalendarResult {
-  if(!input||!id(input.programme)||!id(input.season)||!id(input.organisation)||
+  if(!input||!id(input.programme)||!id(input.season)||!orgId(input.organisation)||
     typeof input.timezone!=="string"||input.timezone.length>100||!input.timezone.trim())return fail("Choose a programme, season and time zone.");
   try{new Intl.DateTimeFormat("en",{timeZone:input.timezone});}catch{return fail("Choose a valid time zone.");}
   const policy=parseCommunityPolicy(input.policy);
@@ -31,7 +32,7 @@ export function previewSeasonCalendar(input:SeasonSetup):CalendarResult {
   if(input.weeklyDay===null&&input.monthlyDay===null&&input.championshipDate===null)return fail("Choose at least one competition series.");
   const candidates:SeasonCandidate[]=[];
   const add=(level:CompetitionLevel,localDate:string)=>{
-    candidates.push({key:[input.organisation,input.programme,input.season,level,localDate].join(":"),
+    candidates.push({key:[input.organisation,input.programme,input.season,level,localDate].map(encodeURIComponent).join(":"),
       level,date:localDate,policyVersion:policy.version,status:"draft-preview"});
   };
   // UTC is used for calendar arithmetic only, never to infer a venue's local
