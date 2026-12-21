@@ -40,7 +40,7 @@ import ConnectedWorkspace from "./connected-workspace";
 import type { Rules as TeamRules } from "@/lib/team-events/fixture";
 import { workspaceGuide } from "@/lib/events/workspace-guide";
 import WorkspacePanel from "./workspace-panel";
-import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
+import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceLinkPosition, workspaceLinkSearch, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
 import MultiDivisionSetup from "./multi-division-setup";
 import VenuePicker from "./venue-picker";
 import Competition, { CompetitionStatus, DivisionDrawFormat, DivisionRules, DivisionRuleSummary, divisionFormatPatch, EventDetails } from "./competition";
@@ -67,8 +67,9 @@ function activity(kind: ActivityKind):Activity {
   return {id:crypto.randomUUID(),kind,title:kinds[kind].example,time:"",location:"",description:""};
 }
 
-export default function Studio({organisations,initialEvents,initialEventId,initialOrganisationId,initialLive=false,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,communityAvailable=false,tournamentTestEvent,realScheduleEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialOrganisationId?:string;initialLive?:boolean;connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;communityAvailable?:boolean;tournamentTestEvent?:string;realScheduleEvent?:string}) {
+export default function Studio({organisations,initialEvents,initialEventId,initialOrganisationId,initialLive=false,initialWorkspace,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,communityAvailable=false,tournamentTestEvent,realScheduleEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialOrganisationId?:string;initialLive?:boolean;initialWorkspace?:{step?:unknown;view?:unknown;division?:unknown};connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;communityAvailable?:boolean;tournamentTestEvent?:string;realScheduleEvent?:string}) {
   const initialEvent=initialEvents.find(e=>initialEventId===e.id&&!e.archived);
+  const initialPosition=initialEvent?workspaceLinkPosition(initialWorkspace??{step:initialLive?"live":"prepare"},initialEvent.publishedRevision!==null,initialEvent.draft.divisions):undefined;
   const [events,setEvents]=useState(initialEvents);
   const [eventFilter,setEventFilter]=useState<"all"|"draft"|"public"|"past"|"archived">("all");
   const [eventSearch,setEventSearch]=useState("");
@@ -94,12 +95,12 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [courtImpact,setCourtImpact]=useState<CourtImpact>();
   const [courtFocus,setCourtFocus]=useState(false);
   const [showCourtImpact,setShowCourtImpact]=useState(false);
-  const [mode,setMode]=useState<Mode>(initialEvent&&initialLive?"live":"prepare");
-  const [workspaceView,setWorkspaceView]=useState<View>("home");
-  const [division,setDivision]=useState("");
+  const [mode,setMode]=useState<Mode>(initialPosition?.mode??"prepare");
+  const [workspaceView,setWorkspaceView]=useState<View>(initialPosition?.view??"home");
+  const [division,setDivision]=useState(initialPosition?.division??"");
   const [guideDivision,setGuideDivision]=useState("");
   const [liveDrawStages,setLiveDrawStages]=useState<Record<string,"pools"|"knockout">>({});
-  const [liveDivision,setLiveDivision]=useState("");
+  const [liveDivision,setLiveDivision]=useState(initialPosition?.division??"");
   const [allLiveCourts,setAllLiveCourts]=useState(false);
   const [allPracticeCourts,setAllPracticeCourts]=useState(false);
   const [schedulePreview,setSchedulePreview]=useState<{plan:string;version:number;initial?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean}}>();
@@ -107,7 +108,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [teamRefresh,setTeamRefresh]=useState(0);
   const [courtTeamMatch,setCourtTeamMatch]=useState<{division:string;fixture:string;line:string;actions?:MatchBoardActions}>();
   const [liveDivisions,setLiveDivisions]=useState<WorkspaceDivision[]>();
-  const [practiceStarted,setPracticeStarted]=useState(false);
+  const [practiceStarted,setPracticeStarted]=useState(initialPosition?.mode==="rehearse"||initialPosition?.mode==="prepare"&&initialPosition.view==="draw");
   const [practiceDay,setPracticeDay]=useState<number|null>(null);
   const [boardDay,setBoardDay]=useState("");
   const [boardCourt,setBoardCourt]=useState("");
@@ -200,10 +201,20 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     return ()=>window.removeEventListener("beforeunload",warn);
   },[view,current,dirty,scheduleDirty,savingDraft]);
   const positionId=current&&"wpu:event-workspace:"+current.organisation.id+":"+current.id;
+  const navigationDivision=mode==="live"&&current?.id!==tournamentTestEvent&&!managedPilot?liveDivision||division:division;
   useEffect(()=>{
     if(!connected||!positionId||view==="list")return;
-    try{localStorage.setItem(positionId,JSON.stringify({mode,view:workspaceView,division:mode==="live"&&current?.id!==tournamentTestEvent?liveDivision||division:division}));}catch{/* optional browser preference */}
-  },[connected,positionId,view,mode,workspaceView,division,liveDivision,current?.id,tournamentTestEvent]);
+    try{localStorage.setItem(positionId,JSON.stringify({mode,view:workspaceView,division:navigationDivision}));}catch{/* optional browser preference */}
+  },[connected,positionId,view,mode,workspaceView,navigationDivision]);
+  useEffect(()=>{
+    if(!connected||current?.draft.community)return;
+    const position=current&&view!=="list"?workspaceLinkPosition({step:mode,view:workspaceView,division:navigationDivision},current.publishedRevision!==null,current.draft.divisions):undefined;
+    const search=workspaceLinkSearch(window.location.search,position&&current?current.id:null,position);
+    if(search!==window.location.search){
+      // Retain the Next.js history state. This is a bookmark, not a page reload or mutation.
+      window.history.replaceState(window.history.state,"",window.location.pathname+search+window.location.hash);
+    }
+  },[connected,current,view,mode,workspaceView,navigationDivision]);
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function resetWorkspace(){
     setEntryWorkspace(undefined);setEntryTarget(undefined);setGuideDivision("");setDayShare(false);setCourtTeamMatch(undefined);setReadinessRequest(0);setScoreFocus(undefined);
@@ -980,6 +991,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         onProposal:proposal=>{setCourtProposal(proposal);if(integrated)setDivision(proposal.division);else setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
   </ConnectedWorkspace>;
 }
+
 
 
 

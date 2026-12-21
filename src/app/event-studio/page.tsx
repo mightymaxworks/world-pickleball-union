@@ -42,7 +42,7 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
     <Link className="es-primary" href="/join?mode=login&from=event-studio">Sign in to WPU</Link></section>
     : state.status==="pending" ? <section className="es-gate"><h1>Event Studio is not available yet.</h1><p>Please check back shortly.</p></section>
     : state.status==="unavailable" ? <section className="es-gate"><h1>Event Studio is temporarily unavailable.</h1><p>Reload the page to try again.</p></section>
-    : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} initialOrganisationId={state.organisations.find(o=>!o.id.startsWith(pilotOrganiserPrefix))?.id} initialEventId={typeof query.event==="string"?query.event:undefined} initialLive={query.step==="live"} communityAvailable={state.communityAvailable} connected guided privateTeamCourts={sharedCourtsEnabled()} privateTeamSetup={privateTeamPilotEnabled()} tournamentTestEvent={tournamentTestEventId()} realScheduleEvent={externalRosterEventId()}/>
+    : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} initialOrganisationId={state.organisations.find(o=>!o.id.startsWith(pilotOrganiserPrefix))?.id} initialEventId={typeof query.event==="string"?query.event:undefined} initialWorkspace={{step:query.step,view:query.view,division:query.division}} communityAvailable={state.communityAvailable} connected guided privateTeamCourts={sharedCourtsEnabled()} privateTeamSetup={privateTeamPilotEnabled()} tournamentTestEvent={tournamentTestEventId()} realScheduleEvent={externalRosterEventId()}/>
     : state.onboarding ? <HostSetup initial={state.draft}/>
     : <section className="es-gate"><p className="es-kicker">Organiser access</p><h1>No workspace assigned.</h1>
       <p>Apply once to become a WPU tournament organiser. If you’ve already applied, use the same page to check your status.</p>
@@ -55,3 +55,4 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
     {publicGate&&<SiteFooter/>}
   </>;
 }
+

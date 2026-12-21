@@ -56,3 +56,20 @@ test("the five workspace destinations keep old pool locations pointing at Draw",
  assert.equal(eventView("players"),"entries");
  assert.equal(practiceView("entries"),"players");
 });
+
+
+test("bookmark selects a valid division and never restores Live on a private event",async()=>{
+ const {workspaceLinkPosition}=await import("../src/lib/events/workspace.ts");
+ const divisions=[{id:"a",name:"A"},{id:"b",name:"B"}];
+ assert.deepEqual(workspaceLinkPosition({step:"live",view:"courts",division:"b"},false,divisions),{mode:"prepare",view:"courts",division:"b"});
+ assert.deepEqual(workspaceLinkPosition({step:"live",view:"groups",division:"b"},true,divisions),{mode:"live",view:"draw",division:"b"});
+ assert.deepEqual(workspaceLinkPosition({step:["live"],view:"invalid",division:"foreign"},true,divisions),{mode:"prepare",view:"home",division:"a"});
+ assert.deepEqual(workspaceLinkPosition({step:"prepare",view:"results"},false,divisions),{mode:"prepare",view:"home",division:"a"});
+});
+test("bookmark preserves unrelated query settings and clears stale event state in lobby",async()=>{
+ const {workspaceLinkSearch}=await import("../src/lib/events/workspace.ts");
+ const search=workspaceLinkSearch("?workspace=mine&event=old&step=live","new",{mode:"prepare",view:"courts",division:"a"});
+ assert.equal(search,"?workspace=mine&event=new&step=prepare&view=courts&division=a");
+ assert.equal(workspaceLinkSearch(search,null),"?workspace=mine");
+ assert.equal(workspaceLinkSearch("?division=old","new",{mode:"prepare",view:"home",division:""}),"?event=new&step=prepare&view=home");
+});

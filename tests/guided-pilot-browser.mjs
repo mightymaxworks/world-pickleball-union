@@ -39,6 +39,27 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     await privateGuide.getByRole("button",{name:"Prepare entries",exact:true}).waitFor();
     await privateGuide.getByRole("button",{name:"Open court board privately",exact:true}).waitFor();
     await privateGuide.getByRole("button",{name:"Preview draw",exact:true}).waitFor();
+    // The fictional draft is accessible directly, even when a bookmarked Live
+    // URL is requested. No publication or score permission is granted by the URL.
+    await page.getByRole("button",{name:"Go to court board",exact:true}).click();
+    await page.waitForURL(url=>url.searchParams.get("view")==="courts"&&url.searchParams.get("step")==="prepare");
+    const privateLink=new URL(page.url());
+    assert.ok(privateLink.searchParams.get("event"));
+    assert.ok(privateLink.searchParams.get("division"));
+    await page.getByText("Private planning.",{exact:true}).waitFor();
+    await page.reload();
+    await page.getByText("Private planning.",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("View",{exact:true}).inputValue(),"courts");
+    privateLink.searchParams.set("step","live");
+    await page.goto(privateLink.href);
+    await page.getByText("Private planning.",{exact:true}).waitFor();
+    await page.waitForURL(url=>url.searchParams.get("step")==="prepare");
+    for(const width of [320,1440,390]){
+      await page.setViewportSize({width,height:850});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+    }
+    await page.getByLabel("View",{exact:true}).selectOption("home");
+    await privateGuide.getByRole("button",{name:"Set up venue courts",exact:true}).waitFor();
     await privateGuide.getByRole("button",{name:"Set up venue courts",exact:true}).click();
     await page.getByRole("heading",{name:"Venue & courts"}).waitFor();
     await page.getByRole("button",{name:"Save venue courts",exact:true}).click();
@@ -313,3 +334,4 @@ export async function verifyMultiDivisionSetupBrowser({base,host}){
     console.log("Multi-division wizard: four divisions, age selection, shared and per-division rules, two venue days, shared courts and signed-out publication verified.");
   }finally{await browser.close();}
 }
+

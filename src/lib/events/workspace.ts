@@ -44,6 +44,25 @@ export function readWorkspacePosition(raw:string|null,published:boolean):Workspa
     return {mode:data.mode,view:displayedWorkspaceView(data.view),division:data.division};
   }catch{return null;}
 }
+// Direct workspace links are navigation only, never a permission to publish or score.
+export function workspaceLinkPosition(query:{step?:unknown;view?:unknown;division?:unknown},published:boolean,divisions:readonly WorkspaceDivision[]):WorkspacePosition {
+  const requested=workspaceModes.find(m=>m.id===query.step)?.id??"prepare";
+  const mode=requested==="live"&&!published?"prepare":requested;
+  const selected=workspaceViews.find(v=>v.id===query.view)?.id??"home";
+  const view=mode==="prepare"&&selected==="results"?"home":displayedWorkspaceView(selected);
+  return {mode,view,division:workspaceDivisionId(divisions,typeof query.division==="string"?query.division:"")};
+}
+export function workspaceLinkSearch(search:string,event:string|null,position?:WorkspacePosition):string {
+  const params=new URLSearchParams(search);
+  if(!event||!position){
+    for(const key of ["event","step","view","division"])params.delete(key);
+  }else{
+    params.set("event",event);params.set("step",position.mode);params.set("view",position.view);
+    if(position.division)params.set("division",position.division);else params.delete("division");
+  }
+  const value=params.toString();
+  return value?"?"+value:"";
+}
 export function workspaceDivisionId(divisions:readonly WorkspaceDivision[],preferred:string){
   return divisions.some(d=>d.id===preferred)?preferred:divisions[0]?.id??"";
 }
@@ -77,3 +96,4 @@ export function compareCourtSlots(before:readonly CourtSlotChange[],after:readon
   for(const slot of after)if(!previous.has(slot.key))changes.push(slot.label+" · Newly assigned · "+slot.location);
   return {summary:changes.length?"The private court plan was recalculated. Nothing in the real event changed.":"No court assignments changed in this practice run.",changes:changes.slice(0,12),total:changes.length};
 }
+
