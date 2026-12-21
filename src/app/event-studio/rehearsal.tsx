@@ -6,7 +6,7 @@ import { buildBracket, openingByes, seededRanks } from "@/lib/rehearsal/pool-dra
 import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
 import { GuidedStudioContext } from "./connected-workspace";
-import CourtTimeline from "./court-timeline";
+import CourtTimeline, {type CourtBoardNavigation} from "./court-timeline";
 import CourtDelayPanel from "./court-delay-panel";
 import RehearsalMatchFormats from "./rehearsal-match-formats";
 import ScoreEditor from "./score-editor";
@@ -67,7 +67,7 @@ function clearDrop(e:DragEvent<HTMLElement>){
 function focusEdit(node:HTMLElement|null){if(node){node.focus({preventScroll:true});node.scrollIntoView({block:"nearest"});}}
 
 export type PracticeScoreHandle={open:()=>boolean};
-type ConnectedPractice={onManagePlayers:()=>void;destination?:View;visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
+type ConnectedPractice={courtNavigation?:CourtBoardNavigation;onManagePlayers:()=>void;destination?:View;visible:boolean;view:PracticeView;changeView:(v:PracticeView)=>void;division:string;onDivision:(id:string)=>void;day:number|null;onDay:(day:number)=>void;
   allCourts:boolean;onAllCourts:(enabled:boolean)=>void;preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
 export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected,initialPlan,initialPreview,scoreRequestRef}:{scoreRequestRef?:Ref<PracticeScoreHandle>;initialPlan?:string;initialPreview?:{fixture:Fixture;source?:DraftSource;useDivisionTiming:boolean};draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
@@ -87,7 +87,14 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const [division,setOwnDivision]=useState("");
   const setDivision=connected?.onDivision??setOwnDivision;
   const [ownDay,setOwnDay]=useState(0);
-  const day=connected?.day??ownDay, setDay=connected?.onDay??setOwnDay;
+  const navigation=connected?.courtNavigation;
+  const preferredDay=source&&navigation?.day?lab?.fixture.days.indexOf(navigation.day)??-1:-1;
+  const day=preferredDay>=0?preferredDay:Math.min(connected?.day??ownDay,Math.max(0,(lab?.fixture.days.length??1)-1));
+  function setDay(value:number){
+    (connected?.onDay??setOwnDay)(value);
+    const date=lab?.fixture.days[value];
+    if(source&&date)navigation?.onDay(date);
+  }
   const [poolReceipt,setPoolReceipt]=useState<PoolChange>();
   const [showMatchFormats,setShowMatchFormats]=useState(false);
   const knockoutControlsHeading=useRef<HTMLHeadingElement|null>(null);
@@ -157,7 +164,11 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
     window.setTimeout(()=>{
       try {
         const next=createRehearsal(make());setOffer(undefined);setPoolReceipt(undefined);connected?.onCourtImpact(undefined);
-        setLab(next);setPoolStages({});setSource(draftSource);if(!connected)setDivision(next.draw.divisions[0]?.id??"");if(!connected||connected.day===null)setDay(next.draw.divisions.find(d=>d.id===connected?.division)?.requiredDay??next.draw.divisions[0]?.requiredDay??0);
+        setLab(next);setPoolStages({});setSource(draftSource);if(!connected)setDivision(next.draw.divisions[0]?.id??"");if(!connected||connected.day===null){
+          const remembered=draftSource&&navigation?.day?next.fixture.days.indexOf(navigation.day):-1;
+          const target=remembered>=0?remembered:next.draw.divisions.find(d=>d.id===connected?.division)?.requiredDay??next.draw.divisions[0]?.requiredDay??0;
+          (connected?.onDay??setOwnDay)(target);
+        }
         if(!connected)setTab("schedule");setEdit(null);setReview(null);setRoom(null);setAlternatives([]);setUndo([]);setCopies([]);setStep(2);setSkipped(new Set());setShowTools(!!connected);setSelectedIssues(false);setSavedLab(null);showSettings(false);if(!connected)showAssistant(false);
         setNotice(draftSource?"":"Sample loaded. Nothing can be published from this workspace.");
       } catch {setError(draftSource?"Couldn’t run the rehearsal. Check the setup and try again.":"The sample couldn’t be prepared. Try the smaller club example.");}
@@ -867,7 +878,7 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         current.poolPlan?.certified?"The bracket stays put. The relevant knockout match becomes a walkover.":"Only this rehearsal is changed. The pool standings and eligible qualifiers are checked again.")}/>}
     {tab==="draws"&&<details open={!connected&&current.format!=="pools"||undefined} className="rh-draw-details"><summary>Match list and draw tools</summary><DrawPanel key={current.id} lab={lab} division={current} played={played} onSeed={entry=>setEdit({kind:"seeds",entry})} onLineup={()=>setEdit({kind:"lineup"})} onSeedDrop={(e,target)=>{const id=readDrag(e,"seed");if(id&&id!==target.id)seedSwap(id,target.id);}}
       onTimes={(games,label)=>{setTab("schedule");openMove(games.flatMap(m=>Array.from({length:gameLines(m)},(_,i)=>slotId(m,i))),label);}}/></details>}
-    {tab==="schedule"&&<SchedulePanel scoreAction={connected?scoreAction:undefined} allCourts={connected?.allCourts} onAllCourts={connected?.onAllCourts} connected={!!connected} lab={lab} day={day} division={current} played={played} slots={activeSlots} setDay={setDay} slotCount={slotCount}
+    {tab==="schedule"&&<SchedulePanel courtNavigation={source?navigation:undefined} courtIds={source?.plan.courts.map(c=>c.id)} scoreAction={connected?scoreAction:undefined} allCourts={connected?.allCourts} onAllCourts={connected?.onAllCourts} connected={!!connected} lab={lab} day={day} division={current} played={played} slots={activeSlots} setDay={setDay} slotCount={slotCount}
       hard={hard} possible={maybe} missing={missing} locksWithIssues={locksWithIssues} onMove={openMove} onKeep={keep} onApplyDelay={commit} onDelay={s=>{
         const settings={...lab.settings,extraMinutes:{...lab.settings.extraMinutes,[s.id]:(lab.settings.extraMinutes?.[s.id]??0)+15}};
         proposeSchedule(replaceSettings(lab,settings),"Rehearse this match finishing 15 minutes late");
@@ -1183,8 +1194,8 @@ function DrawCard({lab,game,played,onTimes}:{lab:Rehearsal;game:Game;played:Map<
 }
 
 type Attention=ReturnType<typeof scanConflicts>;
-function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,possible,missing,locksWithIssues,onMove,onKeep,onDelay,onApplyDelay,onDrop,connected,scoreAction,allCourts,onAllCourts}:{
- allCourts?:boolean;onAllCourts?:(enabled:boolean)=>void;
+function SchedulePanel({courtNavigation,courtIds,lab,day,division,played,slots,setDay,slotCount,hard,possible,missing,locksWithIssues,onMove,onKeep,onDelay,onApplyDelay,onDrop,connected,scoreAction,allCourts,onAllCourts}:{
+ courtNavigation?:CourtBoardNavigation;courtIds?:string[];allCourts?:boolean;onAllCourts?:(enabled:boolean)=>void;
  scoreAction?:(game:Game)=>ReactNode;connected?:boolean;lab:Rehearsal;day:number;division:Division;played:Map<string,Result>;slots:Slot[];setDay:(day:number)=>void;slotCount:number;
  hard:Attention;possible:Attention;missing:number;locksWithIssues:number;onMove:(ids:string[],name:string,target?:Picked)=>void;
  onApplyDelay:(next:Rehearsal,message:string)=>void;onKeep:(id:string)=>void;onDelay:(slot:Slot)=>void;onDrop:(id:string,target:{day:number;court:number;start:number},end:number)=>void;
@@ -1194,7 +1205,9 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
   const [localAllCourts,setLocalAllCourts]=useState(false);
   const selectedOnly=!(allCourts??localAllCourts);
   const setAllCourts=onAllCourts??setLocalAllCourts;
-  const [court,setCourt]=useState(0);
+  const [ownCourt,setOwnCourt]=useState(0);
+  const court=courtNavigation&&courtIds?courtIds.indexOf(courtNavigation.court)+1:ownCourt;
+  function setCourt(value:number){if(courtNavigation&&courtIds)courtNavigation.onCourt(courtIds[value-1]??"");else setOwnCourt(value);}
   const [grid,setGrid]=useState(false);
   const [showTimeline,setShowTimeline]=useState(!!connected);
   const [delayFor,setDelayFor]=useState<string>();
@@ -1203,12 +1216,13 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
   const [capacity,setCapacity]=useState(false);
   const actualCourt=court<=settings.courtCount?court:0;
   const text=search.trim().toLowerCase();
-  const filtered=slots.filter(s=>{
+  const daySlots=slots.filter(s=>{
     const g=draw.byId.get(s.game)!;
-    return s.day===day&&(!actualCourt||s.court===actualCourt)&&(!selectedOnly||g.division===division.id)&&
+    return s.day===day&&(!selectedOnly||g.division===division.id)&&
       (!text||(gameText(draw,g,played)+" "+draw.divisions.find(d=>d.id===g.division)?.name+" "+fixture.courts[s.court-1]?.name+" "+g.stage)
         .toLowerCase().includes(text));
   }).sort((a,b)=>a.start-b.start||a.court-b.court);
+  const filtered=daySlots.filter(s=>!actualCourt||s.court===actualCourt);
   const blocks=settings.blocks.filter(b=>b.day===day&&b.court<=settings.courtCount&&(!actualCourt||b.court===actualCourt));
   const allVisible=filtered.length===0?0:Math.min(page,Math.ceil(filtered.length/showN)-1);
   const isPlayed=(s:Slot)=>played.has(s.game)||!!lab.started?.has(s.game);
@@ -1282,13 +1296,14 @@ function SchedulePanel({lab,day,division,played,slots,setDay,slotCount,hard,poss
     </div>
     <div className="rh-inputs">
       <label>Find a player, division or court<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder="Search this day"/></label>
-      <label>Court<select value={actualCourt} onChange={e=>{setCourt(Number(e.target.value));setPage(0);}}><option value={0}>All courts</option>{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name} · {c.venue}</option>)}</select></label>
+      {!showTimeline&&<label>Court<select value={actualCourt} onChange={e=>{setCourt(Number(e.target.value));setPage(0);}}><option value={0}>All courts</option>{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name} · {c.venue}</option>)}</select></label>}
     </div>
     </details>
     {!!blocks.length&&<ul className="rh-reservations">{blocks.map((b,i)=><li key={b.name+":"+i}><strong>{b.name}</strong> · {fixture.courts[b.court-1]?.name} · {clock(b.start)}–{clock(b.end)}</li>)}</ul>}
-    {showTimeline?<CourtTimeline items={filtered.map(s=>{
+    {showTimeline?<CourtTimeline courtFilter={String(actualCourt||"")} onCourtFilter={value=>{setCourt(Number(value)||0);setPage(0);}}
+      courtChoices={fixture.courts.slice(0,settings.courtCount).map(c=>({id:String(c.id),name:c.name}))} items={daySlots.map(s=>{
       const g=draw.byId.get(s.game)!;
-      return {id:s.id,time:clock(s.start),end:clock(s.start+s.minutes),court:fixture.courts[s.court-1]?.name??"Court "+s.court,title:g.pendingDraw?sourceName(draw,g.a,new Map())+" vs "+sourceName(draw,g.b,new Map()):gameText(draw,g,played),
+      return {id:s.id,time:clock(s.start),end:clock(s.start+s.minutes),court:fixture.courts[s.court-1]?.name??"Court "+s.court,courtId:String(s.court),title:g.pendingDraw?sourceName(draw,g.a,new Map())+" vs "+sourceName(draw,g.b,new Map()):gameText(draw,g,played),
         division:draw.divisions.find(d=>d.id===g.division)?.name,note:g.pendingDraw?"Provisional knockout":undefined,
         state:played.has(g.id)?"Finished":lab.started?.has(g.id)?"In play":"Upcoming",delay:isPlayed(s)||s.pinned?undefined:()=>setDelayFor(s.id),action:<>
           {!isPlayed(s)&&<button className="es-secondary" type="button" onClick={()=>onMove([s.id],"match "+g.number)}>Move</button>}
