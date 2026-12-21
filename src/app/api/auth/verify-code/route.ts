@@ -44,8 +44,7 @@ export async function POST(request:Request) {
     if ("country" in body && typeof body.country==="string") country=body.country.trim().toUpperCase();
     consent="consent" in body && body.consent===true;
     adult="adult" in body && body.adult===true;
-    visibilitySupplied="sportingVisibility" in body;
-    if(visibilitySupplied)signupVisibility=parseSignupVisibility(body.sportingVisibility);
+    if("sportingVisibility" in body){visibilitySupplied=true;signupVisibility=parseSignupVisibility(body.sportingVisibility);}
   } catch {return invalid();}
   const env=authEnvironment();
   if (!env.AUTH_PILOT_ENABLED) return NextResponse.json({error:"Registration pilot is not enabled"},{status:503});
