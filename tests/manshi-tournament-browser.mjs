@@ -231,7 +231,13 @@ export async function verifyWholeEventPreview({base,organiser,title}){
       await workspaceView("courts","Courts");
       await page.getByRole("button",{name:"Edit court hours or timing",exact:true}).click();
       await page.getByRole("button",{name:"Preview schedule",exact:true}).waitFor();
+      await page.waitForURL(url=>url.searchParams.get("view")==="courts"&&!!url.searchParams.get("event"));
       await page.reload();
+      await page.getByRole("button",{name:"Preview schedule",exact:true}).waitFor();
+      assert.equal(await page.getByLabel("Minutes per match",{exact:true}).inputValue(),"12");
+      assert.equal(await page.getByLabel("Rest between matches (minutes)",{exact:true}).inputValue(),"7");
+      // Explicit lobby reopening still restores the saved local position.
+      await page.goto(base+studioRoute);
       await page.getByRole("button",{name:new RegExp(title)}).click();
       assert.equal(await page.getByLabel("Minutes per match",{exact:true}).inputValue(),"12");
       assert.equal(await page.getByLabel("Rest between matches (minutes)",{exact:true}).inputValue(),"7");
@@ -579,3 +585,4 @@ export async function verifyAttentionBrowser({base,organiser,event,matchCode,tas
     console.log("Event attention opened the exact "+panelLabel+" panel on phone and desktop without mutating results.");
   }finally{await browser.close();}
 }
+
