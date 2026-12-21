@@ -1,6 +1,7 @@
 "use client";
 
 import EventTiming from "./event-timing";
+import type {CourtBoardNavigation} from "./court-timeline";
 import TimeSelect from "./time-select";
 import { allowDrag, readDrag, startDrag } from "@/lib/scheduling/move-input";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from "react";
@@ -23,7 +24,7 @@ function nextDay(day:string) {
 }
 type BoardItem={kind:"match";at:Placement;match:DrawMatch|undefined}|{kind:"booking";at:Booking};
 
-export default function SchedulePlanner({active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty,simpleVenue=false,guidedVenue=false,privateCourtPlan=false}:{active:boolean;privateCourtPlan?:boolean;simpleVenue?:boolean;guidedVenue?:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
+export default function SchedulePlanner({courtNavigation,active,eventId,published,draft,saveEvent,goCompetition,onRehearse,onPreview,onDirty,simpleVenue=false,guidedVenue=false,privateCourtPlan=false}:{courtNavigation?:CourtBoardNavigation;active:boolean;privateCourtPlan?:boolean;simpleVenue?:boolean;guidedVenue?:boolean;eventId?:string;published:boolean;draft:EventDraft;saveEvent:()=>void;goCompetition:()=>void;onRehearse:(plan:string)=>void;onPreview:(plan:string,workspace:ScheduleWorkspace,timing:NonNullable<Plan["timing"]>,useDivisionTiming:boolean)=>string|undefined;onDirty:(dirty:boolean)=>void}) {
   const [remembered,setRemembered]=useState<RehearsalPreferences>();
   const [workspace,setWorkspace]=useState<ScheduleWorkspace>();
   const [book,setBook]=useState<ScheduleBook>();
@@ -37,7 +38,8 @@ export default function SchedulePlanner({active,eventId,published,draft,saveEven
   const [saving,setSaving]=useState(false);
   const savingRef=useRef(false);
   const [saveError,setSaveError]=useState("");
-  const [selectedDay,setSelectedDay]=useState("");
+  const [ownDay,setOwnDay]=useState("");
+  const selectedDay=courtNavigation?.day??ownDay,setSelectedDay=courtNavigation?.onDay??setOwnDay;
   const [move,setMove]=useState<DrawMatch|null>(null);
   const [moveTarget,setMoveTarget]=useState<Placement>();
   const [lastMove,setLastMove]=useState<{plan:string;after:Placement;before?:Placement}>();
@@ -537,3 +539,4 @@ function ScenarioCompare({plans,divisions}:{plans:Plan[];divisions:readonly Divi
     })}</tbody>
   </table></div>;
 }
+
