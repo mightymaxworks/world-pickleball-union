@@ -92,8 +92,10 @@ try{
     await kit.getByRole("button",{name:"Save draft on this device"}).click();
     await kit.getByText("Draft saved on this device.",{exact:true}).waitFor();
     await kit.getByRole("button",{name:"Close",exact:true}).click();
+    await page.waitForURL(url=>url.searchParams.get("event")===event.id);
     await page.reload();
-    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await share.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("event"),event.id);
     await openKit();
     assert.equal(await message.inputValue(),"Bring a friend and enjoy a day at the courts.");
     assert.equal(await kit.getByLabel("Format",{exact:true}).inputValue(),"portrait");
@@ -176,3 +178,4 @@ try{
     await visitor.close();await ctx.close();
   }
 }finally{await browser.close();}
+

@@ -505,8 +505,10 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     const checklist=page.getByRole("region",{name:"Rehearsal checklist"});
     await checklist.getByRole("button",{name:"Confirm draw review",exact:true}).click();
     await checklist.getByText("1 of 3 complete",{exact:true}).waitFor();
+    await page.waitForURL(url=>url.searchParams.get("step")==="rehearse"&&url.searchParams.get("view")==="draw"&&!!url.searchParams.get("event"));
     await page.reload();
-    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await page.getByRole("button",{name:"Event day",exact:true}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("view"),"draw");
     await mode("Event day").click();
     await page.getByLabel("View",{exact:true}).selectOption("home");
     await page.getByText("Court scoring locked",{exact:true}).waitFor();
