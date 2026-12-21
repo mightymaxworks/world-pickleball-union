@@ -13,7 +13,7 @@ import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, ty
 import { entriesReady, managePassportEntry, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
 import { organiserPassportSearch } from "@/lib/entries/external-roster";
 
-import {previewRotationDraft} from "@/lib/tournaments/rotation-draft-service";
+import {reviewRotationPlan,confirmRotationPlan} from "@/lib/tournaments/rotation-draft-service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Registration is temporarily unavailable.");
@@ -37,7 +37,7 @@ export async function GET(request:Request) {
       if(revision!==event.revision)return controlError(409,"The event changed. Reload the saved rules and roster.");
       if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
       if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
-      const result=await previewRotationDraft(account,event.id,division,revision);
+      const result=await reviewRotationPlan(account,event.id,division,revision);
       return result.status==="ready"?controlJson(result):controlError(422,result.reason);
     }
     if(q.get("view")==="passport-search"){
@@ -114,6 +114,16 @@ export async function POST(request:Request) {
       return setups?controlJson(batch?{setups}:{setup:setups[0]}):controlError(409,"A setup changed or registration is already open. No settings were saved. Refresh and try again.");
     }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
+    if(body.action==="confirm-rotation"){
+      const division=body.division,revision=body.eventRevision,expected=body.planRevision,receipt=body.receipt;
+      if(typeof revision!=="number"||!Number.isSafeInteger(revision)||revision!==event.revision||
+        typeof expected!=="number"||!Number.isSafeInteger(expected)||expected<0||typeof receipt!=="string"||!/^[a-f0-9]{64}$/.test(receipt))
+        return controlError(409,"Review the latest rotation preview before saving.");
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=await confirmRotationPlan(account,event.id,division,revision,expected,receipt);
+      return result.status==="saved"?controlJson(result):controlError(result.status==="conflict"?409:422,result.reason);
+    }
     if(body.action==="withdraw-entry"||body.action==="replace-partner"){
       if(!isEventId(body.entry)||typeof body.version!=="string"||!/^[a-f0-9]{64}$/.test(body.version))return controlError(422,"Refresh entries, then select a Passport entry again.");
       const result=await managePassportEntry(account,event.id,body.division,body.entry,body.action,body.version);

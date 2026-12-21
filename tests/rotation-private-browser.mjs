@@ -23,8 +23,13 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
  const route=endpoint+"?event="+event.id+"&division="+rotation.id+"&revision="+event.revision+"&view=rotation-preview";
  const {data:preview}=await request(route,{cookie:organiser});
  assert.equal(preview.matchCount,18);assert.equal(preview.rounds.length,6);assert.equal(preview.minAppearances,6);assert.equal(preview.maxAppearances,6);
+ assert.equal(preview.plan.status,"review");
+ assert.equal((await query("SELECT count(*) AS n FROM wpu_rotation_drafts WHERE event_id=?",event.id))[0].n,0);
+ const confirm={action:"confirm-rotation",event:event.id,division:rotation.id,eventRevision:event.revision,planRevision:0,receipt:preview.plan.receipt};
+ await request(endpoint,{cookie:organiser,status:409,body:{...confirm,receipt:"0".repeat(64)}});
  const outsider=(await signIn("rotation-outsider","Synthetic Outsider",9)).cookie;
  await request(route,{cookie:outsider,status:404});
+ await request(endpoint,{cookie:outsider,status:404,body:confirm});
  await request(route.replace("revision="+event.revision,"revision=999"),{cookie:organiser,status:409});
  await request("/api/event-studio",{cookie:organiser,status:422,body:{action:"publish",id:event.id,revision:event.revision}});
  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
@@ -47,14 +52,19 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
      await page.getByRole("region",{name:"Private rotation preview"}).getByText("No repeated partners.",{exact:true}).waitFor();
      const region=page.getByRole("region",{name:"Private rotation preview"});
      assert.equal(await region.locator("details").count(),6);
+     if(width===390)await region.getByRole("button",{name:"Save private plan",exact:true}).click();
+     await region.getByText("Private plan saved.",{exact:true}).waitFor();
+     assert.equal(await region.getByRole("button",{name:"Save private plan",exact:true}).count(),0);
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
      await page.getByRole("button",{name:"Edit player list",exact:true}).click();
      await page.getByRole("heading",{name:"Edit player list",exact:true}).waitFor();
      await ctx.close();
    }
  }finally{await browser.close();}
+ await request(endpoint,{cookie:organiser,status:409,body:confirm});
+ assert.deepEqual((await query("SELECT revision,action FROM wpu_rotation_draft_audit WHERE event_id=?",event.id)).map(x=>[x.revision,x.action]),[[1,"create"]]);
  assert.deepEqual(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id),before);
  assert.equal((await query("SELECT count(*) AS n FROM wpu_event_registration WHERE event_id=?",event.id))[0].n,0);
  assert.equal((await query("SELECT count(*) AS n FROM wpu_tournament_runs WHERE event_id=?",event.id))[0].n,0);
- console.log("Private rotational doubles: scoped 12-player import, 18-match preview, blocked publish, phone/desktop and unchanged event revision.");
+ console.log("Private rotational doubles: scoped 12-player import, 18-match confirmed private plan, blocked publish, phone/desktop and unchanged event revision.");
 }

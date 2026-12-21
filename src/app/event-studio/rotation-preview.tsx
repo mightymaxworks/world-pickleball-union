@@ -1,10 +1,12 @@
 "use client";
 import {useEffect,useState} from "react";
 import type {previewSavedRotation} from "@/lib/tournaments/rotation-preview";
-type Preview=Extract<ReturnType<typeof previewSavedRotation>,{status:"ready"}>;
+type Plan={status:"unavailable"|"locked"}|{status:"saved";revision:number}|{status:"review";revision:number;receipt:string};
+type Preview=Extract<ReturnType<typeof previewSavedRotation>,{status:"ready"}>&{plan?:Plan};
 
 export default function RotationPreview({event,division,revision,onEdit}:{event:string;division:string;revision:number;onEdit:()=>void}){
  const [result,setResult]=useState<{key:string;preview?:Preview;error?:string}>(),[reload,setReload]=useState(0);
+ const [saving,setSaving]=useState(false),[saveError,setSaveError]=useState("");
  const key=JSON.stringify([event,division,revision,reload]);
  const preview=result?.key===key?result.preview:undefined,error=result?.key===key?result.error:undefined,loading=result?.key!==key;
  useEffect(()=>{
@@ -15,8 +17,15 @@ export default function RotationPreview({event,division,revision,onEdit}:{event:
      .catch(e=>{if(!controller.signal.aborted)setResult({key,error:e instanceof Error?e.message:"Could not preview rounds."});});
    return ()=>controller.abort();
  },[event,division,revision,key]);
+ async function save(){
+   if(preview?.plan?.status!=="review"||saving)return;
+   setSaving(true);setSaveError("");
+   try{const response=await fetch("/api/event-studio/entries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"confirm-rotation",event,division,eventRevision:revision,planRevision:preview.plan.revision,receipt:preview.plan.receipt})});
+     const data=await response.json();if(!response.ok)throw Error(data.error||"Could not save the private plan.");setReload(n=>n+1);
+   }catch(e){setSaveError(e instanceof Error?e.message:"Could not save the private plan.");}finally{setSaving(false);}
+ }
  return <section className="es-fields" aria-label="Private rotation preview">
-   <p><strong>Private preview.</strong> Court numbers are placeholders, not assigned venue courts. No matches or official ranking points are created.</p>
+   <p><strong>Private preview.</strong> Court numbers are placeholders, not assigned venue courts. No live matches or official ranking points are created.</p>
    {loading&&<p role="status">Preparing rounds…</p>}
    {error&&<><p role="alert">{error}</p><button className="es-secondary" type="button" onClick={onEdit}>Review player list</button><button className="es-secondary" type="button" onClick={()=>setReload(n=>n+1)}>Retry preview</button></>}
    {preview&&<>
@@ -29,8 +38,12 @@ export default function RotationPreview({event,division,revision,onEdit}:{event:
          <p>{match.sideA.join(" & ")} <strong>vs</strong> {match.sideB.join(" & ")}</p></div></li>)}</ul>
        {round.resting.length>0&&<p>Resting: {round.resting.join(", ")}</p>}
      </details>)}
-     <button className="es-secondary" type="button" onClick={onEdit}>Edit player list</button>
-     <button className="es-secondary" type="button" onClick={()=>setReload(n=>n+1)}>Refresh preview</button>
+     {preview.plan?.status==="review"&&<><p>{preview.plan.revision>0?"The roster or rules changed. Review these rounds before replacing the unstarted private plan.":"Save these rounds when you are happy with the player rotations."}</p><button type="button" className="es-primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":preview.plan.revision>0?"Replace private plan":"Save private plan"}</button></>}
+     {preview.plan?.status==="saved"&&<p role="status"><strong>Private plan saved.</strong> Venue court allocation is the next step. Nothing has been published.</p>}
+     {preview.plan?.status==="locked"&&<p role="alert">The existing plan cannot be replaced after play starts. Review the saved competition before making changes.</p>}
+     {saveError&&<p role="alert">{saveError}</p>}
+     <button className="es-secondary" type="button" disabled={saving} onClick={onEdit}>Edit player list</button>
+     <button className="es-secondary" type="button" disabled={saving} onClick={()=>{setSaveError("");setReload(n=>n+1);}}>Refresh preview</button>
    </>}
  </section>;
 }

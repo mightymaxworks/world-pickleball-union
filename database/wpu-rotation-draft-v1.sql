@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS wpu_rotation_drafts(
  revision INTEGER NOT NULL CHECK(revision>=1),
  state_json TEXT NOT NULL CHECK(json_valid(state_json) AND length(CAST(state_json AS BLOB))<=750000),
  actor_account_id TEXT NOT NULL REFERENCES wpu_accounts(id),
- action TEXT NOT NULL CHECK(action IN ('create','start','score','correct','replace-round')),
+ action TEXT NOT NULL CHECK(action IN ('create','replan','start','score','correct','replace-round')),
  detail_json TEXT NOT NULL CHECK(json_valid(detail_json) AND length(CAST(detail_json AS BLOB))<=32768),
  PRIMARY KEY(event_id,division_id),
  CHECK(COALESCE(json_extract(state_json,'$.version')=1 AND json_extract(state_json,'$.revision')=revision,0))
@@ -31,7 +31,10 @@ WHEN NEW.revision<>1 OR NEW.action<>'create'
 BEGIN SELECT RAISE(ABORT,'invalid first rotation revision'); END;
 CREATE TRIGGER IF NOT EXISTS wpu_rotation_draft_next_revision BEFORE UPDATE ON wpu_rotation_drafts
 WHEN NEW.revision<>OLD.revision+1 OR NEW.event_id<>OLD.event_id OR NEW.division_id<>OLD.division_id
- OR NEW.event_revision<>OLD.event_revision OR NEW.roster_receipt<>OLD.roster_receipt OR NEW.roster_digest<>OLD.roster_digest OR NEW.action='create'
+ OR NEW.action='create'
+ OR (NEW.action<>'replan' AND (NEW.event_revision<>OLD.event_revision OR NEW.roster_receipt<>OLD.roster_receipt OR NEW.roster_digest<>OLD.roster_digest))
+ OR (NEW.action='replan' AND (EXISTS(SELECT 1 FROM json_each(OLD.state_json,'$.rounds') r, json_each(r.value,'$.matches') m WHERE json_extract(m.value,'$.status') IS NOT 'planned')
+ OR EXISTS(SELECT 1 FROM json_each(NEW.state_json,'$.rounds') r, json_each(r.value,'$.matches') m WHERE json_extract(m.value,'$.status') IS NOT 'planned')))
 BEGIN SELECT RAISE(ABORT,'invalid rotation revision'); END;
 CREATE TRIGGER IF NOT EXISTS wpu_rotation_draft_audit_insert AFTER INSERT ON wpu_rotation_drafts
 BEGIN
