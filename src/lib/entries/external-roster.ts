@@ -18,8 +18,8 @@ export type ExternalEntrant=Entrant&{players:PrivatePlayer[];batch?:string};
 type StoredRoster={divisionId:string;receipt:string;entries:ExternalEntrant[]};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const bad=(status:number,error:string)=>({ok:false as const,status,error});
-export async function externalRosterReady(event:string) {
-  if(!externalRosterEnabled(event))return false;
+export async function externalRosterReady(event:string,rotationPrivate=false) {
+  if(!externalRosterEnabled(event)&&!rotationPrivate)return false;
   const [schema]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('wpu_event_external_rosters','wpu_external_roster_attach','wpu_external_roster_no_mixed_registration','wpu_external_roster_keep_published')");
   return schema?.n===4;
 }
@@ -98,7 +98,8 @@ export async function checkPrivateRosters(account:string,event:string,divisions:
   return {version:rosterVersion(rows),issues};
 }
 async function context(account:string,event:EventRecord,divisionId:string){
-  if(!await externalRosterReady(event.id)||!await organiserRosterEditingReady())return bad(404,"Organiser rosters are not enabled here.");
+  const rotationPrivate=event.draft.divisions.some(d=>d.id===divisionId&&d.kind==="rotational-doubles"&&d.format===d.kind);
+  if(!await externalRosterReady(event.id,rotationPrivate)||!await organiserRosterEditingReady())return bad(404,"Organiser rosters are not enabled here.");
   const privateEnabled=await privateRosterReady();
   if(!privateEnabled&&event.publishedRevision!==event.revision)return bad(409,"Player list editing is temporarily unavailable. Please try again shortly.");
   const mixed=await mixedEntryReady();

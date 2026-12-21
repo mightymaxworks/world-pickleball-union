@@ -4,17 +4,17 @@ import type {previewSavedRotation} from "@/lib/tournaments/rotation-preview";
 type Preview=Extract<ReturnType<typeof previewSavedRotation>,{status:"ready"}>;
 
 export default function RotationPreview({event,division,revision,onEdit}:{event:string;division:string;revision:number;onEdit:()=>void}){
- const [preview,setPreview]=useState<Preview>(),[error,setError]=useState(""),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
+ const [result,setResult]=useState<{key:string;preview?:Preview;error?:string}>(),[reload,setReload]=useState(0);
+ const key=JSON.stringify([event,division,revision,reload]);
+ const preview=result?.key===key?result.preview:undefined,error=result?.key===key?result.error:undefined,loading=result?.key!==key;
  useEffect(()=>{
    const controller=new AbortController();
-   setLoading(true);setPreview(undefined);setError("");
    const params=new URLSearchParams({event,division,revision:String(revision),view:"rotation-preview"});
    void fetch("/api/event-studio/entries?"+params,{cache:"no-store",signal:controller.signal})
-     .then(async r=>{const data=await r.json();if(!r.ok)throw Error(data.error||"Could not preview rounds.");if(!controller.signal.aborted)setPreview(data);})
-     .catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Could not preview rounds.");})
-     .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+     .then(async r=>{const data=await r.json();if(!r.ok)throw Error(data.error||"Could not preview rounds.");if(!controller.signal.aborted)setResult({key,preview:data});})
+     .catch(e=>{if(!controller.signal.aborted)setResult({key,error:e instanceof Error?e.message:"Could not preview rounds."});});
    return ()=>controller.abort();
- },[event,division,revision,reload]);
+ },[event,division,revision,key]);
  return <section className="es-fields" aria-label="Private rotation preview">
    <p><strong>Private preview.</strong> Court numbers are placeholders, not assigned venue courts. No matches or official ranking points are created.</p>
    {loading&&<p role="status">Preparing rounds…</p>}

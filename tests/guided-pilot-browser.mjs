@@ -26,7 +26,7 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     await page.getByText(/Captains submit lineups in the separate Captain Desk/).waitFor();
     await page.getByRole("button",{name:"Singles One player per entry",exact:true}).click();
     assert.deepEqual(await page.getByLabel("First division").locator("option").evaluateAll(options=>options.map(o=>o.value)),
-      ["singles","mens-singles","womens-singles","doubles","mens-doubles","womens-doubles","mixed","team"]);
+      ["singles","mens-singles","womens-singles","doubles","mens-doubles","womens-doubles","mixed","rotational-doubles","team"]);
     assert.equal(await page.getByLabel("First division").inputValue(),"singles");
     assert.deepEqual(await page.getByLabel("Draw format").locator("option").evaluateAll(options=>options.map(o=>o.value)),["round-robin","pools","single-elimination","double-elimination"]);
     await page.getByLabel("Tournament name").fill("Phone organiser pilot");

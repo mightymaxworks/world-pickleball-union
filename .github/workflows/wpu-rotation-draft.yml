@@ -21,3 +21,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test tests/rotational-doubles.test.mjs tests/rotation-standings.test.mjs tests/rotation-run.test.mjs tests/rotation-draft.test.mjs tests/rotation-draft-d1.test.mjs tests/rotation-court-preview.test.mjs tests/rotation-roster.test.mjs tests/rotation-division.test.mjs
+  private-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: WPU_QA_NATIVE_D1=1 WPU_QA_ROTATION_PRIVATE=1 node scripts/wpu-solo-tournament.mjs --verify-public-rollout

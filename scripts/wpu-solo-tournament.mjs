@@ -15,6 +15,7 @@ import { newDivision } from "../src/lib/events/competition.ts";
 const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
 const publicRollout=process.argv.includes("--verify-public-rollout");
+const rotationQa=publicRollout&&process.env.WPU_QA_ROTATION_PRIVATE==="1";
 const phase1Demo=process.argv.includes("--team-phase1");
 const communityQa=publicRollout&&process.env.WPU_QA_COMMUNITY_EVENTS==="1";
 const organiserQa=publicRollout&&process.env.WPU_QA_ORGANISER_APPLICATIONS==="1";
@@ -258,7 +259,10 @@ try{
     if(publicRollout){
       const {cookie:staff}=await signIn("reviewer","Test Reviewer",4);
       await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'wpu_admin','global',NULL FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),mail("reviewer"));
-      if(communityQa){
+      if(rotationQa){
+        const {verifyPrivateRotation}=await import("../tests/rotation-private-browser.mjs");
+        await verifyPrivateRotation({...sandbox,base});
+      }else if(communityQa){
         const {verifyCommunityScale}=await import("../tests/community-scale-http.mjs");
         await verifyCommunityScale({...sandbox,base});
         const {verifyCommunityBrowser}=await import("../tests/community-attendance-browser.mjs");

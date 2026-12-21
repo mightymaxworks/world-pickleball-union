@@ -35,7 +35,8 @@ export async function GET(request:Request) {
       const division=q.get("division"),revision=Number(q.get("revision"));
       if(!isEventId(division)||!Number.isSafeInteger(revision)||revision<1)return controlError(400,"Choose a saved division.");
       if(revision!==event.revision)return controlError(409,"The event changed. Reload the saved rules and roster.");
-      if(!await privateRosterReady()||!await externalRosterReady(event.id))return unavailable();
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
       const result=await previewRotationDraft(account,event.id,division,revision);
       return result.status==="ready"?controlJson(result):controlError(422,result.reason);
     }
@@ -68,10 +69,12 @@ export async function GET(request:Request) {
       event.publishedRevision!==null?publicResultIds(event.slug).catch(()=>[]):[],
     ]);
     const programme=publicEvent?.programme;
-    const externalImport=await externalRosterReady(event.id)&&await organiserRosterEditingReady();
+    const legacyImport=await externalRosterReady(event.id)&&await organiserRosterEditingReady();
+    const rotationImport=event.draft.divisions.some(d=>d.kind==="rotational-doubles"&&d.format===d.kind)&&await privateRosterReady()&&await externalRosterReady(event.id,true)&&await organiserRosterEditingReady();
+    const externalImport=legacyImport||rotationImport;
     const privateEnabled=externalImport&&await privateRosterReady();
     const privateRosters=privateEnabled?(await readExternalRoster(account,event.id)).filter(x=>!registered.some(r=>r.divisionId===x.divisionId)).map(x=>({id:x.divisionId,count:x.entries.length})):[];
-    return controlJson({registered,setupReady,setups,externalImport,privateRosters,passportClaims:externalImport&&await passportClaimsReady(),externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(d=>canImportExternalDivision(d,isManagedPilotEvent(event.id))&&(d.kind!=="rotational-doubles"||privateEnabled)).map(d=>d.id):[],
+    return controlJson({registered,setupReady,setups,externalImport,privateRosters,passportClaims:legacyImport&&await passportClaimsReady(),externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(d=>canImportExternalDivision(d,isManagedPilotEvent(event.id))&&(d.kind==="rotational-doubles"?rotationImport:legacyImport)).map(d=>d.id):[],
       live,singlesLive,share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
       payments:cfg?.host===event.organisation.id&&cfg?.origin===new URL(request.url).origin,
       divisions:event.draft.divisions.filter(d=>canRegisterDivision(d,isManagedPilotEvent(event.id))).map(d=>({id:d.id,name:d.name,kind:d.kind,entry:d.entry})),

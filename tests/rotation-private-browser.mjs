@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {chromium} from "playwright";
+import {newDivision} from "../src/lib/events/competition.ts";
+
+export async function verifyPrivateRotation({base,request,query,organiser,organisation,signIn}){
+ const rotation=newDivision("rotational-doubles",randomUUID(),[]);
+ const legacy=newDivision("doubles",randomUUID(),[]);
+ const title="Fictional Rotation Acceptance";
+ const {data:{event}}=await request("/api/event-studio",{cookie:organiser,status:201,body:{action:"create",organisation,
+   draft:{title,date:"2030-05-25",venue:"Synthetic venue",timezone:"UTC",description:"",activities:[],divisions:[rotation,legacy]}}});
+ const endpoint="/api/event-studio/entries";
+ const workspace=(await request(endpoint+"?event="+event.id,{cookie:organiser})).data;
+ assert.ok(workspace.externalDivisions.includes(rotation.id));
+ assert.ok(!workspace.externalDivisions.includes(legacy.id),"Private rotation must not enable other formats outside their existing roster gate.");
+ assert.ok(!workspace.divisions.some(d=>d.id===rotation.id),"Rotation cannot open ordinary Passport registration.");
+ const csv="first_name,last_name,gender,date_of_birth,player_id,team_id\n"+
+   Array.from({length:12},(_,i)=>"Fictional,Player"+(i+1)+",,,rotation"+(i+1)+",").join("\n");
+ const {data:proposal}=await request(endpoint,{cookie:organiser,body:{event:event.id,division:rotation.id,action:"preview-external",csv}});
+ assert.equal(proposal.preview.length,12);
+ await request(endpoint,{cookie:organiser,body:{event:event.id,division:rotation.id,action:"import-external",csv,receipt:proposal.receipt}});
+ const before=await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id);
+ const route=endpoint+"?event="+event.id+"&division="+rotation.id+"&revision="+event.revision+"&view=rotation-preview";
+ const {data:preview}=await request(route,{cookie:organiser});
+ assert.equal(preview.matchCount,18);assert.equal(preview.rounds.length,6);assert.equal(preview.minAppearances,6);assert.equal(preview.maxAppearances,6);
+ const outsider=(await signIn("rotation-outsider","Synthetic Outsider",9)).cookie;
+ await request(route,{cookie:outsider,status:404});
+ await request(route.replace("revision="+event.revision,"revision=999"),{cookie:organiser,status:409});
+ await request("/api/event-studio",{cookie:organiser,status:422,body:{action:"publish",id:event.id,revision:event.revision}});
+ const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+ try{
+   for(const width of [390,1440]){
+     const ctx=await browser.newContext({viewport:{width,height:850}});
+     await ctx.addCookies([{domain:"localhost",path:"/",name:organiser.split("=")[0],value:organiser.slice(organiser.indexOf("=")+1),secure:true}]);
+     const page=await ctx.newPage();page.setDefaultTimeout(12000);
+     await page.goto(base+"/event-studio");
+     await page.getByRole("button",{name:new RegExp(title)}).click();
+     const select=page.getByLabel("View",{exact:true});
+     if(await select.isVisible())await select.selectOption("entries");
+     else{
+       const navigation=page.getByRole("navigation",{name:"Tournament progress"});
+       if(await navigation.isVisible())await navigation.getByRole("button",{name:/^(Players|Entries)/}).click();
+       else await page.getByRole("button",{name:"Registration & payments",exact:true}).click();
+     }
+     await page.getByText("12 entries saved privately",{exact:true}).waitFor();
+     await page.getByRole("button",{name:"Preview rounds",exact:true}).click();
+     await page.getByRole("region",{name:"Private rotation preview"}).getByText("No repeated partners.",{exact:true}).waitFor();
+     const region=page.getByRole("region",{name:"Private rotation preview"});
+     assert.equal(await region.locator("details").count(),6);
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+     await page.getByRole("button",{name:"Edit player list",exact:true}).click();
+     await page.getByRole("heading",{name:"Edit player list",exact:true}).waitFor();
+     await ctx.close();
+   }
+ }finally{await browser.close();}
+ assert.deepEqual(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id),before);
+ assert.equal((await query("SELECT count(*) AS n FROM wpu_event_registration WHERE event_id=?",event.id))[0].n,0);
+ assert.equal((await query("SELECT count(*) AS n FROM wpu_tournament_runs WHERE event_id=?",event.id))[0].n,0);
+ console.log("Private rotational doubles: scoped 12-player import, 18-match preview, blocked publish, phone/desktop and unchanged event revision.");
+}
