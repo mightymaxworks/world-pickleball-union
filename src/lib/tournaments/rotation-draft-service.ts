@@ -14,9 +14,10 @@ const divisionScope=`AND (SELECT count(*) FROM json_each(e.draft_json,'$.divisio
 const scope=`e.id=? AND e.revision=? AND ${organiserPredicate("e.organisation_id")} ${divisionScope}`;
 const rosterScope=`EXISTS(SELECT 1 FROM wpu_event_external_rosters x WHERE x.event_id=e.id AND x.division_id=?
  AND x.receipt=? AND x.entries_json=?)`;
-type DraftResult=RotationRunResult|{status:"unavailable";reason:string};
-const unavailable:DraftResult={status:"unavailable",reason:"Rotation draft or organiser access unavailable."};
-const conflict:DraftResult={status:"conflict",reason:"The event or rotation changed. Reload before saving."};
+type DraftFailure=Exclude<RotationRunResult,{status:"ready"}>|{status:"unavailable";reason:string};
+type DraftResult=RotationRunResult|DraftFailure;
+const unavailable:DraftFailure={status:"unavailable",reason:"Rotation draft or organiser access unavailable."};
+const conflict:DraftFailure={status:"conflict",reason:"The event or rotation changed. Reload before saving."};
 async function ready(){
  const [r]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_rotation_drafts','wpu_rotation_draft_audit','wpu_event_external_rosters')");
  return r?.n===3;
@@ -111,7 +112,7 @@ export async function reviewRotationPlan(account:string,event:string,division:st
    return {...preview,plan:{status:"saved" as const,revision:old.revision}};
  return {...preview,plan:{status:"review" as const,revision:old?.revision??0,receipt:planReceipt(event,division,eventRevision,roster,generated.run)}};
 }
-export async function confirmRotationPlan(account:string,event:string,division:string,eventRevision:number,expectedRevision:number,receipt:string){
+export async function confirmRotationPlan(account:string,event:string,division:string,eventRevision:number,expectedRevision:number,receipt:string):Promise<DraftFailure|{status:"saved";revision:number}>{
  if(!await ready())return unavailable;
  const roster=await savedRoster(account,event,division,eventRevision);
  if(!roster)return unavailable;
