@@ -8,7 +8,8 @@ import type {ScoreFormat} from "./round-robin.ts";
 // Internal private draft repository only. Not reachable from an HTTP route.
 // Eligibility deliberately requires an explicit new-format division; existing
 // singles, fixed doubles and team records cannot enter the rotation store.
-const divisionScope=`AND (SELECT count(*) FROM json_each(e.draft_json,'$.programme.divisions') d
+// Event Studio stores the draft at the root; only published_json wraps programme.
+const divisionScope=`AND (SELECT count(*) FROM json_each(e.draft_json,'$.divisions') d
  WHERE json_extract(d.value,'$.id')=? AND json_extract(d.value,'$.kind')='rotational-doubles'
  AND json_extract(d.value,'$.format')='rotational-doubles')=1`;
 const scope=`e.id=? AND e.revision=? AND ${organiserPredicate("e.organisation_id")} ${divisionScope}`;
