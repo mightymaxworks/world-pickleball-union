@@ -4,6 +4,10 @@ on:
     paths:
       - 'database/wpu-sporting-visibility-v1.sql'
       - 'src/lib/passport/sporting-visibility.ts'
+      - 'src/lib/passport/signup-visibility.ts'
+      - 'src/app/api/auth/verify-code/**'
+      - 'src/app/join/**'
+      - 'src/app/workspaces/organiser-application/**'
       - 'src/app/api/passport/sporting-visibility/**'
       - 'src/app/api/public/sporting-profile/**'
       - 'src/app/players/**'
@@ -28,3 +32,4 @@ jobs:
             npx wrangler d1 execute wpu-supporters --local --file "database/wpu-$name.sql"
           done
           npx wrangler d1 execute wpu-supporters --local --command "SELECT count(*) AS profiles FROM wpu_sporting_visibility"
+

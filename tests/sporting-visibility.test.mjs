@@ -54,3 +54,40 @@ test("sporting privacy: no backfill, explicit owner scope, allowlist, age and im
  assert.equal(await publicSportingProfile(newKey),undefined);
  assert.equal(await publicSportingPhoto(newKey),undefined);
 });
+
+test("disclosed new-account defaults are atomic and never applied to returning or legacy identities",async t=>{
+ const {SPORTING_NOTICE,parseSignupVisibility,signupVisibilityStatements}=await import("../src/lib/passport/signup-visibility.ts");
+ const db=new DatabaseSync(":memory:");t.after(()=>db.close());
+ for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","player-appearance-v1","player-appearance-v2","sporting-visibility-v1"])
+   db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
+ const now=new Date("2026-12-21T12:00:00Z");
+ for(const birthDate of ["2020-01-01","2008-12-22","1990-02-31","1900-00-00","1980-1-01","",null])assert.equal(parseSignupVisibility({notice:SPORTING_NOTICE,birthDate,public:true},now),undefined);
+ assert.equal(parseSignupVisibility({notice:"unknown",birthDate:"1990-01-01",public:true},now),undefined);
+ assert.equal(parseSignupVisibility({notice:SPORTING_NOTICE,birthDate:"1990-01-01",public:"true"},now),undefined);
+ assert.deepEqual(parseSignupVisibility({notice:SPORTING_NOTICE,birthDate:"2008-12-21",public:true},now),{birthDate:"2008-12-21",public:true});
+ const choice=pub=>parseSignupVisibility({notice:SPORTING_NOTICE,birthDate:"1990-01-01",public:pub},now);
+ function grant(id,email,visibility,returning=false){
+   db.prepare("INSERT INTO wpu_auth_challenges(id,email_normalized,secret_hash,purpose,expires_at,delivered_at,attempt_count) VALUES(?,?,?,'signin','2099-01-01T00:00:00Z',datetime('now'),1)").run(id,email,"secret-"+id);
+   db.exec("BEGIN");
+   try{
+     db.prepare(`INSERT INTO wpu_verified_signup_grants(challenge_id,email_normalized,person_id,account_id,player_code,display_name,country_code,consent_version,session_id,session_hash,session_expires_at,given_name,family_name,residence_locality,gender)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,email,"p-"+id,"a-"+id,"code-"+id,"Synthetic Player","SG",returning?"returning-login":"wpu-registration-v1","s-"+id,"session-"+id,"2099-01-01T00:00:00Z","Synthetic","Player","Singapore","male");
+     if(visibility)for(const {sql,params} of signupVisibilityStatements("p-"+id,"a-"+id,randomUUID(),visibility))db.prepare(sql).run(...params);
+     db.exec("COMMIT");
+   } catch(e){db.exec("ROLLBACK");throw e;}
+ }
+ grant("new","new@example.test",choice(true));
+ grant("private","private@example.test",choice(false));
+ grant("legacy","legacy@example.test",undefined);
+ const row=id=>db.prepare("SELECT profile_public,source,notice_version,public_key FROM wpu_sporting_visibility WHERE person_id=?").get("p-"+id);
+ assert.equal(row("new").profile_public,1);assert.equal(row("new").source,"onboarding-default");assert.equal(row("new").notice_version,SPORTING_NOTICE);assert.ok(row("new").public_key);
+ assert.equal(row("private").profile_public,0);assert.equal(row("private").source,"explicit");assert.equal(row("private").public_key,null);
+ assert.equal(row("legacy"),undefined);
+ assert.equal(db.prepare("SELECT visibility FROM wpu_player_profiles WHERE person_id='p-new'").get().visibility,"private","Organiser search is independent");
+ grant("race","private@example.test",choice(true),true);
+ assert.equal(row("race"),undefined);assert.equal(row("private").profile_public,0);
+ db.exec("DROP TABLE wpu_sporting_visibility");
+ assert.throws(()=>grant("rollback","rollback@example.test",choice(true)));
+ assert.equal(db.prepare("SELECT count(*) n FROM wpu_persons WHERE id='p-rollback'").get().n,0);
+ assert.equal(db.prepare("SELECT consumed_at FROM wpu_auth_challenges WHERE id='rollback'").get().consumed_at,null);
+});

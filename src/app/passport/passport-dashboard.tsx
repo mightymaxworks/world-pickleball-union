@@ -223,7 +223,7 @@ export default function PassportDashboard() {
           <WorkspaceNext title="Your tournament entries" detail="Check your partner, payment and confirmation in one place."
             action={<Link className="pp-button pp-primary" href="/passport/entries">View my entries</Link>} />
           <nav className="pp-nav" aria-label="Passport sections">
-            <a href="#credential">Credential</a><a href="#profile">My profile</a>{passport.appearance&&<a href="#player-image">Player image</a>}<a href="#sporting-record">Sporting record</a>
+            <a href="#credential">Credential</a><a href="#profile">My profile</a>{passport.appearance&&<a href="#player-image">Player image</a>}<a href="#visibility">Profile visibility</a><a href="#sporting-record">Sporting record</a>
           </nav>
           <div className="pp-grid">
             <div className="pp-stack">
@@ -321,7 +321,7 @@ export default function PassportDashboard() {
               <section className="pp-panel" aria-labelledby="pp-privacy-title">
                 <div className="pp-section-title"><div><p className="pp-eyebrow">You control your details</p><h2 id="pp-privacy-title">Privacy &amp; account</h2></div><span className="pp-tile-icon"><Icon name="lock" /></span></div>
                 {passport.emailVerified && <p className="pp-verified"><Icon name="check" /> Email verified</p>}
-                <SportingVisibilityControl version={passport.appearance?.photoVersion}/>
+                <div id="visibility"><SportingVisibilityControl version={passport.appearance?.photoVersion}/></div>
                 <p>Authorised tournament administrators can look up your name and Passport ID when managing an event roster. Search never shows your contact details or date of birth.</p>
                 {fieldNotice("privacy")}
                 <Link className="pp-link" href="/membership/privacy">Read the privacy notice <Icon name="arrow" /></Link>
@@ -341,4 +341,5 @@ export default function PassportDashboard() {
     </div>
   );
 }
+
 

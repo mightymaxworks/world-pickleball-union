@@ -2,7 +2,8 @@ import { readAuthJson } from "@/lib/auth/request-body";
 import { randomUUID } from "node:crypto";
 import { createSessionToken, hashSessionToken, SESSION_COOKIE, SESSION_TTL_SECONDS, sessionCookieOptions } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
-import { queryD1 } from "@/lib/supporters-db";
+import { signupVisibilityStatements,parseSignupVisibility,type SignupVisibility } from "@/lib/passport/signup-visibility";
+import { batchD1,queryD1 } from "@/lib/supporters-db";
 import { normalizeEmail, verifyVerificationCode, MAX_CODE_ATTEMPTS } from "@/lib/auth/challenge";
 import { authEnvironment } from "@/lib/auth/runtime";
 import { acquireRateLimit, rateLimitKey } from "@/lib/auth/rate-limit";
@@ -21,7 +22,8 @@ export async function POST(request:Request) {
   if (Number(request.headers.get("content-length")||0)>1024)
     return NextResponse.json({error:"Request too large"},{status:413});
   let email:string, code:string;
-  let organiserFlow=false;
+  let organiserFlow=false, visibilitySupplied=false;
+  let signupVisibility:SignupVisibility|undefined;
   let gender: "male"|"female"|null=null;
   let name="", givenName="", familyName="", locality="", country="", consent=false, adult=false;
   try {
@@ -42,6 +44,8 @@ export async function POST(request:Request) {
     if ("country" in body && typeof body.country==="string") country=body.country.trim().toUpperCase();
     consent="consent" in body && body.consent===true;
     adult="adult" in body && body.adult===true;
+    visibilitySupplied="sportingVisibility" in body;
+    if(visibilitySupplied)signupVisibility=parseSignupVisibility(body.sportingVisibility);
   } catch {return invalid();}
   const env=authEnvironment();
   if (!env.AUTH_PILOT_ENABLED) return NextResponse.json({error:"Registration pilot is not enabled"},{status:503});
@@ -76,7 +80,7 @@ export async function POST(request:Request) {
     if (!reserved.length) return invalid();
     if (!verifyVerificationCode(email,id,code,env.AUTH_CODE_PEPPER,String(row.secret_hash))) return invalid();
     const existing=await queryD1("SELECT account_id FROM wpu_auth_emails WHERE email_normalized=? AND verified_at IS NOT NULL",[email]);
-    if (!existing.length && (!adult || !gender || !givenName || givenName.length>80 || familyName.length>79 || !locality || locality.length>120 || name.length>160 || !/^[A-Z]{2}$/.test(country) || !consent)) {
+    if (!existing.length && (!adult || !gender || !givenName || givenName.length>80 || familyName.length>79 || !locality || locality.length>120 || name.length>160 || !/^[A-Z]{2}$/.test(country) || !consent || (visibilitySupplied&&!signupVisibility))) {
       // Only reveal the registration step after proof of email; leave the same
       // challenge available for profile completion within its existing limits.
       return organiserFlow
@@ -84,11 +88,13 @@ export async function POST(request:Request) {
         : NextResponse.json({error:"Registration details and consent required"},{status:400,headers:{"Cache-Control":"no-store"}});
     }
     const token=createSessionToken();
-    await queryD1(
-      `INSERT INTO wpu_verified_signup_grants(challenge_id,email_normalized,person_id,account_id,player_code,display_name,country_code,consent_version,session_id,session_hash,session_expires_at,given_name,family_name,residence_locality,gender)
+    const personId=randomUUID(),accountId=randomUUID();
+    const grant={sql:`INSERT INTO wpu_verified_signup_grants(challenge_id,email_normalized,person_id,account_id,player_code,display_name,country_code,consent_version,session_id,session_hash,session_expires_at,given_name,family_name,residence_locality,gender)
        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING challenge_id`,
-      [id,email,randomUUID(),randomUUID(),"WPU-"+randomUUID().replaceAll("-","").toUpperCase(),name||"Returning member",country||"ZZ",existing.length?"returning-login":"wpu-registration-v1",randomUUID(),hashSessionToken(token),new Date(Date.now()+SESSION_TTL_SECONDS*1000).toISOString(),givenName||null,familyName||null,locality||null,gender],
-    );
+      params:[id,email,personId,accountId,"WPU-"+randomUUID().replaceAll("-","").toUpperCase(),name||"Returning member",country||"ZZ",existing.length?"returning-login":"wpu-registration-v1",randomUUID(),hashSessionToken(token),new Date(Date.now()+SESSION_TTL_SECONDS*1000).toISOString(),givenName||null,familyName||null,locality||null,gender]};
+    if(!existing.length&&signupVisibility){
+      await batchD1([grant,...signupVisibilityStatements(personId,accountId,randomUUID(),signupVisibility)]);
+    }else await queryD1(grant.sql,grant.params);
     const result=NextResponse.json({ok:true,verified:true,sessionCreated:true},{headers:{"Cache-Control":"no-store"}});
     result.cookies.set(SESSION_COOKIE,token,sessionCookieOptions());
     return result;
@@ -96,3 +102,4 @@ export async function POST(request:Request) {
     return NextResponse.json({error:"Service unavailable"},{status:503});
   }
 }
+

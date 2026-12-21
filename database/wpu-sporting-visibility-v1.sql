@@ -6,7 +6,9 @@ CREATE TABLE IF NOT EXISTS wpu_sporting_visibility (
   public_key TEXT UNIQUE CHECK(public_key IS NULL OR length(public_key)=36),
   photo_version TEXT CHECK(photo_version IS NULL OR length(photo_version)=36),
   source TEXT NOT NULL CHECK(source IN ('explicit','onboarding-default')),
+  notice_version TEXT CHECK(notice_version IS NULL OR notice_version='sporting-profile-v1'),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   CHECK((profile_public=1)=(public_key IS NOT NULL)),
   CHECK(profile_public=1 OR photo_version IS NULL)
 );
+

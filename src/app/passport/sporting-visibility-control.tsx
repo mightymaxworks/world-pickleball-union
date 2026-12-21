@@ -6,7 +6,7 @@ export default function SportingVisibilityControl({version}:{version?:string}){
   const [status,setStatus]=useState<SportingVisibility>(),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   useEffect(()=>{const controller=new AbortController();
     fetch("/api/passport/sporting-visibility",{signal:controller.signal,cache:"no-store"}).then(r=>r.ok?r.json():undefined)
-      .then(s=>{if(!controller.signal.aborted)setStatus(s);}).catch(()=>{});
+      .then(s=>{if(!controller.signal.aborted)setStatus(s??{available:false,eligible:false,public:false,photoEligible:false,photoPublic:false});}).catch(()=>{if(!controller.signal.aborted)setStatus({available:false,eligible:false,public:false,photoEligible:false,photoPublic:false});});
     return()=>controller.abort();
   },[version]);
   async function update(publicProfile:boolean,photo=false){
@@ -20,7 +20,7 @@ export default function SportingVisibilityControl({version}:{version?:string}){
   }
   return <section className="pp-public-portrait" aria-label="Sporting profile visibility">
     <h3>Who can see my profile?</h3>
-    {!status?.available?<p>Profile visibility controls are not available yet.</p>:<>
+    {!status?<p role="status">Checking your profile visibility…</p>:!status.available?<p>Profile visibility controls are not available yet.</p>:<>
       <p><strong>{status.public?"Public":"Private"}</strong> — {status.public?"Anyone with your profile link can see your sporting name and image.":"Your standalone sporting profile is not visible to others."}</p>
       <p className="pp-help">Email, date of birth, residence and account details are never shown. Existing tournament results and photo sharing are managed separately.</p>
       <div className="pp-actions">
@@ -28,7 +28,7 @@ export default function SportingVisibilityControl({version}:{version?:string}){
           {status.url&&<Link className="pp-link" href={status.url}>View my public profile</Link>}</>:
           <button type="button" className="pp-button pp-primary" disabled={busy||!status.eligible} onClick={()=>void update(true)}>Make profile public</button>}
       </div>
-      {!status.eligible&&<p className="pp-help">Public profiles are available to verified adults. A verified adult birth date is required.</p>}
+      {!status.eligible&&<p className="pp-help">Public profiles are available to verified adults. An adult date of birth and verified account are required.</p>}
       {status.public&&status.photoEligible&&version&&<div>
         <p>{status.photoPublic?"Your current uploaded photo is shared on this profile.":"Your profile shows an illustration. You can share your current uploaded photo instead."}</p>
         <button type="button" className="pp-button pp-secondary" disabled={busy} onClick={()=>void update(true,!status.photoPublic)}>
@@ -39,3 +39,4 @@ export default function SportingVisibilityControl({version}:{version?:string}){
     </>}
   </section>;
 }
+
