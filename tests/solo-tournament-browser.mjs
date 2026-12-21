@@ -541,9 +541,18 @@ try{
  const changesDuringRehearsal=[];
  const watchLiveCopy=r=>{if(r.method()==="POST"&&new URL(r.url()).pathname==="/api/event-studio/run")changesDuringRehearsal.push(r.postDataJSON());};
  page.on("request",watchLiveCopy);
+ // Court navigation must persist between the live division and its isolated rehearsal.
+ const liveCourtPicker=timeline.getByRole("combobox",{name:"Court",exact:true});
+ await liveCourtPicker.selectOption({index:1});
+ const rememberedCourt=await liveCourtPicker.inputValue();
  await button("Rehearse from current live state").click();
  const copy=page.getByRole("region",{name:"Live court rehearsal"});
  await copy.getByText("2 matches locked.",{exact:false}).waitFor();
+ const rehearsalCourtPicker=copy.getByRole("combobox",{name:"Court",exact:true});
+ assert.equal(await rehearsalCourtPicker.inputValue(),rememberedCourt,"Rehearsal preserves the selected live court");
+ await rehearsalCourtPicker.selectOption("");
+ assert.equal(await rehearsalCourtPicker.inputValue(),"");
+ assert.deepEqual(changesDuringRehearsal,[],"Changing court filters never writes tournament state");
  for(const state of ["Finished","In play"]){
    const fixture=copy.locator('.es-timeline-match[data-state="'+state+'"]');
    assert.equal(await fixture.count(),1);
@@ -754,6 +763,7 @@ try{
  console.log("Solo roles, private previews, confirmed live court changes, tournament UI, corrections and Passport discovery passed at",width);
 }catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(-5500)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}
+
 
 
 
