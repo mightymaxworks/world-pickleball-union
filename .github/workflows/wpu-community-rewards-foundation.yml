@@ -1,0 +1,19 @@
+name: WPU community rewards foundation
+on:
+  pull_request:
+    paths:
+      - 'src/lib/community-rewards/**'
+      - 'tests/community-rewards-foundation.test.mjs'
+      - '.github/workflows/wpu-community-rewards-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fictional-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/community-rewards-foundation.test.mjs
