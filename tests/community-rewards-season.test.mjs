@@ -33,7 +33,7 @@ test('civil calendar recurrence across leap dates and DST remains consistent',()
 test('invalid ranges, dates, settings and empty schedules fail closed',()=>{
  for(const patch of [{start:'2027-02-30'},{end:'2026-12-31'},{end:'2028-01-02'},{timezone:'Not/Real'},
   {weeklyDay:7},{monthlyDay:0},{championshipDate:'2027-07-01'},
-  {weeklyDay:null,monthlyDay:null,championshipDate:null},{organisation:'not:valid'}]){
+  {weeklyDay:null,monthlyDay:null,championshipDate:null},{organisation:'not valid'}]){
   assert.equal(previewSeasonCalendar({...setup(),...patch}).status,'invalid');
  }
 });
