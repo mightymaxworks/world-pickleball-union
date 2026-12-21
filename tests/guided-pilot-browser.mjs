@@ -50,6 +50,25 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     await page.reload();
     await page.getByText("Private planning.",{exact:true}).waitFor();
     assert.equal(await page.getByLabel("View",{exact:true}).inputValue(),"courts");
+    // An expired session keeps the intended private workspace through sign-in;
+    // the signed-out page exposes no private planning content. Use the isolated
+    // fixture cookie to represent completed authentication, never a live account.
+    await context.clearCookies();
+    await page.goto(privateLink.href);
+    const signIn=page.getByRole("link",{name:"Sign in to WPU",exact:true});
+    await signIn.waitFor();
+    assert.equal(await page.getByText("Private planning.",{exact:true}).count(),0);
+    await signIn.click();
+    await page.getByRole("heading",{name:"Sign in",exact:true}).waitFor();
+    const returnLink=page.getByRole("link",{name:/Back to Event Studio/});
+    const returnUrl=new URL(await returnLink.getAttribute("href"),base);
+    assert.equal(returnUrl.pathname,"/event-studio");
+    for(const key of ["event","step","view","division"])assert.equal(returnUrl.searchParams.get(key),privateLink.searchParams.get(key));
+    await setFixtureCookie(host.cookie);
+    await page.goto(returnUrl.href); // Verification uses a document navigation.
+    await page.getByText("Private planning.",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("View",{exact:true}).inputValue(),"courts");
+    assert.equal(new URL(page.url()).searchParams.get("event"),privateLink.searchParams.get("event"));
     privateLink.searchParams.set("step","live");
     await page.goto(privateLink.href);
     await page.getByText("Private planning.",{exact:true}).waitFor();

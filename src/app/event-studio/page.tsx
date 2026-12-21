@@ -1,4 +1,6 @@
 import { communityReady } from "@/lib/events/community-service";
+import { isEventId } from "@/lib/events/model";
+import { workspaceAuthPaths } from "@/lib/events/workspace";
 import { pilotOrganiserPrefix, tournamentTestEventId } from "@/lib/events/tournament-test-event";
 import type { Metadata } from "next";
 import SiteHeader from "@/components/SiteHeader";
@@ -39,7 +41,7 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
   const state=await loadStudio();
   const content=state.status==="signed-out" ? <section className="es-gate"><p className="es-kicker">Organiser workspace</p>
     <h1>Make it an event.</h1><p>Sign in with your WPU account to find your organisation’s workspace.</p>
-    <Link className="es-primary" href="/join?mode=login&from=event-studio">Sign in to WPU</Link></section>
+    <Link className="es-primary" href={workspaceAuthPaths({event:query.event,step:query.step,view:query.view,division:query.division},isEventId).signIn}>Sign in to WPU</Link></section>
     : state.status==="pending" ? <section className="es-gate"><h1>Event Studio is not available yet.</h1><p>Please check back shortly.</p></section>
     : state.status==="unavailable" ? <section className="es-gate"><h1>Event Studio is temporarily unavailable.</h1><p>Reload the page to try again.</p></section>
     : state.organisations.length ? <Studio organisations={state.organisations} initialEvents={state.events} initialOrganisationId={state.organisations.find(o=>!o.id.startsWith(pilotOrganiserPrefix))?.id} initialEventId={typeof query.event==="string"?query.event:undefined} initialWorkspace={{step:query.step,view:query.view,division:query.division}} communityAvailable={state.communityAvailable} connected guided privateTeamCourts={sharedCourtsEnabled()} privateTeamSetup={privateTeamPilotEnabled()} tournamentTestEvent={tournamentTestEventId()} realScheduleEvent={externalRosterEventId()}/>

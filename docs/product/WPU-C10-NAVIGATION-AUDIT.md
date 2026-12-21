@@ -21,3 +21,7 @@ Event Studio supports current navigation bookmarks with event, step, view and di
 Browser test extends the existing isolated fictional organiser flow to verify private court shortcut, refresh, rejected Live link, 320/390/1440px fit. Unit tests cover query fallback and URL serialization. No live browser or production test yet.
 
 Remaining C10: consolidate duplicate calls-to-action and guide selection; improve role destinations, public/private status, validation and accessibility; measure first-time real acceptance; integrate C12, C13 and C14 before concluding the UX gate. Existing production Manshi Cup and Harbour are never modified.
+
+### Expired-session navigation hand-off
+
+An existing competition bookmark passes only a valid event UUID, known mode/view and valid division UUID to the WPU sign-in route. The successful verification redirect and Back to Event Studio link use the same internal allowlisted path. Unknown, duplicate or external redirect values are discarded. No authorisation is granted by the bookmark; the post-login Event Studio query still uses the account-scoped event list, private Live fallback and division verification. No database or sporting state changes. Unit coverage checks malicious/invalid inputs and the isolated guided browser case checks signed-out privacy, bookmark preservation and authenticated return using an existing fictional host fixture cookie. Actual authentication completion retains the existing verified-code service and is covered by the independent auth suite.

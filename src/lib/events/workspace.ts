@@ -63,6 +63,23 @@ export function workspaceLinkSearch(search:string,event:string|null,position?:Wo
   const value=params.toString();
   return value?"?"+value:"";
 }
+// The auth round-trip carries only known internal workspace keys. It never
+// accepts a raw redirect URL, and authorisation is still checked on return.
+export function workspaceAuthPaths(query:{event?:unknown;step?:unknown;view?:unknown;division?:unknown},isEventId:(value:unknown)=>value is string){
+  const target=new URLSearchParams();
+  if(isEventId(query.event)){
+    target.set("event",query.event);
+    const mode=workspaceModes.find(item=>item.id===query.step)?.id;
+    const view=workspaceViews.find(item=>item.id===query.view)?.id;
+    if(mode)target.set("step",mode);
+    if(view)target.set("view",view);
+    if(isEventId(query.division))target.set("division",query.division);
+  }
+  const login=new URLSearchParams({mode:"login",from:"event-studio"});
+  target.forEach((value,key)=>login.set(key,value));
+  const suffix=target.toString();
+  return {signIn:"/join?"+login.toString(),returnTo:"/event-studio"+(suffix?"?"+suffix:"")};
+}
 export function workspaceDivisionId(divisions:readonly WorkspaceDivision[],preferred:string){
   return divisions.some(d=>d.id===preferred)?preferred:divisions[0]?.id??"";
 }
