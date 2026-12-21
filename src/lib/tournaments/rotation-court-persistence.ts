@@ -1,12 +1,13 @@
 import {createHash} from "node:crypto";
 import {queryD1} from "../supporters-db.ts";
+import {rotationCourtGuardSQL} from "../scheduling/rotation-court-lease.ts";
 import {organiserPredicate} from "../events/organiser-scope.ts";
 
 // The private snapshot is never returned to a client. Use the same SQL
 // expression at read and write time so changes between them reject the save.
 const liveGuard="(SELECT json_group_array(json_array(division_id,revision)) FROM (SELECT division_id,revision FROM wpu_tournament_runs WHERE event_id=e.id ORDER BY division_id))";
 const teamGuard="COALESCE((SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id),0)";
-const snapshot=`json_array(e.revision,p.revision,p.plan_json,r.revision,r.state_json,r.roster_digest,${liveGuard},${teamGuard},
+const snapshot=`json_array(e.revision,p.revision,p.plan_json,r.revision,r.state_json,r.roster_digest,${liveGuard},${teamGuard},${rotationCourtGuardSQL("e.id")},
  (SELECT json_group_array(json_array(division_id,receipt,entries_json)) FROM (SELECT division_id,receipt,entries_json FROM wpu_event_external_rosters WHERE event_id=e.id ORDER BY division_id)),
  (SELECT json_group_array(json_array(id,lead_id,partner_id,status)) FROM (SELECT id,lead_id,partner_id,status FROM wpu_event_entries WHERE event_id=e.id ORDER BY id)),
  (SELECT json_group_array(json_array(division_id,event_date,time_zone,division_json)) FROM (SELECT division_id,event_date,time_zone,division_json FROM wpu_event_registration WHERE event_id=e.id ORDER BY division_id)))`;
@@ -22,12 +23,12 @@ export async function courtPlanSchemaReady(){
 }
 export async function courtPlanSnapshot(account:string,event:string,division:string,eventRevision:number){
  const [row]=await queryD1(`SELECT p.revision AS schedule_revision,r.revision AS run_revision,${liveGuard} AS live_guard,
- ${teamGuard} AS team_revision,json_extract(e.draft_json,'$.timezone') AS timezone,${snapshot} AS snapshot,
+ ${teamGuard} AS team_revision,${rotationCourtGuardSQL("e.id")} AS rotation_guard,json_extract(e.draft_json,'$.timezone') AS timezone,${snapshot} AS snapshot,
  COALESCE(c.revision,0) AS saved_revision,c.source_digest,c.plan_json AS saved_plan
  ${from} WHERE ${scope}`,[division,event,eventRevision,account]);
  if(!row||typeof row.snapshot!=="string"||row.snapshot.length>1_000_000)return;
  return {snapshot:row.snapshot,scheduleRevision:Number(row.schedule_revision),runRevision:Number(row.run_revision),
-   liveGuard:String(row.live_guard),teamRevision:Number(row.team_revision),timezone:String(row.timezone??""),
+   liveGuard:String(row.live_guard),teamRevision:Number(row.team_revision),rotationGuard:String(row.rotation_guard),timezone:String(row.timezone??""),
    savedRevision:Number(row.saved_revision),savedDigest:typeof row.source_digest==="string"?row.source_digest:undefined,
    savedPlan:typeof row.saved_plan==="string"?row.saved_plan:undefined};
 }
@@ -45,6 +46,7 @@ export async function saveReviewedCourtPlan(account:string,event:string,division
  const [saved]=await queryD1(`INSERT INTO wpu_rotation_court_plans(event_id,division_id,revision,run_revision,event_revision,schedule_revision,source_digest,plan_json,actor_account_id)
  SELECT e.id,r.division_id,1,r.revision,e.revision,p.revision,?,?,? ${from}
  WHERE ${scope} AND ${snapshot}=? AND COALESCE(c.revision,0)=?
+ AND NOT EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=e.id AND a.division_id=r.division_id AND a.active=1)
  AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.rounds') rr,json_each(rr.value,'$.matches') m WHERE json_extract(m.value,'$.status') IS NOT 'planned')
  ON CONFLICT(event_id,division_id) DO UPDATE SET revision=wpu_rotation_court_plans.revision+1,run_revision=excluded.run_revision,
  event_revision=excluded.event_revision,schedule_revision=excluded.schedule_revision,source_digest=excluded.source_digest,

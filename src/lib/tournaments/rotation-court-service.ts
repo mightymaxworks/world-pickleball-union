@@ -15,9 +15,9 @@ async function buildReview(account:string,event:string,division:string,eventRevi
  const [live,team]=await Promise.all([liveBookingsForTeams(account,event),teamBookingsForLive(event)]);
  const workspace=live.workspace;
  if(!workspace||workspace.eventRevision!==eventRevision||workspace.revision!==before.scheduleRevision||
-   live.guard!==before.liveGuard||team.revision!==before.teamRevision||initial.run.revision!==before.runRevision)
+   live.guard!==before.liveGuard||team.revision!==before.teamRevision||live.rotation.guard!==before.rotationGuard||initial.run.revision!==before.runRevision)
    return failure("The shared court schedule changed. Refresh and try again.","conflict");
- const peers=[...live.bookings,...team.bookings];
+ const peers=[...live.bookings,...team.bookings,...live.rotation.bookings];
  if(peers.some(p=>!p.players.length||p.official&&!p.official.person))return failure("An existing match or official has unresolved participants. Review the shared court board first.");
  const plan=workspace.book.plans[0];
  let savedIds:string[]=[];
@@ -30,7 +30,7 @@ async function buildReview(account:string,event:string,division:string,eventRevi
  if(!after||!current||JSON.stringify(before)!==JSON.stringify(after)||
    initial.roster.digest!==current.roster.digest||JSON.stringify(initial.run)!==JSON.stringify(current.run)||
    JSON.stringify(live.bookings)!==JSON.stringify(liveAfter.bookings)||JSON.stringify(team.bookings)!==JSON.stringify(teamAfter.bookings)||
-   liveAfter.guard!==before.liveGuard||teamAfter.revision!==before.teamRevision||JSON.stringify(workspace)!==JSON.stringify(liveAfter.workspace))
+   liveAfter.guard!==before.liveGuard||teamAfter.revision!==before.teamRevision||liveAfter.rotation.guard!==before.rotationGuard||JSON.stringify(live.rotation.bookings)!==JSON.stringify(liveAfter.rotation.bookings)||JSON.stringify(workspace)!==JSON.stringify(liveAfter.workspace))
    return failure("The saved players or court schedule changed. Refresh and try again.","conflict");
  const meta={courts,courtIds,required:initial.run.courts,scheduleRevision:workspace.revision,runRevision:initial.run.revision};
  if(result.status!=="ready")return {...result,...meta};
