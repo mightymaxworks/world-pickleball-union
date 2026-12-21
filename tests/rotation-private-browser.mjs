@@ -160,17 +160,61 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
  const reviewed=(await request(courtRoute,{cookie:organiser})).data;
  const reactivated=(await request(endpoint,{cookie:organiser,body:{...activate,receipt:reviewed.confirmation.receipt,planRevision:reviewed.confirmation.revision}})).data;
  assert.equal(reactivated.revision,3);
- const [row]=await query("SELECT actor_account_id FROM wpu_rotation_drafts WHERE event_id=? AND division_id=?",event.id,rotation.id);
- const {changeReservedRotationMatch}=await import("../src/lib/tournaments/rotation-court-service.ts");
- const score={action:"score",fixture:"R1-M1",outcome:{kind:"score",a:11,b:7}};
- const actions=await Promise.all([1,2].map(()=>changeReservedRotationMatch(row.actor_account_id,event.id,rotation.id,event.revision,1,3,score)));
- assert.equal(actions.filter(a=>a.status==="saved").length,1,JSON.stringify(actions));
+ const scoringRoute=route.replace("rotation-preview","rotation-scoring");
+ const view=(await request(scoringRoute,{cookie:organiser})).data;
+ assert.equal(view.status,"ready");assert.equal(view.totalMatches,18);assert.equal(view.standings.length,12);
+ assert.ok(view.rounds[0].matches.every(m=>m.sideA.every(n=>n.includes("Fictional"))&&!m.players));
+ await request(scoringRoute,{cookie:outsider,status:404});
+ const body={action:"rotation-score",event:event.id,division:rotation.id,eventRevision:event.revision,runRevision:1,allocationRevision:3,
+   command:{action:"score",fixture:"R1-M1",outcome:{kind:"score",a:11,b:7}}};
+ await request(endpoint,{cookie:outsider,status:404,body});
+ await request(endpoint,{cookie:organiser,status:422,body:{...body,command:{...body.command,finishedAt:"2030-01-01"}}});
+ const actions=await Promise.all([1,2].map(async()=>{
+   const response=await fetch(base+endpoint,{method:"POST",headers:{Origin:base,Cookie:organiser,"Content-Type":"application/json","cf-connecting-ip":"192.0.2.11"},body:JSON.stringify(body)});
+   return {status:response.status,data:await response.json()};
+ }));
+ assert.deepEqual(actions.map(a=>a.status).sort(),[200,409],JSON.stringify(actions));
+ assert.equal(actions.filter(a=>a.data.status==="saved").length,1,JSON.stringify(actions));
  const [scored]=await query("SELECT revision,booking_json FROM wpu_rotation_active_allocations WHERE event_id=? AND division_id=?",event.id,rotation.id);
  const first=JSON.parse(scored.booking_json).find(b=>b.id==="R1-M1");assert.equal(first.status,"complete");assert.ok(first.finishedAt);
- const corrected=await changeReservedRotationMatch(row.actor_account_id,event.id,rotation.id,event.revision,2,4,{action:"correct",fixture:"R1-M1",outcome:{kind:"score",a:7,b:11},reason:"Synthetic reverse score"});
- assert.equal(corrected.status,"saved",JSON.stringify(corrected));
+ const afterScore=(await request(scoringRoute,{cookie:organiser})).data;
+ assert.equal(afterScore.scoredMatches,1);assert.equal(afterScore.standings.filter(p=>p.wins===1).length,2);
+ // Exercise score correction through the actual mobile organiser UI after
+ // reload (the old preview is now locked, but the scoring desk stays reachable).
+ const scoringBrowser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+ try{
+   const ctx=await scoringBrowser.newContext({viewport:{width:390,height:850}});
+   await ctx.addCookies([{domain:"localhost",path:"/",name:organiser.split("=")[0],value:organiser.slice(organiser.indexOf("=")+1),secure:true}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(12000);
+   await page.goto(base+"/event-studio");
+   await page.getByRole("button",{name:new RegExp(title)}).click();
+   const select=page.getByLabel("View",{exact:true});
+   if(await select.isVisible())await select.selectOption("entries");
+   else{
+     const navigation=page.getByRole("navigation",{name:"Tournament progress"});
+     if(await navigation.isVisible())await navigation.getByRole("button",{name:/^(Players|Entries)/}).click();
+     else await page.getByRole("button",{name:"Registration & payments",exact:true}).click();
+   }
+   await page.getByRole("button",{name:"Preview rounds",exact:true}).click();
+   await page.getByRole("button",{name:"Open scoring desk",exact:true}).click();
+   const desk=page.getByRole("region",{name:"Rotation scoring desk"});
+   const match=desk.getByRole("article",{name:"R1-M1"});
+   await match.getByRole("button",{name:"Correct score",exact:true}).click();
+   await match.getByRole("textbox",{name:"Game 1 Side A"}).fill("7");
+   await match.getByRole("textbox",{name:"Game 1 Side B"}).fill("11");
+   await match.getByLabel("Reason for correction").fill("Synthetic reverse score");
+   await match.getByRole("button",{name:"Save score",exact:true}).click();
+   await match.getByText("7–11",{exact:true}).waitFor();
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+   assert.equal(await page.getByRole("button",{name:"Release unstarted reservations"}).count(),0);
+   await ctx.close();
+ }finally{await scoringBrowser.close();}
  const [afterCorrection]=await query("SELECT booking_json FROM wpu_rotation_active_allocations WHERE event_id=?",event.id);
  assert.equal(JSON.parse(afterCorrection.booking_json).find(b=>b.id==="R1-M1").finishedAt,first.finishedAt);
+ const correctedView=(await request(scoringRoute,{cookie:organiser})).data;
+ assert.equal(correctedView.runRevision,3);assert.equal(correctedView.allocationRevision,5);
+ assert.equal(correctedView.scoredMatches,1);
+ assert.ok(correctedView.rounds[0].matches[0].sideB.every(name=>correctedView.standings.some(p=>p.name===name&&p.wins===1)));
  await request(endpoint,{cookie:organiser,status:409,body:{...release,activeRevision:5}});
  assert.deepEqual(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id),before);
  console.log("Private rotational doubles: scoped 12-player import, 18-match confirmed private plan and audited private court plan, blocked publish, phone/desktop and unchanged event revision.");

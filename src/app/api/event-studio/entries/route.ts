@@ -13,7 +13,8 @@ import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, ty
 import { entriesReady, managePassportEntry, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
 import { organiserPassportSearch } from "@/lib/entries/external-roster";
 
-import {reviewRotationCourts,confirmRotationCourts,activateRotationCourts} from "@/lib/tournaments/rotation-court-service";
+import {reviewRotationCourts,confirmRotationCourts,activateRotationCourts,reservedRotationDesk,changeReservedRotationMatch} from "@/lib/tournaments/rotation-court-service";
+import {parseRotationScoreCommand} from "@/lib/tournaments/rotation-score-desk";
 import {releaseUnstartedRotationAllocation} from "@/lib/tournaments/rotation-court-persistence";
 import {reviewRotationPlan,confirmRotationPlan} from "@/lib/tournaments/rotation-draft-service";
 
@@ -33,6 +34,16 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const user=await organiser(q.get("event"));if(user instanceof Response)return user;
     const {account,event}=user;
+    if(q.get("view")==="rotation-scoring"){
+      const division=q.get("division"),revision=Number(q.get("revision"));
+      if(!isEventId(division)||!Number.isSafeInteger(revision)||revision<1)return controlError(400,"Choose a saved division.");
+      if(revision!==event.revision)return controlError(409,"The event changed. Reload the current division.");
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      if(event.publishedRevision!==null)return controlError(422,"This scoring desk is private only.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=await reservedRotationDesk(account,event.id,division,revision);
+      return result.status==="ready"||result.status==="unreserved"?controlJson(result):controlError(result.status==="conflict"?409:422,result.reason);
+    }
     if(q.get("view")==="rotation-courts"){
       const division=q.get("division"),revision=Number(q.get("revision")),courts=q.getAll("court");
       if(!isEventId(division)||!Number.isSafeInteger(revision)||revision<1||courts.length>12||courts.some(id=>!id||id.length>48))return controlError(400,"Choose a saved division and venue courts.");
@@ -125,6 +136,17 @@ export async function POST(request:Request) {
       return setups?controlJson(batch?{setups}:{setup:setups[0]}):controlError(409,"A setup changed or registration is already open. No settings were saved. Refresh and try again.");
     }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
+    if(body.action==="rotation-score"){
+      const division=body.division,run=body.runRevision,allocation=body.allocationRevision;
+      const command=parseRotationScoreCommand(body.command);
+      if(body.eventRevision!==event.revision||typeof run!=="number"||!Number.isSafeInteger(run)||run<1||typeof allocation!=="number"||!Number.isSafeInteger(allocation)||allocation<1)
+        return controlError(409,"Reload the current match before scoring.");
+      if(!command)return controlError(422,"Enter valid scores or a correction reason.");
+      if(event.publishedRevision!==null||!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a private rotational doubles division.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=await changeReservedRotationMatch(account,event.id,division,event.revision,run,allocation,command);
+      return result.status==="saved"?controlJson(result):controlError(result.status==="conflict"?409:422,result.reason);
+    }
     if(body.action==="release-rotation-courts"){
       const division=body.division,rev=body.activeRevision;
       if(body.eventRevision!==event.revision||typeof rev!=="number"||!Number.isSafeInteger(rev)||rev<1)return controlError(409,"Reload the latest reservation before releasing courts.");

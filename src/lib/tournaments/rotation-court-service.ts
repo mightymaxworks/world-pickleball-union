@@ -1,3 +1,4 @@
+import {projectReservedRotationDesk} from "./rotation-score-desk.ts";
 import {readRotationCourtLease} from "../scheduling/rotation-court-lease.ts";
 import {liveBookingsForTeams,teamBookingsForLive} from "../scheduling/shared-court-service.ts";
 import {loadRotationSchedulingState} from "./rotation-draft-service.ts";
@@ -53,7 +54,7 @@ export async function reviewRotationCourts(account:string,event:string,division:
      const again=await readRotationCourtLease(event);
      if(!row||!after||JSON.stringify(bound)!==JSON.stringify(after)||lease.guard!==again.guard)
        return failure("The reservation changed. Refresh and try again.","conflict");
-     return {status:"active" as const,revision:row[1],applyEligible:false as const,
+     return {status:"active" as const,revision:row[1],canRelease:bound.run.rounds.every(r=>r.matches.every(m=>m.status==="planned")),applyEligible:false as const,
        bookings:own.map(b=>({fixture:b.id,date:b.date,court:b.court,courtId:b.courtId,start:b.start,minutes:b.minutes}))};
    }
  }
@@ -124,4 +125,19 @@ export async function changeReservedRotationMatch(account:string,event:string,di
  if(result.status!=="ready")return result;
  const saved=await saveReservedRotationTransition(account,event,division,eventRevision,before,allocationRevision,result);
  return saved?{status:"saved" as const,runRevision:saved,allocationRevision:allocationRevision+1}:failure("The match or court schedule changed before saving.","conflict");
+}
+
+
+// Private organiser scoring projection from the same saved run and active lease.
+export async function reservedRotationDesk(account:string,event:string,division:string,eventRevision:number){
+ const initial=await loadRotationSchedulingState(account,event,division,eventRevision);
+ if(!initial)return failure("The rotation plan is not available.");
+ const lease=await readRotationCourtLease(event);
+ const own=lease.bookings.filter(b=>b.division===division);
+ const row=(JSON.parse(lease.guard) as [string,number,number][]).find(r=>r[0]===division&&r[2]===1);
+ if(!row||!own.length)return {status:"unreserved" as const};
+ const [current,again]=await Promise.all([loadRotationSchedulingState(account,event,division,eventRevision),readRotationCourtLease(event)]);
+ if(!current||JSON.stringify(initial)!==JSON.stringify(current)||JSON.stringify(lease)!==JSON.stringify(again))
+   return failure("The match or reservation changed. Reload before scoring.","conflict");
+ return projectReservedRotationDesk(initial.run,initial.roster.raw,division,own,row[1]);
 }

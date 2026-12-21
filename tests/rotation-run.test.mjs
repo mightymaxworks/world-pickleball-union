@@ -57,3 +57,17 @@ test("reserved rotation first score starts the match, cross-format play and actu
  assert.equal(first.run.rounds[0].matches[0].status,"complete");
  assert.match(prepareRotationLiveTransition(run,1,division,own.slice(1),[],command,now).reason,/differ/);
 });
+
+import {parseRotationScoreCommand,projectReservedRotationDesk} from "../src/lib/tournaments/rotation-score-desk.ts";
+test("private scoring projection omits identity and private roster attributes and validates revisioned commands",()=>{
+ const run=create(),division="rotation";
+ const entries=run.players.map((key,i)=>({label:"Fictional "+i,players:[{key,name:"Fictional "+i,passport:{person:"secret"+i},dob:"2000-01-01",email:"secret@example.invalid"}]}));
+ const bookings=run.rounds.flatMap(r=>r.matches.map((m,i)=>({id:m.id,division,date:"2030-01-01",court:"Court "+(i+1),courtId:"c"+i,start:540+(r.number-1)*30,minutes:20,rest:10,players:[...m.sideA,...m.sideB],status:"scheduled"})));
+ const view=projectReservedRotationDesk(run,JSON.stringify(entries),division,bookings,1);
+ assert.equal(view.status,"ready");assert.equal(view.standings.length,12);assert.equal(view.canRelease,true);
+ const json=JSON.stringify(view);assert.ok(!json.includes("secret"));assert.ok(!json.includes("2000-01-01"));assert.ok(!json.includes('"player":'));assert.ok(!json.includes('"players":'));
+ assert.equal(projectReservedRotationDesk(run,JSON.stringify(entries),division,bookings.slice(1),1).status,"invalid");
+ const command={action:"score",fixture:"R1-M1",outcome:{kind:"score",a:11,b:7}};
+ assert.deepEqual(parseRotationScoreCommand(command),command);
+ for(const invalid of [{...command,finishedAt:"2030-01-01"},{...command,outcome:{kind:"walkover",winner:"a"}},{...command,outcome:{kind:"score",a:"11",b:7}},{...command,action:"correct",reason:" "}])assert.equal(parseRotationScoreCommand(invalid),undefined);
+});

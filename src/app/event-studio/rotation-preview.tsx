@@ -26,14 +26,14 @@ export default function RotationPreview({event,division,revision,onEdit,onCourts
    }catch(e){setSaveError(e instanceof Error?e.message:"Could not save the private plan.");}finally{setSaving(false);}
  }
  return <section className="es-fields" aria-label="Private rotation preview">
-   <p><strong>Private preview.</strong> Court numbers are placeholders, not assigned venue courts. No live matches or official ranking points are created.</p>
+   <p><strong>Private rotation.</strong> Review the generated rounds, reserve venue courts and record results privately. No official ranking points are created.</p>
    {loading&&<p role="status">Preparing rounds…</p>}
    {error&&<><p role="alert">{error}</p><button className="es-secondary" type="button" onClick={onEdit}>Review player list</button><button className="es-secondary" type="button" onClick={()=>setReload(n=>n+1)}>Retry preview</button></>}
    {preview&&<>
      <dl className="es-studio-facts"><div><dt>Players</dt><dd>{preview.playerCount}</dd></div><div><dt>Matches</dt><dd>{preview.matchCount}</dd></div>
        <div><dt>Matches per player</dt><dd>{preview.minAppearances===preview.maxAppearances?preview.minAppearances:preview.minAppearances+"–"+preview.maxAppearances}</dd></div></dl>
      <p><strong>No repeated partners.</strong> Opponent repeats: {preview.opponentRepeats} (minimised where possible).</p>
-     {preview.rounds.map((round,i)=><details key={round.number} className="es-multi-panel" open={i===0?true:undefined}>
+     {preview.plan?.status!=="locked"&&preview.rounds.map((round,i)=><details key={round.number} className="es-multi-panel" open={i===0?true:undefined}>
        <summary>Round {round.number} · {round.matches.length} {round.matches.length===1?"match":"matches"}</summary>
        <ul className="es-multi-list">{round.matches.map(match=><li key={match.court}><div><small>Court slot {match.court}</small>
          <p>{match.sideA.join(" & ")} <strong>vs</strong> {match.sideB.join(" & ")}</p></div></li>)}</ul>
@@ -41,7 +41,7 @@ export default function RotationPreview({event,division,revision,onEdit,onCourts
      </details>)}
      {preview.plan?.status==="review"&&<><p>{preview.plan.revision>0?"The roster or rules changed. Review these rounds before replacing the unstarted private plan.":"Save these rounds when you are happy with the player rotations."}</p><button type="button" className="es-primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":preview.plan.revision>0?"Replace private plan":"Save private plan"}</button></>}
      {preview.plan?.status==="saved"&&<><p role="status"><strong>Private plan saved.</strong> Venue court allocation is the next step. Nothing has been published.</p><RotationCourts key={preview.plan.revision} event={event} division={division} revision={revision} onCourts={onCourts}/></>}
-     {preview.plan?.status==="locked"&&<p role="alert">The existing plan cannot be replaced after play starts. Review the saved competition before making changes.</p>}
+     {preview.plan?.status==="locked"&&<><p role="status">Play has started. The saved competition cannot be replaced.</p><RotationCourts event={event} division={division} revision={revision} started/></>}
      {saveError&&<p role="alert">{saveError}</p>}
      <button className="es-secondary" type="button" disabled={saving} onClick={onEdit}>Edit player list</button>
      <button className="es-secondary" type="button" disabled={saving} onClick={()=>{setSaveError("");setReload(n=>n+1);}}>Refresh preview</button>
