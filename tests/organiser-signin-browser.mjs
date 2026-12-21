@@ -28,6 +28,8 @@ export async function verifyOrganiserSignInBrowser({base,seedSignInCode,app}){
         await page.getByLabel("Gender",{exact:true}).selectOption("female");
         await page.getByLabel("Country of residence",{exact:true}).selectOption("SG");
         await page.getByLabel("City, town or locality",{exact:true}).fill("Singapore");
+        await page.getByLabel("Date of birth (private)",{exact:true}).fill("1990-01-01");
+        assert.equal(await page.getByLabel(/Sporting profile/).inputValue(),"public");
         await page.getByLabel(/I confirm I am 18/).check();
         await page.getByLabel(/I agree to the Terms of Membership/).check();
         await page.getByRole("button",{name:"Create account and continue",exact:true}).click();
@@ -35,6 +37,7 @@ export async function verifyOrganiserSignInBrowser({base,seedSignInCode,app}){
       await page.getByRole("button",{name:"Submit application",exact:true}).waitFor();
       assert.equal(page.url(),base+app);
       assert.equal(requests,1);
+      if(!existing){const response=await context.request.get(base+"/api/passport/sporting-visibility");assert.equal(response.status(),200);assert.equal((await response.json()).public,true); }
       await page.evaluate(async()=>{await document.fonts.ready;});
       const layout=await page.evaluate(()=>{
         const width=innerWidth,documentWidth=document.documentElement.scrollWidth;
@@ -48,3 +51,4 @@ export async function verifyOrganiserSignInBrowser({base,seedSignInCode,app}){
   }finally{await browser.close();}
   console.log("One email code led returning desktop and newly registered mobile users to the same application.");
 }
+
