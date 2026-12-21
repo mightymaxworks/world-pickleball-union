@@ -661,7 +661,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         updateSanction={workspace=>setSanctions({key:sanctionKey,workspace})} refreshSanction={()=>setSanctionReload(n=>n+1)}
         sanctionError={sanction?.error??""} saveScoring={current?saveDivisionScoring:undefined} scoringBusy={busy||savingDraft} openTeamFormat={integrated?openTeam:undefined} selectedDivision={readinessDivision} onSelectDivision={setReadinessDivision}/></fieldset> : section==="registration" ?
       <fieldset className="es-comp-shell" disabled={busy}><Entries key={current?.id??"new"} event={current} dirty={dirty}
-        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")} reviewEvent={openReview}/></fieldset> : section==="run" ?
+        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")} onCourts={()=>setSection("schedule")} reviewEvent={openReview}/></fieldset> : section==="run" ?
       <fieldset className="es-comp-shell" disabled={busy}><RunTournament key={current?.id??"new"} event={current}/></fieldset> :
       section==="schedule" ? null : <fieldset className="es-grid" disabled={busy}>
         <section className="es-work">
@@ -926,7 +926,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       detail="Use Live to see official results, or Rehearse to practise a draw. Practice scores are never published."
       action={<button className="es-primary" onClick={()=>chooseMode("live")}>View real results</button>}/>}
     <fieldset className="es-comp-shell" hidden={!connectedEntries||review||teamOnly||teamSelected} disabled={busy}><Entries key={current.id+":"+current.publishedRevision+(integrated?":"+divisionId:"")} event={current} dirty={dirty} scopeDivision={integrated?divisionId:undefined}
-      division={divisionId} onProgress={setEntryProgress} onWorkspace={setEntryWorkspace} refreshKey={entryRefresh} target={entryTarget} onShare={shareOverview} onLive={openLiveDivision} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} reviewEvent={openReview}/></fieldset>
+      division={divisionId} onProgress={setEntryProgress} onWorkspace={setEntryWorkspace} refreshKey={entryRefresh} target={entryTarget} onShare={shareOverview} onLive={openLiveDivision} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} onCourts={openVenueSetup} reviewEvent={openReview}/></fieldset>
     {privateTeamCourts&&!integrated&&connectedRun&&workspaceView==="courts"&&
       <PrivateTeamCourts key={current.id} event={current.id} divisionNames={new Map(draft.divisions.map(d=>[d.id,d.name]))}/>}
     <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament courtNavigation={courtNavigation} key={current.id} event={current} scheduleJourney={scheduleOpen} guidedAllocation={scheduleWorkspace} redesignedCourtBoard={realSchedule} beforePlay={mode==="prepare"}

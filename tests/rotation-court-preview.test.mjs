@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {previewRotationCourtBookings} from '../src/lib/tournaments/rotation-court-preview.ts';
+import {previewRotationCourtBookings,recommendRotationCourtBookings} from '../src/lib/tournaments/rotation-court-preview.ts';
 import {createRotationRun,changeRotationRun} from '../src/lib/tournaments/rotation-run.ts';
 import {defaultPlan} from '../src/lib/scheduling/planner.ts';
 import {passportSource,unknownImported} from '../src/lib/scheduling/participant-overlap.ts';
@@ -70,4 +70,41 @@ test('completed peer recovery uses the actual finish timestamp, and legacy names
  assert.match(previewRotationCourtBookings(x).reason,/rest/i);
  x.peers[0].finishedAt='2027-01-02T00:45:00Z';
  assert.equal(previewRotationCourtBookings(x).status,'ready');
+});
+
+test('recommends earliest simultaneous rounds, respecting rest and odd-minute reserved court activity',()=>{
+ const x=fixture();x.plan.bookings.push({id:'clinic',name:'Clinic',date,court:'court-1',start:540,minutes:23});
+ const before=structuredClone(x),r=recommendRotationCourtBookings(x);
+ assert.equal(r.status,'ready');assert.equal(r.applyEligible,false);
+ assert.deepEqual(r.bookings.map(b=>b.start),[563,563,593,593,623,623]);
+ assert.deepEqual(recommendRotationCourtBookings(x),r);assert.deepEqual(x,before);
+ assert.equal(previewRotationCourtBookings({...x,slots:r.bookings.map(b=>({fixture:b.id,date:b.date,start:b.start}))}).status,'ready');
+});
+test('recommendation moves the entire round around cross-division players, official duties and actual recovery',()=>{
+ const x=fixture();const first=previewRotationCourtBookings(x).bookings[0];
+ const person=first.players.find(p=>p!==passportSource);
+ x.plan.courts.push({id:'court-3',name:'Court 3'});x.plan.windows.push({date,court:'court-3',start:480,end:1020});
+ x.peers=[peer({courtId:'court-3',court:'Court 3',players:[person,passportSource],start:540}),
+   peer({id:'duty',courtId:'court-3',court:'Court 3',start:570,official:{account:'ref',person}})];
+ assert.equal(recommendRotationCourtBookings(x).bookings[0].start,600);
+ x.peers=[peer({courtId:'court-3',court:'Court 3',start:480,status:'complete',finishedAt:'2027-01-02T00:55:00Z',players:[person,passportSource]})];
+ assert.equal(recommendRotationCourtBookings(x).bookings[0].start,545);
+});
+test('recommendation crosses event days, does not invent courts or ignore unresolved placements',()=>{
+ const x=fixture(),next='2027-01-03';x.plan.days.push(next);
+ x.plan.windows.forEach(w=>w.end=560);
+ x.plan.windows.push(...x.plan.courts.map(c=>({court:c.id,date:next,start:540,end:650})));
+ const r=recommendRotationCourtBookings(x);
+ assert.equal(r.status,'ready');assert.deepEqual(r.bookings.map(b=>b.date),[date,date,next,next,next,next]);
+ x.plan.placements.push({match:'other:1-1-1',date,court:'court-1',start:540,pinned:true});
+ assert.match(recommendRotationCourtBookings(x).reason,/reconciled/);
+ x.plan.placements=[];x.plan.windows=[];assert.equal(recommendRotationCourtBookings(x).status,'search-exhausted');
+});
+test('12-player 3-court recommendation makes 18 real-court bookings without mutating the run',()=>{
+ const x=fixture();x.run=createRotationRun({players:Array.from({length:12},(_,i)=>'p'+i),courts:3,rounds:6},x.run.scoring).run;
+ x.roster=x.run.players.map(id=>({id,source:'passport',person:'person-'+id}));x.courtIds.push('court-3');
+ x.plan.courts.push({id:'court-3',name:'Court 3'});x.plan.windows.push({date,court:'court-3',start:540,end:1020});
+ const before=structuredClone(x),r=recommendRotationCourtBookings(x);
+ assert.equal(r.status,'ready');assert.equal(r.bookings.length,18);assert.equal(r.bookings.at(-1).start,690);
+ assert.deepEqual(x,before);
 });

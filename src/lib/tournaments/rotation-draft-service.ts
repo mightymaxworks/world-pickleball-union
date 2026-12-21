@@ -52,6 +52,9 @@ async function loadBound(account:string,event:string,division:string,eventRevisi
  if(!run||JSON.stringify(run.players)!==JSON.stringify(roster.players.map(p=>p.id))||run.courts!==roster.config.courts||run.rounds.length!==roster.config.rounds||JSON.stringify(run.scoring)!==JSON.stringify(roster.config.scoring)||JSON.stringify(run.tieBreaks)!==JSON.stringify(rotationTieBreaks(roster.config)))return;
  return {run,roster};
 }
+export async function loadRotationSchedulingState(account:string,event:string,division:string,eventRevision:number){
+ return loadBound(account,event,division,eventRevision);
+}
 export async function loadRotationDraft(account:string,event:string,division:string,eventRevision:number):Promise<RotationRun|undefined>{
  return (await loadBound(account,event,division,eventRevision))?.run;
 }

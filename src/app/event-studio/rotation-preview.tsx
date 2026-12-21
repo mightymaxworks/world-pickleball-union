@@ -1,10 +1,11 @@
 "use client";
+import RotationCourts from "./rotation-courts";
 import {useEffect,useState} from "react";
 import type {previewSavedRotation} from "@/lib/tournaments/rotation-preview";
 type Plan={status:"unavailable"|"locked"}|{status:"saved";revision:number}|{status:"review";revision:number;receipt:string};
 type Preview=Extract<ReturnType<typeof previewSavedRotation>,{status:"ready"}>&{plan?:Plan};
 
-export default function RotationPreview({event,division,revision,onEdit}:{event:string;division:string;revision:number;onEdit:()=>void}){
+export default function RotationPreview({event,division,revision,onEdit,onCourts}:{event:string;division:string;revision:number;onEdit:()=>void;onCourts?:()=>void}){
  const [result,setResult]=useState<{key:string;preview?:Preview;error?:string}>(),[reload,setReload]=useState(0);
  const [saving,setSaving]=useState(false),[saveError,setSaveError]=useState("");
  const key=JSON.stringify([event,division,revision,reload]);
@@ -39,7 +40,7 @@ export default function RotationPreview({event,division,revision,onEdit}:{event:
        {round.resting.length>0&&<p>Resting: {round.resting.join(", ")}</p>}
      </details>)}
      {preview.plan?.status==="review"&&<><p>{preview.plan.revision>0?"The roster or rules changed. Review these rounds before replacing the unstarted private plan.":"Save these rounds when you are happy with the player rotations."}</p><button type="button" className="es-primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":preview.plan.revision>0?"Replace private plan":"Save private plan"}</button></>}
-     {preview.plan?.status==="saved"&&<p role="status"><strong>Private plan saved.</strong> Venue court allocation is the next step. Nothing has been published.</p>}
+     {preview.plan?.status==="saved"&&<><p role="status"><strong>Private plan saved.</strong> Venue court allocation is the next step. Nothing has been published.</p><RotationCourts key={preview.plan.revision} event={event} division={division} revision={revision} onCourts={onCourts}/></>}
      {preview.plan?.status==="locked"&&<p role="alert">The existing plan cannot be replaced after play starts. Review the saved competition before making changes.</p>}
      {saveError&&<p role="alert">{saveError}</p>}
      <button className="es-secondary" type="button" disabled={saving} onClick={onEdit}>Edit player list</button>

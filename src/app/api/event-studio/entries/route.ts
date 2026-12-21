@@ -13,6 +13,7 @@ import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, ty
 import { entriesReady, managePassportEntry, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
 import { organiserPassportSearch } from "@/lib/entries/external-roster";
 
+import {reviewRotationCourts} from "@/lib/tournaments/rotation-court-service";
 import {reviewRotationPlan,confirmRotationPlan} from "@/lib/tournaments/rotation-draft-service";
 
 export const dynamic="force-dynamic";
@@ -31,6 +32,15 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const user=await organiser(q.get("event"));if(user instanceof Response)return user;
     const {account,event}=user;
+    if(q.get("view")==="rotation-courts"){
+      const division=q.get("division"),revision=Number(q.get("revision")),courts=q.getAll("court");
+      if(!isEventId(division)||!Number.isSafeInteger(revision)||revision<1||courts.length>12||courts.some(id=>!id||id.length>48))return controlError(400,"Choose a saved division and venue courts.");
+      if(revision!==event.revision)return controlError(409,"The event changed. Reload the saved rules and roster.");
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=await reviewRotationCourts(account,event.id,division,revision,courts);
+      return result.status==="conflict"?controlError(409,result.reason):controlJson(result);
+    }
     if(q.get("view")==="rotation-preview"){
       const division=q.get("division"),revision=Number(q.get("revision"));
       if(!isEventId(division)||!Number.isSafeInteger(revision)||revision<1)return controlError(400,"Choose a saved division.");
