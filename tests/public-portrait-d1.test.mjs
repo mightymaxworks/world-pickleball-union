@@ -5,7 +5,8 @@ import {randomUUID} from "node:crypto";
 import {Miniflare,convertV4MiniflareOptions} from "miniflare";
 import {unstable_splitSqlQuery} from "wrangler";
 import {ownPortraitConsent,setPortraitConsent,publishedPortraits,readPublicPortrait} from "../src/lib/passport/public-portrait-service.ts";
-import {setSportingVisibility} from "../src/lib/passport/sporting-visibility.ts";
+import {savePlayerPhoto} from "../src/lib/passport/appearance-service.ts";
+import {setSportingVisibility,ownSportingVisibility,publicSportingPhoto,completeMissingBirthDate} from "../src/lib/passport/sporting-visibility.ts";
 const names=["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","player-appearance-v1","player-appearance-v2","organisation-foundation-v2","event-studio-v1","event-entries-v1","tournament-run-v1"];
 test("real isolated D1: additive triggers, current publication and token invalidation",async()=>{
  const worker=new Miniflare(convertV4MiniflareOptions({modules:true,script:"export default {fetch(){return new Response('QA only')}}",compatibilityDate:"2026-11-18",d1Databases:{WPU_DB:"public-portrait-qa"}}));
@@ -63,13 +64,28 @@ test("real isolated D1: additive triggers, current publication and token invalid
   await apply("sporting-visibility-v1");
   await run("UPDATE wpu_player_appearance_v2 SET photo_jpeg=NULL,photo_version=NULL,avatar_choice=11 WHERE person_id='p'");
   const records=await run("SELECT * FROM wpu_tournament_runs");
-  await setSportingVisibility("a",{public:true});
+  const profile=await setSportingVisibility("a",{public:true});
   assert.deepEqual(await publishedPortraits("fictional","d",2,["Portrait Athlete"]),{0:[{name:"Portrait Athlete",avatar:"/player-avatars/waypoint-11.webp"}]});
   assert.deepEqual(await publishedPortraits("imported","d",1,[label]),{0:[{name:"Portrait Athlete",avatar:"/player-avatars/waypoint-11.webp"},{name:"Fictional Partner"}]});
+  const key=profile.url.split("/").at(-1),fixture=readFileSync(new URL("./fixtures/passport-photo-synthetic.jpg",import.meta.url));
+  assert.ok((await savePlayerPhoto("a",fixture,{public:true,key})).photoVersion);
+  assert.equal((await ownSportingVisibility("a")).photoPublic,true);
+  assert.ok(await publicSportingPhoto(key));
+  assert.deepEqual(await publishedPortraits("fictional","d",2,["Portrait Athlete"]),{0:[{name:"Portrait Athlete",photo:"/api/public/sporting-profile/"+key+"/photo"}]});
+  assert.deepEqual(await publishedPortraits("imported","d",1,[label]),{0:[{name:"Portrait Athlete",photo:"/api/public/sporting-profile/"+key+"/photo"},{name:"Fictional Partner"}]});
+  await savePlayerPhoto("a",fixture,{public:false,key});
+  assert.equal(await publicSportingPhoto(key),undefined);
   await setSportingVisibility("a",{public:false});
   assert.deepEqual(await publishedPortraits("fictional","d",2,["Portrait Athlete"]),{});
   assert.deepEqual(await publishedPortraits("imported","d",1,[label]),{});
   assert.deepEqual(await run("SELECT * FROM wpu_tournament_runs"),records);
+  await run("INSERT INTO wpu_persons(id,display_name) VALUES('legacy','Legacy Test')");
+  await run("INSERT INTO wpu_accounts(id,person_id,auth_subject) VALUES('legacy-a','legacy','legacy-sub')");
+  await run("INSERT INTO wpu_auth_emails(account_id,email_normalized,verified_at) VALUES('legacy-a','legacy@example.test','2026-01-01')");
+  await run("INSERT INTO wpu_player_profiles(person_id,public_player_code) VALUES('legacy','legacy-code')");
+  assert.equal((await ownSportingVisibility("legacy-a")).needsBirthDate,true);
+  assert.equal((await completeMissingBirthDate("legacy-a","1990-01-01")).public,true);
+  assert.equal(await completeMissingBirthDate("legacy-a","1991-01-01"),undefined);
  }finally{delete globalThis[Symbol.for("__cloudflare-context__")];await worker.dispose();}
 });
 

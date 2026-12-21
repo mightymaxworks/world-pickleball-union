@@ -94,7 +94,8 @@ export async function publishedPortraits(slug:string,division:string,revision:nu
   const [visibility]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_sporting_visibility','wpu_player_appearance')");
   const sharedAvatar=visibility?.n===2;
   const avatarCols=sharedAvatar?`,CASE WHEN sp.profile_public=1 AND ${adult} AND ${verified} THEN pp.public_player_code END AS avatar_code,
-    CASE WHEN v.person_id IS NULL THEN av.avatar_choice ELSE v.avatar_choice END AS avatar_choice`:"";
+    CASE WHEN v.person_id IS NULL THEN av.avatar_choice ELSE v.avatar_choice END AS avatar_choice,
+    CASE WHEN sp.profile_public=1 AND sp.photo_version=v.photo_version AND v.photo_jpeg IS NOT NULL AND ${adult} AND ${verified} THEN sp.public_key END AS sporting_key`:"";
   const avatarJoins=sharedAvatar?` LEFT JOIN wpu_sporting_visibility sp ON sp.person_id=n.id
     LEFT JOIN wpu_player_profiles pp ON pp.person_id=n.id LEFT JOIN wpu_player_appearance av ON av.person_id=n.id`:"";
   const rows=await queryD1(`SELECT s.pair_index,s.seat,s.name,CASE WHEN ${activeConsent} THEN c.public_token END AS token${avatarCols}
@@ -102,17 +103,18 @@ export async function publishedPortraits(slug:string,division:string,revision:nu
     LEFT JOIN wpu_public_portrait_consent c ON c.person_id=n.id LEFT JOIN wpu_player_appearance_v2 v ON v.person_id=n.id${avatarJoins}
     WHERE event.slug=? AND s.division_id=? AND s.revision=? AND x.public_json IS NOT NULL ORDER BY s.pair_index,s.seat`,[slug,division,revision]);
   if(await externalReady())rows.push(...await queryD1(`SELECT position.key AS pair_index,player.key AS seat,${externalName} AS name,CASE WHEN ${activeConsent} THEN c.public_token END AS token${avatarCols}\n    ${externalJoin}${avatarJoins} WHERE ${externalProof} AND event.slug=? AND x.division_id=? AND x.public_revision=? ORDER BY position.key,player.key`,[slug,division,revision]));
-  const grouped=new Map<number,{seat:number;name:string;token:string|null;avatar?:string}[]>();
+  const grouped=new Map<number,{seat:number;name:string;token:string|null;avatar?:string;sportingPhoto?:string}[]>();
   for(const r of rows){
     const i=Number(r.pair_index);if(!Number.isInteger(i)||i<0||i>=pairs.length||typeof r.name!=="string")continue;
     const group=grouped.get(i)??[];group.push({seat:Number(r.seat),name:r.name,token:typeof r.token==="string"&&tokenPattern.test(r.token)?r.token:null,
+      ...(typeof r.sporting_key==="string"&&tokenPattern.test(r.sporting_key)?{sportingPhoto:"/api/public/sporting-profile/"+r.sporting_key+"/photo"}:{}),
       ...(typeof r.avatar_code==="string"?{avatar:avatarChoicePath(isAvatarChoice(r.avatar_choice)?r.avatar_choice:null,r.avatar_code)}:{})});grouped.set(i,group);
   }
   const result:Record<number,PlayerIdentity[]>={};
   for(const [i,group] of grouped){
     // Fail closed if a historical or malformed result cannot be matched to exact slots.
-    if(group.length>2||!group.every((r,index)=>r.seat===index)||group.map(r=>r.name).join(" / ")!==pairs[i]||!group.some(r=>r.token||r.avatar))continue;
-    result[i]=group.map(r=>({name:r.name,...(r.token?{photo:portraitPath(r.token)}:r.avatar?{avatar:r.avatar}:{})}));
+    if(group.length>2||!group.every((r,index)=>r.seat===index)||group.map(r=>r.name).join(" / ")!==pairs[i]||!group.some(r=>r.token||r.sportingPhoto||r.avatar))continue;
+    result[i]=group.map(r=>({name:r.name,...(r.token?{photo:portraitPath(r.token)}:r.sportingPhoto?{photo:r.sportingPhoto}:r.avatar?{avatar:r.avatar}:{})}));
   }
   return result;
 }

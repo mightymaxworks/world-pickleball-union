@@ -93,6 +93,12 @@ test("public portraits: exact identities, explicit current-photo adult consent, 
  const eventBefore=q("SELECT * FROM wpu_tournament_runs");
  await setSportingVisibility("b",{public:true});
  assert.deepEqual(await publishedPortraits("isolated","new",4,["Same Name","Same Name"]),{0:[{name:"Same Name",avatar:"/player-avatars/waypoint-12.webp"}],1:[{name:"Same Name",photo:"/api/public/player-portrait/"+newToken}]});
+ const newVersion=randomUUID();
+ run("UPDATE wpu_player_appearance_v2 SET photo_jpeg='/9j/2Q==',photo_version=?,avatar_choice=NULL WHERE person_id='b'",newVersion);
+ const bProfile=await setSportingVisibility("b",{public:true,photoVersion:newVersion});
+ const bPhoto="/api/public/sporting-profile/"+bProfile.url.split("/").at(-1)+"/photo";
+ assert.deepEqual(await publishedPortraits("isolated","new",4,["Same Name","Same Name"]),{0:[{name:"Same Name",photo:bPhoto}],1:[{name:"Same Name",photo:"/api/public/player-portrait/"+newToken}]});
+ assert.equal(playerAvatar({name:"Same Name",photo:bPhoto}),bPhoto);
  await setSportingVisibility("b",{public:false});
  assert.deepEqual(await publishedPortraits("isolated","new",4,["Same Name","Same Name"]),{1:[{name:"Same Name",photo:"/api/public/player-portrait/"+newToken}]});
  assert.deepEqual(q("SELECT * FROM wpu_tournament_runs"),eventBefore);
@@ -156,6 +162,10 @@ test("imported podium uses exact frozen Passport seats, never name matching or p
    const beforeAvatar=q("SELECT * FROM wpu_tournament_runs");
    await setSportingVisibility("a",{public:true});await setSportingVisibility("b",{public:true});
    assert.deepEqual(await publishedPortraits("imported","d",4,[label]),{0:[{name:"Same Name",avatar:"/player-avatars/waypoint-10.webp"},{name:"Same Name"}]});
+   const newVersion=randomUUID();
+   run("UPDATE wpu_player_appearance_v2 SET photo_jpeg='/9j/2Q==',photo_version=?,avatar_choice=NULL WHERE person_id='a'",newVersion);
+   const aPublic=await setSportingVisibility("a",{public:true,photoVersion:newVersion});
+   assert.deepEqual(await publishedPortraits("imported","d",4,[label]),{0:[{name:"Same Name",photo:"/api/public/sporting-profile/"+aPublic.url.split("/").at(-1)+"/photo"},{name:"Same Name"}]});
    await setSportingVisibility("a",{public:false});
    assert.deepEqual(await publishedPortraits("imported","d",4,[label]),{});
    assert.deepEqual(q("SELECT * FROM wpu_tournament_runs"),beforeAvatar);

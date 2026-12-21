@@ -4,11 +4,14 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {avatarChoicePath} from "../src/lib/passport/appearance-choice.ts";
-import {ownSportingVisibility,setSportingVisibility,publicSportingProfile,publicSportingPhoto} from "../src/lib/passport/sporting-visibility.ts";
+import {ownSportingVisibility,setSportingVisibility,publicSportingProfile,publicSportingPhoto,completeMissingBirthDate} from "../src/lib/passport/sporting-visibility.ts";
+import {savePlayerPhoto} from "../src/lib/passport/appearance-service.ts";
+import {cleanPlayerJpeg} from "../src/lib/passport/photo-format.ts";
 test("sporting privacy: no backfill, explicit owner scope, allowlist, age and image revocation",async t=>{
  const db=new DatabaseSync(":memory:");
  const binding=Symbol.for("__cloudflare-context__");
- globalThis[binding]={env:{WPU_DB:{prepare:q=>({bind:(...args)=>({all:async()=>({results:db.prepare(q).all(...args)})})})}}};
+ globalThis[binding]={env:{WPU_DB:{prepare:q=>({bind:(...args)=>({all:async()=>({results:db.prepare(q).all(...args)})})}),
+ batch:async statements=>{db.exec("BEGIN");try{for(const s of statements)await s.all();db.exec("COMMIT");}catch(e){db.exec("ROLLBACK");throw e;}}}}};
  t.after(()=>{delete globalThis[binding];db.close();});
  for(const name of ["identity-foundation-v1","passwordless-auth-v1","player-appearance-v1","player-appearance-v2"])
    db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
@@ -50,6 +53,37 @@ test("sporting privacy: no backfill, explicit owner scope, allowlist, age and im
  status=await setSportingVisibility("a-adult",{public:true});
  assert.notEqual(status.url,"/players/"+key,"Old link cannot be reused");
  const newKey=status.url.split("/").at(-1);
+ // Existing missing date: only a verified owner can fill it, and cannot
+ // overwrite known dates or publish minors.
+ assert.equal((await ownSportingVisibility("a-unknown")).needsBirthDate,true);
+ assert.equal(await completeMissingBirthDate("a-unknown","2020-01-01"),undefined);
+ assert.equal(await completeMissingBirthDate("a-minor","1980-01-01"),undefined);
+ assert.equal(await completeMissingBirthDate("a-unverified","1980-01-01"),undefined);
+ assert.equal(db.prepare("SELECT birth_date FROM wpu_persons WHERE id='minor'").get().birth_date,"2020-01-01");
+ assert.equal((await completeMissingBirthDate("a-unknown","1980-01-01")).public,true);
+ assert.equal(await completeMissingBirthDate("a-unknown","1981-01-01"),undefined);
+ assert.equal(db.prepare("SELECT birth_date FROM wpu_persons WHERE id='unknown'").get().birth_date,"1980-01-01");
+ // New disclosed public upload default, explicit opt-out, replacement and
+ // old-client request do not expose private or stale photos.
+ const otherKey=randomUUID();
+ db.prepare("INSERT INTO wpu_sporting_visibility(person_id,profile_public,public_key,source,notice_version) VALUES('other',1,?,'onboarding-default','sporting-profile-v1')").run(otherKey);
+ assert.equal((await ownSportingVisibility("a-other")).photoDefault,true);
+ const fixture=readFileSync(new URL("./fixtures/passport-photo-synthetic.jpg",import.meta.url));
+ const shared=await savePlayerPhoto("a-other",fixture,{public:true,key:otherKey});
+ assert.ok(shared?.photoVersion);
+ assert.deepEqual(await publicSportingPhoto(otherKey),cleanPlayerJpeg(fixture));
+ const replacement=await savePlayerPhoto("a-other",fixture,{public:false,key:otherKey});
+ assert.notEqual(replacement.photoVersion,shared.photoVersion);
+ assert.equal(await publicSportingPhoto(otherKey),undefined);
+ assert.equal((await ownSportingVisibility("a-other")).photoDefault,undefined);
+ await setSportingVisibility("a-other",{public:false});
+ const again=await setSportingVisibility("a-other",{public:true});
+ await savePlayerPhoto("a-other",fixture,{public:true,key:otherKey});
+ assert.equal(await publicSportingPhoto(again.url.split("/").at(-1)),undefined,"revoked key cannot share replacement");
+ await savePlayerPhoto("a-other",fixture,{public:true,key:again.url.split("/").at(-1)});
+ assert.equal((await ownSportingVisibility("a-other")).photoPublic,true);
+ await savePlayerPhoto("a-other",fixture); // Old client: no disclosed choice.
+ assert.equal((await ownSportingVisibility("a-other")).photoPublic,false);
  db.prepare("UPDATE wpu_accounts SET status='suspended' WHERE id='a-adult'").run();
  assert.equal(await publicSportingProfile(newKey),undefined);
  assert.equal(await publicSportingPhoto(newKey),undefined);

@@ -134,14 +134,14 @@ export default function PassportDashboard() {
     setState({ kind: "signed-out" });
   }
 
-  async function update(area: "profile" | "privacy" | "appearance", changes: Partial<Draft> | { organiserDiscovery: boolean } | {avatarChoice:AvatarChoice} | Blob) {
+  async function update(area: "profile" | "privacy" | "appearance", changes: Partial<Draft> | { organiserDiscovery: boolean } | {avatarChoice:AvatarChoice} | Blob, photoSharing?:{public:boolean;key:string}) {
     setBusy(area);
     setNotice(null);
     try {
       const photo=changes instanceof Blob;
       const response = await fetch(photo?"/api/passport/photo":"/api/passport", {
         method: photo?"POST":"PATCH",
-        headers: { "Content-Type": photo?"image/jpeg":"application/json" },
+        headers: { "Content-Type": photo?"image/jpeg":"application/json",...(photo&&photoSharing?{"x-wpu-sporting-photo":(photoSharing.public?"public:":"private:")+photoSharing.key}:{}) },
         body: photo?changes:JSON.stringify(changes),
       });
       if (response.status === 401) { signInRequired(); return; }
@@ -237,7 +237,7 @@ export default function PassportDashboard() {
                 </div>
               </section>
 
-              {passport.appearance&&<><PlayerAppearancePicker key={passport.appearance.photoVersion??String(passport.appearance.avatarChoice)} appearance={passport.appearance} playerCode={passport.playerCode} busy={busy!==null} saving={busy==="appearance"} onSave={avatarChoice=>void update("appearance",{avatarChoice})} onPhoto={photo=>void update("appearance",photo)}/>
+              {passport.appearance&&<><PlayerAppearancePicker key={passport.appearance.photoVersion??String(passport.appearance.avatarChoice)} appearance={passport.appearance} playerCode={passport.playerCode} busy={busy!==null} saving={busy==="appearance"} onSave={avatarChoice=>void update("appearance",{avatarChoice})} onPhoto={(photo,sharing)=>void update("appearance",photo,sharing)}/>
                 {fieldNotice("appearance")}</>}
 
               <section className="pp-panel" id="profile" aria-labelledby="pp-profile-title">

@@ -195,6 +195,24 @@ try{
      assert.ok(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
      await portraitPage.reload();
      await visibility.getByRole("button",{name:"Hide profile photo",exact:true}).waitFor();
+     // Replacement asks about the new photo. Current opted-in users get
+     // sharing selected, but may opt out before uploading.
+     const replacement=picker.getByLabel("Replace your photo",{exact:true});
+     const uploadChoice=picker.getByRole("checkbox",{name:"Share this photo on my public profile and verified results",exact:true});
+     await replacement.setInputFiles({name:"synthetic.jpg",mimeType:"image/jpeg",buffer:photo});
+     await uploadChoice.waitFor();assert.ok(await uploadChoice.isChecked());
+     await uploadChoice.uncheck();
+     await picker.getByRole("button",{name:"Save player image",exact:true}).click();
+     await portraitPage.getByText("Your player image has been saved.",{exact:true}).waitFor();
+     await visibility.getByRole("button",{name:"Show my current photo",exact:true}).waitFor();
+     assert.equal((await visitor.request.get(base+photoLink)).status(),404);
+     await replacement.setInputFiles({name:"synthetic.jpg",mimeType:"image/jpeg",buffer:photo});
+     await uploadChoice.waitFor();assert.equal(await uploadChoice.isChecked(),false);
+     await uploadChoice.check();
+     await picker.getByRole("button",{name:"Save player image",exact:true}).click();
+     await visibility.getByRole("button",{name:"Hide profile photo",exact:true}).waitFor();
+     assert.equal((await visitor.request.get(base+photoLink)).status(),200);
+     privatePortraitURL=await portraitPage.locator("#credential .pp-credential-avatar").getAttribute("src");
      await visibility.getByRole("button",{name:"Make profile private",exact:true}).click();
      await makePublic.waitFor();
      assert.equal((await visitor.request.get(base+photoLink)).status(),404);
@@ -204,7 +222,7 @@ try{
    const allow=consent.getByRole("button",{name:"Allow current photo on public results",exact:true});
    await allow.waitFor();
    assert.ok(await allow.evaluate(el=>{const r=el.getBoundingClientRect();return r.height>=48&&r.width>=48&&r.right<=innerWidth+1;}));
-   assert.equal(await consent.getByText("Private",{exact:true}).count(),1);
+   assert.equal(await consent.getByText("No separate permission",{exact:true}).count(),1);
    assert.equal((await portraitPage.request.post(base+"/api/passport/public-portrait",{headers:{origin:"https://untrusted.example"},data:{share:false}})).status(),403);
    await allow.click();
    await consent.getByText("Sharing enabled",{exact:true}).waitFor();
@@ -779,7 +797,7 @@ try{
  await capture(publicPodium,"public-corrected");
  if(publicPortraitQA){
    await portraitPage.getByRole("button",{name:"Stop sharing photo",exact:true}).click();
-   await portraitPage.getByText("Your photo is private again.",{exact:true}).waitFor();
+   await portraitPage.getByText("Separate result-photo permission removed. Your public profile settings still apply.",{exact:true}).waitFor();
    assert.equal((await publicPage.request.get(base+portraitURL)).status(),404);
    await publicPage.reload();
    await publicPodium.waitFor();
@@ -805,6 +823,7 @@ try{
  console.log("Solo roles, private previews, confirmed live court changes, tournament UI, corrections and Passport discovery passed at",width);
 }catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(-5500)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}
+
 
 
 
