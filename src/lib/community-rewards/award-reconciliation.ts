@@ -5,7 +5,7 @@ import {parseCommunityPolicy} from "./policy.ts";
 type CompetitionInput=Parameters<typeof previewCommunityCompetition>[0];
 type Award={playerId:string;seasonPoints:number;walletPoints:number};
 type Scope={programme:string;season:string;event:string};
-type PreviewReceipt={scope:Scope;edition:number;policyVersion:number;policyDigest:string;sourceDigest:string;previousDigest:string|null;reason:string;awards:Award[];deltas:Award[];digest:string;releaseEligible:false};
+export type PreviewReceipt={scope:Scope;edition:number;policyVersion:number;policyDigest:string;sourceDigest:string;previousDigest:string|null;reason:string;awards:Award[];deltas:Award[];digest:string;releaseEligible:false};
 type Reconciliation={status:"preview";receipt:PreviewReceipt}|{status:"unchanged";receipt:PreviewReceipt}|{status:"invalid"|"conflict";reason:string;releaseEligible:false};
 const fail=(status:"invalid"|"conflict",reason:string):Reconciliation=>({status,reason,releaseEligible:false});
 const validId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9:_-]{1,128}$/.test(v);
