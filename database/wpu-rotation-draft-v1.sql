@@ -46,3 +46,37 @@ BEGIN
  INSERT INTO wpu_rotation_draft_audit(event_id,division_id,revision,actor_account_id,action,detail_json)
  VALUES(NEW.event_id,NEW.division_id,NEW.revision,NEW.actor_account_id,NEW.action,NEW.detail_json);
 END;
+
+-- Reviewed planning snapshot only. These are not active court reservations.
+CREATE TABLE IF NOT EXISTS wpu_rotation_court_plans(
+ event_id TEXT NOT NULL,
+ division_id TEXT NOT NULL,
+ revision INTEGER NOT NULL CHECK(revision>=1),
+ run_revision INTEGER NOT NULL CHECK(run_revision>=1),
+ event_revision INTEGER NOT NULL CHECK(event_revision>=1),
+ schedule_revision INTEGER NOT NULL CHECK(schedule_revision>=1),
+ source_digest TEXT NOT NULL CHECK(length(source_digest)=64),
+ plan_json TEXT NOT NULL CHECK(json_valid(plan_json) AND length(CAST(plan_json AS BLOB))<=250000),
+ actor_account_id TEXT NOT NULL REFERENCES wpu_accounts(id),
+ PRIMARY KEY(event_id,division_id),
+ FOREIGN KEY(event_id,division_id) REFERENCES wpu_rotation_drafts(event_id,division_id)
+);
+CREATE TABLE IF NOT EXISTS wpu_rotation_court_plan_audit(
+ event_id TEXT NOT NULL, division_id TEXT NOT NULL, revision INTEGER NOT NULL,
+ run_revision INTEGER NOT NULL, event_revision INTEGER NOT NULL, schedule_revision INTEGER NOT NULL,
+ source_digest TEXT NOT NULL, plan_json TEXT NOT NULL, actor_account_id TEXT NOT NULL,
+ recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ PRIMARY KEY(event_id,division_id,revision),
+ FOREIGN KEY(event_id,division_id) REFERENCES wpu_rotation_court_plans(event_id,division_id)
+);
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_court_plan_insert_revision BEFORE INSERT ON wpu_rotation_court_plans
+WHEN NEW.revision<>1 BEGIN SELECT RAISE(ABORT,'invalid first private court plan revision'); END;
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_court_plan_update_revision BEFORE UPDATE ON wpu_rotation_court_plans
+WHEN NEW.revision<>OLD.revision+1 OR NEW.event_id<>OLD.event_id OR NEW.division_id<>OLD.division_id
+BEGIN SELECT RAISE(ABORT,'invalid private court plan revision'); END;
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_court_plan_audit_insert AFTER INSERT ON wpu_rotation_court_plans
+BEGIN INSERT INTO wpu_rotation_court_plan_audit(event_id,division_id,revision,run_revision,event_revision,schedule_revision,source_digest,plan_json,actor_account_id)
+VALUES(NEW.event_id,NEW.division_id,NEW.revision,NEW.run_revision,NEW.event_revision,NEW.schedule_revision,NEW.source_digest,NEW.plan_json,NEW.actor_account_id); END;
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_court_plan_audit_update AFTER UPDATE ON wpu_rotation_court_plans
+BEGIN INSERT INTO wpu_rotation_court_plan_audit(event_id,division_id,revision,run_revision,event_revision,schedule_revision,source_digest,plan_json,actor_account_id)
+VALUES(NEW.event_id,NEW.division_id,NEW.revision,NEW.run_revision,NEW.event_revision,NEW.schedule_revision,NEW.source_digest,NEW.plan_json,NEW.actor_account_id); END;

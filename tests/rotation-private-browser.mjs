@@ -67,6 +67,8 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
      await courtRegion.getByText("18 matches suggested.",{exact:true}).waitFor();
      assert.equal(await courtRegion.locator("li").count(),18);
      await courtRegion.getByText(/09:15–09:35/).first().waitFor();
+     if(width===390)await courtRegion.getByRole("button",{name:"Save private court plan",exact:true}).click();
+     await courtRegion.getByText("Private court plan saved.",{exact:true}).waitFor();
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
      await page.getByRole("button",{name:"Edit player list",exact:true}).click();
      await page.getByRole("heading",{name:"Edit player list",exact:true}).waitFor();
@@ -74,14 +76,28 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
    }
  }finally{await browser.close();}
  const courtResult=(await request(courtRoute,{cookie:organiser})).data;
+ assert.equal(courtResult.confirmation.status,"saved");
+ assert.equal(courtResult.confirmation.revision,1);
  assert.equal(courtResult.status,"ready");assert.equal(courtResult.applyEligible,false);assert.equal(courtResult.bookings.length,18);
  assert.equal(courtResult.bookings[0].start,555);assert.ok(courtResult.bookings.every(b=>!b.players&&!b.official&&courts.some(c=>c.id===b.courtId)));
  assert.equal((await request(courtRoute+"&court=missing",{cookie:organiser})).data.status,"invalid");
  assert.deepEqual(await query("SELECT revision,plan_json FROM wpu_event_schedule_drafts WHERE event_id=?",event.id),scheduleBefore);
+ assert.deepEqual((await query("SELECT revision FROM wpu_rotation_court_plan_audit WHERE event_id=?",event.id)).map(x=>x.revision),[1]);
+ // A different saved court plan revision requires explicit review; no stale
+ // receipt or second organiser can overwrite the private proposal.
+ const newBook=structuredClone(book);newBook.plans[0].bookings[0].minutes=25;
+ await request("/api/event-studio/schedule",{cookie:organiser,body:{event:event.id,revision:1,eventRevision:event.revision,book:newBook}});
+ const revised=(await request(courtRoute,{cookie:organiser})).data;assert.equal(revised.confirmation.status,"review");assert.equal(revised.bookings[0].start,565);
+ const saveCourt={action:"confirm-rotation-courts",event:event.id,division:rotation.id,eventRevision:event.revision,courtIds:revised.courtIds,receipt:revised.confirmation.receipt,planRevision:revised.confirmation.revision};
+ await request(endpoint,{cookie:outsider,status:404,body:saveCourt});
+ await request(endpoint,{cookie:organiser,status:409,body:{...saveCourt,receipt:"0".repeat(64)}});
+ const savedCourt=(await request(endpoint,{cookie:organiser,body:saveCourt})).data;assert.equal(savedCourt.revision,2);
+ await request(endpoint,{cookie:organiser,status:409,body:saveCourt});
+ assert.deepEqual((await query("SELECT revision FROM wpu_rotation_court_plan_audit WHERE event_id=? ORDER BY revision",event.id)).map(x=>x.revision),[1,2]);
  await request(endpoint,{cookie:organiser,status:409,body:confirm});
  assert.deepEqual((await query("SELECT revision,action FROM wpu_rotation_draft_audit WHERE event_id=?",event.id)).map(x=>[x.revision,x.action]),[[1,"create"]]);
  assert.deepEqual(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id),before);
  assert.equal((await query("SELECT count(*) AS n FROM wpu_event_registration WHERE event_id=?",event.id))[0].n,0);
  assert.equal((await query("SELECT count(*) AS n FROM wpu_tournament_runs WHERE event_id=?",event.id))[0].n,0);
- console.log("Private rotational doubles: scoped 12-player import, 18-match confirmed private plan and read-only court recommendation, blocked publish, phone/desktop and unchanged event revision.");
+ console.log("Private rotational doubles: scoped 12-player import, 18-match confirmed private plan and audited private court plan, blocked publish, phone/desktop and unchanged event revision.");
 }

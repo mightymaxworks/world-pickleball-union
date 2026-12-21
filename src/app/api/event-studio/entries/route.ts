@@ -13,7 +13,7 @@ import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, ty
 import { entriesReady, managePassportEntry, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
 import { organiserPassportSearch } from "@/lib/entries/external-roster";
 
-import {reviewRotationCourts} from "@/lib/tournaments/rotation-court-service";
+import {reviewRotationCourts,confirmRotationCourts} from "@/lib/tournaments/rotation-court-service";
 import {reviewRotationPlan,confirmRotationPlan} from "@/lib/tournaments/rotation-draft-service";
 
 export const dynamic="force-dynamic";
@@ -124,6 +124,17 @@ export async function POST(request:Request) {
       return setups?controlJson(batch?{setups}:{setup:setups[0]}):controlError(409,"A setup changed or registration is already open. No settings were saved. Refresh and try again.");
     }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
+    if(body.action==="confirm-rotation-courts"){
+      const division=body.division,revision=body.eventRevision,expected=body.planRevision,receipt=body.receipt,courts=body.courtIds;
+      if(typeof revision!=="number"||!Number.isSafeInteger(revision)||revision!==event.revision||
+        typeof expected!=="number"||!Number.isSafeInteger(expected)||expected<0||typeof receipt!=="string"||!/^[a-f0-9]{64}$/.test(receipt)||
+        !Array.isArray(courts)||!courts.length||courts.length>12||courts.some(id=>typeof id!=="string"||!/^[a-zA-Z0-9_-]{1,48}$/.test(id)))
+        return controlError(409,"Review the latest court recommendation before saving.");
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=await confirmRotationCourts(account,event.id,division,revision,courts,receipt,expected);
+      return result.status==="saved"?controlJson(result):controlError(result.status==="conflict"?409:422,result.reason);
+    }
     if(body.action==="confirm-rotation"){
       const division=body.division,revision=body.eventRevision,expected=body.planRevision,receipt=body.receipt;
       if(typeof revision!=="number"||!Number.isSafeInteger(revision)||revision!==event.revision||
