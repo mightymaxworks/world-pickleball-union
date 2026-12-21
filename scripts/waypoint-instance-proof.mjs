@@ -72,7 +72,7 @@ try {
       try{
         const context=await browser.newContext({viewport:{width:390,height:850}});
         const split=home.cookie.indexOf("=");
-        await context.addCookies([{url:home.origin,name:home.cookie.slice(0,split),value:home.cookie.slice(split+1),secure:true,httpOnly:true}]);
+        await context.addCookies([{url:"https://localhost",name:home.cookie.slice(0,split),value:home.cookie.slice(split+1),secure:true,httpOnly:true}]);
         const page=await context.newPage();
         await page.goto(home.origin+"/event-studio?event="+encodeURIComponent(home.eventId));
         await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
