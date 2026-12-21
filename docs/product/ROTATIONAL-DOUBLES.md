@@ -1,0 +1,28 @@
+# Rotational doubles — Waypoint Event Management System
+
+Approved 20 December 2026; first solver slice only. This format is not selectable in production until integration, test and release gates are complete.
+
+## Rules
+
+- Division-level, individual entries, two players per side. Unlike fixed doubles, each player has a personal standing.
+- An unordered partnership may occur only once within the competition session, including manually adjusted fixtures and replacements. Never silently relax this constraint.
+- Opponent variety is a soft goal: maximise distinct opposition; show unavoidable or residual repeats. Balance appearances, byes and courts; respect shared player identity, rest, venue hours and other divisions through the existing scheduling service.
+- For 12 players and three courts, six rounds produce 18 matches, six unique partners and six appearances per player. At most 11 rounds with everyone playing. Each player faces 12 opponent slots over six rounds but only 11 other players exist, so repeat opposition cannot be eliminated.
+- The initial pure solver uses deterministic seeded one-factorisation for full attendance and bounded greedy search for uneven/court-limited fields. It reports appearance spread and opponent-repeat metrics; it does not prove global optimality. Search exhaustion is distinct from mathematically proven infeasibility. It accepts 4–48 players, 1–12 courts, and 1–64 rounds; effective concurrent matches are limited by players. Range and scale extensions need separate evidence.
+- A later integration must preserve played/started fixtures, prevent repeated partners transactionally, account for withdrawn/replacement players, and regenerate only eligible future fixtures. Do not re-seed completed matches.
+- Keep practice data and public data separate. Apply existing private organiser access and publication lifecycle. Do not create official WPU rankings or Passport sporting records for this format until ranking policy is approved.
+
+## Subsequent implementation gates
+
+1. Add an explicit division format and individual entry cardinality without changing existing singles, fixed doubles or team semantics. Existing stored formats remain backward compatible.
+2. Persist round IDs, pair identities, match IDs and versioned fixture constraints; map to shared court and score contracts. Apply revision checks before any future-round mutation.
+3. Add individual standings (wins, losses, points for/against, configurable tie-break), correct edited scores with an audit record, use win percentage or per-match averages for unequal participation where selected.
+4. Add the guided setup, preview, private schedule, current round and personal match card. Public projection only after explicit publication. Test narrow screens, enlarged text, keyboard and unaided 8/88 paths.
+5. Verify score/fixture persistence, multi-division player conflicts, late arrivals, withdrawals, official handover, public privacy and no-ranking policy using synthetic tests on both configured brands. Deploy only after exact revision checks and verify live WPU without modifying Manshi Cup or Harbour.
+
+
+### Personal standings foundation
+
+The pure standings calculator derives personal wins/losses, games and points from confirmed scores mapped to exact round and ordered sides, ignoring court changes and teammate order. It rejects duplicate/unknown scores, tied matches and malformed game values. Corrections are represented by replacing the confirmed score in the caller's immutable/revisioned fixture ledger, not adding another result. Equal sporting metrics share a rank; participants with no completed match remain unranked.
+
+Proposed default for unequal participation is win rate, point difference per played match, then points scored per played match. Organisers can instead select wins and total points/difference; the integration must expose the rules plainly before play and preserve the chosen configuration. This is an internal league ranking only, not an approved WPU points policy. Persistent match IDs, score validation against the configured format, result audit, withdrawals, official scoring, publication and user acceptance still need integration.
