@@ -3,6 +3,7 @@ import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { replayRallies } from "./rally-score.ts";
 import { isEventSlug } from "../events/model.ts";
 import { isTeamAcceptanceEvent,pilotEventSQL,tournamentTestEventId } from "../events/tournament-test-event.ts";
+import { effectivePublication, stagedScheduleSQL } from "../scheduling/publication-policy.ts";
 import { parseScheduleBook, timeText } from "../scheduling/planner.ts";
 import { divisionBookings, teamBookings, type CourtBooking } from "../scheduling/shared-courts.ts";
 import { deserializePrivateRun } from "../team-events/private-run.ts";
@@ -27,7 +28,7 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
   const event=!spectator&&input.event!==undefined?isTeamAcceptanceEvent(input.event)?input.event:undefined:tournamentTestEventId();
   const withTeams=!host||input.hasTeam===true;
   if(!event&&!host||spectator&&!isEventSlug(input.slug))return null;
-  const [row]=await queryD1(`SELECT e.id,e.slug,e.published_json,p.plan_json,${spectator?"NULL":"a.person_id"} AS viewer,
+  const [row]=await queryD1(`SELECT e.id,e.slug,e.published_json,p.plan_json,${stagedScheduleSQL("e.draft_json")} AS staged_schedule,${spectator?"NULL":"a.person_id"} AS viewer,
     ${!withTeams?"NULL AS team,NULL AS shifted,NULL AS before_shift":"t.state_json AS team, change.state_json AS shifted, previous.state_json AS before_shift"},
     ${spectator?`(SELECT json_group_array(json_object('division',x.division_id,'state',x.state_json))
       FROM wpu_tournament_runs x WHERE x.event_id=e.id)`:"'[]'"} AS runs
@@ -48,7 +49,10 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
   const rows:MatchDayRow[]=[];
   const book=row.plan_json?parseScheduleBook(JSON.parse(String(row.plan_json))):null;
   const plan=book?.plans[0];
-  const publication=spectator?book?.publication:undefined;
+  // Staged ordinary events also withhold personal team fixtures until release.
+  // Captain/organiser operational access remains scoped; historical pilots keep their behaviour.
+  const publication=spectator||(!spectator&&input.role==="player"&&row.staged_schedule===1)
+    ?effectivePublication(book?.publication,row.staged_schedule===1):undefined;
   const programmeWindows=publication?.stage==="programme"?publication.windows.flatMap(w=>{
     const division=programme.divisions.find(d=>d.id===w.division);
     return division?[{...w,name:division.name}]:[];

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
+import {avatarChoicePath} from "../src/lib/passport/appearance-choice.ts";
 import {ownSportingVisibility,setSportingVisibility,publicSportingProfile,publicSportingPhoto} from "../src/lib/passport/sporting-visibility.ts";
 test("sporting privacy: no backfill, explicit owner scope, allowlist, age and image revocation",async t=>{
  const db=new DatabaseSync(":memory:");
@@ -40,6 +41,7 @@ test("sporting privacy: no backfill, explicit owner scope, allowlist, age and im
  db.prepare("UPDATE wpu_player_appearance_v2 SET photo_version=? WHERE person_id='adult'").run(randomUUID());
  assert.equal(await publicSportingPhoto(key),undefined);
  assert.equal((await publicSportingProfile(key)).photo,undefined);
+ assert.equal((await publicSportingProfile(key)).avatar,avatarChoicePath(null,"private-code-adult"),"Automatic avatar matches Passport without exposing its code");
  assert.equal((await ownSportingVisibility("a-adult")).photoPublic,false);
  await setSportingVisibility("a-adult",{public:false});
  assert.equal(await publicSportingProfile(key),undefined);

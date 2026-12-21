@@ -102,6 +102,8 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
   assert.deepEqual((await request("/api/event-studio",{cookie:outsider.cookie})).data.events,[]);
   const audit=await query("SELECT revision,state FROM wpu_tournament_host_audit WHERE account_id=? ORDER BY revision",candidate.id);
   assert.deepEqual(audit.map(x=>x.state),["draft","requested","changes","requested","approved"]);
+  const initial=(await request("/api/event-studio/schedule?view=publication&event="+event.id,{cookie:host.cookie})).data;
+  assert.equal(initial.stage,"private","new host starts private before any plan exists");
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:false});
 }
 
@@ -365,7 +367,36 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   }
   const eventDayBrowser=base&&managed&&!inlineTrial&&process.env.WPU_QA_EVENT_DAY_BROWSER==="1"?(await import("./guided-pilot-browser.mjs")).verifyEventDayOverview:undefined;
   await eventDayBrowser?.({base,host,event,ready:false});
+  const scheduleApi="/api/event-studio/schedule";
+  const preview=async()=>(await request(scheduleApi+"?view=publication&event="+event.id,{cookie:host.cookie})).data;
+  const staged=!managed&&(await preview()).stage==="private";
+  if(staged&&!inlineTrial){
+    const before=await preview();
+    assert.equal(before.revision,0,"event page published before first venue save");
+    await request(scheduleApi,{cookie:host.cookie,body:{event:event.id,revision:0,book:{plans:[defaultPlan(run.eventDate)]}}});
+    assert.equal((await preview()).stage,"private");
+  }
   if(!inlineTrial)await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
+  if(staged){
+    const privateBoard=await preview();
+    assert.ok(privateBoard.fixtures.length>0);
+    const publicPage=async()=>(await request("/events/"+event.slug+"?view=courts")).data;
+    assert.match(await publicPage(),/Confirmed match times will appear here/);
+    assert.doesNotMatch(await publicPage(),/Find scheduled matches/);
+    const publish=(p,action,extra={},status=200)=>request(scheduleApi,{cookie:host.cookie,status,body:{
+      event:event.id,action,revision:p.revision,eventRevision:p.eventRevision,publishedRevision:p.publishedRevision,basis:p.basis,confirmed:true,...extra}});
+    await publish(privateBoard,"publish-programme",{confirmed:false},400);
+    await publish(privateBoard,"publish-programme",{eventRevision:privateBoard.eventRevision+1},409);
+    await publish(privateBoard,"publish-programme");
+    assert.match(await publicPage(),/Provisional programme/);
+    assert.doesNotMatch(await publicPage(),/Find scheduled matches/);
+    const programme=await preview();
+    await publish(programme,"publish-fixtures",{basis:"stale"},409);
+    await publish(programme,"publish-fixtures");
+    assert.equal((await preview()).stage,"fixtures");
+    assert.match(await publicPage(),/Find scheduled matches/);
+    console.log("Publication-first schedule: private booking, explicit programme, stale/confirmation rejection and detailed release verified.");
+  }
   if(managed){
     assert.equal((await guidance()).rehearsal,"pending");
     const launchUrl=runApi+"?"+new URLSearchParams({event:event.id,view:"launch"});

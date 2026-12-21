@@ -126,6 +126,14 @@ test("private D1 drafts are organisation-scoped, revision-checked and never touc
  assert.deepEqual(await getPublicEvent(event.slug),publicBefore);
  assert.ok(!JSON.stringify(publicBefore).includes(plan.name));
  assert.deepEqual(db.prepare("SELECT revision,published_revision,published_json FROM wpu_studio_events WHERE id=?").get(event.id),before);
+ const stagedEvent=await createEvent("host","one",{...event.draft,title:"Publication-first policy"},true);
+ assert.equal((await loadSchedule("host",stagedEvent.id)).book.publication.stage,"private");
+ assert.equal(Object.hasOwn(stagedEvent.draft,"_scheduleVisibility"),false);
+ const savedDraft=await changeEvent("host",stagedEvent.id,stagedEvent.revision,"save",{...stagedEvent.draft,title:"Publication-first updated"});
+ assert.equal(savedDraft.status,"ok");
+ assert.equal((await changeEvent("host",stagedEvent.id,savedDraft.event.revision,"publish")).status,"ok");
+ assert.equal((await loadSchedule("host",stagedEvent.id)).book.publication.stage,"private");
+ assert.equal(Object.hasOwn((await getPublicEvent(stagedEvent.slug)).programme,"_scheduleVisibility"),false);
  db.exec("UPDATE wpu_role_assignments SET revoked_at='2026-01-01' WHERE id='host'");
  assert.equal((await saveSchedule("host",event.id,2,first.book)).status,"missing");
  assert.equal(await loadSchedule("host",event.id),null);

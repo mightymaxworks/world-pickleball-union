@@ -485,6 +485,13 @@ try{
  await role("Captain","Taylor Captain",playerPage);
  await playerPage.goto(base+"/passport/entries");
  const playerMatch=playerPage.getByRole("region",{name:"Match schedule"});
+ assert.equal(await playerMatch.getByRole("heading",{name:"Next match"}).count(),0,"Unreleased bookings stay private");
+ await button("Refresh schedule preview").click();
+ await button("Preview detailed fixtures").click();
+ await page.getByRole("region",{name:"Spectator schedule preview"}).waitFor();
+ await button("Publish detailed fixtures").click();
+ await page.getByRole("status").filter({hasText:"Detailed fixtures are public."}).waitFor();
+ await playerPage.reload();
  await playerMatch.getByRole("heading",{name:"Next match"}).waitFor();
  assert.match(await playerMatch.innerText(),/\d\d:\d\d · Court/);
  const refreshed=playerPage.waitForResponse(r=>new URL(r.url()).pathname==="/passport/entries"&&r.ok());

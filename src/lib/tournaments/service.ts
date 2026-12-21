@@ -1,3 +1,4 @@
+import { scheduleStageSQL } from "../scheduling/publication-policy.ts";
 import { scheduleEntryCapacity } from "./schedule-entry-capacity.ts";
 import { matchReference, poolEntryLabels } from "./match-reference.ts";
 import { defaultGameSettings, gameRuleLabel, liveStartingScores, pairKind, usesStartingScoreRules } from "../events/starting-score.ts";
@@ -1389,7 +1390,7 @@ export async function playerCourtUpdates(account:string,entryIds:readonly string
     WHERE a.id=? AND a.status='active' AND t.status='confirmed' AND e.published_json IS NOT NULL AND o.status='verified'
       AND t.id IN (SELECT value FROM json_each(?))
       AND t.id IN (SELECT value FROM json_each(n.value,'$.entries'))
-      ${withPlan?`AND coalesce(json_extract(p.plan_json,'$.publication.stage'),'fixtures')='fixtures'`:""}
+      AND ${scheduleStageSQL("e.draft_json",withPlan?"p.plan_json":undefined)}='fixtures'
     ORDER BY u.recorded_at DESC,u.revision DESC LIMIT 80`,[account,JSON.stringify(entryIds)]);
   for(const row of rows){
     const id=String(row.id),list=updates.get(id)??[];
@@ -1412,7 +1413,7 @@ export async function playerMatchAssignments(account:string,entryIds:readonly st
     ${withPlan?"LEFT JOIN wpu_event_schedule_drafts p ON p.event_id=e.id":""}
     WHERE a.id=? AND a.status='active' AND t.status='confirmed' AND e.published_json IS NOT NULL AND o.status='verified'
     AND t.id IN (SELECT value FROM json_each(?))
-    ${withPlan?`AND coalesce(json_extract(p.plan_json,'$.publication.stage'),'fixtures')='fixtures'`:""}`,[account,JSON.stringify(entryIds)]);
+    AND ${scheduleStageSQL("e.draft_json",withPlan?"p.plan_json":undefined)}='fixtures'`,[account,JSON.stringify(entryIds)]);
   for(const row of rows){
     const day=String(row.event_date),timezone=String(row.time_zone);
     try{
@@ -1434,10 +1435,16 @@ export async function publicResultLinks(entries:readonly {eventSlug:string;divis
 }
 export async function publicResultFor(slug:string,division:string) {
   if(!await tournamentRunReady())return null;
+  const withPlan=await scheduleReady();
   const [row]=await queryD1(`SELECT r.division_name,r.event_date,r.time_zone,x.public_json,x.public_revision,
-    json_extract(e.published_json,'$.programme.title') AS title ${publicSource} WHERE ${publicScope} AND x.division_id=?`,[slug,division]);
-  return row?{name:String(row.division_name),title:String(row.title),eventDate:String(row.event_date),timezone:String(row.time_zone),
-    revision:Number(row.public_revision),result:JSON.parse(String(row.public_json)) as PublicRun}:null;
+    ${scheduleStageSQL("e.draft_json",withPlan?"p.plan_json":undefined)} AS schedule_stage,
+    json_extract(e.published_json,'$.programme.title') AS title ${publicSource}
+    ${withPlan?"LEFT JOIN wpu_event_schedule_drafts p ON p.event_id=e.id":""} WHERE ${publicScope} AND x.division_id=?`,[slug,division]);
+  if(!row)return null;
+  const result=JSON.parse(String(row.public_json)) as PublicRun;
+  if(row.schedule_stage!=="fixtures")result.matches=result.matches.map(m=>({...m,court:undefined,date:undefined,time:undefined,startedAt:undefined}));
+  return {name:String(row.division_name),title:String(row.title),eventDate:String(row.event_date),timezone:String(row.time_zone),
+    revision:Number(row.public_revision),result};
 }
 
 // Resolve the locked roster through immutable person IDs, never through display names or an input player code.

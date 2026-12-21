@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       if (!draft || !isOrganisationId(body.organisation)) return controlError(400,"Choose an organisation and check the event fields.");
       if(draft.community&&!await communityReady())
         return controlError(503,"Community event setup is temporarily unavailable.");
-      const event=await createEvent(account,body.organisation,draft);
+      const event=await createEvent(account,body.organisation,draft,true);
       return event ? controlJson({event},201) : controlError(404,"Organisation not available in your workspace.");
     }
     const {action,id,revision}=body;

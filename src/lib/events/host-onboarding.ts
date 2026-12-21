@@ -152,7 +152,7 @@ export async function reviewHost(reviewer:Reviewer,command:Record<string,unknown
     {sql:`INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id,granted_by_account_id)
       SELECT ?,account_id,'organiser','organisation',organisation_id,reviewer_id FROM (${lease})`,params:[randomUUID(),...bind]},
     {sql:`INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id)
-      SELECT event_id,organisation_id,?,draft_json,account_id FROM (${lease})`,params:[eventSlug(draft.title,event),...bind]},
+      SELECT event_id,organisation_id,?,json_set(draft_json,'$._scheduleVisibility','staged-v1'),account_id FROM (${lease})`,params:[eventSlug(draft.title,event),...bind]},
   ]);
   return (await queryD1("SELECT 1 FROM ("+lease+")",bind)).length===1;
 }

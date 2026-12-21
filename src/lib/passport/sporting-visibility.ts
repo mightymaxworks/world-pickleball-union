@@ -51,10 +51,10 @@ const projectionScope=`FROM wpu_sporting_visibility s JOIN wpu_persons n ON n.id
   WHERE s.public_key=? AND s.profile_public=1 AND ${adult} AND ${verified}`;
 export async function publicSportingProfile(key:string):Promise<SportingProjection|undefined>{
   if(!keyPattern.test(key)||!await ready())return undefined;
-  const [r]=await queryD1(`SELECT n.display_name,CASE WHEN v2.person_id IS NULL THEN v.avatar_choice ELSE v2.avatar_choice END AS avatar_choice,
+  const [r]=await queryD1(`SELECT n.display_name,p.public_player_code,CASE WHEN v2.person_id IS NULL THEN v.avatar_choice ELSE v2.avatar_choice END AS avatar_choice,
     ${currentPhoto} AS photo_public ${projectionScope}`,[key]);
   if(!r)return undefined;
-  return {name:String(r.display_name),avatar:avatarChoicePath(isAvatarChoice(r.avatar_choice)?r.avatar_choice:null,key),
+  return {name:String(r.display_name),avatar:avatarChoicePath(isAvatarChoice(r.avatar_choice)?r.avatar_choice:null,String(r.public_player_code)),
     ...(r.photo_public===1?{photo:"/api/public/sporting-profile/"+key+"/photo"}:{})};
 }
 export async function publicSportingPhoto(key:string):Promise<Uint8Array<ArrayBuffer>|undefined>{
