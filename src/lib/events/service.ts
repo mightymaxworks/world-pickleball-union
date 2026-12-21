@@ -11,6 +11,7 @@ import { checkPrivateRosters, externalRosterReceiptSQL } from "../entries/extern
 import { LOCAL_SANCTION_POLICY } from "./sanction.ts";
 import { publishedSanctions } from "./sanction-service.ts";
 import { checkVenueSelection } from "../venues/service.ts";
+import { preserveSchedulePolicySQL, withStagedSchedule } from "../scheduling/publication-policy.ts";
 
 export async function eventStudioReady() {
   const [row] = await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('wpu_studio_events','wpu_studio_event_audit')");
@@ -55,13 +56,13 @@ export async function getEvent(account: string, id: string) {
   return row ? toRecord(row) : null;
 }
 
-export async function createEvent(account: string, organisation: string, draft: EventDraft) {
+export async function createEvent(account: string, organisation: string, draft: EventDraft, stageSchedule=false) {
   if(draft.community&&!await communityReady())return null;
   if(!await checkVenueSelection(account,organisation,draft))return null;
   const uuid=randomUUID(),id=organisation.startsWith(pilotOrganiserPrefix)?pilotEventId(uuid):uuid;
   const rows=await queryD1(`INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id)
     SELECT ?,o.id,?,?,? FROM wpu_organisations o WHERE o.id=? AND ${eligible("o.id")}
-    RETURNING id`,[id,eventSlug(draft.title,id),JSON.stringify(draft),account,organisation,account]);
+    RETURNING id`,[id,eventSlug(draft.title,id),JSON.stringify(stageSchedule&&!isManagedPilotEvent(id)?withStagedSchedule(draft):draft),account,organisation,account]);
   return rows.length ? getEvent(account,id) : null;
 }
 
@@ -139,8 +140,8 @@ export async function changeEvent(account: string, id: string, revision: number,
   if (action==="unpublish" && current.publishedRevision===null) return { status:"ok" as const,event:current };
   const rosterCheck=action==="publish"?await checkPrivateRosters(account,id,(recover?restored!.draft:current.draft).divisions,(recover?restored!.draft:current.draft).date):undefined;
   if(rosterCheck?.issues.length)return {status:"invalid" as const,issues:rosterCheck.issues};
-  const mutation=action==="save" ? "draft_json=?, revision=revision+1"
-    : action==="publish" ? (recover?"draft_json=?, revision=revision+1, published_revision=revision+1, ":"published_revision=revision, ")+"published_json=?, published_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+  const mutation=action==="save" ? `draft_json=${preserveSchedulePolicySQL}, revision=revision+1`
+    : action==="publish" ? (recover?`draft_json=${preserveSchedulePolicySQL}, revision=revision+1, published_revision=revision+1, `:"published_revision=revision, ")+"published_json=?, published_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
     : "published_json=NULL, published_revision=NULL, published_at=NULL";
   const params=action==="save" ? [JSON.stringify(draft)] : action==="publish"
     ? [...(recover?[JSON.stringify(restored!.draft)]:[]),JSON.stringify({organiser:current.organisation.name,programme:recover?restored!.programme:publicProgramme(current.draft),sanctionPolicy:LOCAL_SANCTION_POLICY})] : [];

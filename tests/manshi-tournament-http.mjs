@@ -216,6 +216,13 @@ export async function verifyManshi({request,signIn,organiser,organisation,query,
   const protectedStart=state(doubles).matches.find(m=>m.id===candidate.id).walkoverNotBefore;
   assert.deepEqual([protectedStart.date,protectedStart.time],[fixtureDay,fixtureTime(17)]);
   assert.match((await act(doubles,"score",{match:candidate.id,outcome:{kind:"walkover",winner:"a"}},422)).error,/original booked start/i);
+  // This is a newly created synthetic event, not the historical Manshi Cup.
+  // A confirmed internal move is private until the organiser releases fixtures.
+  assert.doesNotMatch((await request("/passport/entries",{cookie:captains[0].cookie})).data,/Schedule update/);
+  const {data:release}=await request(studio+"/schedule?view=publication&event="+event.id,{cookie:organiser});
+  assert.equal(release.stage,"private");
+  await post(studio+"/schedule",{event:event.id,action:"publish-fixtures",revision:release.revision,
+    eventRevision:release.eventRevision,publishedRevision:release.publishedRevision,basis:release.basis,confirmed:true});
   const playerView=await request("/passport/entries",{cookie:captains[0].cookie});
   assert.match(playerView.data,/Schedule update/);
   const auditUpdate=(await query("SELECT detail_json FROM wpu_tournament_run_audit WHERE event_id=? AND json_extract(detail_json,'$.receipt')=?",event.id,secondReview.receipt)).map(r=>JSON.parse(r.detail_json));

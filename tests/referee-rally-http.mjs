@@ -18,6 +18,14 @@ export async function verifyRallyPilot({request,event,doubles,match,officialCook
   await send("rally-edit",{device:a,receipt,rally:{type:"game",serve:"a",a:0,b:1}});
   const win={type:"rally",winner:"a"};
   const render=async()=>(await request("/events/"+event.slug)).data;
+  // Assigned officials may score privately, but spectators must not see the
+  // match until the organiser explicitly releases confirmed fixtures.
+  assert.doesNotMatch(await render(),/Live score[^<]*0–0/);
+  const schedule="/api/event-studio/schedule";
+  const {data:release}=await request(schedule+"?view=publication&event="+event.id,{cookie:organiser});
+  assert.equal(release.stage,"private");
+  await request(schedule,{cookie:organiser,body:{event:event.id,action:"publish-fixtures",revision:release.revision,
+    eventRevision:release.eventRevision,publishedRevision:release.publishedRevision,basis:release.basis,confirmed:true}});
   assert.match(await render(),/Live score[^<]*0–0/);
   const auditReceipt=randomUUID();
   const previous=(await get()).rally.revision;
