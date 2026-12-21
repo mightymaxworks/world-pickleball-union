@@ -110,18 +110,24 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
  assert.deepEqual(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id),before);
  assert.equal((await query("SELECT count(*) AS n FROM wpu_event_registration WHERE event_id=?",event.id))[0].n,0);
  assert.equal((await query("SELECT count(*) AS n FROM wpu_tournament_runs WHERE event_id=?",event.id))[0].n,0);
- // Activation is still deliberately not exposed. Seed one synthetic active
- // lease directly in the isolated D1 fixture to prove reciprocal venue and
- // preview guards. No test touches a real event or a production binding.
+ // Exercise the internal activation transaction against the fictional
+ // native D1 event; no organiser HTTP endpoint is enabled until release gates.
  assert.equal((await query("SELECT count(*) AS n FROM wpu_rotation_active_allocations WHERE event_id=?",event.id))[0].n,0);
- const [runRow]=await query("SELECT actor_account_id,state_json FROM wpu_rotation_drafts WHERE event_id=? AND division_id=?",event.id,rotation.id);
- const match=JSON.parse(runRow.state_json).rounds[0].matches[0];
- const activeBooking={id:match.id,division:rotation.id,date,court:"Venue 1",courtId:"venue-1",start:565,minutes:20,rest:10,players:[...match.sideA,...match.sideB,"@unlinked-organiser-entry"],status:"scheduled"};
- await query("INSERT INTO wpu_rotation_active_allocations(event_id,division_id,revision,active,booking_json,actor_account_id) VALUES(?,?,1,1,?,?)",event.id,rotation.id,JSON.stringify([activeBooking]),runRow.actor_account_id);
+ const [runRow]=await query("SELECT actor_account_id FROM wpu_rotation_drafts WHERE event_id=? AND division_id=?",event.id,rotation.id);
+ const {reviewRotationActivation,activateRotationCourts}=await import("../src/lib/tournaments/rotation-court-service.ts");
+ const {releaseUnstartedRotationAllocation}=await import("../src/lib/tournaments/rotation-court-persistence.ts");
+ const actor=runRow.actor_account_id;
+ const activation=await reviewRotationActivation(actor,event.id,rotation.id,event.revision,revised.courtIds);
+ assert.equal(activation.status,"ready");assert.equal(activation.matchCount,18);
+ assert.equal((await activateRotationCourts(actor,event.id,rotation.id,event.revision,revised.courtIds,activation.revision,"0".repeat(64))).status,"conflict");
+ const active=await activateRotationCourts(actor,event.id,rotation.id,event.revision,revised.courtIds,activation.revision,activation.receipt);
+ assert.equal(active.status,"active");
+ assert.equal((await query("SELECT json_array_length(booking_json) AS n FROM wpu_rotation_active_allocations WHERE event_id=?",event.id))[0].n,18);
+ assert.equal((await activateRotationCourts(actor,event.id,rotation.id,event.revision,revised.courtIds,activation.revision,activation.receipt)).status,"invalid");
  assert.equal((await request(courtRoute,{cookie:organiser})).data.status,"invalid");
  await request("/api/event-studio/schedule",{cookie:organiser,status:409,body:{event:event.id,revision:2,eventRevision:event.revision,book:newBook}});
  assert.equal((await query("SELECT revision FROM wpu_event_schedule_drafts WHERE event_id=?",event.id))[0].revision,2);
- await query("UPDATE wpu_rotation_active_allocations SET revision=2,active=0,booking_json='[]' WHERE event_id=? AND division_id=?",event.id,rotation.id);
+ assert.equal(await releaseUnstartedRotationAllocation(actor,event.id,rotation.id,event.revision,active.revision),2);
  assert.equal((await request(courtRoute,{cookie:organiser})).data.status,"ready");
  console.log("Private rotational doubles: scoped 12-player import, 18-match confirmed private plan and audited private court plan, blocked publish, phone/desktop and unchanged event revision.");
 }

@@ -1,6 +1,9 @@
 import {createHash} from "node:crypto";
 import {queryD1} from "../supporters-db.ts";
-import {rotationCourtGuardSQL} from "../scheduling/rotation-court-lease.ts";
+import {rotationCourtGuardSQL,parseRotationActiveBookings} from "../scheduling/rotation-court-lease.ts";
+import {loadRotationSchedulingState} from "./rotation-draft-service.ts";
+import {externalBookingPlayerKeys,passportSource} from "../scheduling/participant-overlap.ts";
+import type {CourtBooking} from "../scheduling/shared-courts.ts";
 import {organiserPredicate} from "../events/organiser-scope.ts";
 
 // The private snapshot is never returned to a client. Use the same SQL
@@ -53,4 +56,45 @@ export async function saveReviewedCourtPlan(account:string,event:string,division
  plan_json=excluded.plan_json,actor_account_id=excluded.actor_account_id RETURNING revision`,
  [digest,json,account,division,event,eventRevision,account,source.snapshot,source.savedRevision]);
  return saved?Number(saved.revision):false;
+}
+
+// Internal promotion contract: only a recomputed, previously saved private
+// plan may be activated, and only while all source evidence remains identical.
+// No HTTP route calls it until the reciprocal allocation checks are verified.
+export async function activateReviewedCourtPlan(account:string,event:string,division:string,eventRevision:number,source:CourtSnapshot,plan:PrivateCourtPlan,bookings:CourtBooking[]){
+ const digest=sourceDigest(source.snapshot),json=JSON.stringify(plan);
+ if(!source.savedRevision||source.savedDigest!==digest||source.savedPlan!==json)return false;
+ const active=parseRotationActiveBookings(JSON.stringify(bookings),division);
+ const bound=await loadRotationSchedulingState(account,event,division,eventRevision);
+ if(!bound||bound.run.revision!==source.runRevision)return false;
+ const fixtures=bound.run.rounds.flatMap(r=>r.matches);
+ if(fixtures.length!==active.length||active.some(b=>{
+   const match=fixtures.find(m=>m.id===b.id);
+   if(!match||match.status!=="planned")return true;
+   const players=[...match.sideA,...match.sideB].flatMap(id=>{
+     const p=bound.roster.players.find(x=>x.id===id);
+     return p?p.source==="passport"?[p.person,passportSource]:externalBookingPlayerKeys(p.key,p.person):[];
+   }).sort();
+   return JSON.stringify(players)!==JSON.stringify([...b.players].sort());
+ }))return false;
+ if(active.some(b=>b.status!=="scheduled"||b.official||b.finishedAt)||JSON.stringify(active.map(b=>({fixture:b.id,date:b.date,court:b.court,courtId:b.courtId,start:b.start,minutes:b.minutes})))!==JSON.stringify(plan.bookings))return false;
+ const [row]=await queryD1(`INSERT INTO wpu_rotation_active_allocations(event_id,division_id,revision,active,booking_json,actor_account_id)
+ SELECT e.id,r.division_id,1,1,?,? ${from}
+ WHERE ${scope} AND ${snapshot}=? AND c.revision=? AND c.source_digest=? AND c.plan_json=?
+ AND e.published_json IS NULL AND e.published_revision IS NULL
+ AND NOT EXISTS (SELECT 1 FROM wpu_studio_event_audit audit WHERE audit.event_id=e.id AND audit.action IN ('published','unpublished'))
+ AND NOT EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=e.id AND a.division_id=r.division_id AND a.active=1)
+ AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.rounds') rr,json_each(rr.value,'$.matches') m WHERE json_extract(m.value,'$.status') IS NOT 'planned')
+ ON CONFLICT(event_id,division_id) DO UPDATE SET revision=wpu_rotation_active_allocations.revision+1,active=1,booking_json=excluded.booking_json,actor_account_id=excluded.actor_account_id
+ WHERE wpu_rotation_active_allocations.active=0 RETURNING revision`,
+ [JSON.stringify(active),account,division,event,eventRevision,account,source.snapshot,source.savedRevision,digest,json]);
+ return row?Number(row.revision):false;
+}
+export async function releaseUnstartedRotationAllocation(account:string,event:string,division:string,eventRevision:number,expectedRevision:number){
+ const [row]=await queryD1(`UPDATE wpu_rotation_active_allocations SET revision=revision+1,active=0,booking_json='[]',actor_account_id=?
+ WHERE event_id=? AND division_id=? AND revision=? AND active=1
+ AND EXISTS(SELECT 1 ${from} WHERE ${scope}
+ AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.rounds') rr,json_each(rr.value,'$.matches') m WHERE json_extract(m.value,'$.status') IS NOT 'planned'))
+ RETURNING revision`,[account,event,division,expectedRevision,division,event,eventRevision,account]);
+ return row?Number(row.revision):false;
 }

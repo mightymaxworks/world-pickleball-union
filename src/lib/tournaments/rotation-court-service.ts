@@ -1,7 +1,7 @@
 import {liveBookingsForTeams,teamBookingsForLive} from "../scheduling/shared-court-service.ts";
 import {loadRotationSchedulingState} from "./rotation-draft-service.ts";
 import {recommendRotationCourtBookings} from "./rotation-court-preview.ts";
-import {courtPlanSchemaReady,courtPlanSnapshot,courtPlanReceipt,sourceDigest,saveReviewedCourtPlan,type PrivateCourtPlan} from "./rotation-court-persistence.ts";
+import {courtPlanSchemaReady,courtPlanSnapshot,courtPlanReceipt,sourceDigest,saveReviewedCourtPlan,activateReviewedCourtPlan,type PrivateCourtPlan} from "./rotation-court-persistence.ts";
 
 const failure=(reason:string,status:"invalid"|"conflict"="invalid")=>({status,reason,applyEligible:false as const});
 /** Only the court selection comes from the organiser. All other inputs are
@@ -39,7 +39,7 @@ async function buildReview(account:string,event:string,division:string,eventRevi
  const alreadySaved=before.savedDigest===sourceDigest(before.snapshot)&&before.savedPlan===JSON.stringify(reviewed);
  const confirmation=alreadySaved?{status:"saved" as const,revision:before.savedRevision}:
  {status:"review" as const,revision:before.savedRevision,receipt:courtPlanReceipt(event,division,eventRevision,before,reviewed)};
- return {status:"prepared" as const,source:before,reviewed,view:{...meta,status:"ready" as const,applyEligible:false as const,bookings:reviewed.bookings,confirmation}};
+ return {status:"prepared" as const,source:before,reviewed,activeBookings:result.bookings,view:{...meta,status:"ready" as const,applyEligible:false as const,bookings:reviewed.bookings,confirmation}};
 }
 export async function reviewRotationCourts(account:string,event:string,division:string,eventRevision:number,requested:readonly string[]){
  const result=await buildReview(account,event,division,eventRevision,requested);
@@ -53,4 +53,22 @@ export async function confirmRotationCourts(account:string,event:string,division
    return failure("The court recommendation changed. Review the latest private plan before saving.","conflict");
  const saved=await saveReviewedCourtPlan(account,event,division,eventRevision,result.source,result.reviewed);
  return saved?{status:"saved" as const,revision:saved,applyEligible:false as const}:failure("The court recommendation changed. Review it again.","conflict");
+}
+
+// Internal activation preview/confirmation, not yet available through HTTP.
+// Re-run the authoritative court recommendation for every promotion so the
+// low-level atomic writer never receives unreviewed client booking data.
+export async function reviewRotationActivation(account:string,event:string,division:string,eventRevision:number,courtIds:readonly string[]){
+ const result=await buildReview(account,event,division,eventRevision,courtIds);
+ if(result.status!=="prepared")return failure(result.reason);
+ if(result.view.confirmation.status!=="saved")return failure("Save the current private court plan before activating it.");
+ return {status:"ready" as const,revision:result.source.savedRevision,receipt:courtPlanReceipt(event,division,eventRevision,result.source,result.reviewed),matchCount:result.activeBookings.length};
+}
+export async function activateRotationCourts(account:string,event:string,division:string,eventRevision:number,courtIds:readonly string[],expectedRevision:number,receipt:string){
+ const result=await buildReview(account,event,division,eventRevision,courtIds);
+ if(result.status!=="prepared")return failure(result.reason,result.status==="conflict"?"conflict":"invalid");
+ if(result.view.confirmation.status!=="saved"||result.source.savedRevision!==expectedRevision||courtPlanReceipt(event,division,eventRevision,result.source,result.reviewed)!==receipt)
+   return failure("The saved court plan changed. Review the current allocation again.","conflict");
+ const revision=await activateReviewedCourtPlan(account,event,division,eventRevision,result.source,result.reviewed,result.activeBookings);
+ return revision?{status:"active" as const,revision}:failure("The shared court schedule changed before activation.","conflict");
 }

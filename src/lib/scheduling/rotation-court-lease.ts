@@ -11,7 +11,7 @@ const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&
 const text=(v:unknown,max=128):v is string=>typeof v==="string"&&v.length>0&&v.length<=max&&v.trim()===v;
 const int=(v:unknown,min:number,max:number):v is number=>typeof v==="number"&&Number.isInteger(v)&&v>=min&&v<=max;
 const day=(v:unknown):v is string=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
-function parseBookings(raw:unknown,division:string):CourtBooking[]{
+export function parseRotationActiveBookings(raw:unknown,division:string):CourtBooking[]{
  if(typeof raw!=="string"||raw.length>750000)throw Error("Invalid rotation allocation");
  const items:unknown=JSON.parse(raw);
  if(!Array.isArray(items)||!items.length||items.length>768)throw Error("Invalid rotation allocation");
@@ -37,7 +37,7 @@ export async function readRotationCourtLease(event:string):Promise<RotationCourt
  const [schema]=await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='wpu_rotation_active_allocations'");
  if(schema?.ready!==1)return {enabled:false,guard:"[]",bookings:[]};
  const rows=await queryD1("SELECT division_id,revision,active,booking_json FROM wpu_rotation_active_allocations WHERE event_id=? ORDER BY division_id",[event]);
- const bookings=rows.flatMap(r=>r.active===1?parseBookings(r.booking_json,String(r.division_id)):[]);
+ const bookings=rows.flatMap(r=>r.active===1?parseRotationActiveBookings(r.booking_json,String(r.division_id)):[]);
  return {enabled:true,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision,r.active])),bookings};
 }
 export function rotationCourtIssue(changed:CourtBooking[],lease:RotationCourtLease,timezone:string,starting=false,now?:string){
