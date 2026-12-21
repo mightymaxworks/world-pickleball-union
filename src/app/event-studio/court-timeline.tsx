@@ -6,6 +6,9 @@ import PlayerLabel from "./player-label";
 import {courtActivity,courtMatchStatus,type CourtMatchState} from "./court-activity";
 import { useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 
+// View-only preferences, owned by the event workspace. No scheduling mutation.
+export type CourtBoardNavigation={day:string;onDay:(day:string)=>void;court:string;onCourt:(court:string)=>void;presentation:"cards"|"timeline";onPresentation:(view:"cards"|"timeline")=>void};
+
 export type TimelineItem={id:string;time:string;end?:string;court:string;courtId?:string;title:string;division?:string;note?:string;matchCode?:string;movable?:boolean;state:CourtMatchState;action?:ReactNode;open?:()=>void;delay?:()=>void};
 
 const fixtureDragType="application/x-wpu-fixture";
@@ -99,4 +102,5 @@ export default function CourtTimeline({items,advisory,label="Court timeline",dro
     </div>
   </section>;
 }
+
 
