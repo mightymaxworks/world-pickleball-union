@@ -165,6 +165,41 @@ try{
    await portraitPage.getByText("Your player image has been saved.",{exact:true}).waitFor();
    privatePortraitURL=await portraitPage.locator("#credential .pp-credential-avatar").getAttribute("src");
    assert.match(privatePortraitURL,/^\/api\/passport\/photo\?v=/);
+   // Standalone public profile and verified-result photo sharing are independent.
+   const visibility=portraitPage.getByRole("region",{name:"Sporting profile visibility"});
+   const makePublic=visibility.getByRole("button",{name:"Make profile public",exact:true});
+   await makePublic.waitFor();
+   assert.ok(await makePublic.evaluate(el=>{const r=el.getBoundingClientRect();return r.height>=48&&r.width>=48&&r.right<=innerWidth+1;}));
+   const visitor=await browser.newPage({viewport:{width,height:950}});
+   try{
+     assert.equal((await visitor.request.get(base+"/api/passport/sporting-visibility")).status(),401);
+     assert.equal((await portraitPage.request.post(base+"/api/passport/sporting-visibility",{headers:{origin:"https://untrusted.example"},data:{public:true}})).status(),403);
+     await makePublic.click();
+     const profileLink=visibility.getByRole("link",{name:"View my public profile",exact:true});
+     await profileLink.waitFor();
+     const link=await profileLink.getAttribute("href");
+     assert.match(link,/^\/players\/[0-9a-f-]{36}$/);
+     assert.equal((await visitor.goto(base+link)).status(),200);
+     await visitor.getByRole("heading",{name:"Taylor Captain",exact:true}).waitFor();
+     assert.equal(await visitor.locator('img[src^="/api/public/sporting-profile/"]').count(),0);
+     assert.equal(await visitor.getByText(/@solo\.wpu\.test|1990-01-01/).count(),0);
+     await visibility.getByRole("button",{name:"Show my current photo",exact:true}).click();
+     await visibility.getByRole("button",{name:"Hide profile photo",exact:true}).waitFor();
+     await visitor.reload();
+     const publicPhoto=visitor.locator('img[src^="/api/public/sporting-profile/"]');
+     await publicPhoto.waitFor();
+     const photoLink=await publicPhoto.getAttribute("src");
+     const bytes=await visitor.request.get(base+photoLink);
+     assert.equal(bytes.status(),200);assert.match(bytes.headers()["cache-control"],/no-store/);
+     assert.deepEqual(await bytes.body(),await (await portraitPage.request.get(base+privatePortraitURL)).body());
+     assert.ok(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+     await portraitPage.reload();
+     await visibility.getByRole("button",{name:"Hide profile photo",exact:true}).waitFor();
+     await visibility.getByRole("button",{name:"Make profile private",exact:true}).click();
+     await makePublic.waitFor();
+     assert.equal((await visitor.request.get(base+photoLink)).status(),404);
+     assert.equal((await visitor.request.get(base+link)).status(),404);
+   }finally{await visitor.close();}
    const consent=portraitPage.getByRole("region",{name:"Public result photo"});
    const allow=consent.getByRole("button",{name:"Allow current photo on public results",exact:true});
    await allow.waitFor();

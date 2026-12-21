@@ -21,3 +21,10 @@ jobs:
         with:
           node-version: '24'
       - run: node --test tests/sporting-visibility.test.mjs
+      - run: npm ci
+      - name: Apply the additive schema to isolated native D1
+        run: |
+          for name in identity-foundation-v1 passwordless-auth-v1 player-appearance-v1 player-appearance-v2 sporting-visibility-v1; do
+            npx wrangler d1 execute wpu-supporters --local --file "database/wpu-$name.sql"
+          done
+          npx wrangler d1 execute wpu-supporters --local --command "SELECT count(*) AS profiles FROM wpu_sporting_visibility"
