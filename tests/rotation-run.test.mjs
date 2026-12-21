@@ -41,3 +41,19 @@ test("uses the existing WPU scoring parser; incomplete scores and walkovers reje
  assert.equal(changeRotationRun(bestOf.run,1,{action:"score",fixture,outcome:{kind:"series",games:[[11,7]]}}).status,"invalid");
  assert.equal(changeRotationRun(bestOf.run,1,{action:"score",fixture,outcome:{kind:"series",games:[[11,7],[8,11],[11,4]]}}).status,"ready");
 });
+
+import {prepareRotationLiveTransition} from "../src/lib/tournaments/rotation-live-transition.ts";
+test("reserved rotation first score starts the match, cross-format play and actual rest block starts",()=>{
+ const run=create(),division="rotation",now="2030-01-01T09:00:00.000Z";
+ const own=run.rounds.flatMap(r=>r.matches.map((m,i)=>({id:m.id,division,date:"2030-01-01",court:"Court "+(i+1),courtId:"c"+i,start:540+(r.number-1)*30,minutes:20,rest:10,players:[...m.sideA,...m.sideB],status:"scheduled"})));
+ const target=own[0],command={action:"score",fixture:target.id,outcome:{kind:"score",a:11,b:7}};
+ const peer={...target,id:"foreign",division:"singles",players:["foreign1","foreign2"],status:"playing"};
+ assert.match(prepareRotationLiveTransition(run,1,division,own,[peer],command,now).reason,/already has a match/);
+ const playerPeer={...peer,court:"Court 9",courtId:"c9",players:[target.players[0],"foreign2"]};
+ assert.match(prepareRotationLiveTransition(run,1,division,own,[playerPeer],command,now).reason,/already in play/);
+ assert.match(prepareRotationLiveTransition(run,1,division,own,[{...playerPeer,status:"complete",finishedAt:"2030-01-01T08:58:00.000Z"}],command,now).reason,/more rest/);
+ const first=prepareRotationLiveTransition(run,1,division,own,[],command,now);
+ assert.equal(first.status,"ready");assert.equal(first.finishedAt,now);
+ assert.equal(first.run.rounds[0].matches[0].status,"complete");
+ assert.match(prepareRotationLiveTransition(run,1,division,own.slice(1),[],command,now).reason,/differ/);
+});

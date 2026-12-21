@@ -3,7 +3,10 @@ import {test} from "node:test";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {initialiseRotationDraft,updateRotationDraft} from "../src/lib/tournaments/rotation-draft-service.ts";
-import {courtPlanSnapshot,courtPlanReceipt,courtPlanSchemaReady,saveReviewedCourtPlan,sourceDigest,activateReviewedCourtPlan,releaseUnstartedRotationAllocation} from "../src/lib/tournaments/rotation-court-persistence.ts";
+import {courtPlanSnapshot,courtPlanReceipt,courtPlanSchemaReady,saveReviewedCourtPlan,sourceDigest,activateReviewedCourtPlan,releaseUnstartedRotationAllocation,saveReservedRotationTransition} from "../src/lib/tournaments/rotation-court-persistence.ts";
+import {prepareRotationLiveTransition} from "../src/lib/tournaments/rotation-live-transition.ts";
+import {loadRotationDraft} from "../src/lib/tournaments/rotation-draft-service.ts";
+import {readRotationCourtLease} from "../src/lib/scheduling/rotation-court-lease.ts";
 test("private allocation review is scoped, revisioned, audited and rejected when any source changes",async t=>{
  const db=new DatabaseSync(":memory:"),binding=Symbol.for("__cloudflare-context__");
  globalThis[binding]={env:{WPU_DB:{prepare:sql=>({bind:(...args)=>({all:async()=>({results:db.prepare(sql).all(...args)})})})}}};
@@ -56,7 +59,30 @@ test("private allocation review is scoped, revisioned, audited and rejected when
  assert.equal(await releaseUnstartedRotationAllocation("stranger","event","div",1,1),false);
  assert.equal(await releaseUnstartedRotationAllocation("owner","event","div",1,1),2);
  assert.equal(await releaseUnstartedRotationAllocation("owner","event","div",1,1),false);
- assert.equal((await updateRotationDraft("owner","event","div",1,1,{action:"start",fixture:"R1-M1"})).status,"ready");
+ // Restore an explicitly reviewed allocation after release, then prove a
+ // score transaction increments both ledgers or neither.
+ const released=await get();
+ assert.equal(await saveReviewedCourtPlan("owner","event","div",1,released,proposal),3);
+ assert.equal(await activateReviewedCourtPlan("owner","event","div",1,await get(),proposal,active),3);
+ const source=await get(),run=await loadRotationDraft("owner","event","div",1);
+ const prepare=(r,bookings,command,now)=>prepareRotationLiveTransition(r,r.revision,"div",bookings,[],command,now);
+ const start=prepare(run,active,{action:"start",fixture:"R1-M1"},"2030-01-01T09:00:00.000Z");
+ assert.equal(start.status,"ready");
+ const writes=await Promise.all([1,2].map(()=>saveReservedRotationTransition("owner","event","div",1,source,3,start)));
+ assert.equal(writes.filter(w=>w===2).length,1);assert.equal(writes.filter(w=>w===false).length,1);
+ assert.equal((await readRotationCourtLease("event")).bookings[0].status,"playing");
+ const startedRun=await loadRotationDraft("owner","event","div",1),playing=(await readRotationCourtLease("event")).bookings;
+ const scored=prepare(startedRun,playing,{action:"score",fixture:"R1-M1",outcome:{kind:"score",a:11,b:7}},"2030-01-01T09:20:00.000Z");
+ assert.equal(scored.status,"ready");
+ assert.equal(await saveReservedRotationTransition("owner","event","div",1,await get(),4,scored),3);
+ const completed=(await readRotationCourtLease("event")).bookings;
+ assert.equal(completed[0].status,"complete");assert.equal(completed[0].finishedAt,"2030-01-01T09:20:00.000Z");
+ assert.equal(await releaseUnstartedRotationAllocation("owner","event","div",1,5),false);
+ const correct=prepare(await loadRotationDraft("owner","event","div",1),completed,{action:"correct",fixture:"R1-M1",outcome:{kind:"score",a:7,b:11},reason:"Synthetic correction"},"2030-01-01T10:00:00.000Z");
+ assert.equal(await saveReservedRotationTransition("owner","event","div",1,await get(),5,correct),4);
+ assert.equal((await readRotationCourtLease("event")).bookings[0].finishedAt,completed[0].finishedAt);
+ assert.deepEqual(rows("SELECT action FROM wpu_rotation_draft_audit ORDER BY revision").map(r=>r.action),["create","start","score","correct"]);
+ assert.deepEqual(rows("SELECT revision FROM wpu_rotation_active_allocation_audit ORDER BY revision").map(r=>r.revision),[1,2,3,4,5,6]);
  const started=await get();assert.equal(await saveReviewedCourtPlan("owner","event","div",1,started,proposal),false);
  assert.deepEqual(rows("SELECT * FROM wpu_studio_events ORDER BY id"),original);
  assert.equal(rows("SELECT * FROM wpu_tournament_runs").length,0);

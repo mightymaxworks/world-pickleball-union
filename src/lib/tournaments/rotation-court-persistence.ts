@@ -100,3 +100,18 @@ export async function releaseUnstartedRotationAllocation(account:string,event:st
  RETURNING revision`,[account,event,division,expectedRevision,division,event,eventRevision,account]);
  return row?Number(row.revision):false;
 }
+
+// Only the internal scoring service supplies a prepared result after checking
+// reciprocal bookings. The run UPDATE atomically advances the allocation
+// via the schema trigger; both audit rows roll back on any rejection.
+export async function saveReservedRotationTransition(account:string,event:string,division:string,eventRevision:number,source:CourtSnapshot,
+ allocationRevision:number,result:Extract<ReturnType<typeof import("./rotation-live-transition.ts").prepareRotationLiveTransition>,{status:"ready"}>){
+ if(result.run.revision!==source.runRevision+1||!["start","score","correct"].includes(result.audit.action))return false;
+ const [saved]=await queryD1(`UPDATE wpu_rotation_drafts SET revision=?,state_json=?,actor_account_id=?,action=?,detail_json=?
+ WHERE event_id=? AND division_id=? AND revision=?
+ AND EXISTS(SELECT 1 ${from} WHERE ${scope} AND ${snapshot}=?)
+ AND EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=wpu_rotation_drafts.event_id AND a.division_id=wpu_rotation_drafts.division_id AND a.active=1 AND a.revision=?)
+ RETURNING revision`,[result.run.revision,JSON.stringify(result.run),account,result.audit.action,JSON.stringify({...result.audit,allocationRevision,finishedAt:result.finishedAt}),
+ event,division,source.runRevision,division,event,eventRevision,account,source.snapshot,allocationRevision]);
+ return saved?Number(saved.revision):false;
+}

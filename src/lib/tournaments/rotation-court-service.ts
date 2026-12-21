@@ -87,3 +87,41 @@ export async function activateRotationCourts(account:string,event:string,divisio
  const revision=await activateReviewedCourtPlan(account,event,division,eventRevision,result.source,result.reviewed,result.activeBookings);
  return revision?{status:"active" as const,revision}:failure("The shared court schedule changed before activation.","conflict");
 }
+
+// Internal scoring gate for the isolated candidate. It never accepts client
+// timestamps or booking JSON and is intentionally not yet an HTTP endpoint.
+export async function changeReservedRotationMatch(account:string,event:string,division:string,eventRevision:number,runRevision:number,allocationRevision:number,command:import("./rotation-live-transition.ts").RotationMatchCommand){
+ const {prepareRotationLiveTransition}=await import("./rotation-live-transition.ts");
+ const {saveReservedRotationTransition}=await import("./rotation-court-persistence.ts");
+ const {externalBookingPlayerKeys,passportSource}=await import("../scheduling/participant-overlap.ts");
+ const before=await courtPlanSnapshot(account,event,division,eventRevision);
+ const initial=await loadRotationSchedulingState(account,event,division,eventRevision);
+ if(!before||!initial)return failure("The reserved rotation is not available.");
+ const [live,team]=await Promise.all([liveBookingsForTeams(account,event),teamBookingsForLive(event)]);
+ const own=live.rotation.bookings.filter(b=>b.division===division);
+ const row=(JSON.parse(live.rotation.guard) as [string,number,number][]).find(r=>r[0]===division&&r[2]===1);
+ if(!row||row[1]!==allocationRevision||initial.run.revision!==runRevision||
+   before.runRevision!==runRevision||live.guard!==before.liveGuard||team.revision!==before.teamRevision||
+   live.rotation.guard!==before.rotationGuard||live.workspace?.revision!==before.scheduleRevision||
+   live.workspace?.eventRevision!==eventRevision)return failure("The match or shared court schedule changed. Refresh and try again.","conflict");
+ const fixtures=initial.run.rounds.flatMap(r=>r.matches);
+ if(own.some(b=>{
+   const match=fixtures.find(m=>m.id===b.id);
+   if(!match)return true;
+   const identities=[...match.sideA,...match.sideB].flatMap(id=>{
+     const p=initial.roster.players.find(x=>x.id===id);
+     return p?p.source==="passport"?[p.person,passportSource]:externalBookingPlayerKeys(p.key,p.person):[];
+   }).sort();
+   return JSON.stringify(identities)!==JSON.stringify([...b.players].sort());
+ }))return failure("The reserved match participants changed. Review the court board.");
+ const peers=[...live.bookings,...team.bookings,...live.rotation.bookings.filter(b=>b.division!==division)];
+ if(peers.some(p=>!p.players.length||p.official&&!p.official.person))return failure("A shared court participant or official is unresolved.");
+ const [after,current,liveAfter,teamAfter]=await Promise.all([courtPlanSnapshot(account,event,division,eventRevision),loadRotationSchedulingState(account,event,division,eventRevision),liveBookingsForTeams(account,event),teamBookingsForLive(event)]);
+ if(!after||!current||JSON.stringify(before)!==JSON.stringify(after)||JSON.stringify(initial)!==JSON.stringify(current)||
+   JSON.stringify(live)!==JSON.stringify(liveAfter)||JSON.stringify(team)!==JSON.stringify(teamAfter))
+   return failure("The match or court schedule changed. Refresh and try again.","conflict");
+ const result=prepareRotationLiveTransition(initial.run,runRevision,division,own,peers,command,new Date().toISOString());
+ if(result.status!=="ready")return result;
+ const saved=await saveReservedRotationTransition(account,event,division,eventRevision,before,allocationRevision,result);
+ return saved?{status:"saved" as const,runRevision:saved,allocationRevision:allocationRevision+1}:failure("The match or court schedule changed before saving.","conflict");
+}

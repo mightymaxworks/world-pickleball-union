@@ -153,6 +153,25 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
  assert.equal((await request(endpoint,{cookie:organiser,body:release})).data.revision,2);
  await request(endpoint,{cookie:organiser,status:409,body:release});
  assert.equal((await request(courtRoute,{cookie:organiser})).data.status,"ready");
+ // Native D1: reserve again after release and exercise internal live scoring.
+ const replan=(await request(courtRoute,{cookie:organiser})).data;
+ assert.equal(replan.confirmation.status,"review");
+ await request(endpoint,{cookie:organiser,body:{...saveCourt,receipt:replan.confirmation.receipt,planRevision:replan.confirmation.revision}});
+ const reviewed=(await request(courtRoute,{cookie:organiser})).data;
+ const reactivated=(await request(endpoint,{cookie:organiser,body:{...activate,receipt:reviewed.confirmation.receipt,planRevision:reviewed.confirmation.revision}})).data;
+ assert.equal(reactivated.revision,3);
+ const [row]=await query("SELECT actor_account_id FROM wpu_rotation_drafts WHERE event_id=? AND division_id=?",event.id,rotation.id);
+ const {changeReservedRotationMatch}=await import("../src/lib/tournaments/rotation-court-service.ts");
+ const score={action:"score",fixture:"R1-M1",outcome:{kind:"score",a:11,b:7}};
+ const actions=await Promise.all([1,2].map(()=>changeReservedRotationMatch(row.actor_account_id,event.id,rotation.id,event.revision,1,3,score)));
+ assert.equal(actions.filter(a=>a.status==="saved").length,1,JSON.stringify(actions));
+ const [scored]=await query("SELECT revision,booking_json FROM wpu_rotation_active_allocations WHERE event_id=? AND division_id=?",event.id,rotation.id);
+ const first=JSON.parse(scored.booking_json).find(b=>b.id==="R1-M1");assert.equal(first.status,"complete");assert.ok(first.finishedAt);
+ const corrected=await changeReservedRotationMatch(row.actor_account_id,event.id,rotation.id,event.revision,2,4,{action:"correct",fixture:"R1-M1",outcome:{kind:"score",a:7,b:11},reason:"Synthetic reverse score"});
+ assert.equal(corrected.status,"saved",JSON.stringify(corrected));
+ const [afterCorrection]=await query("SELECT booking_json FROM wpu_rotation_active_allocations WHERE event_id=?",event.id);
+ assert.equal(JSON.parse(afterCorrection.booking_json).find(b=>b.id==="R1-M1").finishedAt,first.finishedAt);
+ await request(endpoint,{cookie:organiser,status:409,body:{...release,activeRevision:5}});
  assert.deepEqual(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id),before);
  console.log("Private rotational doubles: scoped 12-player import, 18-match confirmed private plan and audited private court plan, blocked publish, phone/desktop and unchanged event revision.");
 }

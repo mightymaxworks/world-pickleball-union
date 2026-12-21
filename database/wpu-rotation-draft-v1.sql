@@ -131,6 +131,46 @@ BEGIN SELECT RAISE(ABORT,'release private rotation courts first'); END;
 CREATE TRIGGER IF NOT EXISTS wpu_rotation_reserved_roster_delete BEFORE DELETE ON wpu_event_external_rosters
 WHEN EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=OLD.event_id AND a.division_id=OLD.division_id AND a.active=1)
 BEGIN SELECT RAISE(ABORT,'release private rotation courts first'); END;
+-- A reserved run can only advance through a matching allocation revision.
+-- Compare the exact old/new fixture and prohibit edits outside that fixture.
 CREATE TRIGGER IF NOT EXISTS wpu_rotation_reserved_run BEFORE UPDATE ON wpu_rotation_drafts
 WHEN EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=OLD.event_id AND a.division_id=OLD.division_id AND a.active=1)
-BEGIN SELECT RAISE(ABORT,'release private rotation courts first'); END;
+ AND NOT EXISTS(
+ SELECT 1 FROM wpu_rotation_active_allocations a,json_each(a.booking_json) b,
+ json_each(OLD.state_json,'$.rounds') rr,json_each(rr.value,'$.matches') m
+ WHERE a.event_id=OLD.event_id AND a.division_id=OLD.division_id AND a.active=1
+ AND a.revision=json_extract(NEW.detail_json,'$.allocationRevision')
+ AND json_extract(m.value,'$.id')=json_extract(NEW.detail_json,'$.fixture')
+ AND json_extract(b.value,'$.id')=json_extract(m.value,'$.id')
+ AND json_remove(NEW.state_json,'$.revision','$.rounds['||rr.key||'].matches['||m.key||'].status','$.rounds['||rr.key||'].matches['||m.key||'].games')
+ =json_remove(OLD.state_json,'$.revision','$.rounds['||rr.key||'].matches['||m.key||'].status','$.rounds['||rr.key||'].matches['||m.key||'].games')
+ AND (
+ (NEW.action='start' AND json_extract(m.value,'$.status')='planned' AND json_extract(b.value,'$.status')='scheduled'
+ AND json_extract(NEW.state_json,'$.rounds['||rr.key||'].matches['||m.key||'].status')='started'
+ AND json_type(NEW.state_json,'$.rounds['||rr.key||'].matches['||m.key||'].games') IS NULL)
+ OR (NEW.action='score' AND ((json_extract(m.value,'$.status')='planned' AND json_extract(b.value,'$.status')='scheduled') OR (json_extract(m.value,'$.status')='started' AND json_extract(b.value,'$.status')='playing'))
+ AND json_extract(NEW.state_json,'$.rounds['||rr.key||'].matches['||m.key||'].status')='complete'
+ AND json_type(NEW.state_json,'$.rounds['||rr.key||'].matches['||m.key||'].games')='array'
+ AND julianday(json_extract(NEW.detail_json,'$.finishedAt')) IS NOT NULL)
+ OR (NEW.action='correct' AND json_extract(m.value,'$.status')='complete' AND json_extract(b.value,'$.status')='complete'
+ AND json_extract(NEW.state_json,'$.rounds['||rr.key||'].matches['||m.key||'].status')='complete'
+ AND json_type(NEW.state_json,'$.rounds['||rr.key||'].matches['||m.key||'].games')='array'
+ AND length(trim(json_extract(NEW.detail_json,'$.reason')))>0)
+ ))
+BEGIN SELECT RAISE(ABORT,'release private rotation courts first or use the revisioned scoring desk'); END;
+-- One statement commits both the run and allocation and both audit triggers.
+-- Corrections preserve the original completion timestamp and court placement.
+CREATE TRIGGER IF NOT EXISTS wpu_rotation_reserved_run_sync AFTER UPDATE ON wpu_rotation_drafts
+WHEN EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=OLD.event_id AND a.division_id=OLD.division_id AND a.active=1)
+BEGIN
+ UPDATE wpu_rotation_active_allocations
+ SET revision=revision+1,actor_account_id=NEW.actor_account_id,
+ booking_json=CASE NEW.action WHEN 'correct' THEN booking_json ELSE
+ json_set(booking_json,'$['||(SELECT b.key FROM json_each(booking_json) b WHERE json_extract(b.value,'$.id')=json_extract(NEW.detail_json,'$.fixture'))||']',
+ json_patch((SELECT b.value FROM json_each(booking_json) b WHERE json_extract(b.value,'$.id')=json_extract(NEW.detail_json,'$.fixture')),
+ CASE NEW.action WHEN 'start' THEN json_object('status','playing')
+ ELSE json_object('status','complete','finishedAt',json_extract(NEW.detail_json,'$.finishedAt')) END))
+ END
+ WHERE event_id=NEW.event_id AND division_id=NEW.division_id AND active=1 AND revision=json_extract(NEW.detail_json,'$.allocationRevision');
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'rotation allocation changed during scoring') END;
+END;
