@@ -215,8 +215,11 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     if(value!==mode){
       setCourtImpact(undefined);setShowCourtImpact(false);setScoreFocus(undefined);
       // Preserve a selected division when the equivalent workspace has that division.
-      if(value==="live"&&liveDivisions?.some(d=>d.id===division))setLiveDivision(division);
-      if(mode==="live"&&draft.divisions.some(d=>d.id===liveDivision))setDivision(liveDivision);
+      const sharedTeamSelection=!!current&&(current.id===tournamentTestEvent||managedPilot)&&draft.divisions.some(d=>d.kind==="team");
+      if(!sharedTeamSelection){
+        if(value==="live"&&liveDivisions?.some(d=>d.id===division))setLiveDivision(division);
+        if(mode==="live"&&draft.divisions.some(d=>d.id===liveDivision))setDivision(liveDivision);
+      }
     }
     setMode(value);setCourtTeamMatch(undefined);setSettings(false);setEditingDrawFormat(undefined);setError("");
   }
