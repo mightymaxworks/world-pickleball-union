@@ -16,7 +16,8 @@ function start(port, brand) {
       ...inherited,
       NEXT_TELEMETRY_DISABLED: "1",
       WAYPOINT_QA_INSTANCE_PROOF: "1",
-      WAYPOINT_INSTANCE_NAME: brand ?? "",
+      WAYPOINT_INSTANCE_NAME: "",
+      WAYPOINT_INSTANCE_MANIFEST: brand?JSON.stringify({version:1,instanceId:"fictional-partner",displayName:brand,publicOrigin:"https://partner.invalid",defaultLocale:"en",timezone:"Asia/Shanghai",theme:{primary:"#7C2237",accent:"#FFDD99",link:"#A0364D"}}):"",
       WPU_SOLO_PORT: String(port),
       WPU_QA_NATIVE_D1: "1",
       WPU_QA_ORGANISER_APPLICATIONS: "1",
@@ -58,7 +59,9 @@ try {
     const dashboard = JSON.parse(await verify(home.origin, studioApi, 200, home.cookie));
     assert.ok(dashboard.events.some(event => event.id === home.eventId));
     assert.ok(dashboard.events.every(event => event.id !== remote.eventId));
-    assert.match(await verify(home.origin, studioPage, 200, home.cookie), brand);
+    const studio=await verify(home.origin, studioPage, 200, home.cookie);
+    assert.match(studio, brand);
+    if(home===partner){assert.match(studio,/data-waypoint-instance="fictional-partner"/);assert.match(studio,/#7C2237/i);assert.match(studio,/Language preference/);}
     await verify(home.origin, studioApi, 401, remote.cookie);
     await verify(home.origin, "/events/" + home.eventSlug, 200);
     await verify(home.origin, "/events/" + remote.eventSlug, 404);
