@@ -18,7 +18,7 @@ test("native isolated D1 rotation revisions and audit survive a concurrent score
   await run("INSERT INTO wpu_auth_emails(account_id,email_normalized,verified_at) VALUES('a','synthetic@example.test','2026-01-01')");
   await run("INSERT INTO wpu_organisations(id,name,status) VALUES('org','Synthetic','verified')");
   await run("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) VALUES('role','a','organiser','organisation','org')");
-  for(const [id,kind] of [["e","rotational-doubles"],["legacy","doubles"]])await run("INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id) VALUES(?,'org',?,?,'a')",id,id,JSON.stringify({programme:{divisions:[{id:"d",kind,format:kind}]}}));
+  for(const [id,kind] of [["e","rotational-doubles"],["legacy","doubles"]])await run("INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id) VALUES(?,'org',?,?,'a')",id,id,JSON.stringify({title:"Synthetic event",date:"2027-01-02",timezone:"Asia/Singapore",venue:"Synthetic",description:"",activities:[],divisions:[{id:"d",kind,format:kind}]}));
   const before=await run("SELECT * FROM wpu_studio_events ORDER BY id");
   const input={players:Array.from({length:12},(_,i)=>"p"+i),courts:3,rounds:6};
   const scoring={bestOf:1,settings:{mode:"rally",target:11,margin:2}};
