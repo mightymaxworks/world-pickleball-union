@@ -24,6 +24,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: node --test tests/waypoint-instance-manifest.test.mjs
+      - run: node --test tests/waypoint-instance-manifest.test.mjs tests/waypoint-instance-deployment.test.mjs
       - run: npm run build
       - run: node scripts/waypoint-instance-proof.mjs
