@@ -76,6 +76,16 @@ export async function verifyHarbourCourtSeed({event,request,signIn,organiser,que
   await role(404,organiser,true,"ffffeeee-dddd-4ccc-8bbb-aaaaaaaaaaaa");
   await role(200);
   await role(409);
+  // The fictional newly created Harbour fixture follows the new staged policy.
+  // Real historical Harbour never receives the creation marker.
+  const privatePlayer=(await request(playerPage,{cookie:organiser})).data;
+  assert.doesNotMatch(privatePlayer,/aria-label="My next match"|My team matches/);
+  assert.doesNotMatch((await request(publicPage)).data,/>10:00<\/time>/);
+  const scheduleApi="/api/event-studio/schedule";
+  const {data:release}=await request(scheduleApi+"?view=publication&event="+id,{cookie:organiser});
+  assert.equal(release.stage,"private");
+  await request(scheduleApi,{cookie:organiser,body:{event:id,action:"publish-fixtures",revision:release.revision,
+    eventRevision:release.eventRevision,publishedRevision:release.publishedRevision,basis:release.basis,confirmed:true}});
   const playerBefore=(await request(playerPage,{cookie:organiser})).data;
   assert.match(playerBefore,/My team matches/);
   assert.match(playerBefore,/<section[^>]*aria-label="My next match"[\s\S]*?>09:20<\/time>/);

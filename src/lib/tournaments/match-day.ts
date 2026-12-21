@@ -49,7 +49,10 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
   const rows:MatchDayRow[]=[];
   const book=row.plan_json?parseScheduleBook(JSON.parse(String(row.plan_json))):null;
   const plan=book?.plans[0];
-  const publication=spectator?effectivePublication(book?.publication,row.staged_schedule===1):undefined;
+  // Staged ordinary events also withhold personal team fixtures until release.
+  // Captain/organiser operational access remains scoped; historical pilots keep their behaviour.
+  const publication=spectator||(!spectator&&input.role==="player"&&row.staged_schedule===1)
+    ?effectivePublication(book?.publication,row.staged_schedule===1):undefined;
   const programmeWindows=publication?.stage==="programme"?publication.windows.flatMap(w=>{
     const division=programme.divisions.find(d=>d.id===w.division);
     return division?[{...w,name:division.name}]:[];
