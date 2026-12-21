@@ -119,7 +119,7 @@ export async function POST(request:Request) {
     if(body.action==="publish-rotation-results"||body.action==="withdraw-rotation-results"){
       if(body.eventRevision!==event.revision||typeof body.receipt!=="string"||!/^[a-f0-9]{64}$/.test(body.receipt))return controlError(409,"Review the current final results first.");
       const result=await changeRotationPublication(account,event.id,event.revision,body.receipt,body.action==="withdraw-rotation-results");
-      return result.status==="published"||result.status==="withdrawn"?controlJson(result):controlError(409,result.reason);
+      return result.status==="conflict"?controlError(409,result.reason):controlJson(result);
     }
     if(body.action==="save-setup"||body.action==="save-setups"){
       if(!await registrationSetupReady())return unavailable();
