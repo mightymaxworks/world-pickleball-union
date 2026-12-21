@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useState,useSyncExternalStore} from "react";
 import type {ReservedRotationDesk} from "@/lib/tournaments/rotation-score-desk";
 import type {RotationTieBreak} from "@/lib/tournaments/rotation-standings";
 import {rotationScoreCopy} from "./rotation-score-copy";
@@ -7,21 +7,28 @@ type Match=ReservedRotationDesk["rounds"][number]["matches"][number];
 type Game=[string,string];
 const time=(n:number)=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
 
+const docLanguage=():keyof typeof rotationScoreCopy=>document.documentElement.lang.toLowerCase().startsWith("zh")?"zh-Hans":"en";
+const serverLanguage=():keyof typeof rotationScoreCopy=>"en";
+function subscribeLanguage(change:()=>void){
+ const observer=new MutationObserver(change);observer.observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+ return ()=>observer.disconnect();
+}
 export default function RotationScoring({event,division,revision,onMutation}:{event:string;division:string;revision:number;onMutation:(activeRevision:number)=>void}){
- const [locale,setLocale]=useState<keyof typeof rotationScoreCopy>("en");
- useEffect(()=>{if(document.documentElement.lang.toLowerCase().startsWith("zh"))setLocale("zh-Hans");},[]);
+ const locale=useSyncExternalStore(subscribeLanguage,docLanguage,serverLanguage);
  const t=rotationScoreCopy[locale];
- const [desk,setDesk]=useState<ReservedRotationDesk>(),[error,setError]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
+ const [response,setResponse]=useState<{key:string;desk?:ReservedRotationDesk;error?:string}>(),[actionError,setError]=useState(""),[busy,setBusy]=useState(false);
  const [round,setRound]=useState(1),[edit,setEdit]=useState<string>(),[games,setGames]=useState<Game[]>([["",""]]),[reason,setReason]=useState(""),[refresh,setRefresh]=useState(0);
+ const key=JSON.stringify([event,division,revision,refresh,locale]);
+ const loading=response?.key!==key,desk=loading?undefined:response?.desk,error=actionError||(loading?"":response?.error);
  useEffect(()=>{
-   const controller=new AbortController();setLoading(true);setError("");
+   const controller=new AbortController();
    const query=new URLSearchParams({event,division,revision:String(revision),view:"rotation-scoring"});
    void fetch("/api/event-studio/entries?"+query,{cache:"no-store",signal:controller.signal}).then(async r=>{
      const next=await r.json();if(!r.ok||next.status!=="ready")throw Error(next.error|| (next.status==="unreserved"?t.unreserved:t.error));
-     if(!controller.signal.aborted){setDesk(next);setLoading(false);}
-   }).catch(e=>{if(!controller.signal.aborted){setDesk(undefined);setError(e instanceof Error?e.message:t.error);setLoading(false);}});
+     if(!controller.signal.aborted)setResponse({key,desk:next});
+   }).catch(e=>{if(!controller.signal.aborted)setResponse({key,error:e instanceof Error?e.message:t.error});});
    return ()=>controller.abort();
- },[event,division,revision,refresh,t]);
+ },[event,division,revision,key,t]);
  function open(m:Match){setEdit(m.id);setGames(m.games?.map<Game>(g=>[String(g[0]),String(g[1])])??[["",""]]);setReason("");setError("");}
  async function submit(m:Match,start=false){
    if(!desk||busy||loading)return;
@@ -36,7 +43,7 @@ export default function RotationScoring({event,division,revision,onMutation}:{ev
    try{
      const response=await fetch("/api/event-studio/entries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"rotation-score",event,division,eventRevision:revision,runRevision:desk.runRevision,allocationRevision:desk.allocationRevision,command})});
      const next=await response.json();if(!response.ok)throw Error(next.error||t.error);
-     onMutation(next.allocationRevision);setEdit(undefined);setLoading(true);setRefresh(v=>v+1);
+     onMutation(next.allocationRevision);setEdit(undefined);setRefresh(v=>v+1);
    }catch(e){setError(e instanceof Error?e.message:t.error);}finally{setBusy(false);}
  }
  const selected=desk?.rounds.find(r=>r.number===round);
@@ -44,7 +51,7 @@ export default function RotationScoring({event,division,revision,onMutation}:{ev
  return <section className="es-multi-panel" aria-label={t.heading}>
    <h3>{t.heading}</h3><p>{t.intro}</p>
    {loading&&<p role="status">{t.loading}</p>}
-   {error&&<><p role="alert">{error}</p><button className="es-secondary" type="button" disabled={busy} onClick={()=>{setEdit(undefined);setRefresh(v=>v+1);}}>{t.retry}</button></>}
+   {error&&<><p role="alert">{error}</p><button className="es-secondary" type="button" disabled={busy} onClick={()=>{setEdit(undefined);setError("");setRefresh(v=>v+1);}}>{t.retry}</button></>}
    {desk&&selected&&<>
      <p role="status"><strong>{desk.scoredMatches}/{desk.totalMatches} {t.completed}</strong></p>
      {desk.scoredMatches===desk.totalMatches&&<p>{t.finish}</p>}

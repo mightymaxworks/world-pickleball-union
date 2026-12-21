@@ -5,6 +5,7 @@ import { isEventId } from "@/lib/events/model";
 import { MAX_DIVISIONS } from "@/lib/events/competition";
 import { getEvent, getPublicEvent } from "@/lib/events/service";
 import { singlesRunEnabled } from "@/lib/tournaments/entrant";
+import {reviewRotationPublication,changeRotationPublication,publicRotationResultIds} from "@/lib/tournaments/rotation-publication";
 import { eventRunChoices, publicResultIds } from "@/lib/tournaments/service";
 import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, mixedEntryReady, organiserRosterEditingReady, organiserExternalRoster, editExternalRoster, lockedExternalDivisions, privateRosterReady, readExternalRoster } from "@/lib/entries/external-roster";
 import { passportClaimsReady } from "@/lib/entries/passport-claims";
@@ -34,6 +35,11 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const user=await organiser(q.get("event"));if(user instanceof Response)return user;
     const {account,event}=user;
+    if(q.get("view")==="rotation-publication"){
+      const revision=Number(q.get("revision"));
+      if(revision!==event.revision)return controlError(409,"The event changed. Reload the current event.");
+      return controlJson(await reviewRotationPublication(account,event.id,revision));
+    }
     if(q.get("view")==="rotation-scoring"){
       const division=q.get("division"),revision=Number(q.get("revision"));
       if(!isEventId(division)||!Number.isSafeInteger(revision)||revision<1)return controlError(400,"Choose a saved division.");
@@ -88,7 +94,7 @@ export async function GET(request:Request) {
       setupReady?organiserRegistrationSetup(account,event.id):[],
       event.publishedRevision!==null?eventRunChoices(account,event.id,singlesLive).catch(()=>null):null,
       event.publishedRevision!==null?getPublicEvent(event.slug).catch(()=>null):null,
-      event.publishedRevision!==null?publicResultIds(event.slug).catch(()=>[]):[],
+      event.publishedRevision!==null?Promise.all([publicResultIds(event.slug),publicRotationResultIds(event.slug)]).then(ids=>[...new Set(ids.flat())]).catch(()=>[]):[],
     ]);
     const programme=publicEvent?.programme;
     const legacyImport=await externalRosterReady(event.id)&&await organiserRosterEditingReady();
@@ -110,6 +116,11 @@ export async function POST(request:Request) {
     if(!body)return controlError(400,"Choose a division.");
     const user=await organiser(body.event);if(user instanceof Response)return user;
     const {account,event}=user;
+    if(body.action==="publish-rotation-results"||body.action==="withdraw-rotation-results"){
+      if(body.eventRevision!==event.revision||typeof body.receipt!=="string"||!/^[a-f0-9]{64}$/.test(body.receipt))return controlError(409,"Review the current final results first.");
+      const result=await changeRotationPublication(account,event.id,event.revision,body.receipt,body.action==="withdraw-rotation-results");
+      return result.status==="published"||result.status==="withdrawn"?controlJson(result):controlError(409,result.reason);
+    }
     if(body.action==="save-setup"||body.action==="save-setups"){
       if(!await registrationSetupReady())return unavailable();
       const batch=body.action==="save-setups";

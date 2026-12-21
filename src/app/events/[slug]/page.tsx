@@ -13,6 +13,7 @@ import { cache } from "react";
 import { publicPresentation } from "@/lib/public-events/service";
 import { eventStudioReady, getPublicEvent } from "@/lib/events/service";
 import { entriesReady, publicRegistration } from "@/lib/entries/service";
+import {publicRotationResultIds} from "@/lib/tournaments/rotation-publication";
 import { publicResultIds } from "@/lib/tournaments/service";
 import { publicHostSchedule } from "@/lib/events/host-onboarding";
 import { matchDay } from "@/lib/tournaments/match-day";
@@ -60,7 +61,7 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
   const initialMatch=supportsSchedule?publishedMatchCode(filters.match):undefined;
   const schedule=supportsSchedule?await matchDay({slug,host,hasTeam:event.programme.divisions.some(d=>d.kind==="team")}).catch(()=>null):null;
   if(display)return <PublicShell><div className="wpe-programme">{event.testEvent&&<p>WPU acceptance test event</p>}<h1>{event.programme.title}</h1><MatchDayView schedule={schedule} display initialMatch={initialMatch}/></div></PublicShell>;
-  const [registrations,resultIds,presentation,teams]=await Promise.all([(async()=>await entriesReady()?publicRegistration(slug):[])().catch(()=>[]),publicResultIds(slug).catch(()=>[]),publicPresentation(slug).catch(()=>null),event.testEvent?publicTeamResult(slug):undefined]);
+  const [registrations,resultIds,presentation,teams]=await Promise.all([(async()=>await entriesReady()?publicRegistration(slug):[])().catch(()=>[]),Promise.all([publicResultIds(slug),publicRotationResultIds(slug)]).then(ids=>[...new Set(ids.flat())]).catch(()=>[]),publicPresentation(slug).catch(()=>null),event.testEvent?publicTeamResult(slug):undefined]);
   const hasResults=resultIds.length>0||!!teams;
   const accepting=registrations.some(r=>r.accepting&&!r.external);
   const playing=schedule?.rows.some(r=>r.status==="playing")??false;

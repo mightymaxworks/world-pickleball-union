@@ -1,4 +1,5 @@
 "use client";
+import RotationPublication from "./rotation-publication";
 import RotationCourts from "./rotation-courts";
 import {useEffect,useState} from "react";
 import type {previewSavedRotation} from "@/lib/tournaments/rotation-preview";
@@ -42,6 +43,7 @@ export default function RotationPreview({event,division,revision,onEdit,onCourts
      {preview.plan?.status==="review"&&<><p>{preview.plan.revision>0?"The roster or rules changed. Review these rounds before replacing the unstarted private plan.":"Save these rounds when you are happy with the player rotations."}</p><button type="button" className="es-primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":preview.plan.revision>0?"Replace private plan":"Save private plan"}</button></>}
      {preview.plan?.status==="saved"&&<><p role="status"><strong>Private plan saved.</strong> Venue court allocation is the next step. Nothing has been published.</p><RotationCourts key={preview.plan.revision} event={event} division={division} revision={revision} onCourts={onCourts}/></>}
      {preview.plan?.status==="locked"&&<><p role="status">Play has started. The saved competition cannot be replaced.</p><RotationCourts event={event} division={division} revision={revision} started/></>}
+     {(preview.plan?.status==="saved"||preview.plan?.status==="locked")&&<RotationPublication event={event} revision={revision}/>}
      {saveError&&<p role="alert">{saveError}</p>}
      <button className="es-secondary" type="button" disabled={saving} onClick={onEdit}>Edit player list</button>
      <button className="es-secondary" type="button" disabled={saving} onClick={()=>{setSaveError("");setReload(n=>n+1);}}>Refresh preview</button>

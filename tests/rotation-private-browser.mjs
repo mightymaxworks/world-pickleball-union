@@ -217,5 +217,49 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
  assert.ok(correctedView.rounds[0].matches[0].sideB.every(name=>correctedView.standings.some(p=>p.name===name&&p.wins===1)));
  await request(endpoint,{cookie:organiser,status:409,body:{...release,activeRevision:5}});
  assert.deepEqual(await query("SELECT revision,published_revision,draft_json FROM wpu_studio_events WHERE id=?",event.id),before);
+ // Independent synthetic rotation-only event: complete one real result,
+ // explicitly review, publish, verify public page, withdraw, correct and republish.
+ const smallSeed=newDivision("rotational-doubles",randomUUID(),[]);
+ const small={...smallSeed,capacity:4,rotation:{...smallSeed.rotation,rounds:1,courts:1}};
+ const {data:{event:finalEvent}}=await request("/api/event-studio",{cookie:organiser,status:201,body:{action:"create",organisation,
+   draft:{title:"Fictional Final Rotation",date,venue:"Synthetic venue",timezone:"UTC",description:"",activities:[],divisions:[small]}}});
+ const pBody={event:finalEvent.id,division:small.id,eventRevision:finalEvent.revision};
+ const pQuery=endpoint+"?event="+finalEvent.id+"&division="+small.id+"&revision="+finalEvent.revision;
+ const publicationRoute=pQuery+"&view=rotation-publication",finalURL="/events/"+finalEvent.slug,resultsURL=finalURL+"/results/"+small.id;
+ const smallCsv=csv.split("\n").slice(0,5).join("\n");
+ const {data:smallImport}=await request(endpoint,{cookie:organiser,body:{...pBody,action:"preview-external",csv:smallCsv}});
+ await request(endpoint,{cookie:organiser,body:{...pBody,action:"import-external",csv:smallCsv,receipt:smallImport.receipt}});
+ await request("/api/event-studio/schedule",{cookie:organiser,body:{event:finalEvent.id,revision:0,eventRevision:finalEvent.revision,book}});
+ const {data:roundPlan}=await request(pQuery+"&view=rotation-preview",{cookie:organiser});
+ await request(endpoint,{cookie:organiser,body:{...pBody,action:"confirm-rotation",planRevision:roundPlan.plan.revision,receipt:roundPlan.plan.receipt}});
+ const {data:smallCourt}=await request(pQuery+"&view=rotation-courts",{cookie:organiser});
+ await request(endpoint,{cookie:organiser,body:{...pBody,action:"confirm-rotation-courts",courtIds:smallCourt.courtIds,planRevision:smallCourt.confirmation.revision,receipt:smallCourt.confirmation.receipt}});
+ const {data:smallSaved}=await request(pQuery+"&view=rotation-courts",{cookie:organiser});
+ await request(endpoint,{cookie:organiser,body:{...pBody,action:"activate-rotation-courts",courtIds:smallSaved.courtIds,planRevision:smallSaved.confirmation.revision,receipt:smallSaved.confirmation.receipt}});
+ assert.equal((await request(publicationRoute,{cookie:organiser})).data.status,"invalid");
+ await request(finalURL,{status:404});await request(resultsURL,{status:404});
+ const smallScore={...pBody,action:"rotation-score",runRevision:1,allocationRevision:1,command:{action:"score",fixture:"R1-M1",outcome:{kind:"score",a:11,b:7}}};
+ await request(endpoint,{cookie:organiser,body:smallScore});
+ const {data:review}=await request(publicationRoute,{cookie:organiser});
+ assert.equal(review.status,"review");assert.equal(review.divisions[0].matches,1);
+ await request(publicationRoute,{cookie:outsider,status:404});
+ const pub={...pBody,action:"publish-rotation-results",receipt:review.receipt};
+ await request(endpoint,{cookie:outsider,status:404,body:pub});
+ await request(endpoint,{cookie:organiser,status:409,body:{...pub,receipt:"0".repeat(64)}});
+ assert.equal((await request(endpoint,{cookie:organiser,body:pub})).data.status,"published");
+ const page=await request(finalURL);assert.match(page.data,/View verified results/);
+ const resultPage=await request(resultsURL);assert.match(resultPage.data,/Organiser-verified rotation results/);assert.match(resultPage.data,/11–7/);
+ assert.equal((await query("SELECT count(*) AS n FROM wpu_event_registration WHERE event_id=?",finalEvent.id))[0].n,0);
+ const [publicRow]=await query("SELECT published_json,published_revision FROM wpu_studio_events WHERE id=?",finalEvent.id);
+ assert.equal(publicRow.published_revision,finalEvent.revision);assert.ok(!publicRow.published_json.includes("entries_json")&&!publicRow.published_json.includes("actor_account_id"));
+ await request(endpoint,{cookie:organiser,status:422,body:{...smallScore,runRevision:2,allocationRevision:2,command:{action:"correct",fixture:"R1-M1",outcome:{kind:"score",a:7,b:11},reason:"Synthetic correction"}}});
+ const {data:liveReview}=await request(publicationRoute,{cookie:organiser});assert.equal(liveReview.status,"published");
+ assert.equal((await request(endpoint,{cookie:organiser,body:{...pBody,action:"withdraw-rotation-results",receipt:liveReview.receipt}})).data.status,"withdrawn");
+ await request(finalURL,{status:404});await request(resultsURL,{status:404});
+ await request(endpoint,{cookie:organiser,body:{...smallScore,runRevision:2,allocationRevision:2,command:{action:"correct",fixture:"R1-M1",outcome:{kind:"score",a:7,b:11},reason:"Synthetic correction"}}});
+ await request(endpoint,{cookie:organiser,status:409,body:pub});
+ const {data:reReview}=await request(publicationRoute,{cookie:organiser});
+ await request(endpoint,{cookie:organiser,body:{...pub,receipt:reReview.receipt}});
+ assert.match((await request(resultsURL)).data,/7–11/);
  console.log("Private rotational doubles: scoped 12-player import, 18-match confirmed private plan and audited private court plan, blocked publish, phone/desktop and unchanged event revision.");
 }

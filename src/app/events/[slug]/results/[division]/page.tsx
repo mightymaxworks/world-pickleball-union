@@ -11,7 +11,7 @@ import MatchWinner from "../../../../event-studio/match-winner";
 import ResultPodium from "../../../../event-studio/result-podium";
 import VerifiedResultShare from "../../../../event-studio/verified-result-share";
 import {instanceName} from "../../../../event-studio/studio-brand";
-import {individualPodium,teamPodium} from "@/lib/tournaments/result-podium";
+import {individualPodium,teamPodium,type PodiumEntry} from "@/lib/tournaments/result-podium";
 import PlayerLabel from "../../../../event-studio/player-label";
 import "../../../../event-studio/connected.css";
 import Link from "next/link";
@@ -19,6 +19,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { displayDate, isEventId, isEventSlug } from "@/lib/events/model";
 import {publishedPortraits} from "@/lib/passport/public-portrait-service";
+import {publicRotationResult} from "@/lib/tournaments/rotation-publication";
 import { publicResultFor } from "@/lib/tournaments/service";
 import RunStandings from "../../../../event-studio/run-standings";
 import "../../../../event-studio/studio.css";
@@ -27,7 +28,8 @@ export const dynamic="force-dynamic";
 export async function generateMetadata({params}:{params:Promise<{slug:string;division:string}>}):Promise<Metadata>{
   const {slug,division}=await params;
   const team=isEventSlug(slug)&&isEventId(division)?await publicTeamResult(slug,division):undefined;
-  return {title:"Tournament results | WPU",...(team?{robots:{index:false,follow:false}}:{})};
+  const rotation=isEventSlug(slug)&&isEventId(division)?await publicRotationResult(slug,division):undefined;
+  return {title:"Tournament results | WPU",...(team||rotation?{robots:{index:false,follow:false}}:{})};
 }
 
 export default async function ResultsPage({params}:{params:Promise<{slug:string;division:string}>}) {
@@ -60,6 +62,26 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
       <p className="es-comp-help">This test result does not award WPU ranking points.</p>
     </div>
   </main>;
+  const rotation=await publicRotationResult(slug,division);
+  if(rotation){
+    const {result}=rotation;
+    const podium=result.standings.flatMap<PodiumEntry>(p=>p.rank===1||p.rank===2||p.rank===3?[{place:p.rank,name:p.name}]:[]);
+    return <main className="es">
+      <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link></header>
+      <div className="es-shell es-run-results">
+        <header className="es-reg-head"><p className="es-kicker">Organiser-verified rotation results</p><h1>{rotation.name}</h1><p>{rotation.title} · {displayDate(rotation.eventDate)} · {result.totalMatches} matches</p></header>
+        <ResultPodium entries={podium} division={rotation.name}/>
+        <VerifiedResultShare path={sharePath} facts={{brand,event:rotation.title,division:rotation.name,date:displayDate(rotation.eventDate),team:false,entries:podium}}/>
+        <section className="es-run-card"><h2>Individual standings</h2><ol className="es-multi-list" style={{listStyle:"none",padding:0}}>
+          {result.standings.map((p,i)=><li key={i}><div><strong>{p.rank??"–"} · {p.name}</strong><p>{p.played} played · {p.wins} wins · {p.losses} losses · {p.pointDifference>0?"+":""}{p.pointDifference} net points</p></div></li>)}
+        </ol></section>
+        <section className="es-run-card"><h2>Round results</h2>{result.rounds.map(r=><details key={r.number}><summary>Round {r.number}</summary>
+          <ul className="es-run-matches">{r.matches.map(m=><li key={m.id}><p>{m.id} · {m.court}</p><strong>{m.sideA.join(" & ")} vs {m.sideB.join(" & ")}</strong><p>{m.games.map(g=>g.join("–")).join(" · ")}</p></li>)}</ul>
+        </details>)}</section>
+        <p className="es-comp-help">Official WPU ranking points are not awarded for these rotational doubles results.</p>
+      </div>
+    </main>;
+  }
   const published=await publicResultFor(slug,division);
   if(!published)notFound();
   const {matches,pairs,standings,scoring,pools,bracket,format,totalPointTieBreak}=published.result;
