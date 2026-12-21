@@ -3,7 +3,7 @@ import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { isEventId } from "@/lib/events/model";
 import { getEvent, getPublicEvent } from "@/lib/events/service";
 import { eventScheduleBoard } from "@/lib/tournaments/service";
-import { parseScheduleBook, programmeWindows, type SchedulePublication } from "@/lib/scheduling/planner";
+import { initialSchedulePublication, parseScheduleBook, programmeWindows, type SchedulePublication } from "@/lib/scheduling/planner";
 import { loadSchedule, saveSchedule, scheduleReady } from "@/lib/scheduling/service";
 
 export const dynamic="force-dynamic";
@@ -21,12 +21,15 @@ export async function GET(request:Request) {
     const result=await loadSchedule(account,event);
     if(!result)return missing();
     if(params.get("view")==="publication"){
-      if(!isManagedPilotEvent(event))return missing();
       const record=await getEvent(account,event);
-      const publicEvent=record&&await getPublicEvent(record.slug);
-      const divisions=publicEvent?.programme.divisions??[];
+      if(!record)return missing();
+      const publicEvent=await getPublicEvent(record.slug);
+      const divisions=publicEvent?.programme.divisions??record.draft.divisions;
       const names=new Map(divisions.map(d=>[d.id,d.name]));
-      return controlJson({revision:result.revision,stage:result.book.publication?.stage,
+      const managed=isManagedPilotEvent(event);
+      const board=publicEvent&&(managed||result.book.publication)?await eventScheduleBoard(account,event,true,true):undefined;
+      return controlJson({revision:result.revision,eventRevision:record.revision,publishedRevision:record.publishedRevision,stage:result.book.publication?.stage,
+        basis:board?.publicationBasis,fixtures:board?.matches.filter(m=>m.court&&m.time).map(({id,divisionName,day,time,court,matchCode})=>({id,divisionName,day,time,court,matchCode}))??[],
         windows:programmeWindows(result.book.plans[0],divisions).map(w=>({...w,name:names.get(w.division)}))});
     }
     return controlJson(result);
@@ -43,12 +46,17 @@ export async function POST(request:Request) {
       return controlError(400,"Select an event and schedule revision.");
     if(body.eventRevision!==undefined&&(typeof body.eventRevision!=="number"||!Number.isSafeInteger(body.eventRevision)||body.eventRevision<1))return controlError(400,"Choose a saved event revision.");
     if(body.action==="publish-programme"||body.action==="publish-fixtures"){
-      if(!isManagedPilotEvent(body.event))return missing();
       if(!await scheduleReady())return unavailable();
       const event=await getEvent(account,body.event);
       if(!event)return missing();
       const [workspace,publicEvent]=await Promise.all([loadSchedule(account,body.event),getPublicEvent(event.slug)]);
-      if(!publicEvent||!workspace?.revision)return controlError(422,"Publish the event page and save venue courts first.");
+      if(!workspace)return missing();
+      if(!isManagedPilotEvent(body.event)&&!workspace.book.publication)return missing();
+      if(!isManagedPilotEvent(body.event)){
+        if(body.confirmed!==true)return controlError(400,"Review the preview and confirm publication.");
+        if(body.eventRevision!==event.revision||body.publishedRevision!==event.publishedRevision)return controlError(409,"The event changed. Review the latest schedule before publishing.");
+      }
+      if(!publicEvent||!workspace.revision)return controlError(422,"Publish the event page and save venue courts first.");
       if(body.revision!==workspace.revision)return controlError(409,"The schedule changed. Review the latest version before publishing.");
       const plan=workspace.book.plans[0];
       const stage:SchedulePublication["stage"]=body.action==="publish-programme"?"programme":"fixtures";
@@ -74,11 +82,15 @@ export async function POST(request:Request) {
     // A venue save cannot change an existing publication.
     const previous=await loadSchedule(account,body.event);
     if(!previous)return missing();
-    const startPrivate=!previous.book.publication&&isManagedPilotEvent(body.event)&&body.privateFixtures===true&&previous.revision===0&&
-      !(await eventScheduleBoard(account,body.event,true,true)).matches.some(m=>m.court&&m.time);
-    const publication=previous.book.publication??(startPrivate?{stage:"private" as const,windows:[]}:undefined);
+    const record=await getEvent(account,body.event);
+    if(!record)return missing();
+    const managed=isManagedPilotEvent(body.event);
+    const eligible=body.privateFixtures===true&&previous.revision===0&&(managed||previous.neverPublished===true);
+    const booked=eligible&&managed&&(await eventScheduleBoard(account,body.event,true,true)).matches.some(m=>m.court&&m.time);
+    const publication=initialSchedulePublication(previous.book.publication,previous.revision,eligible,booked);
     const savedBook={plans:book.plans,...(publication?{publication}:{})};
-    const result=await saveSchedule(account,body.event,body.revision,savedBook,typeof body.eventRevision==="number"?body.eventRevision:null);
+    const startingPrivate=publication?.stage==="private"&&!previous.book.publication;
+    const result=await saveSchedule(account,body.event,body.revision,savedBook,typeof body.eventRevision==="number"?body.eventRevision:startingPrivate?record.revision:null,startingPrivate&&!managed);
     if(result.status==="ok")return controlJson({revision:result.revision,book:savedBook});
     if(result.status==="court-in-use")return controlError(409,"Keep courts with live bookings in the first venue plan. To rename a court with older bookings, re-save those bookings from the shared schedule first.");
     return result.status==="missing"?missing():controlError(409,"The event or its schedule changed after this was opened. Reload the event and review the latest draft before saving.");
