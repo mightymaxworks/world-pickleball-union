@@ -726,6 +726,15 @@ try{
    await portrait.evaluate(img=>img.decode());
    portraitURL=await portrait.getAttribute("src");
    assert.match(portraitURL,/^\/api\/public\/player-portrait\/[0-9a-f-]{36}$/);
+   // Every public rendering of the exact linked participant must use the
+   // same revocable path, including winner badges and knockout ladder sides.
+   for(const selector of [".es-match-winner",".es-draw-ladder"]){
+     const labels=publicPage.locator(selector+" .es-player-label-part").filter({has:publicPage.getByText("Taylor Captain",{exact:true})});
+     for(const label of await labels.all()){
+       assert.equal(await label.locator("img").getAttribute("src"),portraitURL,"Same exact projected identity in "+selector);
+     }
+   }
+
    const imageResponse=await publicPage.request.get(base+portraitURL);
    assert.equal(imageResponse.status(),200);
    assert.equal(imageResponse.headers()["content-type"],"image/jpeg");
