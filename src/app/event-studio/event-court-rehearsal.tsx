@@ -10,7 +10,7 @@ import WorkspacePanel from "./workspace-panel";
 type Board=Awaited<ReturnType<typeof eventScheduleBoard>>;
 const where=(slot:{date:string;time:string;court:string})=>displayDate(slot.date)+" · "+slot.time+" · "+slot.court;
 
-export default function EventCourtRehearsal({event,board,close,applied}:{event:string;board:Board;close:()=>void;applied:(count:number)=>void}){
+export default function EventCourtRehearsal({event,board,close,applied,initialDay,initialCourt}:{initialDay?:string;initialCourt?:string;event:string;board:Board;close:()=>void;applied:(count:number)=>void}){
   const [moves,setMoves]=useState<EventCourtMove[]>([]);
   const [selected,setSelected]=useState("");
   const [review,setReview]=useState<EventCourtReview>();
@@ -20,13 +20,13 @@ export default function EventCourtRehearsal({event,board,close,applied}:{event:s
   const draft=moves.find(m=>m.id===selected);
   const match=board.matches.find(m=>m.id===selected);
   const moveable=board.matches.filter(m=>m.movable);
-  const [day,setDay]=useState("");
+  const [day,setDay]=useState(initialDay??"");
   const date=board.windows.some(w=>w.date===day)?day:board.windows.find(w=>w.date===board.days[0])?.date??board.windows[0]?.date??"";
   const available=board.courts.filter(c=>board.windows.some(w=>w.date===date&&w.court===c.id));
   function choose(id:string){
     const before=board.matches.find(m=>m.id===id);
     const saved=moves.find(m=>m.id===id);
-    setSelected(id);setDay(saved?.date??before?.day??"");setError("");
+    setSelected(id);setDay(saved?.date??before?.day??initialDay??"");setError("");
   }
   function stage(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
@@ -80,7 +80,7 @@ export default function EventCourtRehearsal({event,board,close,applied}:{event:s
         <label>Booking day<select value={date} onChange={e=>setDay(e.target.value)} required>
           {board.days.filter(d=>board.windows.some(w=>w.date===d)).map(d=><option key={d} value={d}>{displayDate(d)}</option>)}
         </select></label>
-        <label>Court<select aria-label="Court" name="court" key={date} defaultValue={draft?.courtId??match.courtId??""} required>
+        <label>Court<select aria-label="Court" name="court" key={date} defaultValue={draft?.courtId??match.courtId??(available.some(c=>c.id===initialCourt)?initialCourt:"")} required>
           <option value="">Choose a court</option>
           {available.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
         </select></label>
@@ -100,3 +100,4 @@ export default function EventCourtRehearsal({event,board,close,applied}:{event:s
     </>}
   </WorkspacePanel>;
 }
+
