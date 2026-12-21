@@ -1,0 +1,54 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {randomUUID} from "node:crypto";
+import {ownSportingVisibility,setSportingVisibility,publicSportingProfile,publicSportingPhoto} from "../src/lib/passport/sporting-visibility.ts";
+test("sporting privacy: no backfill, explicit owner scope, allowlist, age and image revocation",async t=>{
+ const db=new DatabaseSync(":memory:");
+ const binding=Symbol.for("__cloudflare-context__");
+ globalThis[binding]={env:{WPU_DB:{prepare:q=>({bind:(...args)=>({all:async()=>({results:db.prepare(q).all(...args)})})})}}};
+ t.after(()=>{delete globalThis[binding];db.close();});
+ for(const name of ["identity-foundation-v1","passwordless-auth-v1","player-appearance-v1","player-appearance-v2"])
+   db.exec(readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8"));
+ for(const [id,dob,verified,active] of [["adult","1990-01-01",true,true],["minor","2020-01-01",true,true],["unknown",null,true,true],["invalid","1990-02-31",true,true],["unverified","1990-01-01",false,true],["closed","1990-01-01",true,false],["other","1990-01-01",true,true]]){
+   db.prepare("INSERT INTO wpu_persons(id,display_name,country_code,birth_date) VALUES(?,?,?,?)").run(id,"Player "+id,"SG",dob);
+   db.prepare("INSERT INTO wpu_accounts(id,person_id,auth_subject,status) VALUES(?,?,?,?)").run("a-"+id,id,id,active?"active":"closed");
+   db.prepare("INSERT INTO wpu_auth_emails(account_id,email_normalized,verified_at) VALUES(?,?,?)").run("a-"+id,id+"@private.test",verified?"2026-01-01":null);
+   db.prepare("INSERT INTO wpu_player_profiles(person_id,public_player_code,visibility) VALUES(?,?,'public')").run(id,"private-code-"+id);
+ }
+ assert.equal((await ownSportingVisibility("a-adult")).available,false);
+ db.exec(readFileSync(new URL("../database/wpu-sporting-visibility-v1.sql",import.meta.url),"utf8"));
+ assert.equal(db.prepare("SELECT count(*) n FROM wpu_sporting_visibility").get().n,0);
+ assert.deepEqual(await ownSportingVisibility("a-adult"),{available:true,eligible:true,public:false,photoEligible:false,photoPublic:false});
+ for(const id of ["minor","unknown","invalid","unverified","closed","nonexistent"])assert.equal(await setSportingVisibility("a-"+id,{public:true}),undefined,id);
+ db.prepare("INSERT INTO wpu_player_appearance_v2(person_id,avatar_choice) VALUES('adult',12)").run();
+ let status=await setSportingVisibility("a-adult",{public:true});
+ assert.equal(status.public,true);
+ const key=status.url.split("/").at(-1);
+ assert.deepEqual(await publicSportingProfile(key),{name:"Player adult",avatar:"/player-avatars/waypoint-12.webp"});
+ assert.equal(await publicSportingPhoto(key),undefined);
+ assert.equal((await ownSportingVisibility("a-other")).public,false);
+ assert.equal(await publicSportingProfile("private-code-adult"),undefined);
+ const version=randomUUID();
+ db.prepare("UPDATE wpu_player_appearance_v2 SET avatar_choice=NULL,photo_version=?,photo_jpeg='/9j/2Q==' WHERE person_id='adult'").run(version);
+ assert.equal(await setSportingVisibility("a-adult",{public:true,photoVersion:randomUUID()}),undefined);
+ status=await setSportingVisibility("a-adult",{public:true,photoVersion:version});
+ assert.equal(status.photoPublic,true);assert.ok(status.url.endsWith(key));
+ assert.deepEqual([...await publicSportingPhoto(key)],[255,216,255,217]);
+ assert.deepEqual(Object.keys(await publicSportingProfile(key)).sort(),["avatar","name","photo"]);
+ db.prepare("UPDATE wpu_player_appearance_v2 SET photo_version=? WHERE person_id='adult'").run(randomUUID());
+ assert.equal(await publicSportingPhoto(key),undefined);
+ assert.equal((await publicSportingProfile(key)).photo,undefined);
+ assert.equal((await ownSportingVisibility("a-adult")).photoPublic,false);
+ await setSportingVisibility("a-adult",{public:false});
+ assert.equal(await publicSportingProfile(key),undefined);
+ assert.equal(await publicSportingPhoto(key),undefined);
+ assert.equal(db.prepare("SELECT visibility FROM wpu_player_profiles WHERE person_id='adult'").get().visibility,"public","Organiser discoverability is separate");
+ status=await setSportingVisibility("a-adult",{public:true});
+ assert.notEqual(status.url,"/players/"+key,"Old link cannot be reused");
+ const newKey=status.url.split("/").at(-1);
+ db.prepare("UPDATE wpu_accounts SET status='suspended' WHERE id='a-adult'").run();
+ assert.equal(await publicSportingProfile(newKey),undefined);
+ assert.equal(await publicSportingPhoto(newKey),undefined);
+});

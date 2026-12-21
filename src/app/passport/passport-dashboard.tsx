@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Passport, PassportProfile } from "@/lib/passport/profile";
 import {playerAppearancePath,type AvatarChoice,type PlayerAppearance} from "@/lib/passport/appearance-choice";
 import PlayerAppearancePicker from "./player-appearance";
+import SportingVisibilityControl from "./sporting-visibility-control";
 import { regionLabel, residenceCountries } from "@/lib/passport/regions";
 
 import { federationDirectory } from "@/lib/public-paths";
@@ -320,7 +321,8 @@ export default function PassportDashboard() {
               <section className="pp-panel" aria-labelledby="pp-privacy-title">
                 <div className="pp-section-title"><div><p className="pp-eyebrow">You control your details</p><h2 id="pp-privacy-title">Privacy &amp; account</h2></div><span className="pp-tile-icon"><Icon name="lock" /></span></div>
                 {passport.emailVerified && <p className="pp-verified"><Icon name="check" /> Email verified</p>}
-                <p>Your profile is not published. Authorised tournament administrators can look up your name and Passport ID when managing an event roster. Search never shows your contact details or date of birth.</p>
+                <SportingVisibilityControl version={passport.appearance?.photoVersion}/>
+                <p>Authorised tournament administrators can look up your name and Passport ID when managing an event roster. Search never shows your contact details or date of birth.</p>
                 {fieldNotice("privacy")}
                 <Link className="pp-link" href="/membership/privacy">Read the privacy notice <Icon name="arrow" /></Link>
               </section>
