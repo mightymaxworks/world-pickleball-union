@@ -94,6 +94,17 @@ try {
         await page.getByRole("heading",{name:"私下准备赛事",exact:true}).waitFor();
         await page.getByRole("list",{name:"准备步骤",exact:true}).waitFor();
         await page.getByText("发布前审核公开赛事页面。开放报名与正式开赛仍是两项独立操作。",{exact:true}).waitFor();
+        // Reuse the isolated private fixture, check court setup without editing or saving.
+        await page.getByRole("button",{name:"设置场地",exact:true}).click();
+        await page.getByRole("heading",{name:"比赛日期与场地",exact:true}).waitFor();
+        await page.getByRole("button",{name:"添加日期",exact:true}).waitFor();
+        await page.getByRole("button",{name:"添加场地",exact:true}).waitFor();
+        await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+        await page.getByRole("button",{name:"Add court",exact:true}).waitFor();
+        await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        await page.getByRole("button",{name:"添加场地",exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+
         await page.goto(home.origin+studioPage);
         await page.getByRole("heading",{name:"我的赛事",exact:true}).waitFor();
         await page.getByRole("button",{name:/单打.*每个报名一名球员/}).click();

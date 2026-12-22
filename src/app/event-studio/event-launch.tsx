@@ -1,3 +1,5 @@
+
+import {useCourtLocale} from "./court-locale";
 import DraftPreparation, {type DraftNavigation} from "./draft-preparation";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { divisionLiveAvailability } from "@/lib/tournaments/live-availability";
@@ -10,6 +12,7 @@ export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false
   preparation?:DraftNavigation;refresh?:string;busy?:boolean;teamDesk?:(id:string)=>void;event:EventRecord;workspace?:EntryWorkspace;dirty:boolean;issues:string[];liveOnly?:boolean;
   onReview:()=>void;onSetup:()=>void;onEntries:(id?:string)=>void;onLive:(id:string)=>void;onFormat:(id:string)=>void;
 }) {
+  const {t,locale}=useCourtLocale();
   const isPublic=event.publishedRevision!==null;
   const page={date:event.draft.date,timezone:event.draft.timezone,publishedCurrent:event.revision===event.publishedRevision&&!dirty,payments:workspace?.payments===true};
   const rows=event.draft.divisions.map(d=>{
@@ -34,35 +37,35 @@ export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false
   }:{
     title:"Publish the event page",detail:"Review what players will see. Registration stays closed until you open it for a division.",label:"Review & publish",action:onReview,
   }:complete?{
-    title:complete.live?.started?"Continue in Live":"Check in and lock the roster",detail:complete.division.name+" · Registration closed",label:complete.live?.started?"Open live overview":"Open live check-in",action:()=>onLive(complete.division.id),
+    title:complete.live?.started?"Continue in Live":"Check in and lock the roster",detail:complete.division.name+" · "+t("Registration closed"),label:complete.live?.started?"Open live overview":"Open live check-in",action:()=>onLive(complete.division.id),
   }:actionable&&(opening||!active)?{
     title:actionable.status.stage==="ready"?"Open registration":"Get registration ready",
-    detail:actionable.division.name+" · "+(actionable.status.detail??actionable.status.label),
+    detail:actionable.division.name+" · "+t(actionable.status.detail??actionable.status.label),
     label:actionable.status.stage==="ready"?"Review opening":"Review registration",action:()=>onEntries(actionable.division.id),
   }:active?{
-    title:active.live?.published?"Results published":"Keep track of check-in",detail:active.division.name+" · "+(active.live?.published?"Verified results are public.":"Lock the roster after the entry deadline."),
+    title:active.live?.published?"Results published":"Keep track of check-in",detail:active.division.name+" · "+t(active.live?.published?"Verified results are public.":"Lock the roster after the entry deadline."),
     label:active.live?.published?"View live overview":"Open live check-in",action:()=>onLive(active.division.id),
   }:{
     title:"Review registration",detail:registered?.liveBlocker??(rows.length?"Check each division’s setup and entry status below.":"This event doesn’t have any divisions."),
     label:rows.length?"Open Players":"Event settings",action:rows.length?()=>onEntries():onSetup,
   };
   if(!isPublic&&!liveOnly&&preparation)return <DraftPreparation event={event} workspace={workspace} issues={issues} dirty={dirty} refresh={refresh??""} busy={busy} navigation={preparation}/>;
-  return <section className="es-event-launch" aria-label={liveOnly?"Live readiness":"Event readiness"}>
-    {liveOnly?<WorkspaceNext title={isPublic?"Get a division ready for Live":"Publish the event page first"}
-      detail={isPublic?"No division can run in this desk yet. Check the reasons below.":"Publishing the page and opening registration are separate steps."}
-      action={<button className="es-primary" type="button" onClick={isPublic?()=>onEntries():onReview}>{isPublic?"Review registration":"Review & publish"}</button>}/>:
-      <WorkspaceNext title={next.title} detail={next.detail} action={<button className="es-primary" type="button" onClick={next.action}>{next.label}</button>}/>}
-    {!!rows.length&&<ul className="es-launch-divisions" aria-label="Division readiness">{rows.map(({division,registration,status,live,liveBlocker,availability})=>(teamDesk&&division.kind==="team"?<li key={division.id}>
-      <div><strong>{division.name}</strong><p>Team desk available</p><p>Manage rosters, captain check-in and team ties in Event Studio.</p></div>
-      <button type="button" className="es-secondary" onClick={()=>teamDesk(division.id)}>Open team desk</button>
+  return <section className="es-event-launch" aria-label={liveOnly?t("Live readiness"):t("Event readiness")}>
+    {liveOnly?<WorkspaceNext title={isPublic?t("Get a division ready for Live"):t("Publish the event page first")}
+      detail={isPublic?t("No division can run in this desk yet. Check the reasons below."):t("Publishing the page and opening registration are separate steps.")}
+      action={<button className="es-primary" type="button" onClick={isPublic?()=>onEntries():onReview}>{isPublic?t("Review registration"):t("Review & publish")}</button>}/>:
+      <WorkspaceNext title={t(next.title)} detail={t(next.detail)} action={<button className="es-primary" type="button" onClick={next.action}>{t(next.label)}</button>}/>}
+    {!!rows.length&&<ul className="es-launch-divisions" aria-label={t("Division readiness")}>{rows.map(({division,registration,status,live,liveBlocker,availability})=>(teamDesk&&division.kind==="team"?<li key={division.id}>
+      <div><strong>{division.name}</strong><p>{t("Team desk available")}</p><p>{t("Manage rosters, captain check-in and team ties in Event Studio.")}</p></div>
+      <button type="button" className="es-secondary" onClick={()=>teamDesk(division.id)}>{t("Open team desk")}</button>
     </li>:<li key={division.id}>
-      <div><strong>{division.name}</strong><p>{status.label}{registration?" · "+(registration.counts?.confirmed??0)+" confirmed":""}</p>
-        {liveBlocker&&<p>{availability.status==="rehearsal-only"&&<strong>Rehearsal only · </strong>}{liveBlocker}</p>}
+      <div><strong>{division.name}</strong><p>{t(status.label)}{registration?(locale==="zh-Hans"?" · 已确认 "+(registration.counts?.confirmed??0)+" 个":" · "+(registration.counts?.confirmed??0)+" confirmed"):""}</p>
+        {liveBlocker&&<p>{availability.status==="rehearsal-only"&&<strong>{t("Rehearsal only ·")} </strong>}{t(liveBlocker)}</p>}
       </div>
-      {live&&!liveOnly&&<button className="es-secondary" type="button" onClick={()=>onLive(division.id)}>{live.started?"Open live overview":"Open live check-in"}</button>}
-      {availability.fix==="draw"&&<button className="es-secondary" type="button" onClick={()=>onFormat(division.id)}>Review division setup</button>}
+      {live&&!liveOnly&&<button className="es-secondary" type="button" onClick={()=>onLive(division.id)}>{live.started?t("Open live overview"):t("Open live check-in")}</button>}
+      {availability.fix==="draw"&&<button className="es-secondary" type="button" onClick={()=>onFormat(division.id)}>{t("Review division setup")}</button>}
       {(!live||liveOnly)&&availability.fix!=="draw"&&availability.status!=="rehearsal-only"&&status.stage!=="unavailable"&&<button className="es-secondary" type="button" onClick={()=>onEntries(division.id)}>
-        {status.stage==="ready"?"Review opening":registration?"Manage entries":"Review setup"}</button>}
+        {status.stage==="ready"?t("Review opening"):registration?t("Manage entries"):t("Review setup")}</button>}
     </li>))}</ul>}
   </section>;
 }
