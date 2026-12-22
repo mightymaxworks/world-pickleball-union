@@ -4,6 +4,8 @@ import type {ReservedRotationDesk} from "@/lib/tournaments/rotation-score-desk";
 import type {RotationTieBreak} from "@/lib/tournaments/rotation-standings";
 import {useStudioLocale} from "./studio-locale";
 import {courtMessage} from "@/lib/waypoint/court-messages";
+import RotationRehearsal from "./rotation-rehearsal";
+import type {RotationPracticeConfig} from "@/lib/tournaments/rotation-rehearsal";
 import {rotationScoreCopy} from "./rotation-score-copy";
 type Match=ReservedRotationDesk["rounds"][number]["matches"][number];
 type Game=[string,string];
@@ -13,6 +15,7 @@ export default function RotationScoring({event,division,revision,onMutation,mixe
  const {locale}=useStudioLocale();
  const t=rotationScoreCopy[locale];
  const [response,setResponse]=useState<{key:string;desk?:ReservedRotationDesk;error?:string}>(),[actionError,setError]=useState(""),[busy,setBusy]=useState(false);
+ const [practice,setPractice]=useState<RotationPracticeConfig>();
  const [round,setRound]=useState(1),[edit,setEdit]=useState<string>(),[games,setGames]=useState<Game[]>([["",""]]),[reason,setReason]=useState(""),[refresh,setRefresh]=useState(0);
  const key=JSON.stringify([event,division,revision,refresh,locale]);
  const loading=response?.key!==key,desk=loading?undefined:response?.desk,error=actionError||(loading?"":response?.error);
@@ -49,6 +52,7 @@ export default function RotationScoring({event,division,revision,onMutation,mixe
    {loading&&<p role="status">{t.loading}</p>}
    {error&&<><p role="alert">{courtMessage(locale,error)}</p><button className="es-secondary" type="button" disabled={busy} onClick={()=>{setEdit(undefined);setError("");setRefresh(v=>v+1);}}>{t.retry}</button></>}
    {desk&&selected&&<>
+     <button className="es-secondary" type="button" onClick={()=>setPractice({playerCount:desk.standings.length,courts:Math.max(...desk.rounds.map(r=>r.matches.length)),rounds:desk.rounds.length,scoring:desk.scoring,tieBreaks:desk.tieBreaks})}>{locale==="zh-Hans"?"演练轮换双打":"Rehearse rotation"}</button>
      <p role="status"><strong>{desk.scoredMatches}/{desk.totalMatches} {t.completed}</strong></p>
      {desk.scoredMatches===desk.totalMatches&&<p>{t.finish}</p>}
      <p>{desk.scoring.settings.mode==="rally"?t.rally:t.sideOut} · {t.bestOf} {desk.scoring.bestOf} · {t.to} {desk.scoring.settings.target} · {t.margin} {desk.scoring.settings.margin}{desk.scoring.settings.cap? " · "+t.cap+" "+desk.scoring.settings.cap:""}</p>
@@ -76,6 +80,7 @@ export default function RotationScoring({event,division,revision,onMutation,mixe
      <h4>{t.standings}</h4><p>{t.rules}: {desk.tieBreaks.map(rule).join(" → ")}</p>
      <ol className="es-multi-list" style={{listStyle:"none",padding:0}}>{desk.standings.map((p,i)=><li key={i}><div style={{minWidth:0,overflowWrap:"anywhere"}}><strong>{p.rank??"–"} · {p.name}</strong><p>{t.played}: {p.played} · {t.wins}: {p.wins} · {t.losses}: {p.losses} · {t.winRate}: {p.played?new Intl.NumberFormat(locale,{style:"percent",maximumFractionDigits:1}).format(p.wins/p.played):"–"} · {t.pointsFor}: {p.pointsFor} · {t.difference}: {p.pointDifference>0?"+":""}{p.pointDifference}</p></div></li>)}</ol>
    </>}
+   {practice&&<RotationRehearsal config={practice} close={()=>setPractice(undefined)}/>}
  </section>;
 }
 

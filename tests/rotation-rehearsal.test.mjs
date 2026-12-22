@@ -1,0 +1,43 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createRotationPractice,simulateRotationPractice,practiceOutcome} from "../src/lib/tournaments/rotation-rehearsal.ts";
+import {rotationRunStandings,changeRotationRun} from "../src/lib/tournaments/rotation-run.ts";
+import {defaultRotationTieBreaks} from "../src/lib/tournaments/rotation-standings.ts";
+import {courtMessage} from "../src/lib/waypoint/court-messages.ts";
+const config={playerCount:8,courts:2,rounds:6,scoring:{bestOf:1,settings:{mode:"rally",target:11,margin:2}},tieBreaks:[...defaultRotationTieBreaks]};
+test("complete six rounds without changing source run, using the same score and standings engine",()=>{
+ const prepared=createRotationPractice(config);
+ assert.equal(prepared.status,"ready");
+ const snapshot=structuredClone(prepared.run);
+ const completed=simulateRotationPractice(prepared.run);
+ assert.equal(completed.status,"ready");
+ assert.deepEqual(prepared.run,snapshot);
+ const result=rotationRunStandings(completed.run);
+ assert.equal(result.status,"ready");
+ assert.equal(result.scoredMatches,12);
+ assert.equal(result.totalMatches,12);
+ assert.ok(result.standings.every(p=>p.played===6));
+ assert.equal(result.standings.reduce((n,p)=>n+p.wins,0),24);
+ assert.equal(new Set(completed.run.rounds.flatMap(r=>r.matches.flatMap(m=>[m.sideA,m.sideB])).map(p=>p.slice().sort().join("/"))).size,24);
+ const fixture=completed.run.rounds[0].matches[0];const corrected=changeRotationRun(completed.run,completed.run.revision,{action:"correct",fixture:fixture.id,outcome:{kind:"score",a:9,b:11},reason:"Fictional correction"});
+ assert.equal(corrected.status,"ready");
+ assert.deepEqual(corrected.run.rounds[0].matches[0].games,[[9,11]]);
+});
+test("round-only rehearsal protects earlier manual scores, and simulation respects best of 3 and capped games",()=>{
+ const initial=createRotationPractice({...config,scoring:{bestOf:3,settings:{mode:"side-out",target:2,margin:3,cap:2}}});
+ assert.equal(initial.status,"ready");
+ const match=initial.run.rounds[0].matches[0];
+ const outcome=practiceOutcome(initial.run,match.id);
+ const first=changeRotationRun(initial.run,initial.run.revision,{action:"score",fixture:match.id,outcome});
+ assert.equal(first.status,"ready");
+ const next=simulateRotationPractice(first.run,1);
+ assert.equal(next.status,"ready");
+ assert.deepEqual(next.run.rounds[0].matches[0].games,first.run.rounds[0].matches[0].games);
+ assert.equal(rotationRunStandings(next.run).scoredMatches,2);
+ assert.equal(simulateRotationPractice(next.run).status,"ready");
+});
+test("actual-time recovery warning localises without concealing earliest UTC instant",()=>{
+ const text="A player needs more rest after their last match. Earliest start: 2026-12-22T03:57:46.637Z.";
+ assert.equal(courtMessage("en",text),text);
+ assert.match(courtMessage("zh-Hans",text),/休息时间不足.*UTC.*2026-12-22 03:57:46.637/);
+});
