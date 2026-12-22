@@ -22,3 +22,10 @@ test("workspace's generated progress strings are translated without touching unk
   assert.equal(studioStatusText("zh-Hans","Test Court 3"),"Test Court 3");
   assert.equal(studioStatusText("zh-Hans","constructor"),"constructor");
 });
+
+test("private rehearsal action and scoring controls are localised",()=>{
+ for(const label of ["Start match","Enter score","Correct score","Correct a score","Pool scores locked","Rehearsal match formats","Why is the format locked?","Change rehearsal format","Private rehearsal · Match","Undo last change","View updated standings","Score saved · Standings and progress updated."]){
+  assert.equal(rehearsalCourtText("en",label),label);
+  assert.match(rehearsalCourtText("zh-Hans",label),/\p{Script=Han}/u,label);
+ }
+});

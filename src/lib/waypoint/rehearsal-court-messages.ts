@@ -2,6 +2,11 @@ import type {WaypointLocale} from "./locale.ts";
 
 // Display-only labels. Never rewrite court names, player names, match IDs or rules.
 const zh:Readonly<Record<string,string>>={
+ "Pool scores locked":"小组赛比分已锁定","Start match":"开始比赛","Correct score":"更正比分","Enter score":"录入比分","Correct a score":"更正比分",
+ "Rehearsal match formats":"演练计分赛制","Why is the format locked?":"为何赛制已锁定？","Change rehearsal format":"更改演练赛制","Private rehearsal · Match":"私密演练 · 比赛",
+ "Formats are locked for this rehearsal. If you’ve only just started the match, close the scoring panels and use":"本次演练赛制已锁定。如比赛刚开始，请关闭计分面板，使用",
+ "Undo last change":"撤销上次更改","before changing the format.":"后再更改赛制。","View updated standings":"查看更新后的排名",
+ "Score saved · Standings and progress updated.":"比分已保存 · 排名和进度已更新。","Rehearsal match format updated. Live is unchanged.":"演练比赛赛制已更新，正式比赛不变。",
  "Schedule preview":"赛程预览","Private preview · Nothing goes live":"私密预览 · 不影响正式比赛",
  "Schedule needs attention":"赛程需要处理","Fits with possible player clashes":"赛程可安排，但球员可能有冲突","Schedule fits":"赛程可行",
  "No matches were generated. Check the divisions and entry counts.":"未生成比赛，请检查组别和报名人数。",

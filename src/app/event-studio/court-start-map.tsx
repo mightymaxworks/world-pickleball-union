@@ -13,8 +13,8 @@ function clock(minute:number){
 }
 
 /** Only show a time block when the schedule supplies its end. Match cards remain the actionable schedule. */
-export default function CourtStartMap({lanes,onCourt}:{
-  lanes:{id:string;name:string;items:TimelineItem[]}[];onCourt:(id:string)=>void;
+export default function CourtStartMap({lanes,onCourt,t=(text:string)=>text}:{
+  lanes:{id:string;name:string;items:TimelineItem[]}[];onCourt:(id:string)=>void;t?:(text:string)=>string;
 }){
   const rows=lanes.map(lane=>({...lane,spots:lane.items.flatMap(item=>{
     const minute=minuteOfDay(item.time);
@@ -29,17 +29,17 @@ export default function CourtStartMap({lanes,onCourt}:{
   const ticks=Array.from({length:Math.floor((until-from)/step)+1},(_,i)=>from+i*step);
   if(ticks.at(-1)!==until)ticks.push(until);
   const position=(minute:number)=>((minute-from)/(until-from)*100)+"%";
-  return <section className="es-court-start-map" aria-label="Start times across courts">
-    <header><h3>Start times across courts</h3><p>A dot marks a scheduled start. A block shows a booked time window. Select a court for match details.</p></header>
+  return <section className="es-court-start-map" aria-label={t("Start times across courts")}>
+    <header><h3>{t("Start times across courts")}</h3><p>{t("A dot marks a scheduled start. A block shows a booked time window. Select a court for match details.")}</p></header>
     <div className="es-court-map-axis" aria-hidden="true">{ticks.map(minute=><span key={minute} style={{left:position(minute)}}>{clock(minute)}</span>)}</div>
     {rows.map(lane=><div className="es-court-map-lane" key={lane.id}>
-      <button type="button" className="es-secondary" onClick={()=>onCourt(lane.id)} aria-label={"Show schedule for "+lane.name}>{lane.name}</button>
+      <button type="button" className="es-secondary" onClick={()=>onCourt(lane.id)} aria-label={t("Show schedule for")+" "+lane.name}>{lane.name}</button>
       <div className="es-court-map-track" aria-hidden="true">
         {ticks.map(minute=><i key={minute} style={{left:position(minute)}}/>)}
         {lane.spots.map(spot=><span key={spot.id} style={{left:position(spot.minute),width:spot.end===undefined?undefined:position(from+spot.end-spot.minute)}}
           title={spot.time+" · "+spot.title} data-state={spot.state} data-window={spot.end!==undefined||undefined}>{spot.end!==undefined?spot.time:undefined}</span>)}
       </div>
     </div>)}
-    <p className="es-court-map-key" aria-hidden="true"><span>Upcoming</span><span>In play</span><span>Finished</span></p>
+    <p className="es-court-map-key" aria-hidden="true"><span>{t("Upcoming")}</span><span>{t("In play")}</span><span>{t("Finished")}</span></p>
   </section>;
 }

@@ -40,3 +40,11 @@ test("court advisory, delay and schedule helper translate application-owned inst
   assert.match(courtMessage("zh-Hans",label),/\p{Script=Han}/u,label);
  }
 });
+
+test("shared court start map localises timeline heading, legend and accessible court control",()=>{
+ for(const label of ["Start times across courts","A dot marks a scheduled start. A block shows a booked time window. Select a court for match details.","Show schedule for","Upcoming","In play","Finished"]){
+  assert.equal(courtText("en",label),label);
+  assert.match(courtText("zh-Hans",label),/\p{Script=Han}/u,label);
+ }
+ assert.equal(courtText("zh-Hans","Court 1"),"Court 1");
+});
