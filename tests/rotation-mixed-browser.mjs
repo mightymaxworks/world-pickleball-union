@@ -91,6 +91,13 @@ export async function verifyMixedRotation({base,request,query,organiser,organisa
   assert.match((await request(path(a))).data,/7–11/);
   assert.deepEqual(await protectedState(),baseline);assert.deepEqual(await query("SELECT * FROM wpu_rotation_division_result_editions WHERE event_id=? AND division_id=?",event.id,b.id),beforeOther);
   const legacyAfter=await query("SELECT id,revision,published_revision,draft_json,published_json FROM wpu_studio_events WHERE id<>? ORDER BY id",event.id);assert.deepEqual(legacyAfter,legacyRows);
+  const sportingSnapshot=async()=>({
+   ordinary:await protectedState(),
+   rotations:await query("SELECT * FROM wpu_rotation_drafts WHERE event_id=? ORDER BY division_id",event.id),
+   leases:await query("SELECT * FROM wpu_rotation_active_allocations WHERE event_id=? ORDER BY division_id",event.id),
+   editions:await query("SELECT * FROM wpu_rotation_division_result_editions WHERE event_id=? ORDER BY division_id,edition",event.id),
+  });
+  const beforeBrowser=await sportingSnapshot();
   const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
   try{
    for(const width of [390,1440]){
@@ -99,9 +106,42 @@ export async function verifyMixedRotation({base,request,query,organiser,organisa
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
     await page.goto(base+path(ordinary));await page.getByRole("heading",{name:ordinary.name,exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+    // Signed-in WPU journey: direct live link retains a rotation division, the
+    // first-party locale selector changes presentation only, peer division
+    // switching survives reload, and no sporting request is written.
+    await ctx.addCookies([{domain:"localhost",path:"/",name:organiser.split("=")[0],value:organiser.slice(organiser.indexOf("=")+1),secure:true}]);
+    const writes=[];page.on("request",r=>{if(r.method()!=="GET"&&r.method()!=="HEAD"&&new URL(r.url()).pathname.startsWith("/api/event-studio"))writes.push(r.method()+" "+r.url());});
+    const deep=base+"/event-studio?"+new URLSearchParams({event:event.id,step:"live",view:"results",division:a.id});
+    await page.goto(deep);
+    await page.locator('.es-connected[data-mode="live"][data-workspace-view="results"]').waitFor();
+    await page.locator('[data-selected-division="'+a.id+'"]').waitFor();
+    await page.getByRole("region",{name:"Rotation scoring desk",exact:true}).getByText("7–11",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Review publication",exact:true}).click();
+    await page.getByText("Verified results are public.",{exact:true}).waitFor();
+    await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+    await page.getByRole("region",{name:"轮转双打记分台",exact:true}).getByText("7–11",{exact:true}).waitFor();
+    await page.getByRole("region",{name:"轮转双打最终赛果",exact:true}).waitFor();
+    await page.getByRole("region",{name:"切换组别",exact:true}).waitFor();
+    await page.locator('[data-selected-division="'+a.id+'"]').waitFor();
+    await page.locator('[data-division-id="'+b.id+'"]').click();
+    await page.locator('[data-selected-division="'+b.id+'"]').waitFor();
+    await page.getByRole("region",{name:"轮转双打记分台",exact:true}).getByText("11–7",{exact:true}).waitFor();
+    await page.waitForURL(u=>u.searchParams.get("division")===b.id);
+    await page.reload();
+    await page.getByLabel("语言偏好（预览）",{exact:true}).waitFor();
+    await page.locator('[data-selected-division="'+b.id+'"]').waitFor();
+    await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+    await page.getByRole("region",{name:"Switch division",exact:true}).waitFor();
+    await page.locator('[data-division-id="'+ordinary.id+'"]').click();
+    await page.locator('[data-selected-division="'+ordinary.id+'"]').waitFor();
+    await page.locator('[data-division-id="'+b.id+'"]').click();
+    await page.getByRole("region",{name:"Rotation scoring desk",exact:true}).getByText("11–7",{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+    assert.deepEqual(writes,[],"Locale and division navigation must never write sporting state");
     await ctx.close();
    }
   }finally{await browser.close();}
+  assert.deepEqual(await sportingSnapshot(),beforeBrowser,"Signed-in language and division navigation is read-only.");
   console.log("Mixed rotation: current programme + ordinary published result + two shared-court rotation divisions, independent verified withdrawal/correction, scoped access and phone/desktop results passed.");
  }finally{if(previous===undefined)delete env.WPU_EXTERNAL_ROSTER_EVENT_ID;else env.WPU_EXTERNAL_ROSTER_EVENT_ID=previous;}
 }

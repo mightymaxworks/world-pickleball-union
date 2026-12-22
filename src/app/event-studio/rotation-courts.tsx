@@ -52,7 +52,7 @@ export default function RotationCourts({event,division,revision,onCourts,started
      </fieldset><button className="es-secondary" type="button" disabled={busy||selection.length!==data.required} onClick={()=>void suggest(selection)}>Check selected courts</button></>}
    {data?.status==="active"&&<><p role="status"><strong>Courts reserved privately.</strong> {mixedPublic?"The programme is public; final rotation results are separate.":"The event is still unpublished."} {data.canRelease?"Release these courts before changing rules, players or venue timing.":"Play has started. The reservations are locked."}</p>
      {data.canRelease&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>void reserveOrRelease(true)}>Release unstarted reservations</button>}
-     <RotationScoring event={event} division={division} revision={revision} onMutation={activeRevision=>setData(current=>current?{...current,revision:activeRevision,canRelease:false}:current)}/></>}
+     <RotationScoring event={event} division={division} revision={revision} mixedPublic={mixedPublic} onMutation={activeRevision=>setData(current=>current?{...current,revision:activeRevision,canRelease:false}:current)}/></>}
    {data?.bookings&&!changed&&data.status!=="active"&&<><p role="status"><strong>{data.bookings.length} matches suggested.</strong> No court reservations have been made.</p>
      {data.confirmation?.status==="review"&&<button className="es-primary" type="button" disabled={busy} onClick={()=>void save()}>{busy?"Saving…":data.confirmation.revision?"Replace private court plan":"Save private court plan"}</button>}
      {data.confirmation?.status==="saved"&&<><p role="status"><strong>Private court plan saved.</strong> These times are not yet reserved.</p>

@@ -38,6 +38,8 @@ import type { MatchFormats } from "@/lib/tournaments/round-robin";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import ConnectedWorkspace from "./connected-workspace";
 import type { Rules as TeamRules } from "@/lib/team-events/fixture";
+import {studioStatusText} from "@/lib/waypoint/studio-messages";
+import {useStudioLocale} from "./studio-locale";
 import { workspaceGuide } from "@/lib/events/workspace-guide";
 import WorkspacePanel from "./workspace-panel";
 import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceLinkPosition, workspaceLinkSearch, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
@@ -49,6 +51,7 @@ type TeamFormat=import("@/lib/team-events/tournament").TeamFormat;
 type TeamPoolCount=import("@/lib/team-events/tournament").TeamPoolCount;
 const PrivateTeamSetup=dynamic(()=>import("./private-team-setup"));
 const PrivateTeamCourts=dynamic(()=>import("./private-team-courts"));
+const RotationLive=dynamic(()=>import("./rotation-live"));
 const TeamRehearsal=dynamic(()=>import("./team-rehearsal-hub"),{loading:()=> <p className="es-message" role="status">Opening team rehearsal…</p>});
 const RehearsalWorkspace=dynamic(()=>import("./rehearsal"),{loading:()=> <p className="es-message" role="status">Opening private rehearsal…</p>});
 
@@ -68,6 +71,7 @@ function activity(kind: ActivityKind):Activity {
 }
 
 export default function Studio({organisations,initialEvents,initialEventId,initialOrganisationId,initialLive=false,initialWorkspace,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,communityAvailable=false,mixedRotationAvailable=false,tournamentTestEvent,realScheduleEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialOrganisationId?:string;initialLive?:boolean;initialWorkspace?:{step?:unknown;view?:unknown;division?:unknown};connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;communityAvailable?:boolean;mixedRotationAvailable?:boolean;tournamentTestEvent?:string;realScheduleEvent?:string}) {
+  const {locale:studioLocale}=useStudioLocale();
   const initialEvent=initialEvents.find(e=>initialEventId===e.id&&!e.archived);
   const initialPosition=initialEvent?workspaceLinkPosition(initialWorkspace??{step:initialLive?"live":"prepare"},initialEvent.publishedRevision!==null,initialEvent.draft.divisions):undefined;
   const [events,setEvents]=useState(initialEvents);
@@ -231,7 +235,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       // Preserve a selected division when the equivalent workspace has that division.
       const sharedTeamSelection=!!current&&(current.id===tournamentTestEvent||managedPilot)&&draft.divisions.some(d=>d.kind==="team");
       if(!sharedTeamSelection){
-        if(value==="live"&&liveDivisions?.some(d=>d.id===division))setLiveDivision(division);
+        if(value==="live"&&(liveDivisions?.some(d=>d.id===division)||mixedRotation&&draft.divisions.some(d=>d.id===division)))setLiveDivision(division);
         if(mode==="live"&&draft.divisions.some(d=>d.id===liveDivision))setDivision(liveDivision);
       }
     }
@@ -527,8 +531,14 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const usesDivision=!scheduleOpen&&view==="edit"&&!settings&&(!teamPractice||integrated)&&!rehearsalCopyOpen&&(
     mode==="rehearse"?(!rehearsalNeedsSetup&&!(workspaceView==="courts"&&allPracticeCourts)):
     mode==="live"?workspaceView!=="courts"||!integrated&&!allLiveCourts:integrated&&workspaceView!=="courts");
-  const toolbarDivisions=usesDivision?(liveOperational&&!integrated?eligibleDivisions:draft.divisions):[];
-  const selectedLiveDivision=integrated?divisionId:workspaceDivisionId(eligibleDivisions,liveDivision||divisionId);
+  // The ordinary tournament service deliberately excludes rotational doubles.
+  // Give a guarded mixed programme its own event-wide division selector and
+  // division-scoped live desk instead of sending rotation IDs into that service.
+  const mixedLive=liveOperational&&mixedRotation&&isPublic;
+  const toolbarDivisions=usesDivision?(liveOperational&&!integrated&&!mixedLive?eligibleDivisions:draft.divisions):[];
+  const selectedLiveDivision=integrated?divisionId:workspaceDivisionId(mixedLive?draft.divisions:eligibleDivisions,liveDivision||divisionId);
+  const rotationLiveSelected=mixedLive&&draft.divisions.some(d=>d.id===selectedLiveDivision&&d.kind==="rotational-doubles");
+  const rotationDeskVisible=rotationLiveSelected&&view==="edit"&&!settings&&!review&&workspaceView!=="courts";
   const practiceVisible=view==="edit"&&!settings&&(!teamSelected||rehearsalCopyOpen)&&(mode==="rehearse"||
     mode==="prepare"&&!teamOnly&&!teamSelected&&(workspaceView==="groups"||workspaceView==="draw"));
   const privateCourtPlan=scheduleOpen&&scheduleStep==="build"&&!isPublic;
@@ -595,7 +605,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const ordered=[...draft.activities].sort((a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99"));
   const editor=<div className="es-studio">
     <div className="es-toolbar" ref={toolbar} hidden={useConnected&&view!=="preview"&&!draftSaveError}>{(!useConnected||view==="preview")&&<button className="es-back" disabled={busy||savingDraft} onClick={back}>{view==="preview"?"Close preview":"All events"}</button>}<span className="es-pill">{status}</span>
-      {current&&<span className="es-draft-status" role="status">{savingDraft?"Saving draft…":dirty?(draftSaveError||!cleanDraft?"Draft not saved":"Saving shortly…"):"Draft saved"}</span>}
+      {current&&<span className="es-draft-status" role="status" lang={studioLocale}>{studioStatusText(studioLocale,savingDraft?"Saving draft…":dirty?(draftSaveError||!cleanDraft?"Draft not saved":"Saving shortly…"):"Draft saved")}</span>}
       <div className="es-actions">
         {view==="edit" ? <button className="es-secondary" disabled={busy} onClick={preview}>Preview</button> :
           <div className="es-switch" aria-label="Preview audience"><button aria-pressed={audience==="player"} onClick={()=>setAudience("player")}>Player</button><button aria-pressed={audience==="spectator"} onClick={()=>setAudience("spectator")}>Spectator</button></div>}
@@ -724,20 +734,21 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     </fieldset>
   </div>;
   if(!useConnected)return editor;
-  const dayOverview=guided&&connectedRun&&view==="edit"&&!review&&workspaceView==="home";
+  const dayOverview=guided&&connectedRun&&!rotationDeskVisible&&view==="edit"&&!review&&workspaceView==="home";
   const launchRefreshKey=[current.revision,planningRefresh,entryRefresh,launchRefresh,scheduleDirty,liveProgress?.scheduled,liveProgress?.scored].join(":");
   const scoreReady=scoringStatus?.event===current.id&&scoringStatus.refresh===launchRefreshKey?scoringStatus.ready:undefined;
   const needsCourts=!!liveProgress&&(liveProgress.unscheduled??liveProgress.matches-liveProgress.scheduled)>0;
   const readyForChecklist=dayOverview&&!teamSelected&&!!liveProgress?.matches&&!needsCourts&&scoreReady===false&&!liveProgress.awaitingKnockout;
   const showNextScore=dayOverview&&scoreReady===true&&!!liveProgress?.matches&&!needsCourts&&liveProgress.scored<liveProgress.matches&&!liveProgress.awaitingKnockout&&!liveProgress.correction;
-  const showGuide=(dayOverview?!teamSelected&&!teamOnly&&!readyForChecklist&&!showNextScore&&!liveProgress?.awaitingKnockout:guided&&(!managedPilot||mode==="rehearse"&&rehearsalNeedsSetup))&&
+  const showGuide=!rotationDeskVisible&&(dayOverview?!teamSelected&&!teamOnly&&!readyForChecklist&&!showNextScore&&!liveProgress?.awaitingKnockout:guided&&(!managedPilot||mode==="rehearse"&&rehearsalNeedsSetup))&&
     !(teamSelected&&mode==="live")&&view==="edit"&&!settings&&!review&&(mode!=="prepare"||workspaceView!=="entries"&&!(hasTeamSetup&&workspaceView==="home"))&&
     !teamPractice&&!rehearsalCopyOpen&&!courtFocus&&(mode!=="rehearse"||rehearsalNeedsSetup||!draft.divisions.some(d=>d.kind!=="team"));
+  const countOf=(a:number,b:number)=>studioLocale==="zh-Hans"?`${a} / ${b}`:a+" of "+b;
   const progressCounts:{label:string;value:string;view:View}[]=liveProgress?[
-    {label:"Checked in",value:liveProgress.checked+" of "+liveProgress.pairs,view:"entries"},
-    {label:"Draw",value:liveProgress.pools?liveProgress.pools+" pools locked":liveProgress.matches?"Matches ready":"Awaiting matches",view:"draw"},
-    {label:"Courts assigned",value:liveProgress.scheduled+" of "+liveProgress.matches,view:"courts"},
-    {label:"Matches scored",value:liveProgress.scored+" of "+liveProgress.matches,view:"results"},
+    {label:"Checked in",value:countOf(liveProgress.checked,liveProgress.pairs),view:"entries"},
+    {label:"Draw",value:liveProgress.pools?(studioLocale==="zh-Hans"?`${liveProgress.pools} 个小组已锁定`:liveProgress.pools+" pools locked"):liveProgress.matches?"Matches ready":"Awaiting matches",view:"draw"},
+    {label:"Courts assigned",value:countOf(liveProgress.scheduled,liveProgress.matches),view:"courts"},
+    {label:"Matches scored",value:countOf(liveProgress.scored,liveProgress.matches),view:"results"},
   ]:[];
   const attentionBusy=busy||savingDraft||dirty||scheduleDirty;
   const canOpenAttention=(item:AttentionItem)=>item.team?hasTeamSetup&&draft.divisions.some(d=>d.kind==="team"&&d.id===item.divisionId):
@@ -756,7 +767,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     else if(item.reason==="draw-review"){setLiveDrawStages(previous=>({...previous,[item.divisionId]:"pools"}));chooseView("draw");}
     else chooseView("results");
   }
-  const readiness=!scheduleOpen&&current.draft.divisions.some(d=>d.kind!=="team")&&view==="edit"&&!settings&&!review&&!rehearsalCopyOpen&&!teamPractice&&!teamSelected&&
+  const readiness=!rotationDeskVisible&&!scheduleOpen&&current.draft.divisions.some(d=>d.kind!=="team")&&view==="edit"&&!settings&&!review&&!rehearsalCopyOpen&&!teamPractice&&!teamSelected&&
     <LaunchReadiness key={current.id} event={current.id} mode={mode} view={workspaceView} busy={busy||savingDraft||dirty||scheduleDirty}
       refresh={launchRefreshKey} guided={guided} practice={practiceProgress} openView={chooseView}
       secondary={dayOverview&&!readyForChecklist}
@@ -772,7 +783,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     guided={guided} guidedJourney={managedPilot} scheduleNavigation={scheduleWorkspace} venueSetupOpen={scheduleOpen&&scheduleStep==="venue"}
     guide={showGuide&&!scheduleOpen&&!(realSchedule&&isPublic&&workspaceView==="home"&&mode!=="rehearse"&&(!liveProgress||(liveProgress.unscheduled??liveProgress.matches-liveProgress.scheduled)>0))?workspaceGuide({
       mode,view:workspaceView,hasDivisions:!!draft.divisions.length,published:isPublic,practiceReady:!rehearsalNeedsSetup,practice:practiceProgress,live:liveProgress,
-    }):undefined}
+    },studioLocale):undefined}
     eventDay={dayOverview?{
       page:isPublic?isCurrent?"Page published":"Page published · draft changes":"Page private",
       registration:entryWorkspace?entryWorkspace.registered.some(r=>r.accepting&&!r.ended&&!r.external)?"Online registration open":"Online registration closed":undefined,
@@ -950,9 +961,16 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       division={divisionId} onProgress={setEntryProgress} onWorkspace={setEntryWorkspace} refreshKey={entryRefresh} target={entryTarget} onShare={shareOverview} onLive={openLiveDivision} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} onCourts={openVenueSetup} reviewEvent={openReview}/></fieldset>
     {privateTeamCourts&&!integrated&&connectedRun&&workspaceView==="courts"&&
       <PrivateTeamCourts key={current.id} event={current.id} divisionNames={new Map(draft.divisions.map(d=>[d.id,d.name]))}/>}
-    <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament courtNavigation={courtNavigation} key={current.id} event={current} scheduleJourney={scheduleOpen} guidedAllocation={scheduleWorkspace} redesignedCourtBoard={realSchedule} beforePlay={mode==="prepare"}
+    {rotationDeskVisible&&<RotationLive key={current.id+":"+selectedLiveDivision} event={current.id} division={selectedLiveDivision} revision={current.revision}
+      name={draft.divisions.find(d=>d.id===selectedLiveDivision)?.name??""} view={workspaceView} onPrepare={()=>reviewEntries(selectedLiveDivision)}
+      onCourts={()=>chooseView("courts")} onResults={()=>chooseView("results")}/>}
+    {mixedLive&&workspaceView==="courts"&&connectedRun&&<section className="es-multi-panel" aria-label={studioLocale==="zh-Hans"?"轮转双打组别":"Rotation divisions"}>
+      <h2>{studioLocale==="zh-Hans"?"轮转双打组别":"Rotation divisions"}</h2>
+      {draft.divisions.filter(d=>d.kind==="rotational-doubles").map(d=><button key={d.id} className="es-secondary" type="button" onClick={()=>{if(integrated)setDivision(d.id);else setLiveDivision(d.id);chooseView("home");}}>{d.name} · {studioLocale==="zh-Hans"?"记分":"Scoring"}</button>)}
+    </section>}
+    <fieldset className="es-comp-shell" hidden={!connectedRun||rotationDeskVisible} disabled={busy}><RunTournament courtNavigation={courtNavigation} key={current.id} event={current} scheduleJourney={scheduleOpen} guidedAllocation={scheduleWorkspace} redesignedCourtBoard={realSchedule} beforePlay={mode==="prepare"}
       onCheckDraw={()=>{chooseMode("live");chooseView("entries");}} onReviewProgramme={openReview}
-      active={connectedRun} scoreFocus={scoreFocus} overviewInHeader={dayOverview} suppressOverviewPrompt={dayOverview&&(showGuide||readyForChecklist)} overviewScoringLocked={dayOverview&&scoreReady===false} onEditVenue={()=>{if(scheduleWorkspace)openVenueSetup();else{chooseMode("prepare");chooseView("courts");}}} harbourTools={testEvent} integratedCourts={integrated} teamSelected={teamSelected} teamRefresh={teamRefresh} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={integrated?divisionId:liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{if(integrated)setDivision(id);else setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
+      active={connectedRun&&!rotationDeskVisible} scoreFocus={scoreFocus} overviewInHeader={dayOverview} suppressOverviewPrompt={dayOverview&&(showGuide||readyForChecklist)} overviewScoringLocked={dayOverview&&scoreReady===false} onEditVenue={()=>{if(scheduleWorkspace)openVenueSetup();else{chooseMode("prepare");chooseView("courts");}}} harbourTools={testEvent} integratedCourts={integrated} teamSelected={teamSelected} teamRefresh={teamRefresh} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={integrated?divisionId:liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{if(rotationDeskVisible)return;if(integrated)setDivision(id);else setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
       onCloseTeamMatch={()=>setCourtTeamMatch(undefined)} onOpenTeamMatch={(id,fixture,line,actions)=>{if(!integrated){setDivision(id);chooseView("draw");}setCourtTeamMatch({division:id,fixture,line,actions});}}
       onRehearse={snapshot=>{
         setLiveCourtCopy(previous=>({number:(previous?.number??0)+1,snapshot}));
@@ -993,8 +1011,3 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         onProposal:proposal=>{setCourtProposal(proposal);if(integrated)setDivision(proposal.division);else setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
   </ConnectedWorkspace>;
 }
-
-
-
-
-

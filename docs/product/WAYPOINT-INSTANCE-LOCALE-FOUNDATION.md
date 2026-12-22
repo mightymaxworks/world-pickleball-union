@@ -1,0 +1,26 @@
+# C13/C14 shared instance and language foundation (development candidate)
+
+Linked to #266 and #267. A strict, versioned branding manifest can be specified by WAYPOINT_INSTANCE_MANIFEST as nonsecret JSON: stable instance ID, display name, HTTPS public origin, locale, timezone, hex theme tokens and optional local brand logo path. Unknown keys/secrets, unsafe colors/paths, malformed origin and unsupported locales fail closed. Existing WPU defaults and the legacy optional instance name remain unchanged without an explicit manifest. No production binding/config or data is changed.
+
+Configured instances can render a themed Event Studio header, with a clearly labelled preview language preference, stored by instance ID in the browser. English and Simplified Chinese are the initial shared locale identifiers; locale formatting never shifts the event date or changes scoring values. Only the new header messages are translated, with per-region language markup until the broader C13 catalogue is ready. The current connected workspace navigation, global document language, error copy, server/personal preference and public content remain outstanding; do not claim full localisation.
+
+The two-instance workflow now tests a synthetic partner via the real validated manifest rather than the old display-name-only environment variable, with the existing same-build isolated database/session and foreign URL denial checks. The locale/manifest unit suite tests rejection of injected CSS, path traversal, invalid origin/timezone, unsupported locale and secret-shaped fields. C14 still requires full skin parity, generated deployment descriptors with independent resources, isolated provisioning and rollback, reviewed MCP registration, short-lived scoped read-only federation and security approval. No production connection.
+
+### Reproducible partner deployment review plan
+
+The new offline plan generator (scripts/waypoint-instance-plan.mjs) takes a validated manifest, already-allocated database/rate-limit IDs, and reviewed inventory of all existing worker/database/cache/rate-limit/origin identifiers. It additionally reads the canonical WPU Wrangler config to reject overlap. It emits a deterministic, nonsecret review plan with distinct partner resource names, same application build path and binding names, no production pilot event IDs, no inherited variables, no routes, and disabled workers.dev and preview URLs. The plan is not an executable deployment instruction: releaseEligible is always false. No cloud calls or writes are made. Resource allocation, ownership confirmation, empty-database migration, secrets, domain routing, deployment/rollback and MCP connection are still independent release gates. The review inventory must be maintained and verified against the actual provider; names and UUID differences alone do not prove separate infrastructure or permissions.
+
+
+### C13 shared navigation catalogue
+
+Configured partner instances now use a common bilingual catalogue across the Event Studio header and connected workspace navigation, including the event/step controls, division switching, court-board shortcut and event options. English remains unchanged when no manifest is configured. Language preference is shared by the header and navigation, stored per instance, with translated accessibility labels and correct regional language markup for translated fragments. The same-build partner acceptance now switches language in a phone browser, checks navigation labels, reloads and switches back. Content, guide details, forms, validation, public pages, date/number formatting across surfaces, and WPU-wide activation remain pending; this is not full localisation. Chinese glossary is an initial working set awaiting native review.
+
+
+### C13 organiser decision guidance and status catalogue
+
+The shared language choice now also selects the workspace guide across preparation, rehearsal and live states. The selected destination and action availability do not change with language. Draft save, programme publication, registration and scoring readiness, event-day progress counts and associated controls are translated in the connected organiser workspace. Unknown or user-authored text is not translated. Tests cover the guide decision matrix, dynamic match counts, fixed status messages and the same-build partner language switch during private rehearsal. The master WPU instance without a manifest still defaults to English. Full forms, match/score editor, separate event-list screens, error messages, public pages, and WPU-wide activation remain outstanding; terminology is subject to native review.
+
+
+### Integrated first-party WPU preview
+
+The main WPU instance may now select English or Simplified Chinese without a partner manifest or deployment-binding change. English remains default, branding unchanged. The same browser preference is scoped to WPU's instance ID and configured partners retain separate keys. Name-only legacy brands remain unchanged. This enables only the existing navigation/guide/status plus rotation scoring/publication catalogue; it is explicitly a preview, not full application translation. Native mixed-competition browser acceptance verifies scope, navigation and sporting-data immutability.

@@ -1,20 +1,15 @@
 "use client";
-import {useEffect,useState,useSyncExternalStore} from "react";
+import {useEffect,useState} from "react";
 import type {ReservedRotationDesk} from "@/lib/tournaments/rotation-score-desk";
 import type {RotationTieBreak} from "@/lib/tournaments/rotation-standings";
+import {useStudioLocale} from "./studio-locale";
 import {rotationScoreCopy} from "./rotation-score-copy";
 type Match=ReservedRotationDesk["rounds"][number]["matches"][number];
 type Game=[string,string];
 const time=(n:number)=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
 
-const docLanguage=():keyof typeof rotationScoreCopy=>document.documentElement.lang.toLowerCase().startsWith("zh")?"zh-Hans":"en";
-const serverLanguage=():keyof typeof rotationScoreCopy=>"en";
-function subscribeLanguage(change:()=>void){
- const observer=new MutationObserver(change);observer.observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
- return ()=>observer.disconnect();
-}
-export default function RotationScoring({event,division,revision,onMutation}:{event:string;division:string;revision:number;onMutation:(activeRevision:number)=>void}){
- const locale=useSyncExternalStore(subscribeLanguage,docLanguage,serverLanguage);
+export default function RotationScoring({event,division,revision,onMutation,mixedPublic=false}:{event:string;division:string;revision:number;onMutation:(activeRevision:number)=>void;mixedPublic?:boolean}){
+ const {locale}=useStudioLocale();
  const t=rotationScoreCopy[locale];
  const [response,setResponse]=useState<{key:string;desk?:ReservedRotationDesk;error?:string}>(),[actionError,setError]=useState(""),[busy,setBusy]=useState(false);
  const [round,setRound]=useState(1),[edit,setEdit]=useState<string>(),[games,setGames]=useState<Game[]>([["",""]]),[reason,setReason]=useState(""),[refresh,setRefresh]=useState(0);
@@ -48,8 +43,8 @@ export default function RotationScoring({event,division,revision,onMutation}:{ev
  }
  const selected=desk?.rounds.find(r=>r.number===round);
  const rule=(r:RotationTieBreak)=>r==="wins"?t.wins:r==="win-rate"?t.winRate:r==="point-difference"?t.difference:r==="points-for"?t.pointsFor:r==="point-difference-per-match"?t.difference+" · "+t.perMatch:t.pointsFor+" · "+t.perMatch;
- return <section className="es-multi-panel" aria-label={t.heading}>
-   <h3>{t.heading}</h3><p>{t.intro}</p>
+ return <section className="es-multi-panel" lang={locale} aria-label={t.heading}>
+   <h3>{t.heading}</h3><p>{mixedPublic?(locale==="zh-Hans"?"内部记录比分。赛事页面已公开，轮转双打赛果必须单独审核发布，不计入官方排名积分。":"Record scores privately. The programme is public; verified rotation results are published separately and award no official ranking points."):t.intro}</p>
    {loading&&<p role="status">{t.loading}</p>}
    {error&&<><p role="alert">{error}</p><button className="es-secondary" type="button" disabled={busy} onClick={()=>{setEdit(undefined);setError("");setRefresh(v=>v+1);}}>{t.retry}</button></>}
    {desk&&selected&&<>
@@ -82,3 +77,4 @@ export default function RotationScoring({event,division,revision,onMutation}:{ev
    </>}
  </section>;
 }
+
