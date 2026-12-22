@@ -37,6 +37,8 @@ import type { MatchFormats } from "@/lib/tournaments/round-robin";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import ConnectedWorkspace from "./connected-workspace";
 import type { Rules as TeamRules } from "@/lib/team-events/fixture";
+import {studioStatusText} from "@/lib/waypoint/studio-messages";
+import {useStudioLocale} from "./studio-locale";
 import { workspaceGuide } from "@/lib/events/workspace-guide";
 import WorkspacePanel from "./workspace-panel";
 import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
@@ -67,6 +69,7 @@ function activity(kind: ActivityKind):Activity {
 }
 
 export default function Studio({organisations,initialEvents,initialEventId,initialOrganisationId,initialLive=false,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,communityAvailable=false,tournamentTestEvent,realScheduleEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialOrganisationId?:string;initialLive?:boolean;connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;communityAvailable?:boolean;tournamentTestEvent?:string;realScheduleEvent?:string}) {
+  const {locale:studioLocale}=useStudioLocale();
   const initialEvent=initialEvents.find(e=>initialEventId===e.id&&!e.archived);
   const [events,setEvents]=useState(initialEvents);
   const [eventFilter,setEventFilter]=useState<"all"|"draft"|"public"|"past"|"archived">("all");
@@ -581,7 +584,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const ordered=[...draft.activities].sort((a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99"));
   const editor=<div className="es-studio">
     <div className="es-toolbar" ref={toolbar} hidden={useConnected&&view!=="preview"&&!draftSaveError}>{(!useConnected||view==="preview")&&<button className="es-back" disabled={busy||savingDraft} onClick={back}>{view==="preview"?"Close preview":"All events"}</button>}<span className="es-pill">{status}</span>
-      {current&&<span className="es-draft-status" role="status">{savingDraft?"Saving draft…":dirty?(draftSaveError||!cleanDraft?"Draft not saved":"Saving shortly…"):"Draft saved"}</span>}
+      {current&&<span className="es-draft-status" role="status" lang={studioLocale}>{studioStatusText(studioLocale,savingDraft?"Saving draft…":dirty?(draftSaveError||!cleanDraft?"Draft not saved":"Saving shortly…"):"Draft saved")}</span>}
       <div className="es-actions">
         {view==="edit" ? <button className="es-secondary" disabled={busy} onClick={preview}>Preview</button> :
           <div className="es-switch" aria-label="Preview audience"><button aria-pressed={audience==="player"} onClick={()=>setAudience("player")}>Player</button><button aria-pressed={audience==="spectator"} onClick={()=>setAudience("spectator")}>Spectator</button></div>}
@@ -711,11 +714,12 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const showGuide=(dayOverview?!teamSelected&&!teamOnly&&!readyForChecklist&&!showNextScore&&!liveProgress?.awaitingKnockout:guided&&(!managedPilot||mode==="rehearse"&&rehearsalNeedsSetup))&&
     !(teamSelected&&mode==="live")&&view==="edit"&&!settings&&!review&&(mode!=="prepare"||workspaceView!=="entries"&&!(hasTeamSetup&&workspaceView==="home"))&&
     !teamPractice&&!rehearsalCopyOpen&&!courtFocus&&(mode!=="rehearse"||rehearsalNeedsSetup||!draft.divisions.some(d=>d.kind!=="team"));
+  const countOf=(a:number,b:number)=>studioLocale==="zh-Hans"?`${a} / ${b}`:a+" of "+b;
   const progressCounts:{label:string;value:string;view:View}[]=liveProgress?[
-    {label:"Checked in",value:liveProgress.checked+" of "+liveProgress.pairs,view:"entries"},
-    {label:"Draw",value:liveProgress.pools?liveProgress.pools+" pools locked":liveProgress.matches?"Matches ready":"Awaiting matches",view:"draw"},
-    {label:"Courts assigned",value:liveProgress.scheduled+" of "+liveProgress.matches,view:"courts"},
-    {label:"Matches scored",value:liveProgress.scored+" of "+liveProgress.matches,view:"results"},
+    {label:"Checked in",value:countOf(liveProgress.checked,liveProgress.pairs),view:"entries"},
+    {label:"Draw",value:liveProgress.pools?(studioLocale==="zh-Hans"?`${liveProgress.pools} 个小组已锁定`:liveProgress.pools+" pools locked"):liveProgress.matches?"Matches ready":"Awaiting matches",view:"draw"},
+    {label:"Courts assigned",value:countOf(liveProgress.scheduled,liveProgress.matches),view:"courts"},
+    {label:"Matches scored",value:countOf(liveProgress.scored,liveProgress.matches),view:"results"},
   ]:[];
   const attentionBusy=busy||savingDraft||dirty||scheduleDirty;
   const canOpenAttention=(item:AttentionItem)=>item.team?hasTeamSetup&&draft.divisions.some(d=>d.kind==="team"&&d.id===item.divisionId):
@@ -750,7 +754,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     guided={guided} guidedJourney={managedPilot} scheduleNavigation={scheduleWorkspace} venueSetupOpen={scheduleOpen&&scheduleStep==="venue"}
     guide={showGuide&&!scheduleOpen&&!(realSchedule&&isPublic&&workspaceView==="home"&&mode!=="rehearse"&&(!liveProgress||(liveProgress.unscheduled??liveProgress.matches-liveProgress.scheduled)>0))?workspaceGuide({
       mode,view:workspaceView,hasDivisions:!!draft.divisions.length,published:isPublic,practiceReady:!rehearsalNeedsSetup,practice:practiceProgress,live:liveProgress,
-    }):undefined}
+    },studioLocale):undefined}
     eventDay={dayOverview?{
       page:isPublic?isCurrent?"Page published":"Page published · draft changes":"Page private",
       registration:entryWorkspace?entryWorkspace.registered.some(r=>r.accepting&&!r.ended&&!r.external)?"Online registration open":"Online registration closed":undefined,
@@ -971,5 +975,6 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         onProposal:proposal=>{setCourtProposal(proposal);if(integrated)setDivision(proposal.division);else setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
   </ConnectedWorkspace>;
 }
+
 
 

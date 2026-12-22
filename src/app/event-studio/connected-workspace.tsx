@@ -2,6 +2,7 @@
 
 import { createContext, useRef, type ReactNode } from "react";
 import Link from "next/link";
+import {studioStatusText} from "@/lib/waypoint/studio-messages";
 import {useStudioLocale} from "./studio-locale";
 import type { GuideDestination, GuideStep } from "@/lib/events/workspace-guide";
 import { workspaceModes, workspaceNavigation, displayedWorkspaceView, type Mode, type View, type WorkspaceMilestone } from "@/lib/events/workspace.ts";
@@ -13,6 +14,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
   onBack:()=>void;onMode:(m:Mode)=>void;onView:(v:View)=>void;onDivision:(id:string)=>void;onNewton:()=>void;canEditPage:boolean;onPreview:()=>void;onReview:()=>void;onSettings:()=>void;onDelete:()=>void;milestones:readonly WorkspaceMilestone[];showNewton?:boolean;guided?:boolean;guidedJourney?:boolean;scheduleNavigation?:boolean;venueSetupOpen?:boolean;guide?:GuideStep;onGuide?:(target:GuideDestination)=>void;saveStatus?:string;eventDay?:{page:string;registration?:string;scoring?:string;scoringReady?:boolean;onPage:()=>void;onRegistration?:()=>void;onScoring?:()=>void;onCount?:(view:View)=>void;onShare?:()=>void;counts:{label:string;value:string;view:View}[]};launch?:ReactNode;children:ReactNode;
 }){
   const {locale,messages:t,brand}=useStudioLocale();
+  const stateText=(value:string)=>studioStatusText(locale,value);
   const options=useRef<HTMLDetailsElement>(null);
   const shownView=displayedWorkspaceView(view);
   const selectedDivision=divisions.find(d=>d.id===division)??divisions[0];
@@ -75,44 +77,45 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
         </select>
       </label>
       {shownView!=="courts"&&!rehearsalNeedsSetup&&!venueSetupOpen&&<button className="wp-court-shortcut" type="button" aria-label={t.goCourt} disabled={busy} onClick={()=>onView("courts")}>{t.courtBoard}</button>}
-      {!eventDay&&<span className="es-connected-state" lang={mode==="rehearse"?locale:"en"}>{mode==="rehearse"?t.practiceOnly:visibility}</span>}
+      {!eventDay&&<span className="es-connected-state" lang={locale}>{mode==="rehearse"?t.practiceOnly:stateText(visibility)}</span>}
     </div>
     <div className="es-connected-body">
-      {eventDay&&<div className="es-day-status" aria-label="Event status">
-        <button className="es-status-action" type="button" disabled={busy} onClick={eventDay.onPage}><span>{eventDay.page}</span><span aria-hidden="true">›</span></button>
-        {eventDay.registration&&(eventDay.onRegistration?<button className="es-status-action" type="button" disabled={busy} onClick={eventDay.onRegistration}><span>{eventDay.registration}</span><span aria-hidden="true">›</span></button>:<span>{eventDay.registration}</span>)}
-        {eventDay.scoring&&(eventDay.onScoring?<button className="es-status-action" data-ready={eventDay.scoringReady||undefined} type="button" disabled={busy} onClick={eventDay.onScoring}><span>{eventDay.scoring}</span><span aria-hidden="true">›</span></button>:<span data-ready={eventDay.scoringReady||undefined}>{eventDay.scoring}</span>)}
-        {eventDay.onShare&&<button className="es-secondary" type="button" disabled={busy} onClick={eventDay.onShare}>Share event</button>}
+      {eventDay&&<div className="es-day-status" lang={locale} aria-label={t.eventStatus}>
+        <button className="es-status-action" type="button" disabled={busy} onClick={eventDay.onPage}><span>{stateText(eventDay.page)}</span><span aria-hidden="true">›</span></button>
+        {eventDay.registration&&(eventDay.onRegistration?<button className="es-status-action" type="button" disabled={busy} onClick={eventDay.onRegistration}><span>{stateText(eventDay.registration)}</span><span aria-hidden="true">›</span></button>:<span>{stateText(eventDay.registration)}</span>)}
+        {eventDay.scoring&&(eventDay.onScoring?<button className="es-status-action" data-ready={eventDay.scoringReady||undefined} type="button" disabled={busy} onClick={eventDay.onScoring}><span>{stateText(eventDay.scoring)}</span><span aria-hidden="true">›</span></button>:<span data-ready={eventDay.scoringReady||undefined}>{stateText(eventDay.scoring)}</span>)}
+        {eventDay.onShare&&<button className="es-secondary" type="button" disabled={busy} onClick={eventDay.onShare}>{t.shareEvent}</button>}
       </div>}
-      {publication&&!guidedJourney&&!eventDay&&<div className="es-publication-status" aria-label="Public event page status">
-        <strong>{publication.label}</strong>
+      {publication&&!guidedJourney&&!eventDay&&<div className="es-publication-status" lang={locale} aria-label={t.publicationStatus}>
+        <strong>{stateText(publication.label)}</strong>
         {publication.href?<Link href={publication.href} target="_blank" rel="noopener">{t.publicPage}</Link>:
-          <button className="es-back" type="button" onClick={onReview} disabled={busy}>Review event publication</button>}
-        <small>Registration and Go Live are separate.</small>
+          <button className="es-back" type="button" onClick={onReview} disabled={busy}>{t.reviewPublication}</button>}
+        <small>{t.separateRegistration}</small>
       </div>}
       <div className={guided?"es-studio-status-row":undefined} hidden={guidedJourney&&(!saveStatus||saveStatus==="Draft saved")}>
         <div className="es-connected-context es-board-status" role="status" aria-atomic="true">{!guidedJourney&&!eventDay&&view!=="groups"?progress:null}</div>
-        {saveStatus&&<p className="es-guide-save" role="status" data-attention={saveStatus==="Draft not saved"||saveStatus==="Draft needs attention"}>{saveStatus}</p>}
+        {saveStatus&&<p className="es-guide-save" role="status" lang={locale} data-attention={saveStatus==="Draft not saved"||saveStatus==="Draft needs attention"}>{stateText(saveStatus)}</p>}
       </div>
-      {guide&&<aside className="es-connected-guide" aria-labelledby="es-guide-heading">
-        <div>{eventDay?<p className="es-guide-kicker">Next up</p>:!guidedJourney&&<p className="es-guide-kicker">Workspace guide · {workspaceModes.find(m=>m.id===mode)?.label}</p>}
+      {guide&&<aside className="es-connected-guide" lang={locale} aria-labelledby="es-guide-heading">
+        <div>{eventDay?<p className="es-guide-kicker">{t.nextUp}</p>:!guidedJourney&&<p className="es-guide-kicker">{t.workspaceGuide} · {mode==="prepare"?t.prepare:mode==="rehearse"?t.rehearse:t.live}</p>}
           <h2 id="es-guide-heading" tabIndex={-1}>{guide.title}</h2><p>{guide.detail}</p></div>
         {guide.action&&guide.to&&<button className={guide.to.setup?"es-primary":"es-secondary"} type="button" disabled={busy} onClick={()=>onGuide?.(guide.to!)}>{guide.action}</button>}
       </aside>}
       {launch}
-      {!!eventDay?.counts.length&&<section className="es-studio-milestones es-day-counts" aria-label="Division progress">
+      {!!eventDay?.counts.length&&<section className="es-studio-milestones es-day-counts" lang={locale} aria-label={t.divisionProgress}>
         {eventDay.counts.map(item=><button key={item.label} type="button" disabled={busy} onClick={()=>eventDay.onCount?eventDay.onCount(item.view):onView(item.view)}>
-          <span>{item.label}</span><strong>{item.value}</strong>
+          <span>{stateText(item.label)}</span><strong>{stateText(item.value)}</strong>
         </button>)}
       </section>}
-      {guided&&!guidedJourney&&!eventDay&&!rehearsalNeedsSetup&&view==="home"&&milestones.some(m=>m.detail&&(mode!=="rehearse"||m.view!=="results"))&&<section className="es-studio-milestones" aria-label="Event at a glance">
+      {guided&&!guidedJourney&&!eventDay&&!rehearsalNeedsSetup&&view==="home"&&milestones.some(m=>m.detail&&(mode!=="rehearse"||m.view!=="results"))&&<section className="es-studio-milestones" lang={locale} aria-label={t.atGlance}>
         {boardViews.filter(m=>m.view!=="home"&&m.detail&&(mode!=="rehearse"||m.view!=="results")).map(m=><button key={m.view} type="button" disabled={busy} onClick={()=>onView(m.view)}>
-          <span>{m.label}</span><strong>{m.detail}</strong>
+          <span>{m.label}</span><strong lang="en">{m.detail}</strong>
         </button>)}
       </section>}
       {children}
     </div>
   </div></GuidedStudioContext.Provider>;
 }
+
 
 

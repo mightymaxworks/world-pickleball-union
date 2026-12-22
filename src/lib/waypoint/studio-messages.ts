@@ -7,6 +7,7 @@ const en={
  options:"Event options",settings:"Event settings",openPractice:"Open private practice",askNewton:"Ask Newton",
  previewPage:"Preview event page",reviewPublish:"Review & publish",publicPage:"View public event page",deleteEvent:"Delete event",passport:"Player Passport",
  setupRehearsal:"Set up rehearsal",venueSetup:"Venue setup",goCourt:"Go to court board",practiceOnly:"Practice only",
+ eventStatus:"Event status",shareEvent:"Share event",publicationStatus:"Public event page status",reviewPublication:"Review event publication",separateRegistration:"Registration and Go Live are separate.",nextUp:"Next up",workspaceGuide:"Workspace guide",divisionProgress:"Division progress",atGlance:"Event at a glance",live:"Live",
 };
 type StudioKey=keyof typeof en;
 const zh:Record<StudioKey,string>={
@@ -17,8 +18,23 @@ const zh:Record<StudioKey,string>={
  options:"赛事选项",settings:"赛事设置",openPractice:"打开私下演练",askNewton:"询问 Newton",
  previewPage:"预览赛事页面",reviewPublish:"审核并发布",publicPage:"查看公开赛事页面",deleteEvent:"删除赛事",passport:"球员护照",
  setupRehearsal:"设置演练",venueSetup:"场馆设置",goCourt:"前往场地看板",practiceOnly:"仅演练",
+ eventStatus:"赛事状态",shareEvent:"分享赛事",publicationStatus:"公开赛事页面状态",reviewPublication:"审核赛事发布",separateRegistration:"报名与开始正式比赛是两个独立步骤。",nextUp:"下一步",workspaceGuide:"工作台指南",divisionProgress:"组别进度",atGlance:"赛事概况",live:"正式比赛",
 };
 export function studioMessages(locale:WaypointLocale):Readonly<Record<StudioKey,string>>{return locale==="zh-Hans"?zh:en;}
 // Stable terminology for later message-catalogue passes; user-authored names
 // and existing scoring enum values are never translated.
 export const competitionGlossary={pool:"小组赛",knockout:"淘汰赛",rotationalDoubles:"轮转双打",official:"裁判",court:"场地",standing:"排名",rewards:"奖励积分"} as const;
+
+
+// Fixed, application-generated status labels only. Unknown text stays unchanged.
+// Keep the raw save status for attention logic and translate only the label.
+const zhStatus:Readonly<Record<string,string>>={
+ "Draft saved":"草稿已保存","Draft not saved":"草稿未保存","Draft needs attention":"草稿需要处理","Saving draft…":"正在保存草稿…","Saving shortly…":"即将保存…","Draft changes pending":"草稿更改待保存","Court plan changes pending":"场地计划更改待保存",
+ "Page published":"页面已发布","Page published · draft changes":"页面已发布 · 草稿有更改","Page private":"页面未公开","Page public":"页面已公开","Private draft":"私密草稿",
+ "Online registration open":"线上报名已开放","Online registration closed":"线上报名已关闭","Court scoring enabled":"场地计分已启用","Court scoring locked":"场地计分已锁定","Scoring status unavailable":"无法获取计分状态","Checking scoring status…":"正在检查计分状态…",
+ "Event page · Unsaved":"赛事页面 · 未保存","Event page · Unsaved edits":"赛事页面 · 更改未保存","Event page · Private":"赛事页面 · 未公开","Event page · Published · draft changes":"赛事页面 · 已发布 · 草稿有更改","Event page · Published":"赛事页面 · 已发布",
+ "Checked in":"已签到","Draw":"签表","Courts assigned":"已分配场地","Matches scored":"已录入比分","Matches ready":"比赛已就绪","Awaiting matches":"等待生成比赛",
+};
+export function studioStatusText(locale:WaypointLocale,status:string){
+ return locale==="zh-Hans"&&Object.hasOwn(zhStatus,status)?zhStatus[status]:status;
+}

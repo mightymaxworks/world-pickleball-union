@@ -81,7 +81,12 @@ try {
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
         await page.reload();
         await page.getByRole("button",{name:"所有赛事",exact:true}).waitFor();
+        await page.getByText("赛事选项",{exact:true}).click();
+        await page.getByRole("button",{name:"打开私下演练",exact:true}).click();
+        await page.locator('.es-connected[data-mode="rehearse"]').waitFor();
+        await page.locator(".es-connected-state").filter({hasText:"仅演练"}).waitFor({state:"attached"});
         await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+        await page.locator(".es-connected-state").filter({hasText:"Practice only"}).waitFor({state:"attached"});
         await page.getByRole("button",{name:"All events",exact:true}).waitFor();
         await context.close();
       }finally{await browser.close();}
@@ -101,3 +106,4 @@ for (const {exit} of instances) {
   assert.equal(status, 0, "An instance failed to cleanly close");
 }
 console.log("Two-instance Waypoint acceptance passed.");
+
