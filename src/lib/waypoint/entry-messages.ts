@@ -2,6 +2,13 @@
 import {courtText} from "./court-messages.ts";
 import type {WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+ "Entry removed.": "报名已移除。",
+ "Entry updated.": "报名已更新。",
+ "Player added.": "球员已添加。",
+ "Pair added.": "双打组合已添加。",
+ "Roster updated.": "名单已更新。",
+ "This roster was already imported. Nothing was added.": "此名单已导入，未添加任何内容。",
+
  "Entry deadline date": "报名截止日期",
  "Deadline time": "截止时间",
  "Device time zone": "设备时区",
@@ -144,6 +151,7 @@ export function entryText(locale:WaypointLocale,text:string){return locale==="zh
 
 export function entryMessage(locale:WaypointLocale,text:string){
  if(locale!=="zh-Hans")return text;
+ const imported=text.match(/^(\d+) (player|players|pair|pairs) imported into (.+)\.$/);if(imported)return "已将 "+imported[1]+(imported[2].startsWith("pair")?" 对组合":" 名球员")+" 导入 "+imported[3]+"。";
  const match=text.match(/^Registration opened for (.+)\.$/);if(match)return match[1]+" 已开放报名。";
  const count=text.match(/^(\d+) division setups saved\.$/);if(count)return "已保存 "+count[1]+" 个组别的报名设置。";
  return entryText(locale,text);

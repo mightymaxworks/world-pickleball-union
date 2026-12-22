@@ -72,6 +72,25 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
      await page.getByRole("button",{name:"Edit player list",exact:true}).click();
      await page.getByRole("heading",{name:"Edit player list",exact:true}).waitFor();
+     if(width===390){
+       await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+       await page.getByRole("button",{name:"添加球员",exact:true}).waitFor();
+       await page.getByLabel("搜索参赛者",{exact:true}).fill("Fictional Player1");
+       await page.getByRole("button",{name:"清除搜索",exact:true}).click();
+       await page.getByRole("button",{name:"添加球员",exact:true}).click();
+       await page.getByLabel("名字",{exact:true}).fill("虚构");
+       await page.getByLabel("姓氏",{exact:true}).fill("测试");
+       await page.getByLabel(/拼音写法/).waitFor();
+       await page.getByRole("button",{name:"取消编辑",exact:true}).click();
+       await page.getByRole("button",{name:"导入 Excel 或 CSV",exact:true}).click();
+       await page.getByRole("link",{name:"下载 Excel 模板",exact:true}).waitFor();
+       await page.getByRole("button",{name:"预览名单",exact:true}).waitFor();
+       // No player data was saved; restore the default locale for subsequent English browser proof.
+       await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+       await page.getByRole("link",{name:"Download Excel template",exact:true}).waitFor();
+       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+     }
+
      if(width===1440){
        const nav=page.getByRole("navigation",{name:"Tournament progress"});
        if(await select.isVisible())await select.selectOption("courts");

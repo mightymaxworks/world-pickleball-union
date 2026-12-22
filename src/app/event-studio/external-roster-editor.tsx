@@ -1,4 +1,6 @@
 "use client";
+import {useScoringRosterLocale} from "./scoring-roster-locale";
+
 
 import { rosterMatches, participantInitials } from "@/lib/entries/roster-search";
 import { PassportSearch, type PassportChoice } from "./passport-search";
@@ -15,6 +17,7 @@ const empty=():Slot=>({firstName:"",lastName:"",gender:"",birthDate:"",reference
 const endpoint="/api/event-studio/entries";
 
 export default function ExternalRosterEditor({event,division,startAdd,onDone,onClose,onImport}:{event:string;division:{id:string;name:string;kind:string};startAdd:boolean;onDone:(message:string)=>void;onClose:()=>void;onImport:()=>void}){
+  const {t,locale,message:localMessage}=useScoringRosterLocale();
   const count=isIndividualEntryKind(division.kind)?1:2;
   const label=count===1?"player":"pair";
   const blank=()=>Array.from({length:count},empty);
@@ -73,29 +76,29 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
   const editing=selection!==null&&selection!=="new";
   const visible=roster?.entries.filter(e=>rosterMatches(filter,[e.label,...e.players.flatMap(p=>[p.name,p.displayName,p.passportCode??""])]))??[];
   return <div className="es-reg-card es-fields">
-    <div className="es-participants-heading"><h2>{division.name}</h2>{roster&&<span className="es-participant-count">{roster.entries.length} {roster.entries.length===1?label:label+"s"}</span>}</div>
-    <p>{roster?.privateList?"This list is private. You can add, edit or remove players now, without publishing the event page.":"Add, edit or remove players without publishing the event page."}</p>
-    {message&&<p className="es-message" role="status">{message}</p>}
-    {error&&<p role="alert" className="es-error">{error}</p>}
-    {!roster&&!error&&<p role="status">Loading roster…</p>}
-    {roster?.locked&&<p>Roster locked for Live. Entries can no longer be changed here.</p>}
+    <div className="es-participants-heading"><h2>{division.name}</h2>{roster&&<span className="es-participant-count">{locale==="zh-Hans"?`${roster.entries.length} ${count===1?"名球员":"对组合"}`:`${roster.entries.length} ${roster.entries.length===1?label:label+"s"}`}</span>}</div>
+    <p>{roster?.privateList?t("This list is private. You can add, edit or remove players now, without publishing the event page."):t("Add, edit or remove players without publishing the event page.")}</p>
+    {message&&<p className="es-message" role="status">{localMessage(message)}</p>}
+    {error&&<p role="alert" className="es-error">{localMessage(error)}</p>}
+    {!roster&&!error&&<p role="status">{t("Loading roster…")}</p>}
+    {roster?.locked&&<p>{t("Roster locked for Live. Entries can no longer be changed here.")}</p>}
     {roster&&selection===null&&<>
-      {!roster.locked&&<div className="es-participant-actions"><button type="button" className="es-primary" onClick={()=>{setFilter("");choose();}}>Add {label}</button>
-        <button type="button" className="es-secondary" onClick={onImport}>Import Excel or CSV</button></div>}
-      {!!roster.entries.length&&<div className="es-participant-search"><label>Search participants<input type="search" maxLength={100} value={filter} placeholder="Name, pinyin or Passport ID" onChange={e=>{setFilter(e.target.value);confirmRemove(undefined);}}/></label>
-        {filter&&<button type="button" className="es-back" onClick={()=>setFilter("")}>Clear search</button>}
-        <p role="status">{visible.length} of {roster.entries.length} {roster.entries.length===1?"entry":"entries"}</p></div>}
-      {!roster.entries.length?<p>No entries yet.</p>:!visible.length?<p className="es-blank">No matching participants. Try a different name or Passport ID.</p>:<ul className="es-entry-list es-participant-list">{visible.map(e=><li key={e.id}>
+      {!roster.locked&&<div className="es-participant-actions"><button type="button" className="es-primary" onClick={()=>{setFilter("");choose();}}>{locale==="zh-Hans"?(count===1?"添加球员":"添加双打组合"):"Add "+label}</button>
+        <button type="button" className="es-secondary" onClick={onImport}>{t("Import Excel or CSV")}</button></div>}
+      {!!roster.entries.length&&<div className="es-participant-search"><label>{t("Search participants")}<input type="search" maxLength={100} value={filter} placeholder={t("Name, pinyin or Passport ID")} onChange={e=>{setFilter(e.target.value);confirmRemove(undefined);}}/></label>
+        {filter&&<button type="button" className="es-back" onClick={()=>setFilter("")}>{t("Clear search")}</button>}
+        <p role="status">{locale==="zh-Hans"?`显示 ${visible.length} / ${roster.entries.length} 项报名`:`${visible.length} of ${roster.entries.length} ${roster.entries.length===1?"entry":"entries"}`}</p></div>}
+      {!roster.entries.length?<p>{t("No entries yet.")}</p>:!visible.length?<p className="es-blank">{t("No matching participants. Try a different name or Passport ID.")}</p>:<ul className="es-entry-list es-participant-list">{visible.map(e=><li key={e.id}>
         <div className="es-participant-identity"><span className="es-participant-avatars" aria-hidden="true">{e.players.map(p=><span className="es-player-avatar" key={p.key}>{participantInitials(p.name)}</span>)}</span>
-          <div><strong>{e.label}</strong><small>{e.players.every(p=>p.passportCode)?"WPU Passport linked":e.players.some(p=>p.passportCode)?"Some players linked":"Not linked to a Passport"}</small></div></div>{!roster.locked&&<span className="es-reg-actions">
-          <button type="button" className="es-secondary" aria-label={"Edit "+e.label} onClick={()=>choose(e)}>Edit</button>
-          <button type="button" className="es-back" aria-label={"Remove "+e.label} onClick={()=>confirmRemove(e)}>Remove</button>
+          <div><strong>{e.label}</strong><small>{e.players.every(p=>p.passportCode)?t("WPU Passport linked"):e.players.some(p=>p.passportCode)?t("Some players linked"):t("Not linked to a Passport")}</small></div></div>{!roster.locked&&<span className="es-reg-actions">
+          <button type="button" className="es-secondary" aria-label={t("Edit")+" "+e.label} onClick={()=>choose(e)}>{t("Edit")}</button>
+          <button type="button" className="es-back" aria-label={t("Remove")+" "+e.label} onClick={()=>confirmRemove(e)}>{t("Remove")}</button>
         </span>}
       </li>)}</ul>}
-      {removal&&<div className="es-confirm" role="group" aria-label="Confirm removal">
-        <p>Remove {removal.label} from {division.name}?</p>
-        <button type="button" className="es-secondary" disabled={busy} onClick={()=>confirmRemove(undefined)}>Keep entry</button>
-        <button type="button" className="es-primary" disabled={busy} onClick={()=>void save(false,removal)}>Remove entry</button>
+      {removal&&<div className="es-confirm" role="group" aria-label={t("Confirm removal")}>
+        <p>{locale==="zh-Hans"?`从 ${division.name} 移除 ${removal.label}？`:`Remove ${removal.label} from ${division.name}?`}</p>
+        <button type="button" className="es-secondary" disabled={busy} onClick={()=>confirmRemove(undefined)}>{t("Keep entry")}</button>
+        <button type="button" className="es-primary" disabled={busy} onClick={()=>void save(false,removal)}>{t("Remove entry")}</button>
       </div>}
     </>}
     {roster&&!roster.locked&&selection!==null&&<form className="es-fields" onSubmit={e=>{
@@ -104,48 +107,49 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
       void save(submitter?.getAttribute("value")==="another");
     }}>
       {draft.map((p,i)=><fieldset className="es-fields" key={i} disabled={busy}>
-        {count===2&&<legend>Player {i+1}</legend>}
-        {p.passport?<p><strong>{p.passport.name}</strong> · WPU Passport</p>:
-          <button type="button" className="es-secondary" onClick={()=>change(i,{search:!p.search})}>{p.search?"Hide WPU search":"Search WPU players"}</button>}
-        {p.passport&&<button type="button" className="es-back" onClick={()=>change(i,{...empty(),passport:undefined,search:true})}>Change player</button>}
+        {count===2&&<legend>{locale==="zh-Hans"?`球员 ${i+1}`:`Player ${i+1}`}</legend>}
+        {p.passport?<p><strong>{p.passport.name}</strong> {t("· WPU Passport")}</p>:
+          <button type="button" className="es-secondary" onClick={()=>change(i,{search:!p.search})}>{p.search?t("Hide WPU search"):t("Search WPU players")}</button>}
+        {p.passport&&<button type="button" className="es-back" onClick={()=>change(i,{...empty(),passport:undefined,search:true})}>{t("Change player")}</button>}
         {p.search&&!p.passport&&<PassportSearch event={event} division={division.id} onPick={passport=>change(i,{passport,existing:"",search:false,pinyinOverride:"",suggestedPinyin:""})}/>}
-        {!p.passport&&!!roster.players.length&&<label>Use an existing event player<select aria-label="Use an existing event player" value={p.existing} onChange={e=>{
+        {!p.passport&&!!roster.players.length&&<label>{t("Use an existing event player")}<select aria-label={t("Use an existing event player")} value={p.existing} onChange={e=>{
           const existing=e.target.value,x=roster.players.find(player=>player.key===existing);
           change(i,{existing,pinyinOverride:x?.pinyinOverride??"",suggestedPinyin:x?.suggestedPinyin??""});
         }}>
-          <option value="">Enter player details</option>
+          <option value="">{t("Enter player details")}</option>
           {roster.players.map(x=><option value={x.key} key={x.key}>{x.displayName}{roster.players.some(q=>q.key!==x.key&&q.name===x.name)?" · "+(roster.players.filter(q=>q.name===x.name).findIndex(q=>q.key===x.key)+1):""}</option>)}
         </select></label>}
         {!p.existing&&!p.passport&&<>
-          <p>Or enter player details manually.</p>
+          <p>{t("Or enter player details manually.")}</p>
           <div className="es-pair">
-            <label>First Name<input required maxLength={50} value={p.firstName} onChange={e=>change(i,{firstName:e.target.value,pinyinOverride:"",suggestedPinyin:""})}/></label>
-            <label>Last Name<input required maxLength={50} value={p.lastName} onChange={e=>change(i,{lastName:e.target.value,pinyinOverride:"",suggestedPinyin:""})}/></label>
+            <label>{t("First Name")}<input required maxLength={50} value={p.firstName} onChange={e=>change(i,{firstName:e.target.value,pinyinOverride:"",suggestedPinyin:""})}/></label>
+            <label>{t("Last Name")}<input required maxLength={50} value={p.lastName} onChange={e=>change(i,{lastName:e.target.value,pinyinOverride:"",suggestedPinyin:""})}/></label>
           </div>
           <div className="es-pair">
-            <label>Gender<select aria-label="Gender" value={p.gender} onChange={e=>change(i,{gender:e.target.value})}>
-              <option value="">Not supplied</option><option value="male">Male</option><option value="female">Female</option>
+            <label>{t("Gender")}<select aria-label={t("Gender")} value={p.gender} onChange={e=>change(i,{gender:e.target.value})}>
+              <option value="">{t("Not supplied")}</option><option value="male">{t("Male")}</option><option value="female">{t("Female")}</option>
             </select></label>
-            <label>Date of Birth <small>(optional and private)</small><input type="date" min="1900-01-01" value={p.birthDate} onChange={e=>change(i,{birthDate:e.target.value})}/></label>
+            <label>{t("Date of Birth")} <small>{t("(optional and private)")}</small><input type="date" min="1900-01-01" value={p.birthDate} onChange={e=>change(i,{birthDate:e.target.value})}/></label>
           </div>
-          {!editing&&<label>External Player ID <small>(optional)</small><input maxLength={48} value={p.reference} onChange={e=>change(i,{reference:e.target.value})}/></label>}
+          {!editing&&<label>{t("External Player ID")} <small>{t("(optional)")}</small><input maxLength={48} value={p.reference} onChange={e=>change(i,{reference:e.target.value})}/></label>}
         </>}
         {isChineseName(p.passport?.name??(p.existing?(roster.players.find(x=>x.key===p.existing)?.name??""):p.firstName+" "+p.lastName))&&
-          <label>Pinyin spelling <small>(optional)</small>
-            <input maxLength={120} value={p.pinyinOverride} placeholder={p.suggestedPinyin||"Automatic"} spellCheck={false} onChange={e=>change(i,{pinyinOverride:e.target.value})}/>
-            <small>Leave blank to use automatic pinyin in brackets.</small>
+          <label>{t("Pinyin spelling")} <small>{t("(optional)")}</small>
+            <input maxLength={120} value={p.pinyinOverride} placeholder={p.suggestedPinyin||t("Automatic")} spellCheck={false} onChange={e=>change(i,{pinyinOverride:e.target.value})}/>
+            <small>{t("Leave blank to use automatic pinyin in brackets.")}</small>
           </label>}
-        {!p.existing&&!p.passport&&<label>Passport player ID <small>(optional, if they already entered this event online)</small>
+        {!p.existing&&!p.passport&&<label>{t("Passport player ID")} <small>{t("(optional, if they already entered this event online)")}</small>
           <input maxLength={64} value={p.passportCode} onChange={e=>change(i,{passportCode:e.target.value})}/>
         </label>}
       </fieldset>)}
       <div className="es-reg-actions">
-        <button type="submit" className="es-primary" disabled={busy}>Save {editing?"changes":label}</button>
-        {!editing&&<button type="submit" value="another" className="es-secondary" disabled={busy}>Save and add another</button>}
-        <button type="button" className="es-back" disabled={busy} onClick={()=>{select(null);setError("");}}>Cancel edit</button>
+        <button type="submit" className="es-primary" disabled={busy}>{locale==="zh-Hans"?(editing?"保存更改":count===1?"保存球员":"保存组合"):"Save "+(editing?"changes":label)}</button>
+        {!editing&&<button type="submit" value="another" className="es-secondary" disabled={busy}>{t("Save and add another")}</button>}
+        <button type="button" className="es-back" disabled={busy} onClick={()=>{select(null);setError("");}}>{t("Cancel edit")}</button>
       </div>
     </form>}
-    <button type="button" className="es-secondary" disabled={busy} onClick={()=>changed.current?onDone("Roster updated."):onClose()}>Back to divisions</button>
+    <button type="button" className="es-secondary" disabled={busy} onClick={()=>changed.current?onDone("Roster updated."):onClose()}>{t("Back to divisions")}</button>
   </div>;
 }
+
 
