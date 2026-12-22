@@ -17,3 +17,10 @@ test("court move feedback retains court names, start time and numeric counts",()
  assert.equal(courtMessage("zh-Hans","New Court added to the private plan."),"New Court 已添加至私密计划。");
  assert.equal(courtMessage("zh-Hans","Couldn’t undo: Overlaps a scheduled match."),"无法撤销：与已安排的比赛重叠。");
 });
+test("rotation planning and reservation prompts are translated without changing English or user-provided names",()=>{
+ for(const label of ["Rotation match timing","Save match timing","Match timing saved","Private rotation preview","No repeated partners.","Suggest court times","Refresh court choices","Set the match duration and rest time on the court plan.","Confirm private reservations","Courts reserved privately.","Release unstarted reservations"]){
+  assert.equal(courtText("en",label),label);
+  assert.match(courtText("zh-Hans",label),/\p{Script=Han}/u,label);
+ }
+ assert.equal(courtText("zh-Hans","Fictional Player 01"),"Fictional Player 01");
+});

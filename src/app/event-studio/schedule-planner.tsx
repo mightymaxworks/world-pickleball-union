@@ -66,6 +66,7 @@ export default function SchedulePlanner({courtNavigation,active,eventId,publishe
     return ()=>controller.abort();
   },[active,eventId,guidedVenue,loadAttempt,workspace]);
 
+  const hasRotation=draft.divisions.some(d=>d.kind==="rotational-doubles");
   const plan=book?.plans.find(p=>p.id===planId)??book?.plans[0];
   const dirty=!!workspace&&JSON.stringify(workspace.book)!==JSON.stringify(book);
   useEffect(()=>{onDirty(dirty);},[dirty,onDirty]);
@@ -187,6 +188,26 @@ export default function SchedulePlanner({courtNavigation,active,eventId,publishe
         <label>{t("Minimum rest between matches (minutes)")}<input type="number" min="0" max="240" defaultValue={plan.timing?.rest??15}
           onBlur={e=>{const rest=e.currentTarget.valueAsNumber;if(Number.isInteger(rest)&&rest>=0&&rest<=240&&rest!==(plan.timing?.rest??15))update(p=>({...p,timing:{minutes:p.timing?.minutes??20,rest}}));}}/></label>
       </fieldset>}
+      {hasRotation&&!guidedVenue&&plan.id===book.plans[0].id&&<fieldset className="es-fields">
+        <legend>{t("Rotation match timing")}</legend>
+        <p>{t("Save the match duration and rest time before suggesting rotation courts. These settings apply to the saved venue plan, not just a rehearsal.")}</p>
+        <form className="es-court-preview-form" key={plan.id+JSON.stringify(plan.timing)} onSubmit={e=>{
+          e.preventDefault();
+          const form=new FormData(e.currentTarget),match=form.get("rotationMinutes"),pause=form.get("rotationRest");
+          if(typeof match!=="string"||typeof pause!=="string"||!match.trim()||!pause.trim())return;
+          const minutes=Number(match),rest=Number(pause);
+          if(Number.isInteger(minutes)&&minutes>=5&&minutes<=120&&Number.isInteger(rest)&&rest>=0&&rest<=240){
+            update(p=>({...p,timing:{minutes,rest}}));
+          }
+        }}>
+          <div className="es-court-preview-fields">
+            <label>{t("Minutes per match")}<input name="rotationMinutes" type="number" inputMode="numeric" min={5} max={120} step={1} required defaultValue={plan.timing?.minutes??20}/></label>
+            <label>{t("Minimum rest between matches (minutes)")}<input name="rotationRest" type="number" inputMode="numeric" min={0} max={240} step={1} required defaultValue={plan.timing?.rest??15}/></label>
+          </div>
+          <button type="submit" className="es-primary" disabled={saving}>{t("Save match timing")}</button>
+          {plan.timing&&!dirty&&!saving&&<p role="status">{t("Match timing saved")}</p>}
+        </form>
+      </fieldset>}
       {simpleVenue&&plan.id===book.plans[0].id&&!workspace?.revision&&
         <button className="es-primary" type="button" disabled={saving||!plan.windows.length} onClick={()=>void save()}>{t("Save venue courts")}</button>}
       <details className="es-schedule-scenario"><summary>{simpleVenue?t("Practice plans"):t("Schedule plans")} · {plan.name}</summary>
@@ -203,7 +224,7 @@ export default function SchedulePlanner({courtNavigation,active,eventId,publishe
         </form>}
       </details>
       {comparing&&book.plans.length>1&&<ScenarioCompare plans={book.plans} divisions={draft.divisions}/>}
-      <SchedulePractice collapsed={simpleVenue&&!privateCourtPlan}>
+      {draft.divisions.length>0&&draft.divisions.every(d=>d.kind==="rotational-doubles")?<p>{t("For rotational doubles, prepare the player list and preview the rounds to suggest court times.")}</p>:<SchedulePractice collapsed={simpleVenue&&!privateCourtPlan}>
         <section className="es-schedule-panel" aria-label={t("Whole-event schedule")}>
         <div><h2>{t("Plan your schedule")}</h2>
           <p>{t("Check whether all divisions fit on your courts. Uses expected entries. Nothing goes live.")}</p></div>
@@ -241,7 +262,7 @@ export default function SchedulePlanner({courtNavigation,active,eventId,publishe
           {previewError.includes("supported expected field")||previewError.includes("too many fixtures")?<button type="button" className="es-secondary" disabled={dirty} onClick={()=>onRehearse(plan.id)}>{t("Adjust preview inputs")}</button>:null}
         </div>}
       </section>
-      </SchedulePractice>
+      </SchedulePractice>}
       {saveError&&<p className="es-error" role="alert">{localMessage(saveError)}</p>}
       {error&&<p className="es-error" role="alert" tabIndex={-1} ref={boardFeedback}>{localMessage(error)}</p>}
       {message&&<div className="es-schedule-move-result"><p className="es-message" role="status" tabIndex={-1} ref={error?undefined:boardFeedback}>{localMessage(message)}</p>

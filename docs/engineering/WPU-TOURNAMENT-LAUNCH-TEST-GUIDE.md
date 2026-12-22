@@ -352,3 +352,18 @@ Create a fresh ordinary host through approval, publish the page before saving ve
 ## Integrated mixed rotation and WPU language preview acceptance (C9–C11/C13)
 
 Run the isolated native mixed HTTP/browser fixture in WPU isolated rotational doubles draft. After the ordinary result and two independently published rotation divisions exist, open a signed-in direct Live/Results link for the corrected rotation at 390/1440. Verify its scoped score and reviewed publication; change English to Simplified Chinese, confirm rotation score and result controls change language without changing names or numbers. Switch to the peer rotation, verify its independent score, reload and confirm both locale and selected division persist; return to English, switch to the ordinary division and back. Require zero Event Studio sporting mutation requests and identical programme, ordinary run, registrations, rotation runs, active court leases and result editions before/after. This fixture must never use the live database or protected events. Verify same-build partner instance separately; issuance, native review of all remaining translations and production migration/deployment remain separate.
+
+
+### Rotation venue timing regression (ordinary private events)
+
+Create a fresh synthetic rotation-only event with an untimed baseline venue
+plan; never reuse Manshi Cup or Harbour. Open its court setup as an ordinary
+organiser. The Rotation match timing form must be visible, and saving the
+displayed 20-minute match / 15-minute rest defaults must persist those values
+in the baseline schedule (not local rehearsal preferences). Switch to
+Simplified Chinese and back, verify mobile width, confirm the actual saved
+schedule and unchanged court IDs, then continue through rotation allocation,
+scoring, correction and verified publication in the isolated fixture. The
+rotation-only estimate directs the organiser to generated rounds instead of
+the unsupported combined rehearsal. Refresh court choices after a venue edit.
+No protected event changes are permitted.
