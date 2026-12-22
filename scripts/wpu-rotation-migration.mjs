@@ -13,12 +13,12 @@ const tracking = 'wpu_rotation_migrations';
 const protectedIds = ['6d055b0d-5ed4-41d5-8ed4-ffc0c8a80ae7', 'efe4f8c4-dbef-4cef-9dcb-8b04e924d732'];
 const inEvents = `(${protectedIds.map(id=>`'${id}'`).join(',')})`;
 const sources = new Map([
-  ['wpu-rotation-draft-v1.sql','e47074bd55fbbde5ee47a138875eb0fdb969970d8b71c74d16ca39a93d995c5a'],
-  ['wpu-rotation-publication-v1.sql','7efc346ef0a92b82a769b7aa59b93579dbaeddff4f8bd5c6bbb23e65ae5f07e7'],
+  ['wpu-rotation-draft-v1.sql','6ccccc55be08b41733743968a092549d603bba9cfc081711b56579a50a077cba'],
+  ['wpu-rotation-publication-v1.sql','067283000ad28a28a3c43a5d13b327543a748b0caf7c4b8d327c9bb8481c552e'],
   ['wpu-rotation-division-publication-v1.sql','991821fd0d58aeffb2aeaa21c4bb2eabbbfe906b8e4595bc96f307e49e5e4ea2'],
   ['wpu-rotation-mixed-programme-v1.sql','c3601ba35be6106f0077c1033dde8ca4de4972a703493fe99b90f70c6c15f7a3'],
 ]);
-const oldRosterHash='d400becb9fc71f8c48fb8dfca46aba837a3c15fbb6a3ef41edce0d08aac01a11';
+const oldRosterHash='1923c55704e82d761a1707a441a41a4597b4f3555b51cbfba464604c621624e7';
 const replacements=new Set(['wpu_external_roster_attach','wpu_private_roster_attach_on_publish']);
 const parents=['wpu_accounts','wpu_auth_emails','wpu_organisations','wpu_role_assignments','wpu_studio_events','wpu_studio_event_archives','wpu_studio_event_audit','wpu_event_external_rosters','wpu_event_registration','wpu_event_entries','wpu_tournament_runs','wpu_tournament_run_audit','wpu_private_team_editions','wpu_event_schedule_drafts','wpu_event_closeouts'];
 const hash = data => createHash('sha256').update(data).digest('hex');
