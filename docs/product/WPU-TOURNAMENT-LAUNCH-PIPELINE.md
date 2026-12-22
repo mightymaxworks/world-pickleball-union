@@ -274,3 +274,14 @@ The language preview now covers the managed tournament overview, first-tournamen
 ### C13 creation and division configuration Mandarin continuation
 
 The existing instance-scoped language preference also drives the organiser lobby, single-division start, four-step multi-division wizard, venue search/create controls, shared/per-division draw and match scoring, pool countback, entry eligibility, rotation rules, starting scores, and higher-tier request setup. Translate only application copy, known validation and structured summaries; unknown server text remains visible. The chosen language may supply the default name of a **new** division when the organiser explicitly adds it; existing event/venue/division/player names and IDs are never rewritten when changing language. English controls and saved format values remain identical. Two-instance browser proof walks the Chinese single and multi creator, alters draft scoring privately, switches languages during review, and checks no sporting writes or event records changed. Full translation of the remaining court, team, entry/registration, live scoring, public/player and admin surfaces remains a release gate. No database changes.
+
+
+### Rotation venue timing follow-up (C13)
+
+The live isolated rotation acceptance exposed an untimed baseline venue plan:
+the ordinary organiser could only change rehearsal preferences, not persist
+match duration and rest for court allocation. Provide an explicit bilingual
+baseline timing form and refreshable court suggestions, preserving the
+allocation, score-lock and publication guards. Require the isolated browser
+regression and an actual WPU private fixture allocation before declaring
+rotation end-to-end ready.

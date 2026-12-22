@@ -229,7 +229,46 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
  const smallCsv=csv.split("\n").slice(0,5).join("\n");
  const {data:smallImport}=await request(endpoint,{cookie:organiser,body:{...pBody,action:"preview-external",csv:smallCsv}});
  await request(endpoint,{cookie:organiser,body:{...pBody,action:"import-external",csv:smallCsv,receipt:smallImport.receipt}});
- await request("/api/event-studio/schedule",{cookie:organiser,body:{event:finalEvent.id,revision:0,eventRevision:finalEvent.revision,book}});
+ // Real UI regression: ordinary rotation event starts with venue courts but
+ // no saved match timing. A rehearsal preference cannot resolve this state.
+ const untimed=structuredClone(book);delete untimed.plans[0].timing;
+ await request("/api/event-studio/schedule",{cookie:organiser,body:{event:finalEvent.id,revision:0,eventRevision:finalEvent.revision,book:untimed}});
+ const timingBrowser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+ try{
+   const ctx=await timingBrowser.newContext({viewport:{width:390,height:850}});
+   await ctx.addCookies([{domain:"localhost",path:"/",name:organiser.split("=")[0],value:organiser.slice(organiser.indexOf("=")+1),secure:true}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(12000);
+   await page.goto(base+"/event-studio");
+   await page.getByRole("button",{name:/Fictional Final Rotation/}).click();
+   const select=page.getByLabel("View",{exact:true});
+   if(await select.isVisible())await select.selectOption("courts");
+   else{
+     const navigation=page.getByRole("navigation",{name:"Tournament progress"});
+     if(await navigation.isVisible())await navigation.getByRole("button",{name:/^Courts/}).click();
+     else await page.getByRole("button",{name:/^Schedule$/}).click();
+   }
+   const timing=page.getByRole("group",{name:"Rotation match timing",exact:true});
+   await timing.waitFor();
+   assert.equal(await timing.getByRole("spinbutton",{name:"Minutes per match",exact:true}).inputValue(),"20");
+   assert.equal(await timing.getByRole("spinbutton",{name:"Minimum rest between matches (minutes)",exact:true}).inputValue(),"15");
+   await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+   const chinese=page.getByRole("group",{name:"轮换双打比赛时间",exact:true});
+   await chinese.waitFor();
+   // Explicitly save even when the input values equal the displayed defaults.
+   const response=page.waitForResponse(r=>r.url().includes("/api/event-studio/schedule")&&r.request().method()==="POST"&&r.ok());
+   await chinese.getByRole("button",{name:"保存比赛时间设置",exact:true}).click();
+   await response;
+   await chinese.getByText("比赛时间设置已保存",{exact:true}).waitFor();
+   const saved=(await request("/api/event-studio/schedule?event="+finalEvent.id,{cookie:organiser})).data;
+   assert.deepEqual(saved.book.plans[0].timing,{minutes:20,rest:15});
+   assert.deepEqual(saved.book.plans[0].courts,untimed.plans[0].courts);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+   await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+   await timing.getByText("Match timing saved",{exact:true}).waitFor();
+   assert.equal(await timing.getByRole("spinbutton",{name:"Minutes per match",exact:true}).inputValue(),"20");
+   await ctx.close();
+ }finally{await timingBrowser.close();}
+
  const {data:roundPlan}=await request(pQuery+"&view=rotation-preview",{cookie:organiser});
  await request(endpoint,{cookie:organiser,body:{...pBody,action:"confirm-rotation",planRevision:roundPlan.plan.revision,receipt:roundPlan.plan.receipt}});
  const {data:smallCourt}=await request(pQuery+"&view=rotation-courts",{cookie:organiser});
@@ -263,3 +302,4 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
  assert.match((await request(resultsURL)).data,/7–11/);
  console.log("Private rotational doubles: scoped 12-player import, 18-match confirmed private plan and audited private court plan, blocked publish, phone/desktop and unchanged event revision.");
 }
+
