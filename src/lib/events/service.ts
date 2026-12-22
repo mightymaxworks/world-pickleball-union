@@ -1,3 +1,4 @@
+import {withAcceptanceDisplayCopy} from "./display-copy.ts";
 import {teamProgrammeSummary} from "./acceptance-consistency.ts";
 import { communityReady } from "./community-service.ts";
 import { managedPilotPublishIssues } from "./managed-pilot.ts";
@@ -222,7 +223,7 @@ export async function getPublicEvent(slug: string): Promise<PublicEvent | null> 
   const programme=parseDraft(snapshot?.programme);
   if (!programme || typeof snapshot.organiser!=="string") return null;
   const tiers=snapshot.rotationVerifiedVersion!==1&&programme.divisions.length&&!isAcceptanceEvent(String(row.id)) ? await publishedSanctions(String(row.id),programme,snapshot.sanctionPolicy) : {};
-  return { organiser:snapshot.organiser,programme:publicProgramme(programme),tiers,...(isAcceptanceEvent(String(row.id))?{testEvent:true}:{}) };
+  return { organiser:snapshot.organiser,programme:publicProgramme(withAcceptanceDisplayCopy(programme,isFirstEndToEndAcceptanceEvent(String(row.id)))),tiers,...(isAcceptanceEvent(String(row.id))?{testEvent:true}:{}) };
 }
 
 

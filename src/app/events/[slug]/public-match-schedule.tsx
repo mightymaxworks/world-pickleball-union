@@ -1,4 +1,5 @@
 "use client";
+import {localizedDivisionName,type EventDisplayCopy} from "@/lib/events/display-copy";
 import {usePublicLocale} from "@/app/event-studio/public-locale";
 
 
@@ -21,15 +22,15 @@ function CourtBoards({rows}:{rows:PublishedRow[]}){
     const state=active.length?"In play":upcoming.length?"Upcoming":"Finished";
     return <article className="wpu-public-court" key={court} aria-label={court}>
       <header><h4>{court}</h4><span className="wpu-public-court-status" data-status={state}>{t(state)}</span></header>
-      {!!active.length&&<MatchDayTimes locale={locale} rows={active}/>}
-      {!!upcoming.length&&<><h5>{t("Up next")}</h5><MatchDayTimes locale={locale} rows={upcoming.slice(0,1)}/>
-        {upcoming.length>1&&<details><summary>{count(upcoming.length-1,"later")}</summary><MatchDayTimes locale={locale} rows={upcoming.slice(1)}/></details>}</>}
-      {!!finished.length&&<details open={!active.length&&!upcoming.length}><summary>{count(finished.length,"finished")}</summary><MatchDayTimes locale={locale} rows={finished}/></details>}
+      {!!active.length&&<MatchDayTimes divisionLabelsReady locale={locale} rows={active}/>}
+      {!!upcoming.length&&<><h5>{t("Up next")}</h5><MatchDayTimes divisionLabelsReady locale={locale} rows={upcoming.slice(0,1)}/>
+        {upcoming.length>1&&<details><summary>{count(upcoming.length-1,"later")}</summary><MatchDayTimes divisionLabelsReady locale={locale} rows={upcoming.slice(1)}/></details>}</>}
+      {!!finished.length&&<details open={!active.length&&!upcoming.length}><summary>{count(finished.length,"finished")}</summary><MatchDayTimes divisionLabelsReady locale={locale} rows={finished}/></details>}
     </article>;
   })}</div>;
 }
 
-export default function PublicMatchSchedule({rows,display,initialMatch}:{rows:PublishedRow[];display:boolean;initialMatch?:string}){
+export default function PublicMatchSchedule({rows,display,initialMatch,divisionNames={},copy}:{rows:PublishedRow[];display:boolean;initialMatch?:string;divisionNames?:Record<string,string>;copy?:EventDisplayCopy}){
   const {t,locale,date,count}=usePublicLocale();
   const [query,setQuery]=useState(initialMatch??""),[day,setDay]=useState(""),[court,setCourt]=useState("");
   const [exact,setExact]=useState(!!initialMatch);
@@ -38,9 +39,10 @@ export default function PublicMatchSchedule({rows,display,initialMatch}:{rows:Pu
   const courts=[...new Set(rows.map(r=>r.court))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   const needle=matchSearchText(query);
   const filtered=Boolean(needle||day||court);
+  const name=(raw:string)=>localizedDivisionName(raw,locale,copy,divisionNames[raw]);
   const matching=rows.filter(row=>(!day||row.date===day)&&(!court||row.court===court)&&
     (!needle||(exact?!!row.matchCode&&matchSearchText(row.matchCode)===needle:
-      [row.matchCode,row.division,row.court,row.publicLabel,row.detail].some(value=>value&&matchSearchText(value).includes(needle)))));
+      [row.matchCode,row.division,name(row.division),row.court,row.publicLabel,row.detail].some(value=>value&&matchSearchText(value).includes(needle))))).map(row=>({...row,division:name(row.division)}));
   const visibleDays=[...new Set(matching.map(r=>r.date))];
   return <>
     <div role="search" aria-label={t("Find scheduled matches")} className="wpu-match-search">
@@ -58,7 +60,7 @@ export default function PublicMatchSchedule({rows,display,initialMatch}:{rows:Pu
     </div>
     {filtered&&<p className="wpu-match-search-count" role="status">{matching.length===0?t("No matches found. Try another match code, division or court."):count(matching.length,"matching")}</p>}
     {visibleDays.map(day=><section key={day}><h3>{date(day)}</h3>
-      {display&&!filtered?<CourtBoards rows={matching.filter(r=>r.date===day)}/>:<MatchDayTimes locale={locale} rows={matching.filter(r=>r.date===day)}/>}</section>)}
+      {display&&!filtered?<CourtBoards rows={matching.filter(r=>r.date===day)}/>:<MatchDayTimes divisionLabelsReady locale={locale} rows={matching.filter(r=>r.date===day)}/>}</section>)}
   </>;
 }
 

@@ -1,4 +1,7 @@
 "use client";
+import {localizedDivisionName,localizedEventField,type EventDisplayCopy} from "@/lib/events/display-copy";
+import type {EventDraft} from "@/lib/events/model";
+import type {ReactNode} from "react";
 import {useStudioLocale} from "./studio-locale";
 import {publicText,publicDate,publicCount} from "@/lib/waypoint/public-messages";
 import {useCreatorLocale} from "./creator-locale";
@@ -22,4 +25,18 @@ export function PublicDeadline({seconds,timezone}:{seconds:number;timezone:strin
 export function PublicLiveScore({score}:{score:string}){
  const {t}=usePublicLocale();
  return t("Live score")+" "+score+" · "+t("Not a result");
+}
+
+export function PublicDivisionName({name,copy,id}:{name:string;copy?:EventDisplayCopy;id?:string}){
+ return localizedDivisionName(name,usePublicLocale().locale,copy,id);
+}
+export function PublicEventField({draft,field,fallback}:{draft:Pick<EventDraft,"title"|"venue"|"description"|"displayCopy">;field:"title"|"venue"|"description";fallback?:string}){
+ const {locale,t}=usePublicLocale();return localizedEventField(draft,field,locale)||(fallback?t(fallback):"");
+}
+export function PublicCapacity({capacity,unit}:{capacity:number;unit:string}){
+ const {locale,t}=usePublicLocale();return locale==="zh-Hans"?"最多 "+capacity+" "+t(unit):"Up to "+capacity+" "+t(unit);
+}
+
+export function PublicNav({label,className,children}:{label:string;className?:string;children:ReactNode}){
+ return <nav className={className} aria-label={usePublicLocale().t(label)}>{children}</nav>;
 }

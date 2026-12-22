@@ -11,6 +11,8 @@ import {
   newDivision, nextDivisionName, planDivisions, rankingTracks, singlesCategoryLabel, singlesKinds, tracksFor, validMinimumAge,
   type Division, type DivisionKind, type DrawFormat, type RankingTrack,
 } from "@/lib/events/competition";
+import {localizedDivisionName,type DisplayFields} from "@/lib/events/display-copy";
+import type {WaypointLocale} from "@/lib/waypoint/locale";
 import { type EventDraft, type EventRecord } from "@/lib/events/model";
 import { canSanctionDivision, tierLabel, type SanctionWorkspace } from "@/lib/events/sanction";
 import { countbackNames, DEFAULT_POOL_SCORING } from "@/lib/tournaments/league";
@@ -68,6 +70,21 @@ export function CompetitionStatus({isPublic,liveCount=0,hasLocal=false}:{isPubli
   </dl>;
 }
 
+function EventLanguages({draft,change}:{draft:EventDraft;change:Update}){
+ const {locale}=useCreatorLocale(),zh=locale==="zh-Hans";
+ const [target,setTarget]=useState<WaypointLocale>(locale);
+ const fields=draft.displayCopy?.[target]??{};
+ const update=(key:keyof DisplayFields,value:string|Record<string,string>)=>change("displayCopy",{...draft.displayCopy,[target]:{...fields,[key]:value}});
+ return <details className="es-comp-more"><summary>{zh?"赛事页面语言":"Event page languages"}</summary><div className="es-fields">
+  <p>{zh?"填写对应语言的赛事名称、地点及介绍。显示文字与比赛数据相互独立，发布后生效。未填写的自定义名称将保留原文。":"Provide the event name, venue and introduction for each language. Display text is separate from competition data and takes effect on publication. Custom names without a translation retain their original wording."}</p>
+  <label>{zh?"编辑语言":"Edit language"}<select value={target} onChange={e=>setTarget(e.target.value as WaypointLocale)}><option value="en">{zh?"英语":"English"}</option><option value="zh-Hans">{zh?"简体中文":"Simplified Chinese"}</option></select></label>
+  <label>{zh?"显示名称":"Display title"}<input maxLength={100} value={fields.title??""} onChange={e=>update("title",e.target.value)}/></label>
+  <label>{zh?"显示地点":"Display venue"}<input maxLength={160} value={fields.venue??""} onChange={e=>update("venue",e.target.value)}/></label>
+  <label>{zh?"显示介绍":"Display introduction"}<textarea rows={3} maxLength={700} value={fields.description??""} onChange={e=>update("description",e.target.value)}/></label>
+  {draft.divisions.map(d=><label key={d.id}>{zh?"组别名称":"Division name"} · {localizedDivisionName(d.name,locale,draft.displayCopy,d.id)}<input maxLength={100} value={fields.divisions?.[d.id]??""} onChange={e=>update("divisions",{...fields.divisions,[d.id]:e.target.value})}/></label>)}
+ </div></details>;
+}
+
 export function EventDetails({draft,change,organisation,compact=false}:{draft:EventDraft;change:Update;organisation:string;compact?:boolean}) {
   const {t}=useCreatorLocale();
   const extra=<>
@@ -79,6 +96,7 @@ export function EventDetails({draft,change,organisation,compact=false}:{draft:Ev
       <p>{t("Changing this takes effect when you publish. Player names and lineups are never added to the public board.")}</p>
     </div>}
     <label><span className="es-field-caption">{t("Public introduction")} <small>{t("Optional")}</small></span><textarea rows={3} maxLength={700} value={draft.description} onChange={e=>change("description",e.target.value)}/></label>
+    <EventLanguages draft={draft} change={change}/>
   </>;
   const basics=<>
     <label>{t("Event name")}<input placeholder={t("Rally Day")} maxLength={100} value={draft.title} onChange={e=>change("title",e.target.value)}/></label>

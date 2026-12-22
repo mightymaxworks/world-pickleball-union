@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Montserrat, Inter } from "next/font/google";
 import "./globals.css";
+import PlatformCredit from "./event-studio/platform-credit";
+import {studioLocaleConfig} from "./event-studio/studio-brand";
 import "./brand-tokens.css";
 import "./public-onboarding.css";
 
@@ -101,6 +103,7 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const localeConfig=studioLocaleConfig();
   return (
     <html lang="en" className={`${montserrat.variable} ${inter.variable}`}>
       <body>
@@ -139,9 +142,7 @@ export default function RootLayout({
           }}
         />
         {children}
-        <aside className="wpu-platform-credit" aria-label="WPU platform branding">
-          <p>Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.</p>
-        </aside>
+        <PlatformCredit config={localeConfig?{instanceId:localeConfig.instanceId,defaultLocale:localeConfig.defaultLocale}:undefined}/>
       </body>
     </html>
   );

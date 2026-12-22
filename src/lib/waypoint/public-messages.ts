@@ -5,6 +5,12 @@ import {entryMessage} from "./entry-messages.ts";
 import {roleMessage} from "./role-messages.ts";
 import {formatWaypointDate,type WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+  "Matches": "比赛",
+  "Results": "赛果",
+  "Entry and ranking details": "报名及排名详情",
+  "Everyone plays everyone": "每位参赛者与其他参赛者交手",
+  "Groups, then knockouts": "小组赛后进行淘汰赛",
+  "View courts": "查看场地",
   "Find your next event": "寻找您的下一场赛事",
   "Browse WPU competitions and pickleball events listed by independent organisers.": "浏览 WPU 赛事及独立主办方发布的匹克球活动。",
   "Organise or list an event": "主办或发布赛事",

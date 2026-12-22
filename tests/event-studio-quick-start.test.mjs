@@ -1,3 +1,4 @@
+import * as displayCopy from "../src/lib/events/display-copy.ts";
 import * as communityEvent from "../src/lib/events/community-event.ts";
 import * as testEvent from "../src/lib/events/tournament-test-event.ts";
 import * as managedPilot from "../src/lib/events/managed-pilot.ts";
@@ -47,6 +48,7 @@ for(const eventId of ["event","a2d2e9d7-7a58-8000-8000-000000000001"])test("begi
   },
   require(id){
    if(id==="react")return mockReact;
+   if(id==="@/lib/events/display-copy")return displayCopy;
    if(id==="@/lib/events/community-event")return communityEvent;
    if(id==="@/lib/events/tournament-test-event")return testEvent;
    if(id==="@/lib/events/managed-pilot")return managedPilot;
