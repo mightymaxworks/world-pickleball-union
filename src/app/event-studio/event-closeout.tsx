@@ -1,3 +1,5 @@
+
+import {useTeamLocale} from "./team-locale";
 import { useEffect, useRef, useState } from "react";
 import type { LiveView } from "@/lib/events/workspace";
 import type { CloseoutDivision, EventCloseout } from "@/lib/tournaments/event-closeout";
@@ -29,6 +31,7 @@ function action(d:CloseoutDivision):{label:string;view?:LiveView}{
 export default function EventCloseoutPanel({event,refreshKey,timezone,draftDivisionIds,reviewProgramme,canOpen,openDivision}:{event:string;refreshKey:string;timezone:string;
   draftDivisionIds:readonly string[];reviewProgramme?:()=>void;
   canOpen:(division:string)=>boolean;openDivision:(division:string,view:LiveView)=>void}){
+  const {t:tr,locale,game:localGame,message:localMessage}=useTeamLocale();
   const [data,setData]=useState<EventCloseout>();
   const [refresh,setRefresh]=useState(0);
   const [confirmed,setConfirmed]=useState<string>();
@@ -58,38 +61,39 @@ export default function EventCloseoutPanel({event,refreshKey,timezone,draftDivis
     finally{lock.current=false;setBusy(false);}
   }
   const removedFromDraft=data?.divisions.filter(division=>!draftDivisionIds.includes(division.id))??[];
-  return <section className="es-run-card es-event-closeout" aria-label="Event closeout">
-    <div className="es-run-section-head"><div><h2>Event closeout</h2><p>This signs off the published results for the whole event. It doesn’t publish scores or award ranking points.</p></div>
-      <button className="es-secondary" type="button" disabled={busy} onClick={()=>{setError("");setConfirmed(undefined);setReviewing(undefined);setRefresh(n=>n+1);}}>Refresh status</button></div>
-    {error&&<p className="es-error" role="alert">{error}</p>}
-    {!data&&!error&&<p role="status">Checking division results…</p>}
+  return <section className="es-run-card es-event-closeout" aria-label={tr("Event closeout")}>
+    <div className="es-run-section-head"><div><h2>{tr("Event closeout")}</h2><p>{tr("This signs off the published results for the whole event. It doesn’t publish scores or award ranking points.")}</p></div>
+      <button className="es-secondary" type="button" disabled={busy} onClick={()=>{setError("");setConfirmed(undefined);setReviewing(undefined);setRefresh(n=>n+1);}}>{tr("Refresh status")}</button></div>
+    {error&&<p className="es-error" role="alert">{localMessage(error)}</p>}
+    {!data&&!error&&<p role="status">{tr("Checking division results…")}</p>}
     {data&&<>
-      <p role="status"><strong>{title[data.status]}</strong>{data.divisions.length>0&&" · "+data.divisions.filter(d=>!d.block).length+" of "+data.divisions.length+" divisions ready"}</p>
-      {data.status==="needs-review"&&<p>The published programme or results changed after sign-off. Review the current verified divisions and sign off again once they’re all ready.</p>}
-      {data.eventBlock==="empty"&&<p>No competition divisions have been published for this event.</p>}
-      {data.eventBlock==="unpublished"&&<p>Publish the event programme before signing off results.</p>}
-      {!!removedFromDraft.length&&<div className="es-fields" aria-label="Division removals pending publication">
-        <p>Closeout follows the published programme. Review and publish your programme changes to apply eligible division removals.</p>
-        {reviewProgramme&&<button className="es-secondary" type="button" disabled={busy} onClick={reviewProgramme}>Review programme changes</button>}
+      <p role="status"><strong>{tr(title[data.status])}</strong>{data.divisions.length>0&&(locale==="zh-Hans"?` · ${data.divisions.filter(d=>!d.block).length} / ${data.divisions.length} 个组别就绪`:" · "+data.divisions.filter(d=>!d.block).length+" of "+data.divisions.length+" divisions ready")}</p>
+      {data.status==="needs-review"&&<p>{tr("The published programme or results changed after sign-off. Review the current verified divisions and sign off again once they’re all ready.")}</p>}
+      {data.eventBlock==="empty"&&<p>{tr("No competition divisions have been published for this event.")}</p>}
+      {data.eventBlock==="unpublished"&&<p>{tr("Publish the event programme before signing off results.")}</p>}
+      {!!removedFromDraft.length&&<div className="es-fields" aria-label={tr("Division removals pending publication")}>
+        <p>{tr("Closeout follows the published programme. Review and publish your programme changes to apply eligible division removals.")}</p>
+        {reviewProgramme&&<button className="es-secondary" type="button" disabled={busy} onClick={reviewProgramme}>{tr("Review programme changes")}</button>}
       </div>}
       {!!data.divisions.length&&<ul className="es-event-closeout-divisions">{data.divisions.map(d=>{
         const removed=removedFromDraft.some(division=>division.id===d.id);
         const next=removed?{label:"Removed from draft · Still published",view:undefined}:action(d),view=next.view;
-        return <li key={d.id}><div><strong>{d.name}</strong><span>{next.label}</span></div>
-          {view&&(d.teamPilot||canOpen(d.id))&&<button className="es-secondary" type="button" aria-label={"Open "+d.name+" "+(view==="knockout"?"draw":view)} onClick={()=>openDivision(d.id,view)}>Open {view==="knockout"?"draw":view}</button>}
+        return <li key={d.id}><div><strong>{d.name}</strong><span>{localMessage(next.label)}</span></div>
+          {view&&(d.teamPilot||canOpen(d.id))&&<button className="es-secondary" type="button" aria-label={"Open "+d.name+" "+(view==="knockout"?"draw":view)} onClick={()=>openDivision(d.id,view)}>{tr("Open")} {view==="knockout"?tr("draw"):locale==="zh-Hans"?({players:"球员",courts:"场地",results:"赛果"} as Record<string,string>)[view]??view:view}</button>}
         </li>;
       })}</ul>}
-      {data.receipt&&<details><summary>{data.status==="closed"?"Sign-off receipt":"Previous sign-off receipt"} · {data.receipt.edition}</summary>
-        <p>Signed <time dateTime={data.receipt.signedAt}>{new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short",timeZone:timezone}).format(new Date(data.receipt.signedAt))}</time> ({timezone}).</p>
-        {data.status==="closed"&&<a className="es-secondary" href={endpoint+"?"+new URLSearchParams({event,view:"event-closeout",receipt:String(data.receipt.edition)})}>Download signed receipt</a>}
-        <ul>{data.receipt.divisions.map(d=><li key={d.id}>{d.name} · Verified revision {d.verifiedRevision}</li>)}</ul>
+      {data.receipt&&<details><summary>{data.status==="closed"?tr("Sign-off receipt"):tr("Previous sign-off receipt")} · {data.receipt.edition}</summary>
+        <p>{tr("Signed")} <time dateTime={data.receipt.signedAt}>{new Intl.DateTimeFormat(locale==="zh-Hans"?"zh-CN":undefined,{dateStyle:"medium",timeStyle:"short",timeZone:timezone}).format(new Date(data.receipt.signedAt))}</time> ({timezone}).</p>
+        {data.status==="closed"&&<a className="es-secondary" href={endpoint+"?"+new URLSearchParams({event,view:"event-closeout",receipt:String(data.receipt.edition)})}>{tr("Download signed receipt")}</a>}
+        <ul>{data.receipt.divisions.map(d=><li key={d.id}>{d.name} {tr("· Verified revision")} {d.verifiedRevision}</li>)}</ul>
       </details>}
       {data.basis&&(reviewing!==data.basis?
-        <button className="es-primary" type="button" onClick={()=>setReviewing(data.basis!)}>Review sign-off</button>:
+        <button className="es-primary" type="button" onClick={()=>setReviewing(data.basis!)}>{tr("Review sign-off")}</button>:
         <div className="es-event-closeout-review">
-          <label className="es-run-toggle"><input type="checkbox" checked={confirmed===data.basis} disabled={busy} onChange={e=>setConfirmed(e.target.checked?data.basis!:undefined)}/>I’ve checked the verified results for every division.</label>
-          <button className="es-primary" type="button" disabled={busy||confirmed!==data.basis} onClick={()=>void sign(data.basis!)}>{busy?"Signing off…":"Sign off event"}</button>
+          <label className="es-run-toggle"><input type="checkbox" checked={confirmed===data.basis} disabled={busy} onChange={e=>setConfirmed(e.target.checked?data.basis!:undefined)}/>{tr("I’ve checked the verified results for every division.")}</label>
+          <button className="es-primary" type="button" disabled={busy||confirmed!==data.basis} onClick={()=>void sign(data.basis!)}>{busy?tr("Signing off…"):tr("Sign off event")}</button>
         </div>)}
     </>}
   </section>;
 }
+
