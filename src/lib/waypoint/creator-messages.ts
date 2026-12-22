@@ -542,6 +542,7 @@ const suffixes:Readonly<Record<string,string>>={
  " is private preparation only. Its competition desk is not ready for publication.":"：仅可私下准备。比赛工作台尚未就绪，无法发布。",
 };
 export function creatorIssue(locale:WaypointLocale,issue:string){
+ if(locale==="zh-Hans"&&issue==="Save the team desk rules and matching public division before publishing.")return "请保存团体工作台规则，并确保公开组别设置一致后再发布。";
  if(locale!=="zh-Hans")return issue;
  const direct=creatorText(locale,issue);
  if(direct!==issue)return direct;
@@ -552,3 +553,4 @@ export function creatorIssue(locale:WaypointLocale,issue:string){
  if(split>=0){const tail=issue.slice(split+3),translated=creatorText(locale,tail);if(translated!==tail)return issue.slice(0,split)+" · "+translated;}
  return issue; // Never guess at arbitrary server responses or user data.
 }
+

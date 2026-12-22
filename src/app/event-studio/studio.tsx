@@ -1,4 +1,5 @@
 "use client";
+import {teamProgrammeSummary} from "@/lib/events/acceptance-consistency";
 import {useCreatorLocale} from "./creator-locale";
 
 
@@ -837,6 +838,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     onView={v=>{setCourtTeamMatch(undefined);if(view==="preview")setView("edit");setReview(false);setConfirmation(null);if(mode!=="rehearse"&&v==="courts"&&(scheduleWorkspace||!isPublic))openCourtBoard();else chooseView(v);}}
     onDivision={id=>{
       setCourtTeamMatch(undefined);
+      if(integrated&&id!==divisionId)setEntryTarget(undefined);
       if(liveOperational&&!integrated)setLiveDivision(id);else{setDivision(id);setEntryProgress(undefined);}
       setEditingDrawFormat(undefined);setCourtFocus(false);setScoreFocus(undefined);
       setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
@@ -916,6 +918,17 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       <PrivateTeamSetup key={current.id} event={current.id} divisionName={draft.divisions.find(d=>d.kind==="team")?.name??"Team event"} initialMatch={!integrated?courtTeamMatch:undefined} published={isPublic} allowPublishedSetup={managedPilot&&isCurrent} managedTest={managedPilot} ready={!dirty&&!savingDraft&&!busy}
         view={integrated&&mode==="rehearse"?"rehearse":mode==="live"&&workspaceView==="home"?"liveOverview":workspaceView==="entries"?"players":workspaceView==="draw"?"draw":workspaceView==="results"?"results":"overview"}
         onSetup={()=>{chooseMode("prepare");chooseView("home");}} onChanged={()=>setTeamRefresh(n=>n+1)}
+        onConfigured={managedPilot?(format,count)=>{
+          const team=draft.divisions.find(d=>d.kind==="team"),summary=teamProgrammeSummary(format,count);
+          if(!team||!summary)return;
+          // Apply only to this immutable division, even if the organiser has
+          // navigated away while its saved team rules were being confirmed.
+          setDraft(previous=>{
+            const match=previous.divisions.find(d=>d.id===team.id&&d.kind==="team");
+            if(!match||match.format===summary.format&&match.capacity===summary.capacity)return previous;
+            return {...previous,divisions:previous.divisions.map(d=>d.id===match.id?{...d,...divisionFormatPatch(d,summary.format),capacity:summary.capacity}:d)};
+          });
+        }:undefined}
         onPlayers={()=>chooseView("entries")} onDraw={()=>chooseView("draw")}
         onRehearse={(rules,format,names,count,scoring,thirdPlace)=>{
           if(scheduleDirty){chooseMode("rehearse");return;}
@@ -1018,5 +1031,6 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         onProposal:proposal=>{setCourtProposal(proposal);if(integrated)setDivision(proposal.division);else setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
   </ConnectedWorkspace>;
 }
+
 
 

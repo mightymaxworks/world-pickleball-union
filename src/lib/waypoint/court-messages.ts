@@ -2,6 +2,10 @@
 import {creatorText} from "./creator-messages.ts";
 import type {WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+ "Start times across courts":"各场地开赛时间",
+ "A dot marks a scheduled start. A block shows a booked time window. Select a court for match details.":"圆点表示开赛时间，长条表示已预订时段。选择场地查看比赛详情。",
+ "Show schedule for":"显示场地赛程：",
+ "Upcoming":"即将开始",
  "A player is already in play in another match.":"球员正在参加另一场比赛。",
  "A referee is already playing or officiating another match.":"裁判正在参加或执裁另一场比赛。",
  "Choose a referee who is not playing in this match.":"请选择未参加本场比赛的裁判。",

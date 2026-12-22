@@ -26,8 +26,8 @@ const presetFor=(rules:Rules):Preset=>{
   return (Object.keys(presets) as (keyof typeof presets)[]).find(p=>JSON.stringify(parseTeamRules(presets[p]()))===value)??"custom";
 };
 
-export default function PrivateTeamSetup({event,divisionName,initialMatch,published,allowPublishedSetup=false,managedTest=false,ready,onRehearse,onPlayers,onDraw,view,onSetup,onChanged,onCourtClose,boardActions}:{
-  event:string;divisionName:string;initialMatch?:{fixture:string;line:string};published:boolean;allowPublishedSetup?:boolean;managedTest?:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[],poolCount:TeamPoolCount,scoring?:LeagueScoring,thirdPlace?:boolean)=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onSetup?:()=>void;onChanged?:()=>void;onCourtClose?:()=>void;boardActions?:MatchBoardActions;
+export default function PrivateTeamSetup({event,divisionName,initialMatch,published,allowPublishedSetup=false,managedTest=false,ready,onRehearse,onPlayers,onDraw,view,onSetup,onChanged,onConfigured,onCourtClose,boardActions}:{
+  event:string;divisionName:string;initialMatch?:{fixture:string;line:string};published:boolean;allowPublishedSetup?:boolean;managedTest?:boolean;ready:boolean;onRehearse:(rules:Rules,format:TeamFormat,teamNames:string[],poolCount:TeamPoolCount,scoring?:LeagueScoring,thirdPlace?:boolean)=>void;onPlayers:()=>void;onDraw:()=>void;view:"overview"|"players"|"draw"|"results"|"rehearse"|"liveOverview";onSetup?:()=>void;onChanged?:()=>void;onConfigured?:(format:TeamFormat,teamCount:number)=>void;onCourtClose?:()=>void;boardActions?:MatchBoardActions;
 }){
   const {t:tr,locale,game:localGame,message:localMessage}=useTeamLocale();
   const [state,setState]=useState<State|null>();
@@ -94,7 +94,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
       }
       onChanged?.();
       setMessage(result.invite?"Invite link ready. Share it with "+String(body.team)+" players.":success??"Saved.");
-      if(action==="create"||action==="configure")setEditing(false);
+      if(action==="create"||action==="configure"){setEditing(false);onConfigured?.(result.run.format,result.run.teams.length);}
       await onSaved?.();
       return true;
     }catch{setError("Couldn’t confirm the change. Reload team setup before trying again.");return false;}
@@ -289,5 +289,6 @@ function TeamRoster({event,team,busy,send}:{event:string;team:TeamRow;busy:boole
     </div>}
   </div>;
 }
+
 
 

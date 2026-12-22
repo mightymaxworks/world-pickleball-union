@@ -442,31 +442,31 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
   const scoreAction=(g:Game)=>{
     const check=rehearsalMatchStatus(lab,g.id,played);
     if("error" in check)return <small>{check.error}</small>;
-    if(g.group&&current.poolPlan?.certified)return <small>Pool scores locked</small>;
+    if(g.group&&current.poolPlan?.certified)return <small>{ct("Pool scores locked")}</small>;
     return <div className="rh-actions">
       {!check.previous&&!lab.started?.has(g.id)&&<button type="button" className="es-secondary" onClick={()=>{
         const next=startRehearsalMatch(lab,g.id);
         if("error" in next){setError(next.error);return;}
         commit(next.state,"Match "+g.number+" marked in play.");
-      }}>Start match</button>}
-      <button type="button" className="es-secondary" onClick={()=>openScore(g.id)}>{check.previous?"Correct score":"Enter score"}</button>
+      }}>{ct("Start match")}</button>}
+      <button type="button" className="es-secondary" onClick={()=>openScore(g.id)}>{ct(check.previous?"Correct score":"Enter score")}</button>
     </div>;
   };
   const formats=current.matchFormats??{pool:1,knockout:1};
   const formatsLocked=divisionHasStarted(lab,current.id)||!!current.poolPlan?.certified;
   const stages=current.format==="pools"?["pool","knockout"] as const:current.format==="round-robin"?["pool"] as const:["knockout"] as const;
   const formatSummary=stages.map(stage=>(stage==="pool"?"Pools":"Knockout")+" · "+seriesLabel(formats[stage])).join(" / ");
-  const formatPanel=connected&&showMatchFormats&&current.unit!=="teams"&&<WorkspacePanel title="Rehearsal match formats" onClose={()=>setShowMatchFormats(false)}>
-    {formatsLocked?<p>Formats are locked for this rehearsal. If you’ve only just started the match, close the scoring panels and use <strong>Undo last change</strong> before changing the format.</p>:
+  const formatPanel=connected&&showMatchFormats&&current.unit!=="teams"&&<WorkspacePanel title={ct("Rehearsal match formats")} onClose={()=>setShowMatchFormats(false)}>
+    {formatsLocked?<p>{ct("Formats are locked for this rehearsal. If you’ve only just started the match, close the scoring panels and use")} <strong>{ct("Undo last change")}</strong> {ct("before changing the format.")}</p>:
     <RehearsalMatchFormats key={current.id} current={formats} stages={stages} onSave={next=>{
       const result=setRehearsalMatchFormats(lab,current.id,next);
       if("error" in result){setError(result.error);return;}
-      commit(result.state,"Rehearsal match format updated. Live is unchanged.");setShowMatchFormats(false);
+      commit(result.state,ct("Rehearsal match format updated. Live is unchanged."));setShowMatchFormats(false);
     }}/>}
   </WorkspacePanel>;
-  const scorePanel=connected&&!showMatchFormats&&scoreMatch&&activeScore&&!("error" in activeScore)&&<WorkspacePanel title={activeScore.previous?"Correct a score":"Enter score"} onClose={()=>setScoreMatch(undefined)}>
-    <div className="es-rehearsal-format-bar"><p>Private rehearsal · Match {activeScore.game.number}</p>
-      <button className="es-secondary" type="button" onClick={()=>setShowMatchFormats(true)}>{formatsLocked?"Why is the format locked?":"Change rehearsal format"}</button>
+  const scorePanel=connected&&!showMatchFormats&&scoreMatch&&activeScore&&!("error" in activeScore)&&<WorkspacePanel title={ct(activeScore.previous?"Correct a score":"Enter score")} onClose={()=>setScoreMatch(undefined)}>
+    <div className="es-rehearsal-format-bar"><p>{ct("Private rehearsal · Match")} {activeScore.game.number}</p>
+      <button className="es-secondary" type="button" onClick={()=>setShowMatchFormats(true)}>{ct(formatsLocked?"Why is the format locked?":"Change rehearsal format")}</button>
     </div>
     {scoreError&&<p className="es-error" role="alert">{scoreError}</p>}
     <ScoreEditor key={scoreMatch} names={[activeScore.a.name,activeScore.b.name]} format={activeScore.game.bestOf} gameRules={activeScore.game.gameRules} previous={activeScore.previous?(activeScore.previous.walkover?
@@ -478,11 +478,11 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         if("error" in next){setScoreError(next.error);return;}
         const group=activeScore.game.group?lab.draw.groupById.get(activeScore.game.group):undefined;
         const complete=group?.games.filter(g=>g.round===activeScore.game.round&&g.id!==scoreMatch).every(g=>played.has(g.id));
-        commit(next.state,group&&complete?group.name+" · Round "+activeScore.game.round+" complete.":"Score saved · Standings and progress updated.");
+        commit(next.state,group&&complete?group.name+" · Round "+activeScore.game.round+" complete.":ct("Score saved · Standings and progress updated."));
         setScoreGroup(group?.id);setScoreMatch(undefined);
       }}/>
   </WorkspacePanel>;
-  const standingsAction=scoreGroup!==undefined&&tab!=="groups"&&<button type="button" className="es-secondary" onClick={()=>{openPools();requestAnimationFrame(()=>document.getElementById("es-practice-pool-"+groups.findIndex(g=>g.id===scoreGroup))?.scrollIntoView({block:"start"}));}}>View updated standings</button>;
+  const standingsAction=scoreGroup!==undefined&&tab!=="groups"&&<button type="button" className="es-secondary" onClick={()=>{openPools();requestAnimationFrame(()=>document.getElementById("es-practice-pool-"+groups.findIndex(g=>g.id===scoreGroup))?.scrollIntoView({block:"start"}));}}>{ct("View updated standings")}</button>;
   const poolGames=groups.flatMap(g=>g.games);
   const poolsScored=poolGames.filter(g=>played.has(g.id)).length;
   const poolsComplete=poolGames.length>0&&poolsScored===poolGames.length;

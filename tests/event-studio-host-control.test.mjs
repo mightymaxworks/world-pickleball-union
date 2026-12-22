@@ -1,6 +1,7 @@
 import * as communityEvent from "../src/lib/events/community-event.ts";
 import * as testEvent from "../src/lib/events/tournament-test-event.ts";
 import * as managedPilot from "../src/lib/events/managed-pilot.ts";
+import * as acceptanceConsistency from "../src/lib/events/acceptance-consistency.ts";
 import * as rehearsalDraft from "../src/lib/rehearsal/draft.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -28,6 +29,7 @@ vm.runInNewContext(outputText,{
    if(id==="@/lib/events/community-event")return communityEvent;
    if(id==="@/lib/events/tournament-test-event")return testEvent;
    if(id==="@/lib/events/managed-pilot")return managedPilot;
+   if(id==="@/lib/events/acceptance-consistency")return acceptanceConsistency;
    if(id==="@/lib/events/model") return model;
    if(id==="@/lib/rehearsal/draft") return rehearsalDraft;
    if(id==="@/lib/events/competition") return competition;
@@ -73,5 +75,6 @@ test("the selected approved workspace shows its own guided home without a presel
   assert.match(available,/>Festival</);
  }
 });
+
 
 

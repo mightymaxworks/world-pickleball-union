@@ -384,3 +384,10 @@ Use only isolated synthetic fixtures or an already-marked link-only, no-ranking 
 #### Mandarin private shared-court preview
 
 The live fictional fixture exposed untranslated preview headings, day/scope filters and progress counts. The shared Waypoint preview now uses the selected Simplified Chinese/English locale for these labels, timing summaries and core diagnostics without changing any court, date, slot or score. The isolated two-day browser scenario checks the same 30/30 slots and unchanged division names in both languages on phone and desktop; the live fixture's separate private preview produced 42/42 planned slots before the translation fix. Unrecognized server diagnostics and user-authored names are deliberately not machine-translated.
+
+
+#### Live fixture consistency gates
+
+- Selecting a different division while a guided registration form is open must never leave an editable form for the previous division. Reset the old navigation request in Event Studio and reject out-of-scope targets in the scoped entry desk itself. The isolated guide browser flow switches divisions in place before any registration is opened.
+- The managed team desk owns the saved format and seeded field. After successful setup or configuration, map the saved team format and team count to the matching public draft division, then use the existing guarded draft autosave. The dedicated first acceptance UUID additionally fails publication if its saved team summary does not match the draft, and guards the observed team revision in the publication write. This does not retroactively change publication policies for Manshi Cup, Harbour or other historical events.
+- The first live role trial uses two fictional teams in a single-elimination final, so two consented verified captains are needed for a genuine team registration/check-in rather than six. The earlier 6-team schedule stress rehearsal remains separate evidence. Manual roster members may be fictional; do not impersonate verified captains or bypass role checks.

@@ -1,6 +1,7 @@
+import {teamProgrammeSummary} from "./acceptance-consistency.ts";
 import { communityReady } from "./community-service.ts";
 import { managedPilotPublishIssues } from "./managed-pilot.ts";
-import {isAcceptanceEvent,isManagedPilotEvent,pilotEventId,pilotOrganiserPrefix} from "./tournament-test-event.ts";
+import {isFirstEndToEndAcceptanceEvent,isAcceptanceEvent,isManagedPilotEvent,pilotEventId,pilotOrganiserPrefix} from "./tournament-test-event.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { queryD1 } from "../supporters-db.ts";
@@ -117,6 +118,7 @@ export async function changeEvent(account: string, id: string, revision: number,
     return {status:"invalid" as const,issues:["The settings changed since you reviewed them. No changes were published. Close this review and reopen it to see the latest settings."]};
   const recover=!!(restored&&recoveryToken);
   let mixedRotation=false;
+  let acceptanceTeamRevision:number|undefined;
   if (action==="publish") {
     const programme=recover?restored!.draft:current.draft;
     mixedRotation=hasMixedRotationDivisions(programme)&&await mixedRotationProgrammeReady();
@@ -127,7 +129,12 @@ export async function changeEvent(account: string, id: string, revision: number,
       if(current.publishedRevision!==null||team){
         const [saved]=await queryD1(`SELECT e.published_json,
           (SELECT json_extract(x.state_json,'$.eventDate') FROM wpu_private_team_editions x
-           WHERE x.event_id=e.id ORDER BY x.revision DESC LIMIT 1) AS team_date
+           WHERE x.event_id=e.id ORDER BY x.revision DESC LIMIT 1) AS team_date,
+          (SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id) AS team_revision,
+          (SELECT json_extract(x.state_json,'$.format') FROM wpu_private_team_editions x
+           WHERE x.event_id=e.id ORDER BY x.revision DESC LIMIT 1) AS team_format,
+          (SELECT json_array_length(x.state_json,'$.registration') FROM wpu_private_team_editions x
+           WHERE x.event_id=e.id ORDER BY x.revision DESC LIMIT 1) AS team_count
           FROM wpu_studio_events e WHERE e.id=? AND ${eligible("e.organisation_id")}`,[id,account]);
         const prior=typeof saved?.published_json==="string"?parseDraft(JSON.parse(saved.published_json).programme):null;
         const priorTeam=prior?.divisions.find(d=>d.kind==="team");
@@ -135,6 +142,15 @@ export async function changeEvent(account: string, id: string, revision: number,
           prior?.date!==programme.date||prior?.timezone!==programme.timezone||prior?.venue!==programme.venue))
           issues.push("Keep the published team division, date, venue and time zone. Create a separate test event to try a different setup.");
         if(team&&saved?.team_date&&saved.team_date!==programme.date)issues.push("The event date must match the saved team setup.");
+        // The dedicated first acceptance fixture must not advertise a different
+        // format/field from its saved team desk. Do not retrospectively change
+        // publication rules for existing managed or protected events.
+        if(team&&isFirstEndToEndAcceptanceEvent(id)){
+          const summary=teamProgrammeSummary(saved?.team_format,saved?.team_count);
+          if(!summary||summary.format!==team.format||summary.capacity!==team.capacity||typeof saved?.team_revision!=="number")
+            issues.push("Save the team desk rules and matching public division before publishing.");
+          else acceptanceTeamRevision=saved.team_revision;
+        }
       }
     }
     if (issues.length) return { status:"invalid" as const, issues };
@@ -152,8 +168,9 @@ export async function changeEvent(account: string, id: string, revision: number,
   // publish/unpublish races. Scope is checked in the write statement itself.
   const result=await queryD1(`UPDATE wpu_studio_events SET ${mutation}, actor_account_id=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
     WHERE id=? AND revision=? AND published_revision IS ? AND ${eligible("wpu_studio_events.organisation_id")}
-    ${rosterCheck?`AND ${externalRosterReceiptSQL("wpu_studio_events")}=?`:""} RETURNING id`,
-    [...params,account,id,revision,current.publishedRevision,account,...(rosterCheck?[rosterCheck.version]:[])]).catch((error:unknown)=>{
+    ${rosterCheck?`AND ${externalRosterReceiptSQL("wpu_studio_events")}=?`:""}
+    ${acceptanceTeamRevision!==undefined?`AND (SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=wpu_studio_events.id)=?`:""} RETURNING id`,
+    [...params,account,id,revision,current.publishedRevision,account,...(rosterCheck?[rosterCheck.version]:[]),...(acceptanceTeamRevision!==undefined?[acceptanceTeamRevision]:[])]).catch((error:unknown)=>{
       if(error instanceof Error){
         if(error.message.includes("release private rotation courts first"))return {issue:action==="publish"&&mixedRotation?"Release unstarted rotation court reservations, publish the mixed programme, then reserve courts again. Started private rotations cannot be moved.":"Release the private rotation court reservations before changing event rules."};
         if(error.message.includes("mixed rotation programme changed"))return {issue:"The mixed programme changed. Review the saved event before publishing."};
@@ -207,5 +224,6 @@ export async function getPublicEvent(slug: string): Promise<PublicEvent | null> 
   const tiers=snapshot.rotationVerifiedVersion!==1&&programme.divisions.length&&!isAcceptanceEvent(String(row.id)) ? await publishedSanctions(String(row.id),programme,snapshot.sanctionPolicy) : {};
   return { organiser:snapshot.organiser,programme:publicProgramme(programme),tiers,...(isAcceptanceEvent(String(row.id))?{testEvent:true}:{}) };
 }
+
 
 

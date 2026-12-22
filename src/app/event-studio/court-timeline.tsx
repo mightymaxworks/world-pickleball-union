@@ -69,7 +69,7 @@ export default function CourtTimeline({items,advisory,label="Court timeline",dro
   return <section className="es-day-timeline" aria-label={t(label)} data-guided-courts={guided||undefined}>
     {advisory}
     {!items.length&&<p>{t("No scheduled matches in this view.")}</p>}
-    {guided&&!compact&&courts.length>1&&<CourtStartMap lanes={courts.map(id=>({id,name:labels.get(id)!,items:byCourt.get(id)??[]}))}
+    {guided&&!compact&&courts.length>1&&<CourtStartMap t={t} lanes={courts.map(id=>({id,name:labels.get(id)!,items:byCourt.get(id)??[]}))}
       onCourt={id=>setCourt(court===id?"":id)}/>}
     {courts.length>1&&<div className="es-court-timeline-toolbar">
       <label><span>{t("Court")}</span><select value={chosen} onChange={e=>setCourt(e.target.value)}>
