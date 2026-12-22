@@ -21,5 +21,5 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --test tests/community-rewards-foundation.test.mjs tests/community-rewards-season.test.mjs tests/community-rewards-drafts.test.mjs tests/community-rewards-drafts-d1.test.mjs tests/community-rewards-reconciliation.test.mjs tests/community-rewards-fictional-ledger.test.mjs tests/community-rewards-fictional-ledger-d1.test.mjs
+      - run: node --test tests/community-rewards-foundation.test.mjs tests/community-rewards-season.test.mjs tests/community-rewards-drafts.test.mjs tests/community-rewards-drafts-d1.test.mjs tests/community-rewards-reconciliation.test.mjs tests/community-rewards-fictional-ledger.test.mjs tests/community-rewards-fictional-ledger-d1.test.mjs tests/community-rewards-verified-result-preview.test.mjs
 
