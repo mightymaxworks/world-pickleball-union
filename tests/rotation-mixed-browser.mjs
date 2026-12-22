@@ -38,9 +38,13 @@ export async function verifyMixedRotation({base,request,query,organiser,organisa
    const {data:round}=await request(view(d,"rotation-preview"),{cookie:organiser});
    await post(entries,{...target(d),action:"confirm-rotation",planRevision:round.plan.revision,receipt:round.plan.receipt});
   }
+  const {data:privateCourt}=await request(view(a,"rotation-courts"),{cookie:organiser});
+  await post(entries,{...target(a),action:"confirm-rotation-courts",courtIds:privateCourt.courtIds,planRevision:privateCourt.confirmation.revision,receipt:privateCourt.confirmation.receipt});
+  const {data:privateSaved}=await request(view(a,"rotation-courts"),{cookie:organiser});
   // Mixed programme publication is explicit; no roster names or final results
   // are exposed yet. Ordinary registration attaches, rotation never does.
   await post(studio,{action:"publish",id:event.id,revision:event.revision});
+  await post(entries,{...target(a),action:"activate-rotation-courts",courtIds:privateSaved.courtIds,planRevision:privateSaved.confirmation.revision,receipt:privateSaved.confirmation.receipt},409);
   const publicEvent=(await request(url)).data;
   assert.match(publicEvent,/Fictional fixed doubles/);assert.match(publicEvent,/no official ranking points/i);assert.doesNotMatch(publicEvent,/Alpha1|Bravo1/);
   await request(path(a),{status:404});await request(path(b),{status:404});

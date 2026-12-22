@@ -210,3 +210,30 @@ test("canonical Event Studio public programme passes guarded launch without expo
   assert.deepEqual(x.rows("SELECT published_revision FROM wpu_studio_events WHERE id='canonical'"),[{published_revision:1}]);
  }finally{x.db.close();}
 });
+
+test("court activation preserves private history exclusion and opens only a current guarded mixed programme",async()=>{
+ const x=fixture();try{
+  const {rotationActivationPublicationPredicate}=await import("../src/lib/tournaments/rotation-activation-gate.ts");
+  const {randomUUID}=await import("node:crypto");
+  const {newDivision}=await import("../src/lib/events/competition.ts");
+  const {emptyDraft,parseDraft,publicProgramme}=await import("../src/lib/events/model.ts");
+  const rotation=newDivision("rotational-doubles",randomUUID(),[]),ordinary=newDivision("doubles",randomUUID(),[rotation]);
+  const draft=parseDraft({...emptyDraft(),title:"Synthetic mixed activation",date:"2030-05-25",venue:"Synthetic",divisions:[rotation,ordinary]});
+  assert.ok(draft);
+  const {id}=rotation;
+  const programme=publicProgramme(draft),mixed=JSON.stringify({organiser:"Synthetic",programme,sanctionPolicy:1,mixedRotationProgrammeVersion:1});
+  const plain=JSON.stringify({organiser:"Synthetic",programme,sanctionPolicy:1});
+  const add=event=>x.run("INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id) VALUES(?,'owner',?,?,'owner')",event,event,JSON.stringify(draft));
+  const publish=(event,json)=>x.run("UPDATE wpu_studio_events SET published_json=?,published_revision=revision,published_at='2026-01-01' WHERE id=?",json,event);
+  const allowed=(event,division=id)=>x.rows(`SELECT CASE WHEN ${rotationActivationPublicationPredicate} THEN 1 ELSE 0 END AS allowed FROM wpu_studio_events e JOIN (SELECT ? AS division_id) r WHERE e.id=?`,division,event)[0].allowed;
+  add("activate-private");assert.equal(allowed("activate-private"),1);
+  add("activate-old");publish("activate-old",plain);assert.equal(allowed("activate-old"),0);
+  x.run("UPDATE wpu_studio_events SET published_json=NULL,published_revision=NULL,published_at=NULL WHERE id='activate-old'");
+  assert.equal(allowed("activate-old"),0,"an ordinary publication history still blocks activation");
+  add("activate-unguarded");publish("activate-unguarded",mixed);assert.equal(allowed("activate-unguarded"),0);
+  x.db.exec(readFileSync(new URL("../database/wpu-rotation-mixed-programme-v1.sql",import.meta.url),"utf8"));
+  add("activate-mixed");publish("activate-mixed",mixed);assert.equal(allowed("activate-mixed"),1);
+  assert.equal(allowed("activate-mixed",ordinary.id),0);assert.equal(allowed("activate-mixed","missing"),0);
+  x.run("UPDATE wpu_studio_events SET revision=revision+1 WHERE id='activate-mixed'");assert.equal(allowed("activate-mixed"),0);
+ }finally{x.db.close();}
+});

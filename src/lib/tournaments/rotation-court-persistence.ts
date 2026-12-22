@@ -4,13 +4,14 @@ import {rotationCourtGuardSQL,parseRotationActiveBookings} from "../scheduling/r
 import {loadRotationSchedulingState} from "./rotation-draft-service.ts";
 import {externalBookingPlayerKeys,passportSource} from "../scheduling/participant-overlap.ts";
 import type {CourtBooking} from "../scheduling/shared-courts.ts";
+import {rotationActivationPublicationPredicate} from "./rotation-activation-gate.ts";
 import {organiserPredicate} from "../events/organiser-scope.ts";
 
 // The private snapshot is never returned to a client. Use the same SQL
 // expression at read and write time so changes between them reject the save.
 const liveGuard="(SELECT json_group_array(json_array(division_id,revision)) FROM (SELECT division_id,revision FROM wpu_tournament_runs WHERE event_id=e.id ORDER BY division_id))";
 const teamGuard="COALESCE((SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id),0)";
-const snapshot=`json_array(e.revision,p.revision,p.plan_json,r.revision,r.state_json,r.roster_digest,${liveGuard},${teamGuard},${rotationCourtGuardSQL("e.id")},
+const snapshot=`json_array(e.revision,e.published_revision,e.published_json,p.revision,p.plan_json,r.revision,r.state_json,r.roster_digest,${liveGuard},${teamGuard},${rotationCourtGuardSQL("e.id")},
  (SELECT json_group_array(json_array(division_id,receipt,entries_json)) FROM (SELECT division_id,receipt,entries_json FROM wpu_event_external_rosters WHERE event_id=e.id ORDER BY division_id)),
  (SELECT json_group_array(json_array(id,lead_id,partner_id,status)) FROM (SELECT id,lead_id,partner_id,status FROM wpu_event_entries WHERE event_id=e.id ORDER BY id)),
  (SELECT json_group_array(json_array(division_id,event_date,time_zone,division_json)) FROM (SELECT division_id,event_date,time_zone,division_json FROM wpu_event_registration WHERE event_id=e.id ORDER BY division_id)))`;
@@ -58,9 +59,8 @@ export async function saveReviewedCourtPlan(account:string,event:string,division
  return saved?Number(saved.revision):false;
 }
 
-// Internal promotion contract: only a recomputed, previously saved private
-// plan may be activated, and only while all source evidence remains identical.
-// No HTTP route calls it until the reciprocal allocation checks are verified.
+// Only a recomputed, previously saved plan may be activated, and only while
+// all source evidence and the reciprocal allocation checks remain identical.
 export async function activateReviewedCourtPlan(account:string,event:string,division:string,eventRevision:number,source:CourtSnapshot,plan:PrivateCourtPlan,bookings:CourtBooking[]){
  const digest=sourceDigest(source.snapshot),json=JSON.stringify(plan);
  if(!source.savedRevision||source.savedDigest!==digest||source.savedPlan!==json)return false;
@@ -82,9 +82,8 @@ export async function activateReviewedCourtPlan(account:string,event:string,divi
  const [row]=await queryD1(`INSERT INTO wpu_rotation_active_allocations(event_id,division_id,revision,active,booking_json,actor_account_id)
  SELECT e.id,r.division_id,1,1,?,? ${from}
  WHERE ${scope} AND ${snapshot}=? AND c.revision=? AND c.source_digest=? AND c.plan_json=?
- AND e.published_json IS NULL AND e.published_revision IS NULL
+ AND ${rotationActivationPublicationPredicate}
  ${archive?.ready===1?"AND NOT EXISTS(SELECT 1 FROM wpu_studio_event_archives a WHERE a.event_id=e.id)":""}
- AND NOT EXISTS (SELECT 1 FROM wpu_studio_event_audit audit WHERE audit.event_id=e.id AND audit.action IN ('published','unpublished'))
  AND NOT EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=e.id AND a.division_id=r.division_id AND a.active=1)
  AND NOT EXISTS(SELECT 1 FROM json_each(r.state_json,'$.rounds') rr,json_each(rr.value,'$.matches') m WHERE json_extract(m.value,'$.status') IS NOT 'planned')
  ON CONFLICT(event_id,division_id) DO UPDATE SET revision=wpu_rotation_active_allocations.revision+1,active=1,booking_json=excluded.booking_json,actor_account_id=excluded.actor_account_id
@@ -115,3 +114,4 @@ export async function saveReservedRotationTransition(account:string,event:string
  event,division,source.runRevision,division,event,eventRevision,account,source.snapshot,allocationRevision]);
  return saved?Number(saved.revision):false;
 }
+
