@@ -1,3 +1,5 @@
+import {pilotGuideText,pilotOpenDetail,pilotScoreDetail} from "../waypoint/pilot-guide-messages.ts";
+import type {WaypointLocale} from "../waypoint/locale.ts";
 import type { RegistrationStage } from "../entries/workspace.ts";
 
 export type PilotMatchProgress={
@@ -6,10 +8,10 @@ export type PilotMatchProgress={
 };
 export type PilotGuideAction="setup"|"publish"|"entries"|"share"|"check-in"|"courts"|"draw"|"rehearse"|"live"|"matches"|"results";
 type GuideStep={step:number;title:string;detail:string;action?:PilotGuideAction;label?:string};
-const next=(step:number,title:string,detail:string,action?:PilotGuideAction,label?:string):GuideStep=>({step,title,detail,action,label});
 
 export function pilotGuide(input:{published:boolean;issue?:string;registration?:RegistrationStage;registrationDetail?:string;
-  deadline?:string;confirmed:number;progress?:PilotMatchProgress}):GuideStep {
+  deadline?:string;confirmed:number;progress?:PilotMatchProgress},locale:WaypointLocale="en"):GuideStep {
+  const next=(step:number,title:string,detail:string,action?:PilotGuideAction,label?:string):GuideStep=>({step,title:pilotGuideText(locale,title),detail:pilotGuideText(locale,detail),action,label:label===undefined?undefined:pilotGuideText(locale,label)});
   if(!input.published)return input.issue?next(1,"Finish your draft",input.issue,"setup","Open event settings"):
     next(1,"Prepare your entries","Your draft is private. Prepare entries before opening registration; publish only when you are ready to share.","entries","Prepare entries");
   const stage=input.registration;
@@ -19,7 +21,7 @@ export function pilotGuide(input:{published:boolean;issue?:string;registration?:
   if(stage==="ready")return next(2,"Open free registration","The page is live and registration settings are saved. Confirm opening so players can enter.","entries","Review opening");
   if(stage==="paused")return next(3,"Entries are paused","New entries are paused, but the deadline still applies. Resume entries if you’re ready to take more players.","entries","Manage entries");
   if(stage==="open")return next(3,"Invite players and wait for entries to close",
-    (input.deadline?"Entries close "+input.deadline+". ":"")+input.confirmed+(input.confirmed===1?" confirmed player.":" confirmed players.")+" The roster can be locked after the deadline.","share","Share the event link");
+    pilotOpenDetail(locale,input.confirmed,input.deadline),"share","Share the event link");
   if(stage!=="closed")return next(2,"Set up free registration",input.registrationDetail??"Your page is live. Add an entry deadline and public organiser contact before players can enter.","entries","Set up registration");
   const p=input.progress;
   if(!p)return next(4,"Checking match-day progress","We’re checking your saved draw, courts and results.");
@@ -29,7 +31,7 @@ export function pilotGuide(input:{published:boolean;issue?:string;registration?:
   if(p.rehearsal==="unavailable"&&!p.live)return next(5,"Check live readiness","The rehearsal status couldn’t be read here. Open Live to see what’s still needed.","live","Open Live readiness");
   if(p.rehearsal==="pending"&&!p.live)return next(5,"Rehearse your tournament","Review the practice draw and courts, and enter a practice score. Nothing you do in Rehearse changes the real event.","rehearse","Open Rehearse");
   if(!p.live)return next(5,"Review Go Live","The draw, courts and rehearsal are ready. Go Live allows match starts and scoring. It doesn’t start any match by itself.","live","Open Live readiness");
-  if(p.missingScores)return next(6,"Run matches and verify scores",p.missingScores+" of "+p.total+" match results still need to be recorded.","matches","Open live matches");
+  if(p.missingScores)return next(6,"Run matches and verify scores",pilotScoreDetail(locale,p.missingScores,p.total),"matches","Open live matches");
   if(p.awaitingKnockout)return next(6,"Prepare the knockout bracket","Pool scores are in. Confirm who advances, lock the knockout bracket and schedule its matches.","draw","Open Live Draw");
   if(p.correction)return next(7,"Review and publish the correction","The previous results are still public. Review the corrected scores before publishing a new edition.","results","Open Live Results");
   if(!p.published)return next(7,"Publish verified results","All match results are recorded. Review them before you share the results with players.","results","Open Live Results");

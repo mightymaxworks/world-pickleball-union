@@ -67,27 +67,53 @@ try {
     await verify(home.origin, "/events/" + home.eventSlug, 200);
     await verify(home.origin, "/events/" + remote.eventSlug, 404);
     console.log(home.origin, "own event and configured brand visible, foreign session and event rejected");
-    if(home===partner){
+    {
       const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
       try{
-        const context=await browser.newContext({viewport:{width:390,height:850}});
+        const context=await browser.newContext({viewport:home===partner?{width:390,height:850}:{width:1440,height:960}});
         const split=home.cookie.indexOf("=");
         await context.addCookies([{url:"https://localhost",name:home.cookie.slice(0,split),value:home.cookie.slice(split+1),secure:true,httpOnly:true}]);
         const page=await context.newPage();
-        await page.goto(home.origin+"/event-studio?event="+encodeURIComponent(home.eventId));
+        const writes=[];
+        page.on("request",r=>{if(!["GET","HEAD"].includes(r.method())&&new URL(r.url()).pathname.startsWith("/api/event-studio"))writes.push(r.method()+" "+r.url());});
+        const openEvent=id=>page.goto(home.origin+"/event-studio?event="+encodeURIComponent(id)+"&step=prepare&view=home");
+        await openEvent(home.eventId);
+        await page.getByRole("region",{name:"Tournament guide",exact:true}).waitFor();
         await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
         await page.getByRole("button",{name:"所有赛事",exact:true}).waitFor();
-        assert.equal(await page.getByLabel("视图",{exact:true}).isVisible(),true);
+        if(home===partner)assert.equal(await page.getByLabel("视图",{exact:true}).isVisible(),true);
+        await page.getByRole("heading",{name:"做好赛事准备",exact:true,level:1}).waitFor();
+        const guide=page.getByRole("region",{name:"赛事指南",exact:true});
+        await guide.waitFor();
+        await guide.getByText("查看完整流程",{exact:true}).click();
+        await guide.getByText("完成赛事签核并下载凭证",{exact:true}).waitFor();
+        const privateDraft=dashboard.events.find(e=>e.publishedRevision===null&&e.draft?.divisions?.length&&!e.draft.community);
+        assert.ok(privateDraft,"An isolated private tournament draft is required");
+        await openEvent(privateDraft.id);
+        await page.getByRole("heading",{name:"私下准备赛事",exact:true}).waitFor();
+        await page.getByRole("list",{name:"准备步骤",exact:true}).waitFor();
+        await page.getByText("发布前审核公开赛事页面。开放报名与正式开赛仍是两项独立操作。",{exact:true}).waitFor();
+        await openEvent(home.eventId);
+        await page.getByRole("region",{name:"赛事指南",exact:true}).waitFor();
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
         await page.reload();
         await page.getByRole("button",{name:"所有赛事",exact:true}).waitFor();
+        assert.deepEqual(writes,[],"Locale and organiser guide navigation must not write event state");
+        const afterGuide=JSON.parse(await verify(home.origin,studioApi,200,home.cookie));
+        assert.deepEqual(afterGuide.events,dashboard.events,"Locale and guide must leave event records unchanged");
+        if(home===partner){
         await page.getByText("赛事选项",{exact:true}).click();
         await page.getByRole("button",{name:"打开私下演练",exact:true}).click();
         await page.locator('.es-connected[data-mode="rehearse"]').waitFor();
         await page.locator(".es-connected-state").filter({hasText:"仅演练"}).waitFor({state:"attached"});
         await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
         await page.locator(".es-connected-state").filter({hasText:"Practice only"}).waitFor({state:"attached"});
+        }else{
+          await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+          await page.getByRole("region",{name:"Tournament guide",exact:true}).waitFor();
+        }
         await page.getByRole("button",{name:"All events",exact:true}).waitFor();
+
         await context.close();
       }finally{await browser.close();}
     }
