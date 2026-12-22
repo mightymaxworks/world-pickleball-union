@@ -1,4 +1,6 @@
 "use client";
+import {useCreatorLocale} from "./creator-locale";
+
 
 import { isManagedPilotEvent, pilotOrganiserPrefix } from "@/lib/events/tournament-test-event";
 import { managedPilotPublishIssues } from "@/lib/events/managed-pilot";
@@ -72,6 +74,7 @@ function activity(kind: ActivityKind):Activity {
 }
 
 export default function Studio({organisations,initialEvents,initialEventId,initialOrganisationId,initialLive=false,initialWorkspace,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,communityAvailable=false,mixedRotationAvailable=false,tournamentTestEvent,realScheduleEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialOrganisationId?:string;initialLive?:boolean;initialWorkspace?:{step?:unknown;view?:unknown;division?:unknown};connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;communityAvailable?:boolean;mixedRotationAvailable?:boolean;tournamentTestEvent?:string;realScheduleEvent?:string}) {
+  const {t,date,issue,newName}=useCreatorLocale();
   const {locale:studioLocale}=useStudioLocale();
   const guideText=(text:string)=>pilotGuideText(studioLocale,text);
   const initialEvent=initialEvents.find(e=>initialEventId===e.id&&!e.archived);
@@ -393,7 +396,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       }
       chooseMode("rehearse");chooseView("courts");return;
     }
-    if(scheduleDirty&&!window.confirm("The schedule still has unsaved changes. Open rehearsal with the last saved version?"))return;
+    if(scheduleDirty&&!window.confirm(t("The schedule still has unsaved changes. Open rehearsal with the last saved version?")))return;
     setScheduleDirty(false);setSchedulePreview(plan?{plan,initial,version:0}:undefined);setRehearsal(true);
   }
   function previewSchedule(planId:string,workspace:ScheduleWorkspace,timing:NonNullable<DraftSource["plan"]["timing"]>,useDivisionTiming:boolean){
@@ -409,7 +412,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   function leave(closePreview:boolean) {
     if (closePreview&&view==="preview") {setView("edit");setReview(false);setConfirmation(null);return;}
     if(savingDraft)return;
-    if ((!current || dirty || scheduleDirty) && !window.confirm("Leave with changes still unsaved?")) return;
+    if ((!current || dirty || scheduleDirty) && !window.confirm(t("Leave with changes still unsaved?"))) return;
     setView("list");setMessage("");setError("");setConfirmation(null);setReview(false);
   }
 
@@ -417,7 +420,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
 
   if(view==="edit"&&current?.draft.community)
     return communityAvailable?<CommunityEventEditor key={current.id} kind={current.draft.community.kind} event={current} organisation={current.organisation.id}/>:
-      <section className="es-gate"><h1>Community events are temporarily unavailable</h1><a href="/event-studio?workspace=mine">Your events</a></section>;
+      <section className="es-gate"><h1>{t("Community events are temporarily unavailable")}</h1><a href="/event-studio?workspace=mine">{t("Your events")}</a></section>;
   if(view==="list"&&communityAvailable&&communityKind)
     return <CommunityEventEditor kind={communityKind} organisation={organisation}/>;
 
@@ -435,52 +438,52 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       (e.draft.title||"Untitled event").toLowerCase().includes(eventSearch.trim().toLowerCase()));
     return <div className={"es-start es-workspace-home"+(connected?" es-connected-lobby":"")+(guided?" es-new-entrance":"")}>
       <header className="es-start-top es-home-heading"><div><p className="es-kicker"><strong>{organiser.name}</strong></p>
-        <h1>Your events</h1>
-        {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
+        <h1>{t("Your events")}</h1>
+        {message&&<p role="status">{issue(message)}</p>}{error&&<p role="alert">{issue(error)}</p>}
         </div>
         <div className="es-home-shortcuts">
-        {organisations.length>1&&<div className="es-org-switch"><label htmlFor="es-organisation">Hosting organisation</label>
+        {organisations.length>1&&<div className="es-org-switch"><label htmlFor="es-organisation">{t("Hosting organisation")}</label>
           <select id="es-organisation" value={organisation} onChange={e=>setOrganisation(e.target.value)}>
             {organisations.map(o=><option value={o.id} key={o.id}>{o.name}</option>)}
           </select></div>}
-        <a className="es-secondary" href="#es-saved-events">Saved events ↓</a>
+        <a className="es-secondary" href="#es-saved-events">{t("Saved events ↓")}</a>
         </div>
       </header>
       <section className="es-home-create es-home-tournaments" aria-labelledby="es-start-tournament">
-        <h2 id="es-start-tournament">{hosted.some(e=>!e.archived&&!e.draft.community)?"Create a tournament":"Create your first tournament"}</h2>
+        <h2 id="es-start-tournament">{hosted.some(e=>!e.archived&&!e.draft.community)?t("Create a tournament"):t("Create your first tournament")}</h2>
         <button type="button" className="es-multi-start" onClick={()=>startTournament("singles",true)}>
-          <span className="es-multi-start-copy"><strong>Multi-division tournament</strong><span>Combine singles, doubles and teams in one event.</span></span>
+          <span className="es-multi-start-copy"><strong>{t("Multi-division tournament")}</strong><span>{t("Combine singles, doubles and teams in one event.")}</span></span>
           <span className="es-multi-start-art" aria-hidden="true"><i/><i/><i/></span>
         </button>
         <div className="es-templates">{tournamentTypes.map(({kind,label,description})=>
           <button type="button" className="es-template" key={kind} style={{"--es-event-art":`url(/images/event-studio/${kind}.webp)`} as CSSProperties} onClick={()=>startTournament(kind)}>
-            <strong>{label}</strong><span>{description}</span>
+            <strong>{t(label)}</strong><span>{t(description)}</span>
           </button>)}</div>
       </section>
       {communityAvailable&&<section className="es-home-create es-home-community" aria-labelledby="es-start-community">
-        <h2 id="es-start-community">Community events</h2>
+        <h2 id="es-start-community">{t("Community events")}</h2>
         <div className="es-templates">{(Object.keys(communityTypes) as CommunityKind[]).map(kind=>
           <button type="button" className="es-template" key={kind} style={{"--es-event-art":`url(/images/event-studio/${kind}.webp)`} as CSSProperties} onClick={()=>setCommunityKind(kind)}>
-            <strong>{communityTypes[kind]}</strong><span>{communityDescriptions[kind]}</span>
+            <strong>{t(communityTypes[kind])}</strong><span>{t(communityDescriptions[kind])}</span>
           </button>)}</div>
       </section>}
       <section className="es-saved" aria-labelledby="es-saved-events">
-        <h2 id="es-saved-events" tabIndex={-1}>Saved events</h2>
-        <div className="es-home-filters"><nav className="es-studio-sections" aria-label="Filter events">
-          {([["all","All events"],["draft","Drafts"],["public","Published"],["past","Past"],["archived","Deleted"]] as const).map(([key,label])=><button key={key} type="button" className="es-section-tab" aria-pressed={eventFilter===key} onClick={()=>setEventFilter(key)}>{label}</button>)}
-        </nav><label>Find an event<input type="search" value={eventSearch} onChange={e=>setEventSearch(e.target.value)} placeholder="Event name"/></label></div>
-        {!visible.length&&<p className="es-blank">{hosted.length?"No events match this view.":"Your drafts and published events will appear here."}</p>}
+        <h2 id="es-saved-events" tabIndex={-1}>{t("Saved events")}</h2>
+        <div className="es-home-filters"><nav className="es-studio-sections" aria-label={t("Filter events")}>
+          {([["all","All events"],["draft","Drafts"],["public","Published"],["past","Past"],["archived","Deleted"]] as const).map(([key,label])=><button key={key} type="button" className="es-section-tab" aria-pressed={eventFilter===key} onClick={()=>setEventFilter(key)}>{t(label)}</button>)}
+        </nav><label>{t("Find an event")}<input type="search" value={eventSearch} onChange={e=>setEventSearch(e.target.value)} placeholder={t("Event name")}/></label></div>
+        {!visible.length&&<p className="es-blank">{hosted.length?t("No events match this view."):t("Your drafts and published events will appear here.")}</p>}
         {visible.map(e=>e.archived?<article className="es-existing" key={e.id}>
-          <span><strong>{e.draft.title||"Untitled event"}</strong><small>Offline · no new entries</small></span>
-          <button className="es-secondary" type="button" disabled={busy} onClick={()=>void archiveEvent(e,true)}>Restore as draft</button>
+          <span><strong>{e.draft.title||t("Untitled event")}</strong><small>{t("Offline · no new entries")}</small></span>
+          <button className="es-secondary" type="button" disabled={busy} onClick={()=>void archiveEvent(e,true)}>{t("Restore as draft")}</button>
         </article>:<button className="es-existing" key={e.id} onClick={()=>open(e)}>
-          <span><strong>{e.draft.title||"Untitled event"}</strong><small>{e.draft.community?communityTypes[e.draft.community.kind]+" · ":""}{displayDate(e.draft.date)}{e.draft.venue?" · "+e.draft.venue:""}</small></span>
-          <WorkspaceStatus tone={e.publishedRevision===e.revision?"ready":"neutral"}>{e.publishedRevision===null?"Draft":e.publishedRevision===e.revision?"Published":"Published · draft changes"}</WorkspaceStatus>
+          <span><strong>{e.draft.title||t("Untitled event")}</strong><small>{e.draft.community?t(communityTypes[e.draft.community.kind])+" · ":""}{date(e.draft.date)}{e.draft.venue?" · "+e.draft.venue:""}</small></span>
+          <WorkspaceStatus tone={e.publishedRevision===e.revision?"ready":"neutral"}>{e.publishedRevision===null?t("Draft"):e.publishedRevision===e.revision?t("Published"):t("Published · draft changes")}</WorkspaceStatus>
         </button>)}
       </section>
-      {pilotWorkspace&&<p className="es-comp-help">This organisation’s tournaments are shared by link and don’t award WPU ranking points.</p>}
-      {pilotWorkspace?<OtherFormatGuides/>:<details className="es-practice"><summary>Practise without changing an event</summary>
-        <WorkspaceNext title="Try a tournament" detail="Use fictional players to practise groups, draws and schedules." action={<button className="es-secondary" onClick={()=>setRehearsal(true)}>Open sample rehearsal</button>}/>
+      {pilotWorkspace&&<p className="es-comp-help">{t("This organisation’s tournaments are shared by link and don’t award WPU ranking points.")}</p>}
+      {pilotWorkspace?<OtherFormatGuides/>:<details className="es-practice"><summary>{t("Practise without changing an event")}</summary>
+        <WorkspaceNext title={t("Try a tournament")} detail={t("Use fictional players to practise groups, draws and schedules.")} action={<button className="es-secondary" onClick={()=>setRehearsal(true)}>{t("Open sample rehearsal")}</button>}/>
       </details>}
     </div>;
   }
@@ -489,32 +492,33 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     draft={draft} onChange={change} organisation={organisation} busy={busy} error={draftSaveError} managed={pilotWorkspace}
     onExit={back} onCreate={()=>void save("create",false,draft)}/>;
   if(view==="edit"&&section==="basics")return <section className={"es-comp-shell es-quick-start"+(connected?" es-connected-quick":"")}>
-    <button type="button" className="es-back" disabled={busy} onClick={back}>Back to your events</button>
-    <p className="es-kicker">Private draft · {organiser.name}</p><h1>Start a tournament</h1>
-    <p>{pilotWorkspace?"Start with one singles, doubles or team division. You can add more divisions after creating the private draft.":"Add the essentials first. You can change the format, add divisions and plan the schedule after saving."}</p>
+    <button type="button" className="es-back" disabled={busy} onClick={back}>{t("Back to your events")}</button>
+    <p className="es-kicker">{t("Private draft ·")} {organiser.name}</p><h1>{t("Start a tournament")}</h1>
+    <p>{pilotWorkspace?t("Start with one singles, doubles or team division. You can add more divisions after creating the private draft."):t("Add the essentials first. You can change the format, add divisions and plan the schedule after saving.")}</p>
     <form className="es-fields" onSubmit={e=>{
       e.preventDefault();if(!draft.title.trim()||!draft.venue.trim()||!draft.date)return;
-      const first=newDivision(starterKind,crypto.randomUUID(),[]);
+      const initial=newDivision(starterKind,crypto.randomUUID(),[]);
+      const first={...initial,name:newName(initial,[])};
       void save("create",false,{...draft,divisions:[{...first,format:starterKind==="rotational-doubles"?first.format:pilotWorkspace?(starterKind==="team"?"pools":starterFormat):"round-robin"}]});
     }}>
       <fieldset disabled={busy} className="es-fields">
-        <label>Tournament name<input required maxLength={100} value={draft.title} onChange={e=>change("title",e.target.value)} placeholder="e.g. Saturday Club Open"/></label>
-        <label>Date<input type="date" required value={draft.date} onChange={e=>change("date",e.target.value)}/></label>
+        <label>{t("Tournament name")}<input required maxLength={100} value={draft.title} onChange={e=>change("title",e.target.value)} placeholder={t("e.g. Saturday Club Open")}/></label>
+        <label>{t("Date")}<input type="date" required value={draft.date} onChange={e=>change("date",e.target.value)}/></label>
         <VenuePicker draft={draft} change={change} organisation={organisation} required/>
-        {pilotWorkspace&&<div className="es-quick-formats" role="group" aria-label="Competition type">
+        {pilotWorkspace&&<div className="es-quick-formats" role="group" aria-label={t("Competition type")}>
           {(["singles","doubles","team"] as const).map(kind=><button key={kind} type="button" className="es-secondary"
             aria-pressed={kind==="team"?starterKind==="team":kind==="singles"?isSinglesKind(starterKind):starterKind!=="team"&&starterKind!=="rotational-doubles"&&!isSinglesKind(starterKind)}
-            onClick={()=>setStarterKind(kind)}>{kind==="singles"?"Singles":kind==="doubles"?"Doubles":"Teams"}</button>)}
+            onClick={()=>setStarterKind(kind)}>{kind==="singles"?t("Singles"):kind==="doubles"?t("Doubles"):t("Teams")}</button>)}
         </div>}
-        <label>First division<select value={starterKind} onChange={e=>{const k=e.target.value;if(Object.hasOwn(divisionKinds,k))setStarterKind(k as DivisionKind);}}>
-          {Object.entries(divisionKinds).map(([key,value])=><option key={key} value={key}>{key==="doubles"?"Open doubles":key==="singles"?"Open singles":value.label}</option>)}</select></label>
-        {pilotWorkspace&&starterKind!=="team"&&starterKind!=="rotational-doubles"&&<label>Draw format<select value={starterFormat} onChange={e=>setStarterFormat(e.target.value==="pools"?"pools":isStandaloneFormat(e.target.value)?e.target.value:"round-robin")}>
-          <option value="round-robin">Round robin</option><option value="pools">Round robin + knockout</option><option value="single-elimination">Single elimination</option><option value="double-elimination">Double elimination</option>
+        <label>{t("First division")}<select aria-label={t("First division")} value={starterKind} onChange={e=>{const k=e.target.value;if(Object.hasOwn(divisionKinds,k))setStarterKind(k as DivisionKind);}}>
+          {Object.entries(divisionKinds).map(([key,value])=><option key={key} value={key}>{key==="doubles"?t("Open doubles"):key==="singles"?t("Open singles"):t(value.label)}</option>)}</select></label>
+        {pilotWorkspace&&starterKind!=="team"&&starterKind!=="rotational-doubles"&&<label>{t("Draw format")}<select value={starterFormat} onChange={e=>setStarterFormat(e.target.value==="pools"?"pools":isStandaloneFormat(e.target.value)?e.target.value:"round-robin")}>
+          <option value="round-robin">{t("Round robin")}</option><option value="pools">{t("Round robin + knockout")}</option><option value="single-elimination">{t("Single elimination")}</option><option value="double-elimination">{t("Double elimination")}</option>
         </select></label>}
       </fieldset>
-      <p className="es-comp-help">{starterKind==="rotational-doubles"?"Start with six rounds and three courts. Change rotation rules after saving privately.":pilotWorkspace?"Nothing is published and entries stay closed.":"Starts with a round robin. No registration opens and nothing is published."}</p>
-      {draftSaveError&&<p className="es-error" role="alert">{draftSaveError}</p>}
-      <button type="submit" className="es-primary" disabled={busy}>{busy?"Creating draft…":"Create private draft"}</button>
+      <p className="es-comp-help">{starterKind==="rotational-doubles"?t("Start with six rounds and three courts. Change rotation rules after saving privately."):pilotWorkspace?t("Nothing is published and entries stay closed."):t("Starts with a round robin. No registration opens and nothing is published.")}</p>
+      {draftSaveError&&<p className="es-error" role="alert">{issue(draftSaveError)}</p>}
+      <button type="submit" className="es-primary" disabled={busy}>{busy?t("Creating draft…"):t("Create private draft")}</button>
     </form></section>;
 
   const activeDivision=draft.divisions.find(d=>d.id===division)??draft.divisions[0];
@@ -607,81 +611,81 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const share=isPublic&&current?<EventShare key={current.slug} event={current.id} slug={current.slug} workspace={entryWorkspace}/>:null;
   const ordered=[...draft.activities].sort((a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99"));
   const editor=<div className="es-studio">
-    <div className="es-toolbar" ref={toolbar} hidden={useConnected&&view!=="preview"&&!draftSaveError}>{(!useConnected||view==="preview")&&<button className="es-back" disabled={busy||savingDraft} onClick={back}>{view==="preview"?"Close preview":"All events"}</button>}<span className="es-pill">{status}</span>
+    <div className="es-toolbar" ref={toolbar} hidden={useConnected&&view!=="preview"&&!draftSaveError}>{(!useConnected||view==="preview")&&<button className="es-back" disabled={busy||savingDraft} onClick={back}>{view==="preview"?t("Close preview"):t("All events")}</button>}<span className="es-pill">{t(status)}</span>
       {current&&<span className="es-draft-status" role="status" lang={studioLocale}>{studioStatusText(studioLocale,savingDraft?"Saving draft…":dirty?(draftSaveError||!cleanDraft?"Draft not saved":"Saving shortly…"):"Draft saved")}</span>}
       <div className="es-actions">
-        {view==="edit" ? <button className="es-secondary" disabled={busy} onClick={preview}>Preview</button> :
-          <div className="es-switch" aria-label="Preview audience"><button aria-pressed={audience==="player"} onClick={()=>setAudience("player")}>Player</button><button aria-pressed={audience==="spectator"} onClick={()=>setAudience("spectator")}>Spectator</button></div>}
-        {(!current||draftSaveError)&&<button className="es-secondary" disabled={busy||savingDraft} onClick={()=>void save(current?"save":"create")}>{current?"Retry draft save":"Create private draft"}</button>}
-        <button className="es-primary es-review-trigger" disabled={busy||savingDraft} aria-expanded={review} aria-controls={review?"es-publication-review":undefined} onClick={openReview}>{isCurrent?"Public page":"Review & publish"}</button>
+        {view==="edit" ? <button className="es-secondary" disabled={busy} onClick={preview}>{t("Preview")}</button> :
+          <div className="es-switch" aria-label={t("Preview audience")}><button aria-pressed={audience==="player"} onClick={()=>setAudience("player")}>{t("Player")}</button><button aria-pressed={audience==="spectator"} onClick={()=>setAudience("spectator")}>{t("Spectator")}</button></div>}
+        {(!current||draftSaveError)&&<button className="es-secondary" disabled={busy||savingDraft} onClick={()=>void save(current?"save":"create")}>{current?t("Retry draft save"):t("Create private draft")}</button>}
+        <button className="es-primary es-review-trigger" disabled={busy||savingDraft} aria-expanded={review} aria-controls={review?"es-publication-review":undefined} onClick={openReview}>{isCurrent?t("Public page"):t("Review & publish")}</button>
       </div></div>
-    {(busy || message) && <p className="es-message" role="status">{busy?"Working…":message}</p>}{error && <p className="es-error" role="alert">{error}</p>}
-    {draftSaveError&&<p className="es-error" role="alert">{draftSaveError}</p>}
+    {(busy || message) && <p className="es-message" role="status">{busy?t("Working…"):message}</p>}{error && <p className="es-error" role="alert">{issue(error)}</p>}
+    {draftSaveError&&<p className="es-error" role="alert">{issue(draftSaveError)}</p>}
     {review && <section id="es-publication-review" className="es-publish" aria-labelledby="es-review-heading"><div>
-      <p className="es-kicker">Review &amp; publish</p>
-      <h2 id="es-review-heading" ref={reviewHeading} tabIndex={-1}>Public event page</h2>
-      {!publishRecovery&&<p>{isPublic ? isCurrent?"Published. Visitors can see this version.":"Published. Visitors still see the previous version until you publish your draft changes." : "Not published. Visitors cannot see this event yet."}</p>}
+      <p className="es-kicker">{t("Review & publish")}</p>
+      <h2 id="es-review-heading" ref={reviewHeading} tabIndex={-1}>{t("Public event page")}</h2>
+      {!publishRecovery&&<p>{isPublic ? isCurrent?t("Published. Visitors can see this version."):t("Published. Visitors still see the previous version until you publish your draft changes.") : t("Not published. Visitors cannot see this event yet.")}</p>}
       {publishRecovery&&<section aria-labelledby="es-keep-registered">
-        <h3 id="es-keep-registered" tabIndex={-1}>Keep the settings players signed up for</h3>
-        <p>The public page hasn’t changed. To publish, keep these settings and replace the draft edits to them.</p>
+        <h3 id="es-keep-registered" tabIndex={-1}>{t("Keep the settings players signed up for")}</h3>
+        <p>{t("The public page hasn’t changed. To publish, keep these settings and replace the draft edits to them.")}</p>
         <ul>{publishRecovery.keep.map(item=><li key={item}>{item}</li>)}</ul>
-        <p>Your other edits, including any new divisions, will be published. No entries will be removed and registration won’t open.</p>
+        <p>{t("Your other edits, including any new divisions, will be published. No entries will be removed and registration won’t open.")}</p>
       </section>}
       {!publishRecovery&&<>
-        <p>Publishing shares the page. You open registration separately.</p>
-        {managedPilot&&<section className="es-publish-preview" aria-label="Player page preview">
-          <h3>{draft.title}</h3><p>{displayDate(draft.date)} · {draft.venue}</p>
-          <ul>{draft.divisions.map(d=><li key={d.id}>{d.name} · {drawFormats[d.format]}</li>)}</ul>
+        <p>{t("Publishing shares the page. You open registration separately.")}</p>
+        {managedPilot&&<section className="es-publish-preview" aria-label={t("Player page preview")}>
+          <h3>{draft.title}</h3><p>{date(draft.date)} · {draft.venue}</p>
+          <ul>{draft.divisions.map(d=><li key={d.id}>{d.name} · {t(drawFormats[d.format])}</li>)}</ul>
         </section>}
       </>}
-      {mixedRotation&&!isPublic&&<p>Publish the programme first. Rotation player lists and scores stay private until each division’s verified results are published. Reserve rotation courts after publishing the programme.</p>}
-      {issues.length>0 && <><h3>Before you can publish</h3><ul>{issues.map((i,index)=><li key={index}>{i}</li>)}</ul></>}
-      {!!pilotIssues.length&&<button type="button" className="es-secondary" onClick={()=>{closeReview();setView("edit");chooseMode("prepare");eventSetup("competition");}}>Fix division setup</button>}
-      {managedPilot&&!isPublic&&<p>Anyone with the link can view the page. It won’t appear on the WPU event calendar.</p>}
-      {(!current || dirty) && <p>The event needs a saved draft before publishing.</p>}
-      {isPublic && <Link className="es-live-link" href={"/events/"+current.slug} target="_blank" rel="noopener">Open public page</Link>}
+      {mixedRotation&&!isPublic&&<p>{t("Publish the programme first. Rotation player lists and scores stay private until each division’s verified results are published. Reserve rotation courts after publishing the programme.")}</p>}
+      {issues.length>0 && <><h3>{t("Before you can publish")}</h3><ul>{issues.map((i,index)=><li key={index}>{issue(i)}</li>)}</ul></>}
+      {!!pilotIssues.length&&<button type="button" className="es-secondary" onClick={()=>{closeReview();setView("edit");chooseMode("prepare");eventSetup("competition");}}>{t("Fix division setup")}</button>}
+      {managedPilot&&!isPublic&&<p>{t("Anyone with the link can view the page. It won’t appear on the WPU event calendar.")}</p>}
+      {(!current || dirty) && <p>{t("The event needs a saved draft before publishing.")}</p>}
+      {isPublic && <Link className="es-live-link" href={"/events/"+current.slug} target="_blank" rel="noopener">{t("Open public page")}</Link>}
     </div>
       <div className="es-publish-buttons">
-        <button className="es-back" disabled={busy} onClick={closeReview}>{workspaceView==="entries"?"Back to players":"Close review"}</button>
-        {isPublic && <button className="es-secondary" disabled={busy} onClick={()=>setConfirmation("unpublish")}>Take offline</button>}
-        {!isCurrent && (!current || dirty) && <button className="es-secondary" disabled={busy} onClick={()=>void save(current?"save":"create")}>Save event draft</button>}
+        <button className="es-back" disabled={busy} onClick={closeReview}>{workspaceView==="entries"?t("Back to players"):t("Close review")}</button>
+        {isPublic && <button className="es-secondary" disabled={busy} onClick={()=>setConfirmation("unpublish")}>{t("Take offline")}</button>}
+        {!isCurrent && (!current || dirty) && <button className="es-secondary" disabled={busy} onClick={()=>void save(current?"save":"create")}>{t("Save event draft")}</button>}
         {publishRecovery&&<button className="es-primary" disabled={busy||savingDraft||dirty}
-          onClick={()=>void save("publish",false,undefined,publishRecovery.token)}>Keep these settings and publish</button>}
-        {!publishRecovery && !isCurrent && <button className="es-primary" disabled={busy || savingDraft || !current || dirty || !!issues.length} onClick={()=>setConfirmation("publish")}>{isPublic?"Publish changes":"Publish event page"}</button>}
+          onClick={()=>void save("publish",false,undefined,publishRecovery.token)}>{t("Keep these settings and publish")}</button>}
+        {!publishRecovery && !isCurrent && <button className="es-primary" disabled={busy || savingDraft || !current || dirty || !!issues.length} onClick={()=>setConfirmation("publish")}>{isPublic?t("Publish changes"):t("Publish event page")}</button>}
       </div>
-      {confirmation && <div className="es-confirm" role="group" aria-label="Confirm publication change">
-        <p ref={confirmPrompt} tabIndex={-1}>{confirmation==="publish" ? managedPilot?"Publish this unlisted pilot page? People with the link can open it. Registration will stay closed.":"Make this saved event page public under "+organiser.name+"? This does not open any new registrations." : "Take the public page offline? The draft will still be available here."}</p>
-        <button className="es-secondary" onClick={()=>{setConfirmation(null);reviewHeading.current?.focus({preventScroll:true});}}>Cancel</button>
-        <button className="es-primary" onClick={()=>void save(confirmation)}>{confirmation==="publish"?"Publish event":"Take page offline"}</button>
+      {confirmation && <div className="es-confirm" role="group" aria-label={t("Confirm publication change")}>
+        <p ref={confirmPrompt} tabIndex={-1}>{confirmation==="publish" ? managedPilot?t("Publish this unlisted pilot page? People with the link can open it. Registration will stay closed."):(studioLocale==="zh-Hans"?"以 "+organiser.name+" 名义公开已保存赛事页面？此操作不会开放任何新报名。":"Make this saved event page public under "+organiser.name+"? This does not open any new registrations.") : t("Take the public page offline? The draft will still be available here.")}</p>
+        <button className="es-secondary" onClick={()=>{setConfirmation(null);reviewHeading.current?.focus({preventScroll:true});}}>{t("Cancel")}</button>
+        <button className="es-primary" onClick={()=>void save(confirmation)}>{confirmation==="publish"?t("Publish event"):t("Take page offline")}</button>
       </div>}
     </section>}
     {view==="preview" ? <>
-      {draft.divisions.length>0 && <aside className="es-comp-preview-status" aria-label="Preview only"><div><strong>{audience==="player"?"Player preview":"Spectator preview"}</strong><p>Nothing changes on your public page until you publish.</p></div><CompetitionStatus isPublic={current?.publishedRevision!=null} liveCount={liveCount} hasLocal={hasLocal}/></aside>}
+      {draft.divisions.length>0 && <aside className="es-comp-preview-status" aria-label={t("Preview only")}><div><strong>{audience==="player"?t("Player preview"):t("Spectator preview")}</strong><p>{t("Nothing changes on your public page until you publish.")}</p></div><CompetitionStatus isPublic={current?.publishedRevision!=null} liveCount={liveCount} hasLocal={hasLocal}/></aside>}
       <PublicProgramme event={{organiser:organiser.name,programme:draft,tiers:previewTiers}} spectator={audience==="spectator"} preview/>
     </> : (!useConnected||settings) && <>
-      {!useConnected&&<nav className="es-studio-sections" aria-label="Event workspace">
-        <button className="es-section-tab" disabled={busy} aria-pressed={section==="overview"} onClick={()=>setSection("overview")}>Overview</button>
-        <button className="es-section-tab" disabled={busy} aria-pressed={section==="programme"} onClick={()=>setSection("programme")}>Programme</button>
-        <button className="es-section-tab" disabled={busy} aria-pressed={section==="competition"} onClick={()=>setSection("competition")}>Divisions</button>
-        <button className="es-section-tab" disabled={busy} aria-pressed={section==="registration"} onClick={()=>setSection("registration")}>Registration &amp; payments</button>
-        <button className="es-section-tab" disabled={busy} aria-pressed={section==="schedule"} onClick={()=>setSection("schedule")}>Schedule{scheduleDirty?" •":""}</button>
-        <button className="es-section-tab" disabled={busy||savingDraft} onClick={()=>openRehearsal()}>Rehearsal</button>
-        <button className="es-section-tab" disabled={busy} aria-pressed={section==="run"} onClick={()=>setSection("run")}>Live desk</button>
+      {!useConnected&&<nav className="es-studio-sections" aria-label={t("Event workspace")}>
+        <button className="es-section-tab" disabled={busy} aria-pressed={section==="overview"} onClick={()=>setSection("overview")}>{t("Overview")}</button>
+        <button className="es-section-tab" disabled={busy} aria-pressed={section==="programme"} onClick={()=>setSection("programme")}>{t("Programme")}</button>
+        <button className="es-section-tab" disabled={busy} aria-pressed={section==="competition"} onClick={()=>setSection("competition")}>{t("Divisions")}</button>
+        <button className="es-section-tab" disabled={busy} aria-pressed={section==="registration"} onClick={()=>setSection("registration")}>{t("Registration & payments")}</button>
+        <button className="es-section-tab" disabled={busy} aria-pressed={section==="schedule"} onClick={()=>setSection("schedule")}>{t("Schedule")}{scheduleDirty?" •":""}</button>
+        <button className="es-section-tab" disabled={busy||savingDraft} onClick={()=>openRehearsal()}>{t("Rehearsal")}</button>
+        <button className="es-section-tab" disabled={busy} aria-pressed={section==="run"} onClick={()=>setSection("run")}>{t("Live desk")}</button>
       </nav>}
-      {useConnected&&settings&&<nav className="es-studio-sections es-connected-settings" aria-label="Event settings">
-        <button className="es-section-tab" aria-pressed={section==="competition"} onClick={()=>eventSetup("competition")}>Event and divisions</button>
-        <button className="es-section-tab" aria-pressed={section==="programme"} onClick={()=>eventSetup("programme")}>Programme</button>
-        <button className="es-back" onClick={()=>setSettings(false)}>Close settings</button>
+      {useConnected&&settings&&<nav className="es-studio-sections es-connected-settings" aria-label={t("Event settings")}>
+        <button className="es-section-tab" aria-pressed={section==="competition"} onClick={()=>eventSetup("competition")}>{t("Event and divisions")}</button>
+        <button className="es-section-tab" aria-pressed={section==="programme"} onClick={()=>eventSetup("programme")}>{t("Programme")}</button>
+        <button className="es-back" onClick={()=>setSettings(false)}>{t("Close settings")}</button>
       </nav>}
       {section==="overview" ? <section className="es-comp-shell es-event-overview">
-        <header className="es-reg-head"><p className="es-kicker">{organiser.name}</p><h1>{draft.title||"Untitled event"}</h1>
-          <p>{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""} · {isPublic?"Public event":"Private draft"}</p></header>
-        <WorkspaceNext title={privateRotationReady?"Add players and preview rounds":issues.length?"Get your event ready":isPublic?"Manage your event":"Plan your court time"}
-          detail={privateRotationReady?"Add individual players, then preview their rotations privately.":issues.length?"Start with event details and divisions. Save registration and timing privately.":isPublic?"See registrations or go straight to the live desk on event day.":"See how many courts and days you need before opening registration. Nothing is public yet."}
-          action={<button className="es-primary" onClick={()=>setSection(privateRotationReady?"registration":issues.length?"competition":isPublic?"registration":"schedule")}>{privateRotationReady?"Open player list":issues.length?"Review event setup":isPublic?"Manage registration":"Estimate timing"}</button>}/>
+        <header className="es-reg-head"><p className="es-kicker">{organiser.name}</p><h1>{draft.title||t("Untitled event")}</h1>
+          <p>{date(draft.date)}{draft.venue?" · "+draft.venue:""} · {isPublic?t("Public event"):t("Private draft")}</p></header>
+        <WorkspaceNext title={privateRotationReady?t("Add players and preview rounds"):issues.length?t("Get your event ready"):isPublic?t("Manage your event"):t("Plan your court time")}
+          detail={privateRotationReady?t("Add individual players, then preview their rotations privately."):issues.length?t("Start with event details and divisions. Save registration and timing privately."):isPublic?t("See registrations or go straight to the live desk on event day."):t("See how many courts and days you need before opening registration. Nothing is public yet.")}
+          action={<button className="es-primary" onClick={()=>setSection(privateRotationReady?"registration":issues.length?"competition":isPublic?"registration":"schedule")}>{privateRotationReady?t("Open player list"):issues.length?t("Review event setup"):isPublic?t("Manage registration"):t("Estimate timing")}</button>}/>
         <div className="es-overview-steps">
           {([["competition","Event details and divisions",draft.divisions.length+" divisions"],["programme","Programme",draft.activities.length+" activities"],["registration","Registration and payments","Set fees and see entries"],["schedule","Schedule","Estimate timing or organise courts"],["run","Live desk","Check in and score supported divisions"]] as const).map(([key,label,detail])=>
-            <button className="es-existing" key={key} type="button" onClick={()=>setSection(key)}><span><strong>{label}</strong><small>{detail}</small></span><span className="es-pill">Open</span></button>)}
+            <button className="es-existing" key={key} type="button" onClick={()=>setSection(key)}><span><strong>{t(label)}</strong><small>{t(detail)}</small></span><span className="es-pill">{t("Open")}</span></button>)}
         </div>
       </section> : section==="competition" ? <fieldset className="es-comp-shell" disabled={busy}><Competition key={useConnected?divisionId:undefined} draft={draft} change={change} organisation={organisation} isPublic={current?.publishedRevision!=null} preview={preview}
         event={current} ready={!!current && !dirty && !issues.length} workspace={sanction?.workspace}
@@ -692,26 +696,26 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       <fieldset className="es-comp-shell" disabled={busy}><RunTournament key={current?.id??"new"} event={current}/></fieldset> :
       section==="schedule" ? null : <fieldset className="es-grid" disabled={busy}>
         <section className="es-work">
-          <p className="es-kicker">The lineup · {organiser.name}</p><h1>Programme</h1><p>Give the day a shape. You can always change it.</p>
+          <p className="es-kicker">{t("The lineup ·")} {organiser.name}</p><h1>{t("Programme")}</h1><p>{t("Give the day a shape. You can always change it.")}</p>
           {([true,false] as const).map(scheduled=>{
             const items=ordered.filter(a=>Boolean(a.time)===scheduled);
             return <div className="es-activities" key={String(scheduled)}>
-              <h2>{scheduled?"Scheduled":"Unscheduled"}</h2>
-              {!items.length && <p className="es-blank">{scheduled?"Add a time to see an activity on the published programme.":"Nothing unscheduled."}</p>}
+              <h2>{scheduled?t("Scheduled"):t("Unscheduled")}</h2>
+              {!items.length && <p className="es-blank">{scheduled?t("Add a time to see an activity on the published programme."):t("Nothing unscheduled.")}</p>}
               {items.map(a=><div className={"es-activity es-kind-"+a.kind} key={a.id}>
                 <button className="es-activity-head" aria-expanded={openActivity===a.id} onClick={()=>setOpenActivity(openActivity===a.id?null:a.id)}><time>{a.time || "—"}</time>
-                  <span><strong>{a.title || kinds[a.kind].label}</strong><small>{kinds[a.kind].label}{a.location?" · "+a.location:""}</small></span><span>{openActivity===a.id ? "Close" : "Edit"}</span></button>
+                  <span><strong>{a.title || kinds[a.kind].label}</strong><small>{kinds[a.kind].label}{a.location?" · "+a.location:""}</small></span><span>{openActivity===a.id ? t("Close") : t("Edit")}</span></button>
                 {openActivity===a.id && <div className="es-fields es-activity-edit">
-                  <label>Activity name<input maxLength={100} value={a.title} onChange={e=>adjust(a.id,{title:e.target.value})}/></label>
-                  <div className="es-pair"><label><span className="es-field-caption">Start time</span><TimeSelect value={a.time} onChange={time=>adjust(a.id,{time})} placeholder="Not scheduled"/></label>
-                    <label><span className="es-field-caption">Location <small>Optional</small></span><input maxLength={120} value={a.location} onChange={e=>adjust(a.id,{location:e.target.value})}/></label></div>
-                  <label><span className="es-field-caption">Public details <small>Optional</small></span><textarea maxLength={350} rows={2} value={a.description} onChange={e=>adjust(a.id,{description:e.target.value})}/></label>
-                  <div className="es-item-actions"><button className="es-back" onClick={()=>change("activities",draft.activities.filter(x=>x.id!==a.id))}>Remove activity</button><button className="es-secondary" onClick={()=>setOpenActivity(null)}>Done</button></div>
+                  <label>{t("Activity name")}<input maxLength={100} value={a.title} onChange={e=>adjust(a.id,{title:e.target.value})}/></label>
+                  <div className="es-pair"><label><span className="es-field-caption">{t("Start time")}</span><TimeSelect value={a.time} onChange={time=>adjust(a.id,{time})} placeholder={t("Not scheduled")}/></label>
+                    <label><span className="es-field-caption">{t("Location")} <small>{t("Optional")}</small></span><input maxLength={120} value={a.location} onChange={e=>adjust(a.id,{location:e.target.value})}/></label></div>
+                  <label><span className="es-field-caption">{t("Public details")} <small>{t("Optional")}</small></span><textarea maxLength={350} rows={2} value={a.description} onChange={e=>adjust(a.id,{description:e.target.value})}/></label>
+                  <div className="es-item-actions"><button className="es-back" onClick={()=>change("activities",draft.activities.filter(x=>x.id!==a.id))}>{t("Remove activity")}</button><button className="es-secondary" onClick={()=>setOpenActivity(null)}>{t("Done")}</button></div>
                 </div>}
               </div>)}
             </div>;
           })}
-          <div className="es-add"><h2>Add activity</h2><div>{kindEntries.map(([kind,meta])=><button className="es-secondary" key={kind} disabled={draft.activities.length>=MAX_ACTIVITIES} onClick={()=>add(kind)}>+ {kind==="tournament"?"Competition session":meta.label}</button>)}</div>{draft.activities.length===MAX_ACTIVITIES && <p>This release supports up to {MAX_ACTIVITIES} activities in one event.</p>}</div>
+          <div className="es-add"><h2>{t("Add activity")}</h2><div>{kindEntries.map(([kind,meta])=><button className="es-secondary" key={kind} disabled={draft.activities.length>=MAX_ACTIVITIES} onClick={()=>add(kind)}>+ {kind==="tournament"?t("Competition session"):meta.label}</button>)}</div>{draft.activities.length===MAX_ACTIVITIES && <p>This release supports up to {MAX_ACTIVITIES} activities in one event.</p>}</div>
         </section>
         <EventDetails draft={draft} change={change} organisation={organisation}/>
       </fieldset>}
@@ -719,19 +723,19 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     <fieldset className="es-comp-shell" hidden={useConnected?!connectedSchedule:view!=="edit"||section!=="schedule"} disabled={busy}>
       {!scheduleOpen&&multiDivision&&current&&!isPublic&&(useConnected?connectedSchedule:section==="schedule")&&
         <aside className="es-connected-help">
-          <p><strong>Next, review your event page</strong> after saving the days and courts. You can rehearse the shared schedule below.</p>
+          <p><strong>{t("Next, review your event page")}</strong> {t("after saving the days and courts. You can rehearse the shared schedule below.")}</p>
           <button type="button" className="es-secondary" disabled={scheduleDirty} onClick={()=>{
             if(useConnected)chooseView("home");
             openReview();
-          }}>Review event page</button>
+          }}>{t("Review event page")}</button>
         </aside>}
       <SchedulePlanner courtNavigation={useConnected?courtNavigation:undefined} privateCourtPlan={privateCourtPlan} simpleVenue={scheduleWorkspace} guidedVenue={managedPilot} key={(current?.id??"new")+"-"+planningRefresh} active={useConnected?connectedSchedule:view==="edit"&&section==="schedule"} eventId={current?.id} published={isPublic} draft={draft} onDirty={setScheduleDirty}
         saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>useConnected?eventSetup("competition"):setSection("competition")} onRehearse={openRehearsal} onPreview={previewSchedule}/>
       {current&&!isPublic&&!dirty&&!scheduleDirty&&(useConnected?connectedSchedule&&(!scheduleWorkspace||privateCourtPlan):section==="schedule")&&
         current.draft.divisions.filter(d=>d.kind==="rotational-doubles").map(d=><details key={current.id+d.id+current.revision+planningRefresh} className="es-multi-panel">
-          <summary>{d.name} · private court plan</summary>
-          <p>Review proposed rotation times on this shared planning board. Live bookings and published schedules remain separate.</p>
-          <button type="button" className="es-secondary" onClick={()=>useConnected?reviewEntries(d.id):setSection("registration")}>Prepare players and rounds</button>
+          <summary>{d.name} {t("· private court plan")}</summary>
+          <p>{t("Review proposed rotation times on this shared planning board. Live bookings and published schedules remain separate.")}</p>
+          <button type="button" className="es-secondary" onClick={()=>useConnected?reviewEntries(d.id):setSection("registration")}>{t("Prepare players and rounds")}</button>
           <RotationCourts event={current.id} division={d.id} revision={current.revision} onCourts={scheduleWorkspace?openVenueSetup:undefined}/>
         </details>)}
     </fieldset>
@@ -779,7 +783,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       openPracticeMatch={()=>{if(!rehearsalScore.current?.open())return false;chooseView("home");return true;}}
       startRehearsal={target=>{chooseMode("rehearse");if(!scheduleDirty)chooseView(target);}}
       reviewLive={()=>{chooseMode("live");chooseView("home");}}/>;
-  return <ConnectedWorkspace title={draft.title||"Untitled event"} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions} mode={mode}
+  return <ConnectedWorkspace title={draft.title||t("Untitled event")} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions} mode={mode}
     view={workspaceView} rehearsalNeedsSetup={rehearsalNeedsSetup} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
     publication={{label:status,href:isPublic?"/events/"+current.slug:undefined}}
     milestones={summary} showNewton={!teamPractice}
@@ -838,72 +842,72 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
     }} onNewton={()=>setNewton(x=>!x)}>
     {managedPilot&&!pilotWorkspace&&<p className="es-comp-help">{guideText("Test event · Shared by link only. No official WPU ranking points.")}</p>}
-    {dayShare&&isPublic&&<WorkspacePanel title="Share event" onClose={()=>setDayShare(false)}>
+    {dayShare&&isPublic&&<WorkspacePanel title={t("Share event")} onClose={()=>setDayShare(false)}>
       <EventShare event={current.id} slug={current.slug} workspace={entryWorkspace} inPanel/>
     </WorkspacePanel>}
     {dayOverview&&isPublic&&<EventAttention key={current.id} event={current.id} refresh={launchRefreshKey+":"+teamRefresh} busy={attentionBusy} canOpen={canOpenAttention} onOpen={openAttention}/>}
     {realSchedule&&view==="edit"&&!settings&&!review&&workspaceView==="home"&&mode!=="rehearse"&&
-      <WorkspaceNext title="Court board" detail={isPublic?"Assign matches, move bookings and handle delays.":"Plan court time and preview fixtures privately."}
+      <WorkspaceNext title={t("Court board")} detail={isPublic?t("Assign matches, move bookings and handle delays."):t("Plan court time and preview fixtures privately.")}
         action={<button className={liveProgress&&liveProgress.unscheduled===0?"es-secondary":"es-primary"} type="button"
-          onClick={openCourtBoard}>Open court board</button>}/>}
+          onClick={openCourtBoard}>{t("Open court board")}</button>}/>}
     {scheduleOpen&&(!realSchedule||scheduleStep!=="build"||!isPublic)&&<section className="es-schedule-workflow" aria-labelledby="es-schedule-heading">
-      <h1 id="es-schedule-heading">{scheduleStep==="venue"?"Venue setup":scheduleStep==="publish"?"Publish schedule":"Court board"}</h1>
-      <nav aria-label="Schedule steps" className="es-reg-actions">
+      <h1 id="es-schedule-heading">{scheduleStep==="venue"?t("Venue setup"):scheduleStep==="publish"?t("Publish schedule"):t("Court board")}</h1>
+      <nav aria-label={t("Schedule steps")} className="es-reg-actions">
         {([["build","Court board"],["venue","Venue setup"],["publish","Publish schedule"]] as const).filter(([step])=>step!=="publish"||managedPilot&&isPublic).map(([step,label])=>
           <button key={step} type="button" className={scheduleStep===step?"es-primary":"es-secondary"} aria-current={scheduleStep===step?"step":undefined}
-            disabled={scheduleDirty} onClick={()=>{if(step==="build"){openCourtBoard();return;}if(step==="venue"&&step!==scheduleStep)setPlanningRefresh(n=>n+1);setScheduleStep(step);}}>{label}</button>)}
+            disabled={scheduleDirty} onClick={()=>{if(step==="build"){openCourtBoard();return;}if(step==="venue"&&step!==scheduleStep)setPlanningRefresh(n=>n+1);setScheduleStep(step);}}>{t(label)}</button>)}
       </nav>
-      {privateCourtPlan&&<p role="status"><strong>Private planning.</strong> Set up courts and preview expected matches without publishing. Real check-in, scoring and public schedules are separate.</p>}
+      {privateCourtPlan&&<p role="status"><strong>{t("Private planning.")}</strong> {t("Set up courts and preview expected matches without publishing. Real check-in, scoring and public schedules are separate.")}</p>}
       {managedPilot&&scheduleStep==="publish"&&<SchedulePublishing event={current.id} url={isPublic?"/events/"+current.slug:undefined}/>}
     </section>}
     {editor}
     {!scheduleWorkspace&&view==="edit"&&!settings&&!review&&workspaceView==="courts"&&mode!=="rehearse"&&!scheduleDirty&&
       <SchedulePublishing key={current.id} event={current.id} url={isPublic?"/events/"+current.slug:undefined} quiet/>}
     {scheduleOpen&&scheduleStep==="venue"&&<div className="es-reg-actions">
-      <button className="es-primary" type="button" disabled={scheduleDirty} onClick={openCourtBoard}>Back to court board</button>
+      <button className="es-primary" type="button" disabled={scheduleDirty} onClick={openCourtBoard}>{t("Back to court board")}</button>
     </div>}
-    {settings&&section==="competition"&&view==="edit"&&<p className="es-format-save" role="status">{message||draftFeedback}</p>}
-    {drawEditorVisible&&<section className="es-draw-format es-division-formats" aria-label="Division draw formats">
-      <h2>Division formats</h2>
+    {settings&&section==="competition"&&view==="edit"&&<p className="es-format-save" role="status">{issue(message||draftFeedback)}</p>}
+    {drawEditorVisible&&<section className="es-draw-format es-division-formats" aria-label={t("Division draw formats")}>
+      <h2>{t("Division formats")}</h2>
       <div className="es-division-format-grid">{(integrated?draft.divisions.filter(d=>d.id===divisionId):draft.divisions).map(d=>{
         const editing=editingDrawFormat===d.id;
         return <article key={d.id} className="es-division-format-card" aria-label={d.name}>
-          <div className="es-draw-format-head"><div><h3>{d.name}</h3><p>{drawFormats[d.format]}</p></div>
+          <div className="es-draw-format-head"><div><h3>{d.name}</h3><p>{t(drawFormats[d.format])}</p></div>
             <button type="button" className="es-secondary" aria-label={(editing?"Done editing ":"Edit format for ")+d.name} aria-expanded={editing}
-              onClick={()=>{setEditingDrawFormat(editing?undefined:d.id);setDivision(d.id);}}>{editing?"Done":"Edit format"}</button></div>
+              onClick={()=>{setEditingDrawFormat(editing?undefined:d.id);setDivision(d.id);}}>{editing?t("Done"):t("Edit format")}</button></div>
           {!editing&&managedPilot&&d.kind!=="team"&&<DivisionRuleSummary division={d}/>}
           {editing&&<div className="es-fields">
             <DivisionDrawFormat division={d} standalone={managedPilot} onChange={format=>change("divisions",draft.divisions.map(item=>item.id===d.id?{...item,...divisionFormatPatch(item,format)}:item))}/>
             {d.kind!=="team"&&<DivisionRules division={d} saveScoring={current?formats=>saveDivisionScoring(d.id,formats):undefined} scoringBusy={busy||savingDraft} change={patch=>change("divisions",draft.divisions.map(item=>item.id===d.id?{...item,...patch}:item))}/>}
-            <p>Changes are private. If a rehearsal is already running, rerun it to see the new format.</p>
-            <p className="es-format-save" role="status">{message||draftFeedback}</p>
+            <p>{t("Changes are private. If a rehearsal is already running, rerun it to see the new format.")}</p>
+            <p className="es-format-save" role="status">{issue(message||draftFeedback)}</p>
           </div>}
         </article>;
       })}</div>
-      {!editingDrawFormat&&(dirty||savingDraft||draftSaveError)&&<p className="es-format-save" role="status">{message||draftFeedback}</p>}
+      {!editingDrawFormat&&(dirty||savingDraft||draftSaveError)&&<p className="es-format-save" role="status">{issue(message||draftFeedback)}</p>}
     </section>}
-    {confirmDelete&&<WorkspacePanel title="Delete event?" onClose={()=>{if(!busy)setConfirmDelete(false);}}>
+    {confirmDelete&&<WorkspacePanel title={t("Delete event?")} onClose={()=>{if(!busy)setConfirmDelete(false);}}>
       <p><strong>{current.draft.title||"Untitled event"}</strong> will go offline, including any public results. It will move to Deleted, where you can restore it as a private draft.</p>
-      {(dirty||scheduleDirty)&&<p>Save or discard your current edits before deleting the event.</p>}
-      {error&&<p role="alert">{error}</p>}
-      <div className="es-actions"><button type="button" className="es-secondary" disabled={busy} onClick={()=>setConfirmDelete(false)}>Cancel</button>
-        <button type="button" className="es-primary" disabled={busy||savingDraft||dirty||scheduleDirty} onClick={()=>void archiveEvent(current)}>Delete event</button></div>
+      {(dirty||scheduleDirty)&&<p>{t("Save or discard your current edits before deleting the event.")}</p>}
+      {error&&<p role="alert">{issue(error)}</p>}
+      <div className="es-actions"><button type="button" className="es-secondary" disabled={busy} onClick={()=>setConfirmDelete(false)}>{t("Cancel")}</button>
+        <button type="button" className="es-primary" disabled={busy||savingDraft||dirty||scheduleDirty} onClick={()=>void archiveEvent(current)}>{t("Delete event")}</button></div>
     </WorkspacePanel>}
-    {showCourtImpact&&courtImpact&&<WorkspacePanel title="Court impact" onClose={()=>setShowCourtImpact(false)}>
+    {showCourtImpact&&courtImpact&&<WorkspacePanel title={t("Court impact")} onClose={()=>setShowCourtImpact(false)}>
       <p>{courtImpact.summary}</p>
       {courtImpact.changes.length>0&&<ul>{courtImpact.changes.map((change,i)=><li key={i}>{change}</li>)}</ul>}
       {courtImpact.total>courtImpact.changes.length&&<p>{courtImpact.total-courtImpact.changes.length} more changes on the court board.</p>}
-      <button className="es-secondary" type="button" onClick={()=>{setShowCourtImpact(false);chooseView("courts");setCourtFocus(mode==="live"&&courtImpact.total>0);}}>{mode==="live"&&courtImpact.total>0?"See matches that need courts":"Open court board"}</button>
+      <button className="es-secondary" type="button" onClick={()=>{setShowCourtImpact(false);chooseView("courts");setCourtFocus(mode==="live"&&courtImpact.total>0);}}>{mode==="live"&&courtImpact.total>0?t("See matches that need courts"):t("Open court board")}</button>
     </WorkspacePanel>}
     {newton&&view==="edit"&&!practiceVisible&&<aside className="es-connected-help" aria-label="Newton">
       <h2>Newton</h2>
-      {mode==="live"?<><p>{liveProgress?liveProgressLabel(liveProgress):"Open an eligible division to check what’s ready."}</p>
-        <p>I can point you to the next task. I don’t change live matches or submit scores.</p>
+      {mode==="live"?<><p>{liveProgress?liveProgressLabel(liveProgress):t("Open an eligible division to check what’s ready.")}</p>
+        <p>{t("I can point you to the next task. I don’t change live matches or submit scores.")}</p>
         <button className="es-secondary" onClick={()=>chooseView(liveProgress&&liveProgress.scheduled<liveProgress.matches?"courts":"home")}>
-          {liveProgress&&liveProgress.scheduled<liveProgress.matches?"Show courts":"Show the next task"}</button></>:
-        <><p>I can check court conflicts and preview a fix without changing the tournament.</p>
-        <button className="es-secondary" onClick={()=>openRehearsal()}>Open Courts in Rehearse</button></>}
-      <button className="es-back" onClick={()=>setNewton(false)}>Close Newton</button>
+          {liveProgress&&liveProgress.scheduled<liveProgress.matches?t("Show courts"):t("Show the next task")}</button></>:
+        <><p>{t("I can check court conflicts and preview a fix without changing the tournament.")}</p>
+        <button className="es-secondary" onClick={()=>openRehearsal()}>{t("Open Courts in Rehearse")}</button></>}
+      <button className="es-back" onClick={()=>setNewton(false)}>{t("Close Newton")}</button>
     </aside>}
     {hasTeamSetup&&view==="edit"&&!settings&&!review&&(integrated?teamSelected&&(
       mode==="prepare"&&["home","entries","draw"].includes(workspaceView)||
@@ -935,31 +939,31 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         {isPublic&&<details className="es-ready-tools"><summary>{guideText("Share the event")}</summary>{share}</details>}
       </section>}
     {!managedPilot&&view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="home"&&<div className="es-connected-columns es-launch-overview">
-      <section className="es-connected-surface"><h1 ref={overviewHeading} tabIndex={-1}>Overview</h1>
-        <p>{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""}</p>
+      <section className="es-connected-surface"><h1 ref={overviewHeading} tabIndex={-1}>{t("Overview")}</h1>
+        <p>{date(draft.date)}{draft.venue?" · "+draft.venue:""}</p>
         {launch}
-        <details className="es-connected-lower"><summary>More setup tools</summary>
-          <button className="es-secondary" onClick={()=>eventSetup("competition")}>Event settings</button>
-          <button className="es-secondary" onClick={scheduleWorkspace?openVenueSetup:()=>chooseView("courts")}>{scheduleWorkspace?"Venue setup":"Plan courts"}</button>
+        <details className="es-connected-lower"><summary>{t("More setup tools")}</summary>
+          <button className="es-secondary" onClick={()=>eventSetup("competition")}>{t("Event settings")}</button>
+          <button className="es-secondary" onClick={scheduleWorkspace?openVenueSetup:()=>chooseView("courts")}>{scheduleWorkspace?t("Venue setup"):t("Plan courts")}</button>
         </details>
       </section>
-      <section className="es-connected-surface es-event-setup-tools" aria-label="Event setup tools">
-        <h2>Set up your event</h2>
-        <p>Choose artwork for your event listing. Manage officials separately.</p>
-        {dirty||savingDraft||scheduleDirty?<p>Save your current edits before opening either tool.</p>:<div className="es-connected-lower">
-          <Link className="es-secondary" href={"/event-studio/public-page/"+current.id}>Public page</Link>
-          <Link className="es-secondary" href={"/event-studio/officials/"+current.id}>Officials</Link>
+      <section className="es-connected-surface es-event-setup-tools" aria-label={t("Event setup tools")}>
+        <h2>{t("Set up your event")}</h2>
+        <p>{t("Choose artwork for your event listing. Manage officials separately.")}</p>
+        {dirty||savingDraft||scheduleDirty?<p>{t("Save your current edits before opening either tool.")}</p>:<div className="es-connected-lower">
+          <Link className="es-secondary" href={"/event-studio/public-page/"+current.id}>{t("Public page")}</Link>
+          <Link className="es-secondary" href={"/event-studio/officials/"+current.id}>{t("Officials")}</Link>
         </div>}
       </section>
-      {share??<aside className="es-connected-surface"><h2>Private draft</h2>
-        <p>Players can’t see this event yet. Publishing the page won’t open registration.</p>
-        <button className="es-secondary" type="button" onClick={preview}>Preview event page</button>
+      {share??<aside className="es-connected-surface"><h2>{t("Private draft")}</h2>
+        <p>{t("Players can’t see this event yet. Publishing the page won’t open registration.")}</p>
+        <button className="es-secondary" type="button" onClick={preview}>{t("Preview event page")}</button>
       </aside>}
     </div>}
     {connectedRun&&workspaceView==="home"&&!managedPilot&&!dayOverview&&share}
-    {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="results"&&<WorkspaceNext title="No draft results"
-      detail="Use Live to see official results, or Rehearse to practise a draw. Practice scores are never published."
-      action={<button className="es-primary" onClick={()=>chooseMode("live")}>View real results</button>}/>}
+    {view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="results"&&<WorkspaceNext title={t("No draft results")}
+      detail={t("Use Live to see official results, or Rehearse to practise a draw. Practice scores are never published.")}
+      action={<button className="es-primary" onClick={()=>chooseMode("live")}>{t("View real results")}</button>}/>}
     <fieldset className="es-comp-shell" hidden={!connectedEntries||review||teamOnly||teamSelected} disabled={busy}><Entries key={current.id+":"+current.publishedRevision+(integrated?":"+divisionId:"")} event={current} dirty={dirty} scopeDivision={integrated?divisionId:undefined}
       division={divisionId} onProgress={setEntryProgress} onWorkspace={setEntryWorkspace} refreshKey={entryRefresh} target={entryTarget} onShare={shareOverview} onLive={openLiveDivision} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} onCourts={openVenueSetup} reviewEvent={openReview}/></fieldset>
     {privateTeamCourts&&!integrated&&connectedRun&&workspaceView==="courts"&&
@@ -967,9 +971,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     {rotationDeskVisible&&<RotationLive key={current.id+":"+selectedLiveDivision} event={current.id} division={selectedLiveDivision} revision={current.revision}
       name={draft.divisions.find(d=>d.id===selectedLiveDivision)?.name??""} view={workspaceView} onPrepare={()=>reviewEntries(selectedLiveDivision)}
       onCourts={()=>chooseView("courts")} onResults={()=>chooseView("results")}/>}
-    {mixedLive&&workspaceView==="courts"&&connectedRun&&<section className="es-multi-panel" aria-label={studioLocale==="zh-Hans"?"轮转双打组别":"Rotation divisions"}>
-      <h2>{studioLocale==="zh-Hans"?"轮转双打组别":"Rotation divisions"}</h2>
-      {draft.divisions.filter(d=>d.kind==="rotational-doubles").map(d=><button key={d.id} className="es-secondary" type="button" onClick={()=>{if(integrated)setDivision(d.id);else setLiveDivision(d.id);chooseView("home");}}>{d.name} · {studioLocale==="zh-Hans"?"记分":"Scoring"}</button>)}
+    {mixedLive&&workspaceView==="courts"&&connectedRun&&<section className="es-multi-panel" aria-label={studioLocale==="zh-Hans"?"轮转双打组别":t("Rotation divisions")}>
+      <h2>{studioLocale==="zh-Hans"?"轮转双打组别":t("Rotation divisions")}</h2>
+      {draft.divisions.filter(d=>d.kind==="rotational-doubles").map(d=><button key={d.id} className="es-secondary" type="button" onClick={()=>{if(integrated)setDivision(d.id);else setLiveDivision(d.id);chooseView("home");}}>{d.name} · {studioLocale==="zh-Hans"?"记分":t("Scoring")}</button>)}
     </section>}
     <fieldset className="es-comp-shell" hidden={!connectedRun||rotationDeskVisible} disabled={busy}><RunTournament courtNavigation={courtNavigation} key={current.id} event={current} scheduleJourney={scheduleOpen} guidedAllocation={scheduleWorkspace} redesignedCourtBoard={realSchedule} beforePlay={mode==="prepare"}
       onCheckDraw={()=>{chooseMode("live");chooseView("entries");}} onReviewProgramme={openReview}
@@ -1001,7 +1005,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       onFullRehearsal={()=>{setPracticeStarted(true);setLiveCourtCopy(undefined);setLiveCourtProposal(undefined);chooseView("courts");}}/>}
     {practiceVisible&&mode==="rehearse"&&!rehearsalCopyOpen&&!teamPractice&&!integrated&&(!guided||workspaceView==="home"&&draft.divisions.some(d=>d.kind==="team"))&&<div className="es-team-launch">
       <button type="button" className="es-secondary" onClick={()=>{setTeamRehearsal("open");setNewton(false);chooseView("home");}}>
-        {teamRehearsal==="closed"?"Resume team event rehearsal":"Try team event rehearsal"}
+        {teamRehearsal==="closed"?t("Resume team event rehearsal"):t("Try team event rehearsal")}
       </button>
     </div>}
     {teamRehearsal!=="never"&&<div hidden={!teamPractice}><TeamRehearsal key={current.id+JSON.stringify([teamRules,teamFormat,teamNames,teamPoolCount,teamScoring,teamThirdPlace])} rules={teamRules} format={teamFormat} names={teamNames} poolCount={teamPoolCount} scoring={teamScoring} thirdPlace={teamThirdPlace} view={workspaceView} onView={chooseView}

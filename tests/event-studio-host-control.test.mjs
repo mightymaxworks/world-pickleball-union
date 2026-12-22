@@ -34,6 +34,7 @@ vm.runInNewContext(outputText,{
    if(id==="@/lib/events/workspace-guide")return workspaceGuide;
    if(id==="@/lib/waypoint/studio-messages")return studioMessages;
    if(id==="@/lib/waypoint/pilot-guide-messages")return pilotGuideMessages;
+   if(id==="./creator-locale")return {useCreatorLocale:()=>({t:s=>s,date:model.displayDate,issue:s=>s,newName:d=>d.name})};
    if(id==="./studio-locale")return {useStudioLocale:()=>({locale:"en",messages:studioMessages.studioMessages("en"),brand:"WPU"})};
    if(id==="@/lib/events/workspace.ts") return workspace;
    if(id==="@/lib/events/sanction") return sanction;
