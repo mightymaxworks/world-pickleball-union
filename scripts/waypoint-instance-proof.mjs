@@ -104,6 +104,17 @@ try {
         await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
         await page.getByRole("button",{name:"添加场地",exact:true}).waitFor();
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+        await openEvent(privateDraft.id);
+        await page.getByRole("button",{name:"准备参赛名单",exact:true}).click();
+        const registration=page.locator(".es-registration");
+        await registration.getByText("管理每个组别的报名设置与状态。",{exact:true}).waitFor();
+        await registration.getByRole("list",{name:"组别",exact:true}).waitFor();
+        await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+        await registration.getByText("Manage settings and entry status for each division.",{exact:true}).waitFor();
+        await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        await registration.getByText("管理每个组别的报名设置与状态。",{exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+
 
         await page.goto(home.origin+studioPage);
         await page.getByRole("heading",{name:"我的赛事",exact:true}).waitFor();

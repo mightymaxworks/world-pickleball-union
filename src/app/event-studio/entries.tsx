@@ -1,3 +1,5 @@
+
+import {useEntryLocale} from "./entry-locale";
 import { parseTestRankingRows, readTestRankingCutoff } from "@/lib/entries/test-ranking-cutoff";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { GuidedStudioContext } from "./connected-workspace";
@@ -28,8 +30,8 @@ function localTime(seconds:number|null) {
   const date=new Date(seconds*1000);
   return new Date(date.getTime()-date.getTimezoneOffset()*60_000).toISOString().slice(0,16);
 }
-function displayDeadline(seconds:number,zone:string) {
-  return new Intl.DateTimeFormat("en-SG",{dateStyle:"medium",timeStyle:"short",timeZone:zone}).format(new Date(seconds*1000));
+function displayDeadline(seconds:number,zone:string,locale:string) {
+  return new Intl.DateTimeFormat(locale==="zh-Hans"?"zh-CN":"en-SG",{dateStyle:"medium",timeStyle:"short",timeZone:zone}).format(new Date(seconds*1000));
 }
 export function unavailableReason(division:Division,managed=false) {
   if(canRegisterDivision(division,managed))return undefined;
@@ -43,6 +45,7 @@ function SetupEditor({choices,setups,payments,freeOnly,busy,onSave,onCancel}:{
   choices:Choice[];setups:SavedRegistrationSetup[];payments:boolean;freeOnly:boolean;busy:boolean;
   onSave:(changes:RegistrationSetupChange[])=>void;onCancel:()=>void;
 }) {
+  const {t,locale}=useEntryLocale();
   const batch=choices.length>1;
   const initial=batch?undefined:setups.find(s=>s.divisionId===choices[0].id);
   const starting=initial?.settings??defaultSetup;
@@ -78,47 +81,47 @@ function SetupEditor({choices,setups,payments,freeOnly,busy,onSave,onCancel}:{
       track:ranking.track,date:ranking.cutoffDate,entries:parseTestRankingRows(cutoffRows),
     }):null;
     if(ranking&&cutoffRows.trim()&&!testCutoff){setError("Enter one complete WPU Passport ID and a whole number of test points per line. Remove duplicate IDs.");return;}
-    if(batch&&replace&&!window.confirm("Replace the saved settings for "+replace+" "+(replace===1?"selected division":"selected divisions")+"? Blank fields will replace existing values."))return;
+    if(batch&&replace&&!window.confirm(locale==="zh-Hans"?`替换所选 ${replace} 个组别的已保存设置？空白项将覆盖现有值。`:"Replace the saved settings for "+replace+" "+(replace===1?"selected division":"selected divisions")+"? Blank fields will replace existing values."))return;
     onSave(choices.map(d=>({divisionId:d.id,revision:existing.get(d.id)??0,settings:{
       closesAt,amount:feeUnit(d.kind)==="per player"?playerAmount:pairAmount,currency,terms,contact,...(testCutoff?{testCutoff}:{}),
     }})));
   }
 
   return <form className="es-reg-card es-fields" onSubmit={e=>{e.preventDefault();save();}}>
-    {batch&&<div className="es-reg-editor-context"><strong>Applying to {choices.length} divisions</strong>
+    {batch&&<div className="es-reg-editor-context"><strong>{locale==="zh-Hans"?`应用于 ${choices.length} 个组别`:`Applying to ${choices.length} divisions`}</strong>
       <ul className="es-reg-chips">{choices.map(d=><li key={d.id}>{d.name}</li>)}</ul>
-      {replace>0&&<p>Saving will replace {replace} existing {replace===1?"setup":"setups"}, including fields left blank.</p>}
+      {replace>0&&<p>{locale==="zh-Hans"?`保存将覆盖 ${replace} 项现有设置，包括留空的字段。`:`Saving will replace ${replace} existing ${replace===1?"setup":"setups"}, including fields left blank.`}</p>}
     </div>}
     <fieldset className="es-fields es-setup-fields" disabled={busy}>
       <div className="es-comp-edit-row es-reg-field-row">
-        <div className="es-comp-edit-row"><label>Entry deadline date<input type="date" value={closeDate} onChange={e=>setCloseDate(e.target.value)}/></label>
-          <label>Deadline time <small>Device time zone</small><TimeSelect value={closeTime} onChange={setCloseTime}/></label></div>
-        <label>Organiser contact email <small>Shown to players when entries open</small><input type="email" maxLength={254} value={contact} onChange={e=>setContact(e.target.value)}/></label>
+        <div className="es-comp-edit-row"><label>{t("Entry deadline date")}<input type="date" value={closeDate} onChange={e=>setCloseDate(e.target.value)}/></label>
+          <label>{t("Deadline time")} <small>{t("Device time zone")}</small><TimeSelect value={closeTime} onChange={setCloseTime}/></label></div>
+        <label>{t("Organiser contact email")} <small>{t("Shown to players when entries open")}</small><input type="email" maxLength={254} value={contact} onChange={e=>setContact(e.target.value)}/></label>
       </div>
-      {freeOnly?<p><strong>Free entry</strong> for this tournament pilot.</p>:<label>Entry payment<select value={paid?"paid":"free"} onChange={e=>setPaid(e.target.value==="paid")}>
-        <option value="free">Free entry</option><option value="paid">Online card checkout</option>
+      {freeOnly?<p><strong>{t("Free entry")}</strong> {t("for this tournament pilot.")}</p>:<label>{t("Entry payment")}<select value={paid?"paid":"free"} onChange={e=>setPaid(e.target.value==="paid")}>
+        <option value="free">{t("Free entry")}</option><option value="paid">{t("Online card checkout")}</option>
       </select></label>}
       {paid&&<><div className="es-comp-edit-row es-reg-fees">
-        {hasPlayers&&<label>Fee per player<input inputMode="decimal" maxLength={8} value={playerFee} onChange={e=>setPlayerFee(e.target.value)}/></label>}
-        {hasPairs&&<label>Fee per pair<input inputMode="decimal" maxLength={8} value={pairFee} onChange={e=>setPairFee(e.target.value)}/></label>}
-        <label>Currency<select value={currency} onChange={e=>setCurrency(e.target.value as Currency)}>
+        {hasPlayers&&<label>{t("Fee per player")}<input inputMode="decimal" maxLength={8} value={playerFee} onChange={e=>setPlayerFee(e.target.value)}/></label>}
+        {hasPairs&&<label>{t("Fee per pair")}<input inputMode="decimal" maxLength={8} value={pairFee} onChange={e=>setPairFee(e.target.value)}/></label>}
+        <label>{t("Currency")}<select value={currency} onChange={e=>setCurrency(e.target.value as Currency)}>
           <option value="SGD">SGD</option><option value="USD">USD</option>
         </select></label>
-      </div>{!payments&&<p className="es-comp-help">You can save a fee now. Paid entries can only open once card checkout is connected.</p>}</>}
+      </div>{!payments&&<p className="es-comp-help">{t("You can save a fee now. Paid entries can only open once card checkout is connected.")}</p>}</>}
       {ranking&&<div className="es-fields">
-        <p><strong>Test ranking cutoff</strong> · {ranking.track&&rankingTracks[ranking.track]} · {ranking.minimum} points · {ranking.cutoffDate}</p>
-        <label>Test snapshot <small>One WPU Passport ID and test points per line, separated by a comma. Both partners must meet the cutoff.</small>
+        <p><strong>{t("Test ranking cutoff")}</strong> · {ranking.track&&t(rankingTracks[ranking.track])} · {ranking.minimum} {t("points ·")} {ranking.cutoffDate}</p>
+        <label>{t("Test snapshot")} <small>{t("One WPU Passport ID and test points per line, separated by a comma. Both partners must meet the cutoff.")}</small>
           <textarea value={cutoffRows} rows={5} maxLength={32000} onChange={e=>setCutoffRows(e.target.value)}/>
         </label>
       </div>}
-      <label>Cancellation terms <small>{paid?"Required before opening paid entries":"Optional"}</small>
+      <label>{t("Cancellation terms")} <small>{paid?t("Required before opening paid entries"):t("Optional")}</small>
         <textarea rows={3} maxLength={1200} value={terms} onChange={e=>setTerms(e.target.value)}/></label>
     </fieldset>
-    {error&&<p className="es-error" role="alert">{error}</p>}
+    {error&&<p className="es-error" role="alert">{t(error)}</p>}
     <div className="es-reg-footer">
-      <p>Saving settings doesn’t open registration.</p>
-      <div className="es-reg-actions"><button className="es-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-        <button className="es-primary" type="submit" disabled={busy}>{busy?"Saving…":batch?"Save settings for "+choices.length+" divisions":"Save registration settings"}</button></div>
+      <p>{t("Saving settings doesn’t open registration.")}</p>
+      <div className="es-reg-actions"><button className="es-secondary" type="button" disabled={busy} onClick={onCancel}>{t("Cancel")}</button>
+        <button className="es-primary" type="submit" disabled={busy}>{busy?t("Saving…"):batch?(locale==="zh-Hans"?`保存 ${choices.length} 个组别的设置`:"Save settings for "+choices.length+" divisions"):t("Save registration settings")}</button></div>
     </div>
   </form>;
 }
@@ -127,6 +130,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   scopeDivision?:string;event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;division?:string;onProgress?:(p:EntryProgress|undefined)=>void;
   refreshKey?:number;onWorkspace?:(data:EntryWorkspace|undefined)=>void;target?:EntryTarget;onShare?:()=>void;onLive?:(id:string)=>void;onCourts?:()=>void;
 }){
+  const {t,locale,message}=useEntryLocale();
   const [panel,setPanel]=useState<Panel>({kind:"overview"});
   const [selecting,setSelecting]=useState(false);
   const [selection,setSelection]=useState<string[]>([]);
@@ -243,7 +247,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     finally{lock.current=false;setBusy(false);}
   }
   function changeLive(action:"pause"|"resume"|"reset",registration:Registration){
-    if(action==="reset"&&!window.confirm("Remove this unused registration? Its saved settings will be available to edit."))return;
+    if(action==="reset"&&!window.confirm(t("Remove this unused registration? Its saved settings will be available to edit.")))return;
     void mutate({action,division:registration.divisionId},()=>{
       if(action==="reset"){done("Unused registration removed. You can edit its setup.");return;}
       setFeedback({error:false,text:action==="pause"?"New entries paused.":"Registration reopened."});setLoad(n=>n+1);
@@ -251,51 +255,51 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   }
   function backToDivisions(){setSelecting(false);setSelection([]);show({kind:"overview"});}
   const guided=useContext(GuidedStudioContext);
-  const title=panel.kind==="edit"?editing.length===1?editing[0].name:"Edit selected divisions":
-    panel.kind==="claims"?"Passport claims":panel.kind==="import"?"Import external roster":panel.kind==="add"?"Add entry":panel.kind==="roster"?"Edit player list":panel.kind==="rotation"?"Preview rotation rounds":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":(guided?"Players":"Registration & payments");
+  const title=panel.kind==="edit"?editing.length===1?editing[0].name:t("Edit selected divisions"):
+    panel.kind==="claims"?t("Passport claims"):panel.kind==="import"?t("Import external roster"):panel.kind==="add"?t("Add entry"):panel.kind==="roster"?t("Edit player list"):panel.kind==="rotation"?t("Preview rotation rounds"):panel.kind==="open"?selectedOpening?.name??t("Open registration"):panel.kind==="manage"?active?.name??t("Manage entries"):(guided?t("Players"):t("Registration & payments"));
   return <section className="es-comp es-registration" aria-labelledby="es-registration-title">
     <header className="es-reg-head">
-      {panel.kind!=="overview"&&<button className="es-back" type="button" disabled={busy} onClick={backToDivisions}>← All divisions</button>}
-      {panel.kind!=="overview"&&<p className="es-kicker">{panel.kind==="edit"?"Registration settings":(panel.kind==="import"||panel.kind==="roster"||panel.kind==="add")?"Organiser entries":panel.kind==="open"?"Open registration":"Manage entries"}</p>}
+      {panel.kind!=="overview"&&<button className="es-back" type="button" disabled={busy} onClick={backToDivisions}>{t("← All divisions")}</button>}
+      {panel.kind!=="overview"&&<p className="es-kicker">{panel.kind==="edit"?t("Registration settings"):(panel.kind==="import"||panel.kind==="roster"||panel.kind==="add")?t("Organiser entries"):panel.kind==="open"?t("Open registration"):t("Manage entries")}</p>}
       <h1 id="es-registration-title" ref={heading} tabIndex={-1}>{title}</h1>
-      {panel.kind==="overview"&&<p>Manage settings and entry status for each division.</p>}
+      {panel.kind==="overview"&&<p>{t("Manage settings and entry status for each division.")}</p>}
     </header>
-    {guided&&panel.kind==="overview"&&workspace&&fresh&&<dl className="es-studio-facts" aria-label="Entries at a glance">
-      <div><dt>Divisions</dt><dd>{rows.length}</dd></div>
-      <div><dt>Confirmed entries</dt><dd>{workspace.registered.reduce((n,d)=>n+(d.counts?.confirmed??0),0)}</dd></div>
-      <div><dt>Entry routes</dt><dd>{workspace.externalImport?"Passport or organiser roster":"Passport registration"}</dd></div>
+    {guided&&panel.kind==="overview"&&workspace&&fresh&&<dl className="es-studio-facts" aria-label={t("Entries at a glance")}>
+      <div><dt>{t("Divisions")}</dt><dd>{rows.length}</dd></div>
+      <div><dt>{t("Confirmed entries")}</dt><dd>{workspace.registered.reduce((n,d)=>n+(d.counts?.confirmed??0),0)}</dd></div>
+      <div><dt>{t("Entry routes")}</dt><dd>{workspace.externalImport?t("Passport or organiser roster"):t("Passport registration")}</dd></div>
     </dl>}
-    {feedback.text&&<p ref={feedbackRef} tabIndex={-1} role={feedback.error?"alert":"status"} className={feedback.error?"es-error":"es-message"}>{feedback.text}</p>}
+    {feedback.text&&<p ref={feedbackRef} tabIndex={-1} role={feedback.error?"alert":"status"} className={feedback.error?"es-error":"es-message"}>{message(feedback.text)}</p>}
     {opened&&onShare&&<div className="es-reg-context">
-      <div><strong>Ready to invite players</strong><p>Copy the updated announcement or registration link.</p></div>
-      <button className="es-secondary" type="button" onClick={onShare}>Share event</button>
+      <div><strong>{t("Ready to invite players")}</strong><p>{t("Copy the updated announcement or registration link.")}</p></div>
+      <button className="es-secondary" type="button" onClick={onShare}>{t("Share event")}</button>
     </div>}
-    {loadError&&<div className="es-reg-card"><p role="alert">{loadError}</p>
-      <button className="es-secondary" type="button" onClick={()=>setLoad(n=>n+1)}>Try again</button></div>}
-    {!event?<div className="es-reg-card"><h2>Save the event first</h2><p>The event can stay private while you set up registration.</p>
-      <button className="es-secondary" type="button" onClick={saveEvent}>Save event draft</button></div>:
-      !workspace&&!loadError?<p role="status">Loading divisions…</p>:workspace&&panel.kind==="overview"?<>
+    {loadError&&<div className="es-reg-card"><p role="alert">{t(loadError)}</p>
+      <button className="es-secondary" type="button" onClick={()=>setLoad(n=>n+1)}>{t("Try again")}</button></div>}
+    {!event?<div className="es-reg-card"><h2>{t("Save the event first")}</h2><p>{t("The event can stay private while you set up registration.")}</p>
+      <button className="es-secondary" type="button" onClick={saveEvent}>{t("Save event draft")}</button></div>:
+      !workspace&&!loadError?<p role="status">{t("Loading divisions…")}</p>:workspace&&panel.kind==="overview"?<>
       {(dirty||!page.publishedCurrent)&&<div className="es-reg-context">
-        <div><strong>{dirty?"Save your event changes":"Publish before opening online registration"}</strong>
-          <p>{dirty?"Your latest changes need to be saved before you can publish.":"You can edit player lists without publishing. Publishing won’t open registration or start the tournament."}</p></div>
-        {dirty?<button className="es-secondary" type="button" onClick={saveEvent}>Save event draft</button>:
-          !page.publishedCurrent&&<button className="es-secondary" type="button" onClick={reviewEvent}>Review event page</button>}
+        <div><strong>{dirty?t("Save your event changes"):t("Publish before opening online registration")}</strong>
+          <p>{dirty?t("Your latest changes need to be saved before you can publish."):t("You can edit player lists without publishing. Publishing won’t open registration or start the tournament.")}</p></div>
+        {dirty?<button className="es-secondary" type="button" onClick={saveEvent}>{t("Save event draft")}</button>:
+          !page.publishedCurrent&&<button className="es-secondary" type="button" onClick={reviewEvent}>{t("Review event page")}</button>}
       </div>}
-      {!workspace.setupReady&&<p role="status">New registration setups are temporarily unavailable.</p>}
+      {!workspace.setupReady&&<p role="status">{t("New registration setups are temporarily unavailable.")}</p>}
       {event&&workspace.passportClaims&&<div className="es-reg-actions">
-        <button className="es-secondary" type="button" onClick={()=>show({kind:"claims"})}>Passport claims</button>
+        <button className="es-secondary" type="button" onClick={()=>show({kind:"claims"})}>{t("Passport claims")}</button>
       </div>}
       <div className="es-reg-board" aria-busy={!fresh&&!loadError}>
-        <div className="es-reg-board-head"><div><h2>Divisions</h2><p>{selecting?chosen.length+" selected":rows.length+" total"}</p></div>
+        <div className="es-reg-board-head"><div><h2>{t("Divisions")}</h2><p>{selecting?(locale==="zh-Hans"?"已选 "+chosen.length+" 个":chosen.length+" selected"):(locale==="zh-Hans"?"共 "+rows.length+" 个":rows.length+" total")}</p></div>
           <div className="es-reg-actions">{selecting?<>
-            {unconfigured.length>0&&<button className="es-back" type="button" onClick={()=>setSelection(unconfigured.map(d=>d.id))}>Select unconfigured</button>}
-            <button className="es-secondary" type="button" onClick={()=>{setSelecting(false);setSelection([]);}}>Cancel selection</button>
-            <button className="es-primary" type="button" disabled={!chosen.length||!canConfigure} onClick={()=>show({kind:"edit",ids:chosen})}>Edit selected{chosen.length?" ("+chosen.length+")":""}</button>
-          </>:configurable.length>1&&<button className="es-secondary" type="button" disabled={!canConfigure} onClick={()=>setSelecting(true)}>Set up multiple divisions</button>}</div>
+            {unconfigured.length>0&&<button className="es-back" type="button" onClick={()=>setSelection(unconfigured.map(d=>d.id))}>{t("Select unconfigured")}</button>}
+            <button className="es-secondary" type="button" onClick={()=>{setSelecting(false);setSelection([]);}}>{t("Cancel selection")}</button>
+            <button className="es-primary" type="button" disabled={!chosen.length||!canConfigure} onClick={()=>show({kind:"edit",ids:chosen})}>{t("Edit selected")}{chosen.length?" ("+chosen.length+")":""}</button>
+          </>:configurable.length>1&&<button className="es-secondary" type="button" disabled={!canConfigure} onClick={()=>setSelecting(true)}>{t("Set up multiple divisions")}</button>}</div>
         </div>
-        {!rows.length?<div className="es-reg-empty"><p>No divisions yet. Add them in Competition before setting up entries.</p>
-          <button type="button" className="es-secondary" onClick={goCompetition}>Go to Competition</button></div>:
-          <ul className="es-reg-divisions" aria-label="Divisions">{rows.map(d=>{
+        {!rows.length?<div className="es-reg-empty"><p>{t("No divisions yet. Add them in Competition before setting up entries.")}</p>
+          <button type="button" className="es-secondary" onClick={goCompetition}>{t("Go to Competition")}</button></div>:
+          <ul className="es-reg-divisions" aria-label={t("Divisions")}>{rows.map(d=>{
             const registration=live.get(d.id), setup=setups.get(d.id), choice=eligible.get(d.id);
             const privateList=workspace.privateRosters?.find(r=>r.id===d.id);
             const canEdit=canConfigure&&!registration&&!privateList&&!!choice;
@@ -307,24 +311,24 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
             const external=workspace.externalImport&&workspace.externalDivisions?.includes(d.id)&&
               (!registration||registration.external)&&(!!choice||all.some(row=>row.id===d.id&&row.kind==="rotational-doubles"));
             return <li className="es-reg-division" key={d.id}>
-              {selecting&&<div className="es-reg-select">{canEdit&&choice.entry?.mode!=="ranking"&&<input type="checkbox" aria-label={"Select "+d.name}
+              {selecting&&<div className="es-reg-select">{canEdit&&choice.entry?.mode!=="ranking"&&<input type="checkbox" aria-label={t("Select")+" "+d.name}
                 checked={chosen.includes(d.id)} onChange={e=>setSelection(e.target.checked?[...chosen,d.id]:chosen.filter(id=>id!==d.id))}/>}</div>}
-              <div className="es-reg-row-name"><h3>{d.name||"Unnamed division"}</h3>
-                {privateList?<p>{privateList.count} entries saved privately</p>:registration?<p>{count?.confirmed??0} of {registration.capacity} confirmed{count?.waitlisted?" · "+count.waitlisted+" waitlisted":""}</p>:
-                  fee&&kind?<p>{formatFee(fee)}{fee.amount>0?" "+feeUnit(kind):""}</p>:null}</div>
-              <div className="es-reg-row-status"><span className="es-reg-badge" data-stage={stage}>{privateList?"Private player list":registration?.external?"Organiser entries":label}</span>{!privateList&&detail&&<p>{detail}</p>}</div>
+              <div className="es-reg-row-name"><h3>{d.name||t("Unnamed division")}</h3>
+                {privateList?<p>{locale==="zh-Hans"?`已私密保存 ${privateList.count} 个名额`:`${privateList.count} entries saved privately`}</p>:registration?<p>{locale==="zh-Hans"?`已确认 ${count?.confirmed??0}/${registration.capacity} 个名额`:`${count?.confirmed??0} of ${registration.capacity} confirmed`}{count?.waitlisted?(locale==="zh-Hans"?" · 候补 "+count.waitlisted+" 个":" · "+count.waitlisted+" waitlisted"):""}</p>:
+                  fee&&kind?<p>{t(formatFee(fee))}{fee.amount>0?" "+t(feeUnit(kind)):""}</p>:null}</div>
+              <div className="es-reg-row-status"><span className="es-reg-badge" data-stage={stage}>{privateList?t("Private player list"):registration?.external?t("Organiser entries"):t(label)}</span>{!privateList&&detail&&<p>{t(detail)}</p>}</div>
               {!selecting&&<div className="es-reg-actions es-reg-row-actions">
                 {external&&!locked&&<>
-                  <button className="es-primary" type="button" disabled={!fresh} aria-label={"Edit player list for "+d.name}
-                    onClick={()=>show({kind:"roster",id:d.id})}>Edit player list</button>
-                  <button className="es-secondary" type="button" disabled={!fresh} aria-label={"Import external roster for "+d.name}
-                    onClick={()=>show({kind:"import",id:d.id})}>Import roster</button>
-                  {all.some(row=>row.id===d.id&&row.kind==="rotational-doubles")&&<button className="es-secondary" type="button" disabled={!fresh||dirty||(privateList?.count??0)<4} onClick={()=>show({kind:"rotation",id:d.id})}>Preview rounds</button>}
+                  <button className="es-primary" type="button" disabled={!fresh} aria-label={t("Edit player list for")+" "+d.name}
+                    onClick={()=>show({kind:"roster",id:d.id})}>{t("Edit player list")}</button>
+                  <button className="es-secondary" type="button" disabled={!fresh} aria-label={t("Import external roster for")+" "+d.name}
+                    onClick={()=>show({kind:"import",id:d.id})}>{t("Import roster")}</button>
+                  {all.some(row=>row.id===d.id&&row.kind==="rotational-doubles")&&<button className="es-secondary" type="button" disabled={!fresh||dirty||(privateList?.count??0)<4} onClick={()=>show({kind:"rotation",id:d.id})}>{t("Preview rounds")}</button>}
                 </>}
-                {registration?<button type="button" className="es-secondary" aria-label={"Manage entries for "+d.name} onClick={()=>show({kind:"manage",id:d.id})}>Manage entries</button>:canEdit&&<>
-                  {stage==="ready"&&<button type="button" className="es-primary" aria-label={"Open registration for "+d.name} onClick={()=>show({kind:"open",id:d.id})}>Open registration</button>}
-                  <button type="button" className={stage==="ready"?"es-back":"es-secondary"} aria-label={(setup?"Edit settings for ":"Set up ")+d.name}
-                    onClick={()=>show({kind:"edit",ids:[d.id]})}>{setup?"Edit settings":"Set up"}</button>
+                {registration?<button type="button" className="es-secondary" aria-label={t("Manage entries for")+" "+d.name} onClick={()=>show({kind:"manage",id:d.id})}>{t("Manage entries")}</button>:canEdit&&<>
+                  {stage==="ready"&&<button type="button" className="es-primary" aria-label={t("Open registration for")+" "+d.name} onClick={()=>show({kind:"open",id:d.id})}>{t("Open registration")}</button>}
+                  <button type="button" className={stage==="ready"?"es-back":"es-secondary"} aria-label={(setup?(locale==="zh-Hans"?"编辑设置：":"Edit settings for "):(locale==="zh-Hans"?"设置：":"Set up "))+d.name}
+                    onClick={()=>show({kind:"edit",ids:[d.id]})}>{setup?t("Edit settings"):t("Set up")}</button>
                 </>}
               </div>}
             </li>;
@@ -337,64 +341,64 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
       workspace&&panel.kind==="edit"?editing.length===panel.ids.length&&!dirty?
       <SetupEditor key={panel.ids.join(",")} choices={editing} setups={workspace.setups} payments={workspace.payments} freeOnly={isManagedPilotEvent(eventId??"")} busy={busy||!fresh}
         onCancel={backToDivisions} onSave={changes=>void mutate({action:"save-setups",eventRevision:revision,setups:changes},
-          ()=>done(changes.length===1?"Registration settings saved.":changes.length+" division setups saved."))}/>:<p>This selection is no longer editable. Return to all divisions to check its status.</p>:
+          ()=>done(changes.length===1?"Registration settings saved.":changes.length+" division setups saved."))}/>:<p>{t("This selection is no longer editable. Return to all divisions to check its status.")}</p>:
     workspace&&panel.kind==="open"?selectedOpening&&openingSetup&&registrationStage({settings:openingSetup.settings,page}).stage==="ready"?
       <div className="es-reg-card">
-        <h2>Confirm opening</h2><p>Players will be able to enter this division. The published division rules and entry fee will be locked.</p>
+        <h2>{t("Confirm opening")}</h2><p>{t("Players will be able to enter this division. The published division rules and entry fee will be locked.")}</p>
         <dl className="es-reg-facts">
-          <div><dt>Entry fee</dt><dd>{formatFee({amount:openingSetup.settings.amount!,currency:openingSetup.settings.currency})} {feeUnit(selectedOpening.kind)}</dd></div>
-          <div><dt>Entry deadline</dt><dd>{displayDeadline(openingSetup.settings.closesAt!,page.timezone)} · {page.timezone}</dd></div>
+          <div><dt>{t("Entry fee")}</dt><dd>{t(formatFee({amount:openingSetup.settings.amount!,currency:openingSetup.settings.currency}))} {t(feeUnit(selectedOpening.kind))}</dd></div>
+          <div><dt>{t("Entry deadline")}</dt><dd>{displayDeadline(openingSetup.settings.closesAt!,page.timezone,locale)} · {page.timezone}</dd></div>
         </dl>
-        <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy} onClick={backToDivisions}>Cancel</button>
+        <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy} onClick={backToDivisions}>{t("Cancel")}</button>
           <button type="button" className="es-primary" disabled={busy||!fresh} onClick={()=>void mutate({
-            action:"open",division:selectedOpening.id,setupRevision:openingSetup.revision},()=>{done("Registration opened for "+selectedOpening.name+".");setOpened(selectedOpening.id);})}>{busy?"Opening…":"Confirm and open registration"}</button></div>
-      </div>:<p>This division isn’t ready to open. Return to all divisions to check its status.</p>:
+            action:"open",division:selectedOpening.id,setupRevision:openingSetup.revision},()=>{done("Registration opened for "+selectedOpening.name+".");setOpened(selectedOpening.id);})}>{busy?t("Opening…"):t("Confirm and open registration")}</button></div>
+      </div>:<p>{t("This division isn’t ready to open. Return to all divisions to check its status.")}</p>:
     workspace&&panel.kind==="manage"&&active?<div className="es-reg-card">
       <dl className="es-reg-facts">
-        <div><dt>Status</dt><dd>{active.external?"Imported · check in":registrationStage({live:active,page}).label}</dd></div>
-        <div><dt>Entry fee</dt><dd>{formatFee(active.fee)} {feeUnit(active.kind)}</dd></div>
-        <div><dt>Confirmed</dt><dd>{active.counts?.confirmed??0} of {active.capacity}</dd></div>
-        <div><dt>Pending</dt><dd>{(active.counts?.invited??0)+(active.counts?.offered??0)+(active.counts?.ready??0)+(active.counts?.paying??0)}</dd></div>
-        <div><dt>Waitlisted</dt><dd>{active.counts?.waitlisted??0}</dd></div>
+        <div><dt>{t("Status")}</dt><dd>{active.external?t("Imported · check in"):t(registrationStage({live:active,page}).label)}</dd></div>
+        <div><dt>{t("Entry fee")}</dt><dd>{t(formatFee(active.fee))} {t(feeUnit(active.kind))}</dd></div>
+        <div><dt>{t("Confirmed")}</dt><dd>{locale==="zh-Hans"?`${active.counts?.confirmed??0}/${active.capacity}`:`${active.counts?.confirmed??0} of ${active.capacity}`}</dd></div>
+        <div><dt>{t("Pending")}</dt><dd>{(active.counts?.invited??0)+(active.counts?.offered??0)+(active.counts?.ready??0)+(active.counts?.paying??0)}</dd></div>
+        <div><dt>{t("Waitlisted")}</dt><dd>{active.counts?.waitlisted??0}</dd></div>
       </dl>
       <div className="es-reg-actions">
         {active.external&&workspace.externalImport&&workspace.externalDivisions?.includes(active.divisionId)&&<button className="es-secondary" type="button"
-          onClick={()=>show({kind:"roster",id:active.divisionId})}>Edit player list</button>}
-        {onLive&&workspace.live?.some(d=>d.id===active.divisionId)&&<button className="es-primary" type="button" onClick={()=>onLive(active.divisionId)}>Open live check-in</button>}
-        {!active.external&&!active.ended&&published!==null&&<button className="es-secondary" type="button" disabled={busy||!fresh} onClick={()=>changeLive(active.accepting?"pause":"resume",active)}>{active.accepting?"Pause new entries":"Resume entries"}</button>}
-        {!active.external&&!active.accepting&&!Object.keys(active.counts??{}).length&&<button className="es-back" type="button" disabled={busy||!fresh} onClick={()=>changeLive("reset",active)}>Reset unused registration</button>}
+          onClick={()=>show({kind:"roster",id:active.divisionId})}>{t("Edit player list")}</button>}
+        {onLive&&workspace.live?.some(d=>d.id===active.divisionId)&&<button className="es-primary" type="button" onClick={()=>onLive(active.divisionId)}>{t("Open live check-in")}</button>}
+        {!active.external&&!active.ended&&published!==null&&<button className="es-secondary" type="button" disabled={busy||!fresh} onClick={()=>changeLive(active.accepting?"pause":"resume",active)}>{active.accepting?t("Pause new entries"):t("Resume entries")}</button>}
+        {!active.external&&!active.accepting&&!Object.keys(active.counts??{}).length&&<button className="es-back" type="button" disabled={busy||!fresh} onClick={()=>changeLive("reset",active)}>{t("Reset unused registration")}</button>}
       </div>
-      {!active.ended&&published===null&&<p>Publish the event page before resuming entries.</p>}
-      <div className="es-reg-roster-head"><h2>Entries</h2>
-        <button type="button" className="es-back" disabled={busy||!fresh} onClick={()=>{setEntryChange(undefined);setFeedback({error:false,text:""});setLoad(n=>n+1);}}>Refresh entries</button></div>
-      {!active.external&&<p>Passport entries keep their history. To correct the division, withdraw the entry and ask the player to enter the correct division. Use the Live desk for matches in a locked draw.</p>}
-      {!activeRoster?<p role="status">Loading entries…</p>:!activeRoster.items.length?<p>No entries yet.</p>:<ul className="es-entry-list">
+      {!active.ended&&published===null&&<p>{t("Publish the event page before resuming entries.")}</p>}
+      <div className="es-reg-roster-head"><h2>{t("Entries")}</h2>
+        <button type="button" className="es-back" disabled={busy||!fresh} onClick={()=>{setEntryChange(undefined);setFeedback({error:false,text:""});setLoad(n=>n+1);}}>{t("Refresh entries")}</button></div>
+      {!active.external&&<p>{t("Passport entries keep their history. To correct the division, withdraw the entry and ask the player to enter the correct division. Use the Live desk for matches in a locked draw.")}</p>}
+      {!activeRoster?<p role="status">{t("Loading entries…")}</p>:!activeRoster.items.length?<p>{t("No entries yet.")}</p>:<ul className="es-entry-list">
         {activeRoster.items.map(x=>{
           const label=x.lead+(x.partner?" / "+x.partner:"");
           const start=(action:"withdraw-entry"|"replace-partner")=>{if(x.version){setEntryChange({id:x.id,division:active.divisionId,label,version:x.version,action});setFeedback({error:false,text:""});}};
-          return <li key={x.id}><div><strong>{label}</strong><p>{registrationStatus[x.status]}</p>
-            {x.withdrawBlock&&<small>{x.withdrawBlock}</small>}
-            {!x.withdrawBlock&&x.partnerBlock&&<small>{x.partnerBlock}</small>}</div>
+          return <li key={x.id}><div><strong>{label}</strong><p>{t(registrationStatus[x.status])}</p>
+            {x.withdrawBlock&&<small>{t(x.withdrawBlock)}</small>}
+            {!x.withdrawBlock&&x.partnerBlock&&<small>{t(x.partnerBlock)}</small>}</div>
             {!active.external&&x.version&&<div className="es-reg-actions">
-              {!x.withdrawBlock&&<button type="button" className="es-secondary" disabled={busy} aria-label={"Withdraw "+label} onClick={()=>start("withdraw-entry")}>Withdraw entry</button>}
-              {x.partnerBlock===null&&<button type="button" className="es-secondary" disabled={busy} aria-label={"Replace partner for "+label} onClick={()=>start("replace-partner")}>Replace partner</button>}
+              {!x.withdrawBlock&&<button type="button" className="es-secondary" disabled={busy} aria-label={t("Withdraw")+" "+label} onClick={()=>start("withdraw-entry")}>{t("Withdraw entry")}</button>}
+              {x.partnerBlock===null&&<button type="button" className="es-secondary" disabled={busy} aria-label={t("Replace partner for")+" "+label} onClick={()=>start("replace-partner")}>{t("Replace partner")}</button>}
             </div>}</li>;
         })}
       </ul>}
-      {!active.external&&activeRoster?.items.length&&activeRoster.items.every(x=>!x.version)?<p>Organiser changes are not available here yet.</p>:null}
-      {entryChange&&entryChange.division===active.divisionId&&<div className="es-confirm" role="group" aria-label="Confirm entry change">
-        <strong>{entryChange.action==="withdraw-entry"?"Withdraw "+entryChange.label+"?":"Replace the partner for "+entryChange.label+"?"}</strong>
-        <p>{entryChange.action==="withdraw-entry"?"The entry stays in the player’s history but will no longer count in this division. If entries are open, a freed place may go to the waitlist.":"The current partner leaves the entry. The lead can copy a new invitation from My entries. The pair is not confirmed until the new partner accepts."}</p>
-        <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy} onClick={()=>setEntryChange(undefined)}>Cancel</button>
+      {!active.external&&activeRoster?.items.length&&activeRoster.items.every(x=>!x.version)?<p>{t("Organiser changes are not available here yet.")}</p>:null}
+      {entryChange&&entryChange.division===active.divisionId&&<div className="es-confirm" role="group" aria-label={t("Confirm entry change")}>
+        <strong>{entryChange.action==="withdraw-entry"?(locale==="zh-Hans"?"撤回 "+entryChange.label+" 的报名？":"Withdraw "+entryChange.label+"?"):(locale==="zh-Hans"?"为 "+entryChange.label+" 更换搭档？":"Replace the partner for "+entryChange.label+"?")}</strong>
+        <p>{entryChange.action==="withdraw-entry"?t("The entry stays in the player’s history but will no longer count in this division. If entries are open, a freed place may go to the waitlist."):t("The current partner leaves the entry. The lead can copy a new invitation from My entries. The pair is not confirmed until the new partner accepts.")}</p>
+        <div className="es-reg-actions"><button type="button" className="es-secondary" disabled={busy} onClick={()=>setEntryChange(undefined)}>{t("Cancel")}</button>
           <button type="button" className="es-primary" disabled={busy||!fresh} onClick={()=>void mutate({action:entryChange.action,division:entryChange.division,entry:entryChange.id,version:entryChange.version},()=>{
             setFeedback({error:false,text:entryChange.action==="withdraw-entry"?"Entry withdrawn. The player’s history was kept.":"Partner removed. The lead can now share a new invitation from My entries."});
             setEntryChange(undefined);setLoad(n=>n+1);
           },"Couldn’t confirm the entry change. Refresh entries before retrying. Its current status will show whether it went through.")}>
-            {entryChange.action==="withdraw-entry"?"Confirm withdrawal":"Create replacement invitation"}</button></div>
+            {entryChange.action==="withdraw-entry"?t("Confirm withdrawal"):t("Create replacement invitation")}</button></div>
       </div>}
       {(offset>0||activeRoster?.more)&&<div className="es-reg-actions">
-        <button type="button" className="es-secondary" disabled={busy||!fresh||offset===0} onClick={()=>setOffset(n=>n-50)}>Previous</button>
-        <button type="button" className="es-secondary" disabled={busy||!fresh||!activeRoster?.more} onClick={()=>setOffset(n=>n+50)}>Next</button>
+        <button type="button" className="es-secondary" disabled={busy||!fresh||offset===0} onClick={()=>setOffset(n=>n-50)}>{t("Previous")}</button>
+        <button type="button" className="es-secondary" disabled={busy||!fresh||!activeRoster?.more} onClick={()=>setOffset(n=>n+50)}>{t("Next")}</button>
       </div>}
     </div>:null}
   </section>;
