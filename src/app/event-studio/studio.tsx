@@ -206,7 +206,8 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     return ()=>window.removeEventListener("beforeunload",warn);
   },[view,current,dirty,scheduleDirty,savingDraft]);
   const positionId=current&&"wpu:event-workspace:"+current.organisation.id+":"+current.id;
-  const navigationDivision=mode==="live"&&current?.id!==tournamentTestEvent&&!managedPilot?liveDivision||division:division;
+  const liveUsesIndependentDivision=current?.id!==tournamentTestEvent&&(!managedPilot||mixedRotation&&!draft.divisions.some(d=>d.kind==="team"));
+  const navigationDivision=mode==="live"&&liveUsesIndependentDivision?liveDivision||division:division;
   useEffect(()=>{
     if(!connected||!positionId||view==="list")return;
     try{localStorage.setItem(positionId,JSON.stringify({mode,view:workspaceView,division:navigationDivision}));}catch{/* optional browser preference */}
