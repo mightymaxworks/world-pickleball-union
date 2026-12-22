@@ -67,7 +67,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
       </div>}
       <nav className="es-event-progress" aria-label={t.progress}>{boardViews.map(m=><button type="button" key={m.view} aria-current={!rehearsalNeedsSetup&&!venueSetupOpen&&shownView===m.view?"page":undefined}
         disabled={busy} onClick={()=>onView(m.view)}>
-        <strong>{m.label}</strong>{!guidedJourney&&!eventDay&&<small lang="en" aria-hidden={!m.detail}>{m.detail??" "}</small>}
+        <strong>{m.label}</strong>{!guidedJourney&&!eventDay&&<small lang={locale} aria-hidden={!m.detail}>{m.detail?stateText(m.detail):" "}</small>}
       </button>)}</nav>
       <label className="es-connected-mobile-view"><span>{t.view}</span>
         <select aria-label={t.view} value={rehearsalNeedsSetup?"rehearsal-setup":venueSetupOpen?"venue-setup":shownView} disabled={busy} onChange={e=>{const next=workspaceNavigation.find(v=>v.view===e.target.value);if(next)onView(next.view);}}>
@@ -93,7 +93,7 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
         <small>{t.separateRegistration}</small>
       </div>}
       <div className={guided?"es-studio-status-row":undefined} hidden={guidedJourney&&(!saveStatus||saveStatus==="Draft saved")}>
-        <div className="es-connected-context es-board-status" role="status" aria-atomic="true">{!guidedJourney&&!eventDay&&view!=="groups"?progress:null}</div>
+        <div className="es-connected-context es-board-status" role="status" aria-atomic="true">{!guidedJourney&&!eventDay&&view!=="groups"?stateText(progress):null}</div>
         {saveStatus&&<p className="es-guide-save" role="status" lang={locale} data-attention={saveStatus==="Draft not saved"||saveStatus==="Draft needs attention"}>{stateText(saveStatus)}</p>}
       </div>
       {guide&&<aside className="es-connected-guide" lang={locale} aria-labelledby="es-guide-heading">
@@ -109,13 +109,14 @@ export default function ConnectedWorkspace({title,division,divisions,mode,view,r
       </section>}
       {guided&&!guidedJourney&&!eventDay&&!rehearsalNeedsSetup&&view==="home"&&milestones.some(m=>m.detail&&(mode!=="rehearse"||m.view!=="results"))&&<section className="es-studio-milestones" lang={locale} aria-label={t.atGlance}>
         {boardViews.filter(m=>m.view!=="home"&&m.detail&&(mode!=="rehearse"||m.view!=="results")).map(m=><button key={m.view} type="button" disabled={busy} onClick={()=>onView(m.view)}>
-          <span>{m.label}</span><strong lang="en">{m.detail}</strong>
+          <span>{m.label}</span><strong lang={locale}>{m.detail?stateText(m.detail):""}</strong>
         </button>)}
       </section>}
       {children}
     </div>
   </div></GuidedStudioContext.Provider>;
 }
+
 
 
 

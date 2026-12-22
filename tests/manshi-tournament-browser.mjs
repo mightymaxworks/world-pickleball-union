@@ -214,6 +214,17 @@ export async function verifyWholeEventPreview({base,organiser,title}){
       await preview.getByText("Men’s Singles · 12 min per match · 7 min minimum rest",{exact:true}).waitFor();
       await preview.getByText("Open Doubles · 12 min per match · 7 min minimum rest",{exact:true}).waitFor();
       await preview.getByText("Club clinic",{exact:true}).waitFor();
+      // Switch in-place: the preview remains a rehearsal, with the same 30 slots,
+      // two divisions and the same real court names on both phone and desktop.
+      await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+      const zhPreview=page.getByRole("region",{name:"赛程预览",exact:true});
+      await zhPreview.getByText(/已安排 30\/30 场次，涵盖 2 个组别、2 天/).waitFor();
+      await zhPreview.getByText("私密预览 · 不影响正式比赛",{exact:true}).waitFor();
+      await zhPreview.getByText("Men’s Singles · 12 分钟/场 · 最少休息 7 分钟",{exact:true}).waitFor();
+      assert.equal(await zhPreview.getByLabel("场地显示范围").inputValue(),"all");
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+      await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+      await preview.getByText(/30 of 30 court slots/).waitFor();
       assert.equal(await preview.getByLabel("Court scope").inputValue(),"all");
       await preview.getByRole("combobox",{name:/^Day/}).selectOption("1");
       const timeline=preview.getByRole("region",{name:"Court timeline"});
@@ -626,6 +637,7 @@ export async function verifyAttentionBrowser({base,organiser,event,matchCode,tas
     console.log("Event attention opened the exact "+panelLabel+" panel on phone and desktop without mutating results.");
   }finally{await browser.close();}
 }
+
 
 
 
