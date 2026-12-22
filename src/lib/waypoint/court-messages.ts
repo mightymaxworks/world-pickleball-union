@@ -2,6 +2,9 @@
 import {creatorText} from "./creator-messages.ts";
 import type {WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+ "A player is already in play in another match.":"球员正在参加另一场比赛。",
+ "A referee is already playing or officiating another match.":"裁判正在参加或执裁另一场比赛。",
+ "Choose a referee who is not playing in this match.":"请选择未参加本场比赛的裁判。",
  "Rotation match timing": "轮换双打比赛时间",
  "Save the match duration and rest time before suggesting rotation courts. These settings apply to the saved venue plan, not just a rehearsal.": "建议轮换双打场地前，请保存比赛时长和休息时间。设置适用于已保存的场馆计划，而不仅是演练。",
  "Save match timing": "保存比赛时间设置",
@@ -532,6 +535,8 @@ export function courtMessage(locale:WaypointLocale,text:string):string{
  if(locale!=="zh-Hans")return text;
  const known=courtText(locale,text);if(known!==text)return known;
  const patterns:[RegExp,(m:RegExpMatchArray)=>string][]=[
+  [/^A player needs more rest after their last match\. Earliest start: (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\.$/,m=>"球员上一场比赛后的休息时间不足。最早可开赛时间（UTC）："+m[1].replace("T"," ").replace("Z","")+"。"],
+  [/^(.+) already has a match in play\.$/,m=>m[1]+" 已有比赛进行中。"],
   [/^Schedule generated\. (\d+) matches weren’t placed in this pass\.$/,m=>"赛程已生成，本次有 "+m[1]+" 场比赛未安排。"],
   [/^Match moved to (.+) at (\d{2}:\d{2})\.$/,m=>"比赛已移至 "+m[1]+"，时间 "+m[2]+"。"],
   [/^Couldn’t undo: (.+)$/,m=>"无法撤销："+courtMessage(locale,m[1])],

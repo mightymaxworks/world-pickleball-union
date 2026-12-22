@@ -233,6 +233,26 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
    await match.getByLabel("Reason for correction").fill("Synthetic reverse score");
    await match.getByRole("button",{name:"Save score",exact:true}).click();
    await match.getByText("7–11",{exact:true}).waitFor();
+   const rehearsalWrites=[];
+   const collect=request=>{if(request.method()==="POST"&&new URL(request.url()).pathname==="/api/event-studio/entries")rehearsalWrites.push(request.url());};
+   page.on("request",collect);
+   try{
+     await desk.getByRole("button",{name:"Rehearse rotation",exact:true}).click();
+     const practice=page.getByRole("dialog",{name:"Rotation rehearsal",exact:true});
+     await practice.getByText("Practice only · no live results changed",{exact:true}).waitFor();
+     await practice.getByRole("button",{name:"Simulate remaining matches",exact:true}).click();
+     await practice.getByText(/Rehearsal complete/).waitFor();
+     await practice.getByText(afterScore.totalMatches+"/"+afterScore.totalMatches+" matches scored",{exact:true}).waitFor();
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+     await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+     const chinese=page.getByRole("dialog",{name:"轮换双打演练",exact:true});
+     await chinese.getByText(/演练已完成/).waitFor();
+     await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+     await practice.getByRole("button",{name:"Close",exact:true}).click();
+     await desk.getByText(/1\/\d+ matches scored/).waitFor();
+   }finally{page.off("request",collect);}
+   assert.deepEqual(rehearsalWrites,[],"Rotation practice must never write live sporting results.");
+
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
    assert.equal(await page.getByRole("button",{name:"Release unstarted reservations"}).count(),0);
    await ctx.close();
