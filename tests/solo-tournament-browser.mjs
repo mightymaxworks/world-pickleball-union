@@ -516,6 +516,12 @@ try{
  await playerPage.getByRole("button",{name:"Refresh schedule"}).click();
  await refreshed;
  await playerMatch.getByRole("heading",{name:"Next match"}).waitFor();
+ await playerPage.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+ await playerPage.getByRole("heading",{name:"我的赛事报名",exact:true}).waitFor();
+ await playerMatch.getByRole("heading",{name:"下一场比赛",exact:true}).waitFor();
+ assert.match(await playerMatch.innerText(),/\d\d:\d\d · Court/);
+ await playerPage.getByRole("button",{name:"刷新赛程",exact:true}).waitFor();
+ await playerPage.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
  await playerPage.close();
  await view("Overview","home");
  const matchCard=page.locator(".es-result-matches > li").filter({has:page.getByRole("button",{name:"Change court",exact:true})}).first();
@@ -694,6 +700,19 @@ try{
  await publicPage.goto(base+result);
  await publicPodium.waitFor();
  assert.deepEqual(await championNames(publicPodium),provisionalChampion);
+ // Switching public results language preserves verified placings and sends no mutations.
+ const resultLocaleWrites=[];const observeResultLocale=req=>{if(req.method()!=="GET"&&req.url().includes("/api/"))resultLocaleWrites.push(req.url());};
+ publicPage.on("request",observeResultLocale);
+ await publicPage.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+ const chinesePodium=publicPage.getByRole("region",{name:"最终名次",exact:true});
+ await chinesePodium.waitFor();
+ await publicPage.getByRole("heading",{name:"比赛赛果",exact:true}).waitFor();
+ assert.deepEqual(await championNames(chinesePodium),provisionalChampion);
+ assert.equal(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
+ await publicPage.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+ await publicPodium.waitFor();
+ assert.deepEqual(resultLocaleWrites,[]);
+ publicPage.off("request",observeResultLocale);
  assert.ok(await publicPodium.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1));
  assert.equal(await publicPage.getByRole("region",{name:"Provisional podium",exact:true}).count(),0);
  if(publicPortraitQA){
@@ -832,6 +851,7 @@ try{
  console.log("Solo roles, private previews, confirmed live court changes, tournament UI, corrections and Passport discovery passed at",width);
 }catch(e){console.error("Solo browser journey did not complete",e,await page.locator("body").innerText().then(s=>s.slice(-5500)).catch(()=>null));process.exitCode=1;}
 finally{await browser.close();}
+
 
 
 

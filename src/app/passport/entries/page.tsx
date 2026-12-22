@@ -1,3 +1,6 @@
+
+import {PublicCopy,PublicDate} from "@/app/event-studio/public-locale";
+import {PublicLocaleSurface} from "@/app/public-event-tools/public-locale-surface";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -5,7 +8,6 @@ import { signedInAccount } from "@/lib/control/http";
 import { entriesReady, entryPlayer, playerEntries } from "@/lib/entries/service";
 import { WorkspaceStatus } from "../../workspace-ui/workspace";
 import { playerCourtUpdates, playerMatchAssignments, publicResultLinks } from "@/lib/tournaments/service";
-import { displayDate } from "@/lib/events/model";
 import { myNextMatch,previousTimeFor,type CardMatch } from "@/lib/tournaments/next-match-card";
 import { matchDay } from "@/lib/tournaments/match-day";
 import { personalMatchLinks } from "@/lib/tournaments/personal-match-links";
@@ -52,54 +54,55 @@ export default async function MyEntries(){
     };
     return key(a.id).localeCompare(key(b.id));
   });
-  return <main className="es"><div className="es-shell"><section className="es-gate es-entry-loop">
-    <Link href="/passport">Player Passport</Link><h1>My tournament entries</h1><p>See what’s confirmed and what needs your attention.</p>
+  return <main className="es"><div className="es-shell"><PublicLocaleSurface><section className="es-gate es-entry-loop">
+    <Link href="/passport"><PublicCopy text={"Player Passport"}/></Link><h1><PublicCopy text={"My tournament entries"}/></h1><p><PublicCopy text={"See what’s confirmed and what needs your attention."}/></p>
     {(confirmed.length>0||!!teamSchedule?.rows.length)&&<div className="es-reg-actions"><RefreshSchedule/></div>}
     {next&&<section className="es-player-match wpu-next-match" aria-label="My next match">
-      <h2>{next.active?"Your match is in play":"My next match"}</h2>
+      <h2>{next.active?<PublicCopy text={"Your match is in play"}/>:<PublicCopy text={"My next match"}/>}</h2>
       <p><strong><time dateTime={next.date+"T"+next.time}>{next.time}</time> · {next.court}</strong></p>
       <p>{next.division} · {next.event}</p>
-      <p>{displayDate(next.date)} · Venue time · {next.timezone.replaceAll("_"," ")}</p>
+      <p><PublicDate value={next.date}/> <PublicCopy text={"· Venue time ·"}/> {next.timezone.replaceAll("_"," ")}</p>
       {next.detail&&<p>{next.detail}</p>}
-      {next.previous&&<p><strong>Schedule changed</strong> · Was {next.previous.time} · {next.previous.court}
-        {next.previous.date!==next.date?" · "+displayDate(next.previous.date):""}</p>}
+      {next.previous&&<p><strong><PublicCopy text={"Schedule changed"}/></strong> <PublicCopy text={"· Was"}/> {next.previous.time} · {next.previous.court}
+        {next.previous.date!==next.date?<> · <PublicDate value={next.previous.date}/></>:""}</p>}
       <div className="es-reg-actions wpu-personal-match-actions">
-        {matchLinks.get(next.key)&&<Link className="es-primary" href={matchLinks.get(next.key)!}>View my match</Link>}
-        <Link className={matchLinks.has(next.key)?"es-secondary":"es-primary"} href={"/events/"+next.slug}>View event</Link>
+        {matchLinks.get(next.key)&&<Link className="es-primary" href={matchLinks.get(next.key)!}><PublicCopy text={"View my match"}/></Link>}
+        <Link className={matchLinks.has(next.key)?"es-secondary":"es-primary"} href={"/events/"+next.slug}><PublicCopy text={"View event"}/></Link>
       </div>
     </section>}
-    {!!teamSchedule?.rows.length&&<section aria-label="My team match schedule"><h2>My team matches</h2>
-      <p>Upcoming team matches from {teamSchedule.title} · Venue time · {teamSchedule.timezone.replaceAll("_"," ")}</p>
+    {!!teamSchedule?.rows.length&&<section aria-label="My team match schedule"><h2><PublicCopy text={"My team matches"}/></h2>
+      <p><PublicCopy text={"Upcoming team matches from"}/> {teamSchedule.title} <PublicCopy text={"· Venue time ·"}/> {teamSchedule.timezone.replaceAll("_"," ")}</p>
       <MatchDayTimes rows={teamSchedule.rows} personal matchLinks={Object.fromEntries(teamSchedule.rows.filter(row=>matchLinks.has(row.key)).map(row=>[row.key,matchLinks.get(row.key)!]))}/>
-      <Link href={"/events/"+teamSchedule.slug+"#match-day"}>See all courts</Link>
+      <Link href={"/events/"+teamSchedule.slug+"#match-day"}><PublicCopy text={"See all courts"}/></Link>
     </section>}
-    {confirmed.length>0&&assignments===null&&<p role="status">Court assignments are temporarily unavailable. Try refreshing the schedule.</p>}
-    {!account?<Link className="es-primary" href="/join?mode=login&from=passport-entries">Sign in to WPU</Link>:
-      !ready?<p>Tournament entries are temporarily unavailable.</p>:
-      !entries.length&&!teamSchedule?.rows.length?<div><p>No tournament entries yet.</p><Link className="es-primary" href="/events">Find an event</Link></div>:<ul className="es-entry-list">{ordered.map(entry=>{
+    {confirmed.length>0&&assignments===null&&<p role="status"><PublicCopy text={"Court assignments are temporarily unavailable. Try refreshing the schedule."}/></p>}
+    {!account?<Link className="es-primary" href="/join?mode=login&from=passport-entries"><PublicCopy text={"Sign in to WPU"}/></Link>:
+      !ready?<p><PublicCopy text={"Tournament entries are temporarily unavailable."}/></p>:
+      !entries.length&&!teamSchedule?.rows.length?<div><p><PublicCopy text={"No tournament entries yet."}/></p><Link className="es-primary" href="/events"><PublicCopy text={"Find an event"}/></Link></div>:<ul className="es-entry-list">{ordered.map(entry=>{
       const match=assignments?.get(entry.id);
       const change=updates?.get(entry.id)?.[0];
       const verified=entry.status==="confirmed"&&results.has(entry.eventSlug+"/"+entry.divisionId);
       return <li key={entry.id}>
         <div><strong>{entry.eventTitle}</strong><p>{entry.name}</p>
-          <WorkspaceStatus tone={entry.status==="confirmed"?"ready":entry.status==="invited"||entry.status==="paying"||entry.status==="ready"?"attention":"neutral"}>{registrationStatus[entry.status]}</WorkspaceStatus></div>
+          <WorkspaceStatus tone={entry.status==="confirmed"?"ready":entry.status==="invited"||entry.status==="paying"||entry.status==="ready"?"attention":"neutral"}><PublicCopy text={registrationStatus[entry.status]}/></WorkspaceStatus></div>
         {change&&!verified&&<section className="es-player-match" aria-label="Schedule update">
-          <h2>Schedule update</h2>
-          <p>Was {change.before.time} · {change.before.court}{change.before.date!==change.after.date?" · "+displayDate(change.before.date):""}</p>
-          <p><strong>Now {change.after.time} · {change.after.court} · {displayDate(change.after.date)}</strong></p>
+          <h2><PublicCopy text={"Schedule update"}/></h2>
+          <p><PublicCopy text={"Was"}/> {change.before.time} · {change.before.court}{change.before.date!==change.after.date?<> · <PublicDate value={change.before.date}/></>:""}</p>
+          <p><strong><PublicCopy text={"Now"}/> {change.after.time} · {change.after.court} · <PublicDate value={change.after.date}/></strong></p>
         </section>}
         {match&&!verified&&<section className="es-player-match" aria-label="Match schedule">
-          <h2>{match.status==="in-play"?"Match in play":"Next match"}</h2>
+          <h2>{match.status==="in-play"?<PublicCopy text={"Match in play"}/>:<PublicCopy text={"Next match"}/>}</h2>
           {"time" in match?<><p><strong>{match.time} · {match.court}</strong></p>
-            <p>{displayDate(match.day)} · {match.timezone.replaceAll("_"," ")}</p><p>{match.detail}</p>
-            {matchLinks.get(entry.id)&&<Link className="es-secondary wpu-personal-match-link" href={matchLinks.get(entry.id)!}>View match</Link>}</>:
-            match.status==="awaiting-court"?<p>{match.detail} · Court and time not assigned yet.</p>:<p>Waiting for the next fixture to be confirmed.</p>}
+            <p><PublicDate value={match.day}/> · {match.timezone.replaceAll("_"," ")}</p><p>{match.detail}</p>
+            {matchLinks.get(entry.id)&&<Link className="es-secondary wpu-personal-match-link" href={matchLinks.get(entry.id)!}><PublicCopy text={"View match"}/></Link>}</>:
+            match.status==="awaiting-court"?<p>{match.detail} <PublicCopy text={"· Court and time not assigned yet."}/></p>:<p><PublicCopy text={"Waiting for the next fixture to be confirmed."}/></p>}
         </section>}
         <div className="es-reg-actions">
-          <Link className="es-secondary" href={"/events/"+entry.eventSlug+"/enter/"+entry.divisionId}>{entryAction(entry.status)}</Link>
+          <Link className="es-secondary" href={"/events/"+entry.eventSlug+"/enter/"+entry.divisionId}><PublicCopy text={entryAction(entry.status)}/></Link>
           {verified&&
-            <Link className="es-primary" href={"/events/"+entry.eventSlug+"/results/"+entry.divisionId}>View verified results</Link>}
+            <Link className="es-primary" href={"/events/"+entry.eventSlug+"/results/"+entry.divisionId}><PublicCopy text={"View verified results"}/></Link>}
         </div>
       </li>;})}</ul>}
-  </section></div></main>;
+  </section></PublicLocaleSurface></div></main>;
 }
+

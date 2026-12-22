@@ -1,4 +1,5 @@
 
+import {creatorIssue} from "@/lib/waypoint/creator-messages";
 import {useCourtLocale} from "./court-locale";
 import DraftPreparation, {type DraftNavigation} from "./draft-preparation";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
@@ -54,7 +55,7 @@ export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false
     {liveOnly?<WorkspaceNext title={isPublic?t("Get a division ready for Live"):t("Publish the event page first")}
       detail={isPublic?t("No division can run in this desk yet. Check the reasons below."):t("Publishing the page and opening registration are separate steps.")}
       action={<button className="es-primary" type="button" onClick={isPublic?()=>onEntries():onReview}>{isPublic?t("Review registration"):t("Review & publish")}</button>}/>:
-      <WorkspaceNext title={t(next.title)} detail={t(next.detail)} action={<button className="es-primary" type="button" onClick={next.action}>{t(next.label)}</button>}/>}
+      <WorkspaceNext title={t(next.title)} detail={creatorIssue(locale,t(next.detail))} action={<button className="es-primary" type="button" onClick={next.action}>{t(next.label)}</button>}/>}
     {!!rows.length&&<ul className="es-launch-divisions" aria-label={t("Division readiness")}>{rows.map(({division,registration,status,live,liveBlocker,availability})=>(teamDesk&&division.kind==="team"?<li key={division.id}>
       <div><strong>{division.name}</strong><p>{t("Team desk available")}</p><p>{t("Manage rosters, captain check-in and team ties in Event Studio.")}</p></div>
       <button type="button" className="es-secondary" onClick={()=>teamDesk(division.id)}>{t("Open team desk")}</button>
@@ -69,3 +70,4 @@ export default function EventLaunch({event,workspace,dirty,issues,liveOnly=false
     </li>))}</ul>}
   </section>;
 }
+

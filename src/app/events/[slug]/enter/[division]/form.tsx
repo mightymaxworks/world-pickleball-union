@@ -1,4 +1,6 @@
 "use client";
+import {usePublicLocale} from "@/app/event-studio/public-locale";
+
 import { useEffect, useRef, useState } from "react";
 import { feeUnit, formatFee, registrationStatus, type EntryView, type Registration } from "@/lib/entries/model";
 import { WorkspaceStatus } from "../../../../workspace-ui/workspace";
@@ -10,6 +12,7 @@ const endpoint="/api/events/entries";
 export default function EntryForm({event,division,invite,plan,returned}:{
   event:string;division:string;invite?:string;plan:Registration;returned:boolean;
 }){
+  const {t,locale}=usePublicLocale();
   const [profile,setProfile]=useState<State>();
   const [birth,setBirth]=useState("");
   const [busy,setBusy]=useState(false);
@@ -59,44 +62,45 @@ export default function EntryForm({event,division,invite,plan,returned}:{
   const entry=profile?.entry;
   const current=entry&&!["withdrawn","expired"].includes(entry.status);
   return <div className="es-entry-panel">
-    {error&&<p role="alert" className="es-error">{error}</p>}
-    {!profile&&!error&&<p role="status">Checking your entry…</p>}
+    {error&&<p role="alert" className="es-error">{t(error)}</p>}
+    {!profile&&!error&&<p role="status">{t("Checking your entry…")}</p>}
     {entry&&<div className="es-entry-notice" aria-live="polite">
-      <WorkspaceStatus tone={entry.status==="confirmed"?"ready":entry.status==="withdrawn"||entry.status==="expired"?"neutral":"attention"}>{registrationStatus[entry.status]}</WorkspaceStatus>
-      {entry.holdUntil&&<p>{entry.status==="invited"?"Invite expires":"Claim by"} {new Date(entry.holdUntil*1000).toLocaleString()}.</p>}
-      {entry.status==="invited"&&<p>{entry.seatHeld?"A place is held until your partner accepts or the invite expires.":"The draw is full. If your partner accepts while it’s still full, your pair joins the waitlist."} Nobody pays before both players accept.</p>}
-      {entry.status==="ready"&&<p>{entry.canPay?"Your entry can proceed to payment. The entry isn’t confirmed until payment clears.":"Your partner can pay for your pair. You don’t need to pay separately."}</p>}
-      {entry.status==="waitlisted"&&<p>You have not been charged. Check back here to claim a place if one opens.</p>}
-      {entry.status==="paying"&&<p>{entry.canPay?"You started checkout. Resume it here if you haven’t paid.":"Your partner started checkout. You don’t need to pay."} Confirmation appears after the payment is verified.</p>}
-      {entry.status==="confirmed"&&<><p>{isSinglesKind(entry.kind)?"You have a spot.":"Your pair has a spot."}{entry.fee.amount>0?" Payment confirmed.":""}</p>
-        <Link className="es-primary" href={"/events/"+event}>View event details</Link></>}
+      <WorkspaceStatus tone={entry.status==="confirmed"?"ready":entry.status==="withdrawn"||entry.status==="expired"?"neutral":"attention"}>{t(registrationStatus[entry.status])}</WorkspaceStatus>
+      {entry.holdUntil&&<p>{entry.status==="invited"?t("Invite expires"):t("Claim by")} {new Date(entry.holdUntil*1000).toLocaleString(locale==="zh-Hans"?"zh-CN":undefined)}.</p>}
+      {entry.status==="invited"&&<p>{entry.seatHeld?t("A place is held until your partner accepts or the invite expires."):t("The draw is full. If your partner accepts while it’s still full, your pair joins the waitlist.")} {t("Nobody pays before both players accept.")}</p>}
+      {entry.status==="ready"&&<p>{entry.canPay?t("Your entry can proceed to payment. The entry isn’t confirmed until payment clears."):t("Your partner can pay for your pair. You don’t need to pay separately.")}</p>}
+      {entry.status==="waitlisted"&&<p>{t("You have not been charged. Check back here to claim a place if one opens.")}</p>}
+      {entry.status==="paying"&&<p>{entry.canPay?t("You started checkout. Resume it here if you haven’t paid."):t("Your partner started checkout. You don’t need to pay.")} {t("Confirmation appears after the payment is verified.")}</p>}
+      {entry.status==="confirmed"&&<><p>{isSinglesKind(entry.kind)?t("You have a spot."):t("Your pair has a spot.")}{entry.fee.amount>0?t(" Payment confirmed."):""}</p>
+        <Link className="es-primary" href={"/events/"+event}>{t("View event details")}</Link></>}
     </div>}
     {!current&&profile?.accepting&&(!invite||profile.invitedBy)&&(!profile.hasBirthDate?
       <form className="es-fields" onSubmit={e=>{e.preventDefault();void action("birthDate");}}>
-        <p>Add your date of birth once to use your Passport for tournament entries. It isn’t shown on entry lists.</p>
-        <label>Date of birth<input type="date" autoComplete="bday" required value={birth} onChange={e=>setBirth(e.target.value)}/></label>
-        <button className="es-primary" disabled={busy} type="submit">Save and continue</button>
+        <p>{t("Add your date of birth once to use your Passport for tournament entries. It isn’t shown on entry lists.")}</p>
+        <label>{t("Date of birth")}<input type="date" autoComplete="bday" required value={birth} onChange={e=>setBirth(e.target.value)}/></label>
+        <button className="es-primary" disabled={busy} type="submit">{t("Save and continue")}</button>
       </form>:
-      profile.eligibilityError?<p className="es-entry-notice">{profile.eligibilityError}</p>:<div className="es-entry-panel">
-        {profile.invitedBy&&<p>{profile.invitedBy} invited you to enter as their partner. Accepting does not charge you.</p>}
+      profile.eligibilityError?<p className="es-entry-notice">{t(profile.eligibilityError)}</p>:<div className="es-entry-panel">
+        {profile.invitedBy&&<p>{profile.invitedBy} {t("invited you to enter as their partner. Accepting does not charge you.")}</p>}
         <button className="es-primary" disabled={busy} onClick={()=>void action(invite?"accept":"enter")}>
-          {invite?"Accept partner invite":!isSinglesKind(plan.kind)?"Create pair and invite partner":plan.fee.amount?"Reserve and continue to payment":"Enter division"}
+          {invite?t("Accept partner invite"):!isSinglesKind(plan.kind)?t("Create pair and invite partner"):plan.fee.amount?t("Reserve and continue to payment"):t("Enter division")}
         </button>
       </div>)}
-    {!current&&profile&&invite&&!profile.invitedBy&&<p>This invite has expired or was already used. Ask your partner for a new link.</p>}
+    {!current&&profile&&invite&&!profile.invitedBy&&<p>{t("This invite has expired or was already used. Ask your partner for a new link.")}</p>}
     {entry?.invite&&entry.status==="invited"&&<div className="es-fields">
-      <label>Link for your partner<input readOnly value={typeof window==="undefined"?"":window.location.origin+window.location.pathname+"?invite="+entry.invite} onFocus={e=>e.target.select()}/></label>
-      <button className="es-primary" onClick={()=>void copyInvite()}>{copied?"Invite link copied":"Copy invite link"}</button>
+      <label>{t("Link for your partner")}<input readOnly value={typeof window==="undefined"?"":window.location.origin+window.location.pathname+"?invite="+entry.invite} onFocus={e=>e.target.select()}/></label>
+      <button className="es-primary" onClick={()=>void copyInvite()}>{copied?t("Invite link copied"):t("Copy invite link")}</button>
     </div>}
-    {entry?.status==="offered"&&<button className="es-primary" disabled={busy} onClick={()=>void action("claim")}>Claim place</button>}
+    {entry?.status==="offered"&&<button className="es-primary" disabled={busy} onClick={()=>void action("claim")}>{t("Claim place")}</button>}
     {entry?.canPay&&<button className="es-primary" disabled={busy} onClick={()=>void action("pay")}>
-      {entry.status==="paying"?"Resume checkout":"Pay "+formatFee(entry.fee)+" "+feeUnit(entry.kind)}
+      {entry.status==="paying"?t("Resume checkout"):t("Pay ")+formatFee(entry.fee)+" "+t(feeUnit(entry.kind))}
     </button>}
     {entry&&current&&entry.status!=="paying"&&!(entry.status==="confirmed"&&entry.fee.amount>0)&&
-      (withdraw?<div className="es-entry-notice"><p>{isSinglesKind(entry.kind)?"Withdraw your entry?":"Withdraw the entire pair?"}</p>
-        <button className="es-secondary" disabled={busy} onClick={()=>void action("withdraw")}>Confirm withdrawal</button>
-        <button className="es-back" onClick={()=>setWithdraw(false)}>Keep entry</button>
-      </div>:<button className="es-back" disabled={busy} onClick={()=>setWithdraw(true)}>Withdraw entry</button>)}
-    {(!entry||entry.status!=="confirmed")&&<button className="es-secondary" disabled={busy} onClick={()=>{setError("");setLoad(n=>n+1);}}>Refresh status</button>}
+      (withdraw?<div className="es-entry-notice"><p>{isSinglesKind(entry.kind)?t("Withdraw your entry?"):t("Withdraw the entire pair?")}</p>
+        <button className="es-secondary" disabled={busy} onClick={()=>void action("withdraw")}>{t("Confirm withdrawal")}</button>
+        <button className="es-back" onClick={()=>setWithdraw(false)}>{t("Keep entry")}</button>
+      </div>:<button className="es-back" disabled={busy} onClick={()=>setWithdraw(true)}>{t("Withdraw entry")}</button>)}
+    {(!entry||entry.status!=="confirmed")&&<button className="es-secondary" disabled={busy} onClick={()=>{setError("");setLoad(n=>n+1);}}>{t("Refresh status")}</button>}
   </div>;
 }
+

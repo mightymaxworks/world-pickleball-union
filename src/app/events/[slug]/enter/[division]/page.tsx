@@ -1,8 +1,11 @@
+
+import {PublicCopy,PublicDate,PublicDeadline} from "@/app/event-studio/public-locale";
+import {PublicLocaleSurface} from "@/app/public-event-tools/public-locale-surface";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { signedInAccount } from "@/lib/control/http";
-import { displayDate, isEventId, isEventSlug } from "@/lib/events/model";
+import { isEventId, isEventSlug } from "@/lib/events/model";
 import { isSinglesKind } from "@/lib/events/competition";
 import { feeUnit, formatFee, isInvite } from "@/lib/entries/model";
 import { entriesReady, registrationFor } from "@/lib/entries/service";
@@ -22,21 +25,21 @@ export default async function EntryPage({params,searchParams}:{
   if(!plan||q.invite&&isSinglesKind(plan.kind))notFound();
   const [account,resultIds]=await Promise.all([signedInAccount().catch(()=>null),publicResultIds(slug).catch(():string[]=>[])]);
   const query=new URLSearchParams({mode:"login",from:"event-entry",event:slug,division,...(q.invite?{invite:q.invite}:{})});
-  const closing=new Intl.DateTimeFormat("en-SG",{dateStyle:"medium",timeStyle:"short",timeZone:plan.timeZone}).format(new Date(plan.closesAt*1000));
-  return <main className="es"><div className="es-shell"><section className="es-gate es-entry-loop">
+  return <main className="es"><div className="es-shell"><PublicLocaleSurface><section className="es-gate es-entry-loop">
     <nav className="es-entry-nav" aria-label="Tournament entry navigation">
-      <Link href={"/events/"+slug}>Event page</Link><Link href="/passport/entries">My entries</Link>
-      {resultIds.includes(division)&&<Link href={"/events/"+slug+"/results/"+division}>View verified results</Link>}
+      <Link href={"/events/"+slug}><PublicCopy text={"Event page"}/></Link><Link href="/passport/entries"><PublicCopy text={"My entries"}/></Link>
+      {resultIds.includes(division)&&<Link href={"/events/"+slug+"/results/"+division}><PublicCopy text={"View verified results"}/></Link>}
     </nav>
-    <p className="es-kicker">Tournament entry</p><h1>{plan.name}</h1>
-    <p><strong>{formatFee(plan.fee)}</strong> · {feeUnit(plan.kind)} · {plan.accepting?"Entries close "+closing+" · "+plan.timeZone:"Registration closed"}</p>
-    {plan.ranked&&<p>Test ranking eligibility uses the saved cutoff snapshot. {isSinglesKind(plan.kind)?"Your Passport must meet":"Both partners must independently meet"} the published minimum.</p>}
-    {plan.minimumAge&&<p>{isSinglesKind(plan.kind)?"Players":"Both partners"} must be {plan.minimumAge} or older on {displayDate(plan.eventDate)}.</p>}
+    <p className="es-kicker"><PublicCopy text={"Tournament entry"}/></p><h1>{plan.name}</h1>
+    <p><strong><PublicCopy text={formatFee(plan.fee)}/></strong> · <PublicCopy text={feeUnit(plan.kind)}/> · {plan.accepting?<PublicDeadline seconds={plan.closesAt} timezone={plan.timeZone}/>:<PublicCopy text={"Registration closed"}/>}</p>
+    {plan.ranked&&<p><PublicCopy text={"Test ranking eligibility uses the saved cutoff snapshot."}/> {isSinglesKind(plan.kind)?<PublicCopy text={"Your Passport must meet"}/>:<PublicCopy text={"Both partners must independently meet"}/>} <PublicCopy text={"the published minimum."}/></p>}
+    {plan.minimumAge&&<p>{isSinglesKind(plan.kind)?<PublicCopy text={"Players"}/>:<PublicCopy text={"Both partners"}/>} <PublicCopy text={"must be"}/> {plan.minimumAge} <PublicCopy text={"or older on"}/> <PublicDate value={plan.eventDate}/>.</p>}
 
-    {!account?<><p>Sign in or create your WPU Passport to {q.invite?"accept a doubles invitation":"enter or check an entry"}.</p>
-      <Link href={"/join?"+query} className="es-primary">Continue with WPU Passport</Link></>:
+    {!account?<><p><PublicCopy text={"Sign in or create your WPU Passport to"}/> {q.invite?<PublicCopy text={"accept a doubles invitation"}/>:<PublicCopy text={"enter or check an entry"}/>}.</p>
+      <Link href={"/join?"+query} className="es-primary"><PublicCopy text={"Continue with WPU Passport"}/></Link></>:
       <EntryForm event={slug} division={division} invite={q.invite} plan={plan} returned={q.checkout==="returned"}/>}
-    {plan.terms&&<details className="es-entry-notice"><summary>Cancellation and refund terms</summary><p>{plan.terms}</p></details>}
-    <p>Questions or changes to a paid entry? <a href={"mailto:"+plan.contact}>Contact the organiser</a>.</p>
-  </section></div></main>;
+    {plan.terms&&<details className="es-entry-notice"><summary><PublicCopy text={"Cancellation and refund terms"}/></summary><p>{plan.terms}</p></details>}
+    <p><PublicCopy text={"Questions or changes to a paid entry?"}/> <a href={"mailto:"+plan.contact}><PublicCopy text={"Contact the organiser"}/></a>.</p>
+  </section></PublicLocaleSurface></div></main>;
 }
+
