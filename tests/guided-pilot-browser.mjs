@@ -351,7 +351,9 @@ export async function verifyMultiDivisionSetupBrowser({base,host}){
     await privateSwitcher.getByRole("button",{name:teamDivision.name,exact:true}).click();
     const teamSetup=page.getByRole("region",{name:"Team event setup",exact:true});
     await teamSetup.getByRole("button",{name:"Change team rules",exact:true}).click();
-    const teamFormat=teamSetup.getByRole("combobox").filter({has:teamSetup.locator('option[value="single-elimination"]')});
+    await teamSetup.getByRole("group",{name:"Team rules",exact:true}).waitFor();
+    const teamFormat=teamSetup.locator('select:has(option[value="single-elimination"])');
+    assert.equal(await teamFormat.count(),1,"exactly one team competition format control");
     await teamFormat.selectOption("single-elimination");
     assert.equal(await teamFormat.inputValue(),"single-elimination");
     await teamSetup.getByText(/Teams and seed order · 4 teams/).click();
