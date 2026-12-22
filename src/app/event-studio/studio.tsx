@@ -619,7 +619,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         {(!current||draftSaveError)&&<button className="es-secondary" disabled={busy||savingDraft} onClick={()=>void save(current?"save":"create")}>{current?t("Retry draft save"):t("Create private draft")}</button>}
         <button className="es-primary es-review-trigger" disabled={busy||savingDraft} aria-expanded={review} aria-controls={review?"es-publication-review":undefined} onClick={openReview}>{isCurrent?t("Public page"):t("Review & publish")}</button>
       </div></div>
-    {(busy || message) && <p className="es-message" role="status">{busy?t("Working…"):message}</p>}{error && <p className="es-error" role="alert">{issue(error)}</p>}
+    {(busy || message) && <p className="es-message" role="status">{busy?t("Working…"):studioStatusText(studioLocale,issue(message))}</p>}{error && <p className="es-error" role="alert">{issue(error)}</p>}
     {draftSaveError&&<p className="es-error" role="alert">{issue(draftSaveError)}</p>}
     {review && <section id="es-publication-review" className="es-publish" aria-labelledby="es-review-heading"><div>
       <p className="es-kicker">{t("Review & publish")}</p>
@@ -1018,4 +1018,5 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         onProposal:proposal=>{setCourtProposal(proposal);if(integrated)setDivision(proposal.division);else setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
   </ConnectedWorkspace>;
 }
+
 

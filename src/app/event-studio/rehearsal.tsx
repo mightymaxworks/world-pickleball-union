@@ -5,6 +5,8 @@ import { poolDefaults } from "@/lib/rehearsal/pool-plan";
 import { buildBracket, openingByes, seededRanks } from "@/lib/rehearsal/pool-draw";
 import MatchWinner from "./match-winner";
 import PlayerLabel from "./player-label";
+import { useStudioLocale } from "./studio-locale";
+import { rehearsalCourtText,rehearsalDayOption,rehearsalSlotSummary } from "@/lib/waypoint/rehearsal-court-messages";
 import { GuidedStudioContext } from "./connected-workspace";
 import CourtTimeline, {type CourtBoardNavigation} from "./court-timeline";
 import CourtDelayPanel from "./court-delay-panel";
@@ -71,6 +73,8 @@ type ConnectedPractice={courtNavigation?:CourtBoardNavigation;onManagePlayers:()
   allCourts:boolean;onAllCourts:(enabled:boolean)=>void;preparing:boolean;newton:boolean;onNewton:(open:boolean)=>void;onProgress:(p:PracticeProgress|undefined)=>void;onCourtImpact:(value:CourtImpact|undefined)=>void;onReviewCourtImpact?:()=>void;onKeepPlan:()=>void;canKeepPlan:boolean;onProposal:(p:CourtProposal)=>void;onReviewLive:()=>void};
 export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,eventError,onOpenSchedule,onClose,connected,initialPlan,initialPreview,scoreRequestRef}:{scoreRequestRef?:Ref<PracticeScoreHandle>;initialPlan?:string;initialPreview?:{fixture:Fixture;source?:DraftSource;useDivisionTiming:boolean};draft?:EventDraft;event?:EventRecord;
  onSaveEvent:()=>void;savingEvent:boolean;eventError?:string;onOpenSchedule:()=>void;onClose:()=>void;connected?:ConnectedPractice}) {
+  const {locale}=useStudioLocale();
+  const ct=(value:string)=>rehearsalCourtText(locale,value);
   const [lab,setLab]=useState<Rehearsal|null>(()=>initialPreview?createRehearsal(initialPreview.fixture):null);
   const [source,setSource]=useState<DraftSource|undefined>(initialPreview?.source);
   const [step,setStep]=useState<GuideStep>(2);
@@ -883,23 +887,23 @@ export default function RehearsalWorkspace({draft,event,onSaveEvent,savingEvent,
         const settings={...lab.settings,extraMinutes:{...lab.settings.extraMinutes,[s.id]:(lab.settings.extraMinutes?.[s.id]??0)+15}};
         proposeSchedule(replaceSettings(lab,settings),"Rehearse this match finishing 15 minutes late");
       }} onDrop={dropMatch}/>}
-    {connected&&source&&showTools&&!connected.preparing&&tab==="schedule"&&<details className="es-rehearsal-inline-details"><summary>Keep settings in the private court plan</summary>
-      <p>Only the settings you choose are copied. Practice matches, draw positions and scores stay here.</p>
-      {!connected.canKeepPlan?<p>Save your current court plan in Prepare before replacing its settings.</p>:
+    {connected&&source&&showTools&&!connected.preparing&&tab==="schedule"&&<details className="es-rehearsal-inline-details"><summary>{ct("Keep settings in the private court plan")}</summary>
+      <p>{ct("Only the settings you choose are copied. Practice matches, draw positions and scores stay here.")}</p>
+      {!connected.canKeepPlan?<p>{ct("Save your current court plan in Prepare before replacing its settings.")}</p>:
       <form onSubmit={e=>void saveToDraft(e)} className="es-fields">
-        <label className="rh-check"><input type="checkbox" name="courts"/>Court hours and reservations</label>
-        <label className="rh-check"><input type="checkbox" name="windows"/>Division court windows</label>
-        <label className="rh-check"><input type="checkbox" name="timing"/>Timing and rest defaults</label>
-        <button className="es-secondary" disabled={savingSettings} type="submit">{savingSettings?"Saving…":"Save selected settings"}</button>
-        {settingsSaved&&<p role="status">Selected settings saved to the private plan.</p>}
+        <label className="rh-check"><input type="checkbox" name="courts"/>{ct("Court hours and reservations")}</label>
+        <label className="rh-check"><input type="checkbox" name="windows"/>{ct("Division court windows")}</label>
+        <label className="rh-check"><input type="checkbox" name="timing"/>{ct("Timing and rest defaults")}</label>
+        <button className="es-secondary" disabled={savingSettings} type="submit">{savingSettings?ct("Saving…"):ct("Save selected settings")}</button>
+        {settingsSaved&&<p role="status">{ct("Selected settings saved to the private plan.")}</p>}
       </form>}
     </details>}
     {tab==="schedule"&&source&&connected&&<div className="rh-actions">
-      <button className="es-secondary" type="button" onClick={onOpenSchedule}>Edit court hours or timing</button>
+      <button className="es-secondary" type="button" onClick={onOpenSchedule}>{ct("Edit court hours or timing")}</button>
       {undo.length>0&&undoControl}
-      <details className="rh-schedule-diagnostics"><summary>Adjust settings</summary>
+      <details className="rh-schedule-diagnostics"><summary>{ct("Adjust settings")}</summary>
         {rerun}
-        <button className="es-back" type="button" aria-expanded={settingsOpen} onClick={()=>showSettings(v=>!v)}>{settingsOpen?"Hide rehearsal settings":"Try a court change"}</button>
+        <button className="es-back" type="button" aria-expanded={settingsOpen} onClick={()=>showSettings(v=>!v)}>{settingsOpen?ct("Hide rehearsal settings"):ct("Try a court change")}</button>
       </details>
     </div>}
     </>}
@@ -1200,6 +1204,8 @@ function SchedulePanel({courtNavigation,courtIds,lab,day,division,played,slots,s
  hard:Attention;possible:Attention;missing:number;locksWithIssues:number;onMove:(ids:string[],name:string,target?:Picked)=>void;
  onApplyDelay:(next:Rehearsal,message:string)=>void;onKeep:(id:string)=>void;onDelay:(slot:Slot)=>void;onDrop:(id:string,target:{day:number;court:number;start:number},end:number)=>void;
 }){
+  const {locale}=useStudioLocale();
+  const ct=(value:string)=>rehearsalCourtText(locale,value);
   const {fixture,draw,settings}=lab;
   const [search,setSearch]=useState("");
   const [localAllCourts,setLocalAllCourts]=useState(false);
@@ -1249,15 +1255,15 @@ function SchedulePanel({courtNavigation,courtIds,lab,day,division,played,slots,s
     const g=draw.byId.get(s.game)!, other=draw.divisions.find(d=>d.id===g.division);
     const label=g.team?"Team tie "+g.number+" · Line "+(s.line+1):"Match "+g.number;
     return <li className="rh-match" key={s.id} draggable={!isPlayed(s)} onDragStart={e=>startDrag(e,"slot",s.id)}>
-      <div><small>{clock(s.start)} · {fixture.courts[s.court-1]?.name??"Closed court"} · {other?.name}</small>
+      <div><small>{clock(s.start)} · {fixture.courts[s.court-1]?.name??ct("Closed court")} · {other?.name}</small>
         <strong><PlayerLabel name={sourceName(draw,g.a,g.pendingDraw?new Map():played)}/> vs <PlayerLabel name={sourceName(draw,g.b,g.pendingDraw?new Map():played)}/></strong><small>{label}{s.pinned?" · Time kept":""}{played.has(s.game)?" · Played":lab.started?.has(s.game)?" · In play":""}{g.onlyIfBWon?" · If needed":""}</small></div>
       {scoreAction?.(g)}
       {!isPlayed(s)&&<div className="rh-actions">
-        {compact&&<span className="rh-drag-label" aria-hidden="true" draggable onDragStart={e=>startDrag(e,"slot",s.id)}>⋮⋮ Drag</span>}
-        <button className={compact?"es-secondary":"es-primary"} type="button" onClick={()=>onMove([s.id],label)} aria-label={"Move "+label}>Move</button>
-        {!compact&&<button className="es-secondary" type="button" aria-expanded={inspect===s.id} onClick={()=>setInspect(inspect===s.id?"":s.id)}>More</button>}
-        {inspect===s.id&&<><button className="es-secondary" type="button" onClick={()=>onKeep(s.id)}>{s.pinned?"Allow time to move":"Keep this time"}</button>
-          <button className="es-secondary" type="button" onClick={()=>onDelay(s)}>Test a 15-minute delay</button></>}
+        {compact&&<span className="rh-drag-label" aria-hidden="true" draggable onDragStart={e=>startDrag(e,"slot",s.id)}>⋮⋮ {ct("Drag")}</span>}
+        <button className={compact?"es-secondary":"es-primary"} type="button" onClick={()=>onMove([s.id],label)} aria-label={ct("Move")+" "+label}>{ct("Move")}</button>
+        {!compact&&<button className="es-secondary" type="button" aria-expanded={inspect===s.id} onClick={()=>setInspect(inspect===s.id?"":s.id)}>{ct("More")}</button>}
+        {inspect===s.id&&<><button className="es-secondary" type="button" onClick={()=>onKeep(s.id)}>{ct(s.pinned?"Allow time to move":"Keep this time")}</button>
+          <button className="es-secondary" type="button" onClick={()=>onDelay(s)}>{ct("Test a 15-minute delay")}</button></>}
       </div>}
     </li>;
   }
@@ -1271,32 +1277,32 @@ function SchedulePanel({courtNavigation,courtIds,lab,day,division,played,slots,s
   const incompleteDraw=draw.divisions.some(d=>d.poolPlan?.issue);
   const needsAttention=!slotCount||!!(missing+locksWithIssues+hard.length||incompleteDraw);
   const placed=slots.length;
-  return <section className="rh-panel" aria-label="Schedule preview">
-    <div className="rh-toolbar"><div><p className="es-kicker">Private preview · Nothing goes live</p><h2>{needsAttention?"Schedule needs attention":possible.length?"Fits with possible player clashes":"Schedule fits"}</h2>
-      <p>{placed.toLocaleString("en-GB")} of {slotCount.toLocaleString("en-GB")} court slots placed across {draw.divisions.length} divisions and {fixture.days.length} {fixture.days.length===1?"day":"days"}. Nothing goes live.</p>
-      {!slotCount&&<p>No matches were generated. Check the divisions and entry counts.</p>}
-      {incompleteDraw&&<p>Some knockout slots need a valid draw. Check Draw before relying on these times.</p>}
-      <details className="rh-schedule-diagnostics"><summary>Timing used</summary><ul>{draw.divisions.map(d=>{
+  return <section className="rh-panel" aria-label={ct("Schedule preview")}>
+    <div className="rh-toolbar"><div><p className="es-kicker">{ct("Private preview · Nothing goes live")}</p><h2>{ct(needsAttention?"Schedule needs attention":possible.length?"Fits with possible player clashes":"Schedule fits")}</h2>
+      <p>{rehearsalSlotSummary(locale,placed,slotCount,draw.divisions.length,fixture.days.length)}</p>
+      {!slotCount&&<p>{ct("No matches were generated. Check the divisions and entry counts.")}</p>}
+      {incompleteDraw&&<p>{ct("Some knockout slots need a valid draw. Check Draw before relying on these times.")}</p>}
+      <details className="rh-schedule-diagnostics"><summary>{ct("Timing used")}</summary><ul>{draw.divisions.map(d=>{
         const rule=settings.divisionWindows?.[d.id];
-        return <li key={d.id}>{d.name} · {rule?.minutes??settings.minutes} min per match · {rule?.rest??settings.rest} min minimum rest</li>;
+        return <li key={d.id}>{d.name} · {locale==="zh-Hans"?`${rule?.minutes??settings.minutes} 分钟/场 · 最少休息 ${rule?.rest??settings.rest} 分钟`:`${rule?.minutes??settings.minutes} min per match · ${rule?.rest??settings.rest} min minimum rest`}</li>;
       })}</ul></details>
-      {dayTime&&<p>On this day: {clock(dayTime.first)}–{clock(dayTime.last)}</p>}
+      {dayTime&&<p>{locale==="zh-Hans"?"当天安排：":"On this day: "}{clock(dayTime.first)}–{clock(dayTime.last)}</p>}
       {fixture.notes.filter(note=>note.includes("outdated round-robin pins")).map(note=><p key={note}>{note}</p>)}
-      {provisional>0&&<p>{plural(provisional,"provisional knockout slot")}. Check again once qualifiers are known.</p>}</div>
-      <label>Day<select value={day} onChange={e=>{setDay(Number(e.target.value));setPage(0);}}>{fixture.days.map((d,i)=><option key={d} value={i}>{dayLabel(d)} · {plural(dayCounts.get(i)?.count??0,"slot")}</option>)}</select></label></div>
-    <div className="rh-actions"><label>Show<select aria-label="Court scope" value={selectedOnly?"division":"all"} onChange={e=>{setAllCourts(e.target.value==="all");setPage(0);}}><option value="division">Selected division</option><option value="all">All divisions</option></select></label></div>
-    <details className="rh-schedule-diagnostics"><summary>Schedule tools</summary>
-    <div className="rh-actions"><button className="es-secondary" type="button" aria-expanded={capacity} onClick={()=>setCapacity(x=>!x)}>{capacity?"Hide player capacity":"Check player capacity"}</button></div>
+      {provisional>0&&<p>{locale==="zh-Hans"?`${provisional} 个暂定淘汰赛场次。确定晋级球员后请重新检查。`:plural(provisional,"provisional knockout slot")+". Check again once qualifiers are known."}</p>}</div>
+      <label>{ct("Day")}<select value={day} onChange={e=>{setDay(Number(e.target.value));setPage(0);}}>{fixture.days.map((d,i)=><option key={d} value={i}>{rehearsalDayOption(locale,d,dayCounts.get(i)?.count??0)}</option>)}</select></label></div>
+    <div className="rh-actions"><label>{ct("Show")}<select aria-label={ct("Court scope")} value={selectedOnly?"division":"all"} onChange={e=>{setAllCourts(e.target.value==="all");setPage(0);}}><option value="division">{ct("Selected division")}</option><option value="all">{ct("All divisions")}</option></select></label></div>
+    <details className="rh-schedule-diagnostics"><summary>{ct("Schedule tools")}</summary>
+    <div className="rh-actions"><button className="es-secondary" type="button" aria-expanded={capacity} onClick={()=>setCapacity(x=>!x)}>{ct(capacity?"Hide player capacity":"Check player capacity")}</button></div>
     {capacity&&<PlayerCapacityPanel lab={lab} played={played}/>}
-    <p className="rh-note">Times are based on one repeatable run. Later rounds can change when different players advance.</p>
+    <p className="rh-note">{ct("Times are based on one repeatable run. Later rounds can change when different players advance.")}</p>
     <div className="rh-schedule-mode">
-      <div><strong>{showTimeline?"Timeline":grid?"Court board":"Match list"}</strong><p>{grid?"Drag a match into a court time block, or use Move.":"Use Move beside a match to see checked times."}</p></div>
-      <button className="es-secondary" type="button" aria-pressed={grid} onClick={()=>{setShowTimeline(false);setGrid(v=>!v);}}>{grid?"Show match list":"Open court board"}</button>
-      {connected&&<button className="es-secondary" type="button" aria-pressed={showTimeline} onClick={()=>setShowTimeline(x=>!x)}>Timeline</button>}
+      <div><strong>{ct(showTimeline?"Timeline":grid?"Court board":"Match list")}</strong><p>{ct(grid?"Drag a match into a court time block, or use Move.":"Use Move beside a match to see checked times.")}</p></div>
+      <button className="es-secondary" type="button" aria-pressed={grid} onClick={()=>{setShowTimeline(false);setGrid(v=>!v);}}>{ct(grid?"Show match list":"Open court board")}</button>
+      {connected&&<button className="es-secondary" type="button" aria-pressed={showTimeline} onClick={()=>setShowTimeline(x=>!x)}>{ct("Timeline")}</button>}
     </div>
     <div className="rh-inputs">
-      <label>Find a player, division or court<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder="Search this day"/></label>
-      {!showTimeline&&<label>Court<select value={actualCourt} onChange={e=>{setCourt(Number(e.target.value));setPage(0);}}><option value={0}>All courts</option>{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name} · {c.venue}</option>)}</select></label>}
+      <label>{ct("Find a player, division or court")}<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder={ct("Search this day")}/></label>
+      {!showTimeline&&<label>{ct("Court")}<select value={actualCourt} onChange={e=>{setCourt(Number(e.target.value));setPage(0);}}><option value={0}>{ct("All courts")}</option>{fixture.courts.slice(0,settings.courtCount).map(c=><option key={c.id} value={c.id}>{c.name} · {c.venue}</option>)}</select></label>}
     </div>
     </details>
     {!!blocks.length&&<ul className="rh-reservations">{blocks.map((b,i)=><li key={b.name+":"+i}><strong>{b.name}</strong> · {fixture.courts[b.court-1]?.name} · {clock(b.start)}–{clock(b.end)}</li>)}</ul>}
@@ -1304,13 +1310,13 @@ function SchedulePanel({courtNavigation,courtIds,lab,day,division,played,slots,s
       courtChoices={fixture.courts.slice(0,settings.courtCount).map(c=>({id:String(c.id),name:c.name}))} items={daySlots.map(s=>{
       const g=draw.byId.get(s.game)!;
       return {id:s.id,time:clock(s.start),end:clock(s.start+s.minutes),court:fixture.courts[s.court-1]?.name??"Court "+s.court,courtId:String(s.court),title:g.pendingDraw?sourceName(draw,g.a,new Map())+" vs "+sourceName(draw,g.b,new Map()):gameText(draw,g,played),
-        division:draw.divisions.find(d=>d.id===g.division)?.name,note:g.pendingDraw?"Provisional knockout":undefined,
+        division:draw.divisions.find(d=>d.id===g.division)?.name,note:g.pendingDraw?ct("Provisional knockout"):undefined,
         state:played.has(g.id)?"Finished":lab.started?.has(g.id)?"In play":"Upcoming",delay:isPlayed(s)||s.pinned?undefined:()=>setDelayFor(s.id),action:<>
-          {!isPlayed(s)&&<button className="es-secondary" type="button" onClick={()=>onMove([s.id],"match "+g.number)}>Move</button>}
+          {!isPlayed(s)&&<button className="es-secondary" type="button" onClick={()=>onMove([s.id],"match "+g.number)}>{ct("Move")}</button>}
           {scoreAction?.(g)}
         </>};
     })}/>:grid?<CourtBoard lab={lab} day={day} selectedCourt={actualCourt} slots={filtered} card={s=>gameCard(s,true)} onDrop={onDrop}/>:
-    <>{filtered.length>0?<ul className="rh-matches">{filtered.slice(allVisible*showN,(allVisible+1)*showN).map(s=>gameCard(s))}</ul>:<p>No matches on this day and selection. Try another day or show all divisions.</p>}
+    <>{filtered.length>0?<ul className="rh-matches">{filtered.slice(allVisible*showN,(allVisible+1)*showN).map(s=>gameCard(s))}</ul>:<p>{ct("No matches on this day and selection. Try another day or show all divisions.")}</p>}
       {filtered.length>showN&&<Pagination page={allVisible} total={filtered.length} per={showN} setPage={setPage}/>}</>}
     {delaySlot&&<CourtDelayPanel practice court={fixture.courts[delaySlot.court-1]?.name??"Court "+delaySlot.court} time={clock(delaySlot.start)}
       scope="This checks later matches in the same division on this court. Other divisions stay put."
@@ -1321,40 +1327,42 @@ function SchedulePanel({courtNavigation,courtIds,lab,day,division,played,slots,s
         onApplyDelay({...lab,schedule:next.schedule},next.value.changes.length+" "+(next.value.changes.length===1?"match moved":"matches moved")+" in rehearsal. Live is unchanged.");
         return {value:undefined};
       }}/>}
-    <details className="rh-schedule-diagnostics" open={missing+hard.length+locksWithIssues+possible.length>0||undefined}><summary>{missing+hard.length+locksWithIssues+possible.length?"Schedule issues and checks":"Schedule checks"}</summary>
-    <div className={hard.length||missing||locksWithIssues?"rh-attention rh-urgent":"rh-attention"}><h3>Needs attention</h3>
+    <details className="rh-schedule-diagnostics" open={missing+hard.length+locksWithIssues+possible.length>0||undefined}><summary>{ct(missing+hard.length+locksWithIssues+possible.length?"Schedule issues and checks":"Schedule checks")}</summary>
+    <div className={hard.length||missing||locksWithIssues?"rh-attention rh-urgent":"rh-attention"}><h3>{ct("Needs attention")}</h3>
       {missing||hard.length||locksWithIssues||possible.length?<ul>
-        {missing>0&&<li><strong>{plural(missing,"slot")} without a time.</strong> Try more courts or longer court hours. Some later rounds are waiting on earlier matches.</li>}
-        {locksWithIssues>0&&<li><strong>{plural(locksWithIssues,"kept time")} no longer fit.</strong> They haven’t moved.</li>}
-        {hard.length>0&&<li><strong>{plural(hard.length,"confirmed clash")} in this rehearsal.</strong> These already-known players overlap or need more rest.</li>}
-        {possible.length>0&&<li><strong>{plural(possible.length,"possible clash")}.</strong> These depend on who advances. They are not confirmed bookings.</li>}
-      </ul>:<p>No clashes found for the roster and results currently known in this rehearsal.</p>}
-      {(lab.schedule.unplaced.length>0||hard.length>0||possible.length>0)&&<details><summary>See affected matches</summary>
+        {missing>0&&<li><strong>{locale==="zh-Hans"?`${missing} 个场次未安排时间。`:plural(missing,"slot")+" without a time."}</strong> {locale==="zh-Hans"?"请尝试增加场地或延长开放时间。部分后续轮次正在等待前面的比赛。":"Try more courts or longer court hours. Some later rounds are waiting on earlier matches."}</li>}
+        {locksWithIssues>0&&<li><strong>{locale==="zh-Hans"?`${locksWithIssues} 个保留时间已不适用。`:plural(locksWithIssues,"kept time")+" no longer fit."}</strong> {locale==="zh-Hans"?"这些场次尚未移动。":"They haven’t moved."}</li>}
+        {hard.length>0&&<li><strong>{locale==="zh-Hans"?`${hard.length} 个已确认冲突。`:plural(hard.length,"confirmed clash")+" in this rehearsal."}</strong> {locale==="zh-Hans"?"已知球员比赛时间重叠或需要更多休息。":"These already-known players overlap or need more rest."}</li>}
+        {possible.length>0&&<li><strong>{locale==="zh-Hans"?`${possible.length} 个可能冲突。`:plural(possible.length,"possible clash")+"."}</strong> {locale==="zh-Hans"?"取决于谁晋级，不是已确认的场地安排。":"These depend on who advances. They are not confirmed bookings."}</li>}
+      </ul>:<p>{ct("No clashes found for the roster and results currently known in this rehearsal.")}</p>}
+      {(lab.schedule.unplaced.length>0||hard.length>0||possible.length>0)&&<details><summary>{ct("See affected matches")}</summary>
         <ul>{lab.schedule.unplaced.filter(u=>{const match=draw.byId.get(u.game);return match&&isActive(match,played);}).map(u=><li key={u.id}>{draw.divisions.find(d=>d.id===draw.byId.get(u.game)?.division)?.name} · Match {draw.byId.get(u.game)?.number}. {u.reason}</li>)}
-          {[...hard.slice(0,4),...possible.slice(0,4)].map(c=><li key={c.a.id+":"+c.b.id}><strong>{c.kind==="possible"?"Could clash":"Clash"}</strong> · {playerLabel(fixture,c.player)} {c.rest?"could need more rest":"appears in two overlapping slots"} between {draw.divisions.find(d=>d.id===draw.byId.get(c.a.game)?.division)?.name} at {clock(c.a.start)} and {draw.divisions.find(d=>d.id===draw.byId.get(c.b.game)?.division)?.name} at {clock(c.b.start)}.</li>)}</ul></details>}
+          {[...hard.slice(0,4),...possible.slice(0,4)].map(c=><li key={c.a.id+":"+c.b.id}><strong>{ct(c.kind==="possible"?"Could clash":"Clash")}</strong> · {playerLabel(fixture,c.player)} {c.rest?"could need more rest":"appears in two overlapping slots"} between {draw.divisions.find(d=>d.id===draw.byId.get(c.a.game)?.division)?.name} at {clock(c.a.start)} and {draw.divisions.find(d=>d.id===draw.byId.get(c.b.game)?.division)?.name} at {clock(c.b.start)}.</li>)}</ul></details>}
     </div>
     </details>
   </section>;
 }
 
 function CourtBoard({lab,day,selectedCourt,slots,card,onDrop}:{lab:Rehearsal;day:number;selectedCourt:number;slots:Slot[];card:(s:Slot)=>ReactNode;onDrop:(id:string,target:{day:number;court:number;start:number},end:number)=>void}){
+  const {locale}=useStudioLocale();
+  const ct=(value:string)=>rehearsalCourtText(locale,value);
   const [offset,setOffset]=useState(0);
   const available=lab.fixture.courts.slice(0,lab.settings.courtCount),per=3;
   const page=Math.min(offset,Math.ceil(available.length/per)-1);
   const courts=selectedCourt?available.filter(c=>c.id===selectedCourt):available.slice(page*per,(page+1)*per);
-  return <div><p className="rh-note">We’ll look for a valid start inside the time block you drop into. If none fits, choose another time. We won’t move a different match to make room.</p>
+  return <div><p className="rh-note">{ct("We’ll look for a valid start inside the time block you drop into. If none fits, choose another time. We won’t move a different match to make room.")}</p>
     {!selectedCourt&&available.length>per&&<Pagination page={page} total={available.length} per={per} setPage={setOffset}/>}
     <div className="rh-court-board">{courts.map(c=>{
       const hours=courtHours(lab.settings,day,c.id);
       const times=hours?Array.from({length:Math.ceil((hours.end-hours.start)/30)},(_,i)=>hours.start+i*30):[];
-      return <article className="rh-court" key={c.id}><h3>{c.name}</h3><small>{hours?clock(hours.start)+"–"+clock(hours.end):"Closed on this day"}</small>
+      return <article className="rh-court" key={c.id}><h3>{c.name}</h3><small>{hours?clock(hours.start)+"–"+clock(hours.end):ct("Closed on this day")}</small>
         {times.map(t=>{
           const end=Math.min(t+30,hours!.end),matches=slots.filter(s=>s.court===c.id&&s.start>=t&&s.start<end);
           const reservations=lab.settings.blocks.filter(b=>b.day===day&&b.court===c.id&&b.start<end&&b.end>t);
           return <div className="rh-drop-slot" key={t} data-court={c.name} data-time={clock(t)} onDragOver={e=>markDrop(e,"slot")} onDragLeave={clearDrop} onDrop={e=>{
             delete e.currentTarget.dataset.dropReady;
             const id=readDrag(e,"slot");if(id)onDrop(id,{day,court:c.id,start:t},end);
-          }}><strong>{clock(t)}–{clock(end)}</strong>{reservations.map((b,i)=><small key={i}>Reserved {clock(b.start)}–{clock(b.end)} · {b.name}</small>)}{matches.length?<ul className="rh-matches">{matches.map(card)}</ul>:!reservations.length?<small>Drop into this time block</small>:null}</div>;
+          }}><strong>{clock(t)}–{clock(end)}</strong>{reservations.map((b,i)=><small key={i}>{locale==="zh-Hans"?"已预留":"Reserved"} {clock(b.start)}–{clock(b.end)} · {b.name}</small>)}{matches.length?<ul className="rh-matches">{matches.map(card)}</ul>:!reservations.length?<small>{locale==="zh-Hans"?"拖入此时段":"Drop into this time block"}</small>:null}</div>;
         })}
       </article>;
     })}</div>
@@ -1408,3 +1416,4 @@ function SettingsPanel({lab,division,day,propose,onUpset,onWithdraw}:{lab:Rehear
     </div>
   </section>;
 }
+

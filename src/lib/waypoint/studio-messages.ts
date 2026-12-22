@@ -33,8 +33,22 @@ const zhStatus:Readonly<Record<string,string>>={
  "Page published":"页面已发布","Page published · draft changes":"页面已发布 · 草稿有更改","Page private":"页面未公开","Page public":"页面已公开","Private draft":"私密草稿",
  "Online registration open":"线上报名已开放","Online registration closed":"线上报名已关闭","Court scoring enabled":"场地计分已启用","Court scoring locked":"场地计分已锁定","Scoring status unavailable":"无法获取计分状态","Checking scoring status…":"正在检查计分状态…",
  "Event page · Unsaved":"赛事页面 · 未保存","Event page · Unsaved edits":"赛事页面 · 更改未保存","Event page · Private":"赛事页面 · 未公开","Event page · Published · draft changes":"赛事页面 · 已发布 · 草稿有更改","Event page · Published":"赛事页面 · 已发布",
- "Checked in":"已签到","Draw":"签表","Courts assigned":"已分配场地","Matches scored":"已录入比分","Matches ready":"比赛已就绪","Awaiting matches":"等待生成比赛",
+ "Checked in":"已签到","Draw":"签表","Courts assigned":"已分配场地","Matches scored":"已录入比分","Matches ready":"比赛已就绪","Awaiting matches":"等待生成比赛","Draft saved.":"草稿已保存。","Practice checked":"演练检查完成","Practice only":"仅演练","No times cleared":"未清除时间","No slot changes":"场次无变更","Update pending":"等待更新","Published":"已发布","Private copy of the live division":"正式组别的私密副本","Entries open":"报名已开放","Entries closed":"报名已关闭",
 };
 export function studioStatusText(locale:WaypointLocale,status:string){
- return locale==="zh-Hans"&&Object.hasOwn(zhStatus,status)?zhStatus[status]:status;
+ if(locale!=="zh-Hans")return status;
+ if(Object.hasOwn(zhStatus,status))return zhStatus[status];
+ // Match only whole, application-generated status strings; don't translate names.
+ const practice=status.match(/^(\d+) practice entries · (\d+) pools · (\d+) court issues · (\d+) practice scores$/);
+ if(practice)return `演练报名 ${practice[1]} · 小组 ${practice[2]} · 场地问题 ${practice[3]} · 演练比分 ${practice[4]}`;
+ const partial=status.match(/^(\d+) practice pools · (\d+) court issues$/);
+ if(partial)return `演练小组 ${partial[1]} · 场地问题 ${partial[2]}`;
+ const confirmed=status.match(/^(\d+) of (\d+) entries confirmed · (Entries open|Entries closed)$/);
+ if(confirmed)return `已确认 ${confirmed[1]}/${confirmed[2]} 个报名 · ${zhStatus[confirmed[3]]}`;
+ const pair=status.match(/^(\d+) of (\d+) (assigned|scored)$/);
+ if(pair)return `已${pair[3]==="assigned"?"分配":"计分"} ${pair[1]}/${pair[2]} 场`;
+ const count=status.match(/^(\d+) (practice|practice issues|practice scores|confirmed|locked|to assign|changes)$/);
+ if(count)return count[1]+" "+({"practice":"演练","practice issues":"演练问题","practice scores":"演练比分","confirmed":"已确认","locked":"已锁定","to assign":"待分配","changes":"项变更"} as Record<string,string>)[count[2]];
+ return status;
 }
+
