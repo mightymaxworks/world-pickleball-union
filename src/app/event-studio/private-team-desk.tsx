@@ -71,7 +71,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
     {open&&poolMatchup(open)&&<p>{poolMatchup(open)}</p>}
     {open?.placement==="third-place"&&<p><strong>{tr("Third-place playoff")}</strong></p>}
     <h3>{resultsOnly?tr("Verified team results"):open?open.teams.join(" vs "):tr("Run team ties")}</h3>
-    <p>{teamFormats[run.format]} · {run.champion?run.champion+" wins":run.phase==="registration"?tr("Waiting for teams"):run.format==="round-robin"?tr("Round robin"):stageLabels[run.phase]} · {run.publication?.revision?tr("Published results available"):tr("Private results")}</p>
+    <p>{tr(teamFormats[run.format])} · {run.champion?run.champion+" wins":run.phase==="registration"?tr("Waiting for teams"):run.format==="round-robin"?tr("Round robin"):tr(stageLabels[run.phase])} · {run.publication?.revision?tr("Published results available"):tr("Private results")}</p>
     {!resultsOnly&&!overview&&!open&&counts.length>0&&!!run.standings&&<EditGroups key={event} entries={run.teams.map(team=>({id:team.name,name:team.name,code:run.poolLabels?.[team.name]}))}
       groups={Object.values(run.standings??{}).map(group=>group.map(row=>row.team))}
       counts={counts} maxSize={teamMaxGroupSize(run.teams.length)} revision={revision} locked={run.groupsLocked} busy={busy} scoring={run.scoring} team
@@ -155,7 +155,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
           const requests=open.substitutions.filter(p=>p.match===slot.id);
           const waiting=requests.some(p=>p.status==="pending");
           const next=!score&&!official&&!waiting&&!pending&&editable&&focusedMatch===slot.id?nextScore:undefined;
-          return <li key={slot.id}><h4>{slotName(slot)}</h4><p><PlayerLabel name={names[0]} players={playersFor(open,"a",slot.id)}/> <span className="es-run-versus">{tr("vs")}</span> <PlayerLabel name={names[1]} players={playersFor(open,"b",slot.id)}/></p>
+          return <li key={slot.id}><h4>{localMessage(slotName(slot))}</h4><p><PlayerLabel name={names[0]} players={playersFor(open,"a",slot.id)}/> <span className="es-run-versus">{tr("vs")}</span> <PlayerLabel name={names[1]} players={playersFor(open,"b",slot.id)}/></p>
             <p>{court?"Court "+court.court+" · Day "+(court.day+1)+" · "+at(court.start):tr("No court assigned")}</p>
             {score&&<p><strong>{names[outcomeWinner(score)==="a"?0:1]} {tr("won")}</strong> · {outcomeText(score)}</p>}
             {requests.map(request=>{
@@ -205,7 +205,7 @@ export default function PrivateTeamDesk({event,divisionName,initialMatch,revisio
       {!!previous.length&&<details><summary>{tr("Previous rounds")}</summary>
         <ul className="es-team-list">{previous.map(f=><li key={f.id}><button type="button" className="es-secondary" onClick={()=>setSelection(f.id)}>{f.teams.join(" vs ")}</button></li>)}</ul>
       </details>}
-      {run.standings&&run.scoring&&<><p>{poolPointsRule(run.scoring)}.</p><CountbackSummary scoring={run.scoring} team/></>}
+      {run.standings&&run.scoring&&<><p>{localMessage(poolPointsRule(run.scoring))}.</p><CountbackSummary scoring={run.scoring} team/></>}
       {run.standings&&Object.entries(run.standings).map(([pool,standings])=><details className="es-connected-surface es-group-editor-section" key={pool}>
         <summary>{run.poolCount===1?tr("Standings"):"Pool "+pool} <small>{standings.length} {tr("teams")}</small></summary>
         <table className="es-team-standings"><thead><tr><th scope="col">{tr("Team")}</th><th scope="col">{tr("Played")}</th><th scope="col">{tr("Won")}</th><th scope="col">{tr("Points")}</th></tr></thead>
