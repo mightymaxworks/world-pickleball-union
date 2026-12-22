@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { leagueStandings } from "../src/lib/tournaments/league.ts";
+import {publicText} from "../src/lib/waypoint/public-messages.ts";
 import * as avatarModule from "../src/lib/tournaments/player-avatar.ts";
 
 const source=readFileSync(new URL("../src/app/event-studio/pool-standings-summary.tsx",import.meta.url),"utf8");
@@ -68,7 +69,7 @@ test("the result names the winning pair and distinguishes an unsaved score previ
   const source=readFileSync(new URL("../src/app/event-studio/match-winner.tsx",import.meta.url),"utf8");
   const winnerModule={};
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,
-    {exports:winnerModule,require:id=>id==="./player-label"?labelModule:require(id)});
+    {exports:winnerModule,require:id=>id==="./player-label"?labelModule:id==="./public-locale"?{PublicCopy:({text})=>publicText("en",text)}:require(id)});
   const view=(preview)=>renderToStaticMarkup(createElement(winnerModule.default,{name:"Yara / Ali",detail:"Walkover",preview}));
   assert.match(view(true),/role="status".*>Winner preview<.*Yara.*Ali.*Walkover/);
   assert.match(view(false),/>Winner<.*Yara.*Ali.*Walkover/);
@@ -87,4 +88,5 @@ test("guided pools hide empty stats before play and show provisional standings w
   assert.match(scores,/Provisional qualifier.*>3<\/td>/);
   assert.doesNotMatch(scores,/>Advances</);
 });
+
 

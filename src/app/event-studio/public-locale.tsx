@@ -17,3 +17,9 @@ export function PublicDeadline({seconds,timezone}:{seconds:number;timezone:strin
  const closing=new Intl.DateTimeFormat(locale==="zh-Hans"?"zh-CN":"en-SG",{dateStyle:"medium",timeStyle:"short",timeZone:timezone}).format(new Date(seconds*1000));
  return <>{t("Entries close ")}{closing} · {timezone}</>;
 }
+
+// One text node preserves the live score as a coherent phrase for screen readers and initial HTML.
+export function PublicLiveScore({score}:{score:string}){
+ const {t}=usePublicLocale();
+ return t("Live score")+" "+score+" · "+t("Not a result");
+}

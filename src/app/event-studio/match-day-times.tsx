@@ -1,4 +1,4 @@
-import {PublicCopy,PublicDate} from "./public-locale";
+import {PublicCopy,PublicDate,PublicLiveScore} from "./public-locale";
 import Link from "next/link";
 import {roleText} from "@/lib/waypoint/role-messages";
 import {formatWaypointDate,type WaypointLocale} from "@/lib/waypoint/locale";
@@ -13,7 +13,7 @@ export default function MatchDayTimes({rows,personal=false,matchLinks,locale}:{r
     <div><strong><time dateTime={row.date+"T"+row.time}>{row.time}</time> · {row.court}</strong>
       {row.publicLabel&&<span><strong>{row.publicLabel}</strong></span>}
       <span>{row.division}{row.detail?" · "+row.detail:""}</span>{row.matchCode&&<span>{row.matchCode}</span>}</div>
-    <div><span>{t(status[row.status])}</span>{row.liveScore&&<span>{t("Live score")} {row.liveScore} · {t("Not a result")}</span>}{personal&&<span>{date(row.date)}</span>}</div>
+    <div><span>{t(status[row.status])}</span>{row.liveScore&&<span>{locale?roleText(locale,"Live score")+" "+row.liveScore+" · "+roleText(locale,"Not a result"):<PublicLiveScore score={row.liveScore}/>}</span>}{personal&&<span>{date(row.date)}</span>}</div>
     {personal&&matchLinks?.[row.key]&&<Link className="es-secondary wpu-personal-match-link" href={matchLinks[row.key]}>{t("View match")}</Link>}
     {personal&&row.previous&&<p><strong>{t("Schedule changed")}</strong> · {t("Was")} {row.previous.time} · {row.previous.court}
       {row.previous.date!==row.date?<> · {date(row.previous.date)}</>:""}</p>}
