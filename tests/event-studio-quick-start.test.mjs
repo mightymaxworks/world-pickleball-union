@@ -1,6 +1,7 @@
 import * as communityEvent from "../src/lib/events/community-event.ts";
 import * as testEvent from "../src/lib/events/tournament-test-event.ts";
 import * as managedPilot from "../src/lib/events/managed-pilot.ts";
+import * as acceptanceConsistency from "../src/lib/events/acceptance-consistency.ts";
 import * as rehearsalDraft from "../src/lib/rehearsal/draft.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -49,6 +50,7 @@ for(const eventId of ["event","a2d2e9d7-7a58-8000-8000-000000000001"])test("begi
    if(id==="@/lib/events/community-event")return communityEvent;
    if(id==="@/lib/events/tournament-test-event")return testEvent;
    if(id==="@/lib/events/managed-pilot")return managedPilot;
+   if(id==="@/lib/events/acceptance-consistency")return acceptanceConsistency;
    if(id==="@/lib/events/model")return model;
    if(id==="@/lib/rehearsal/draft")return rehearsalDraft;
    if(id==="@/lib/events/workspace-guide")return workspaceGuide;
@@ -133,4 +135,5 @@ for(const eventId of ["event","a2d2e9d7-7a58-8000-8000-000000000001"])test("begi
  assert.equal(element(render(true,eventId),n=>n.type===SchedulePlanner).props.privateCourtPlan,true);
  assert.equal(posts.length,1,"private court navigation does not publish, launch, or mutate the event");
 });
+
 
