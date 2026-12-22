@@ -1,4 +1,6 @@
 "use client";
+import {useLiveLocale} from "./live-locale";
+
 
 import type { LadderTiming } from "@/lib/tournaments/ladder-clock";
 import PlayerLabel, {type PlayerIdentity} from "./player-label";
@@ -8,6 +10,7 @@ export type LadderSide={name:string;players?:readonly PlayerIdentity[];source?:s
 export type LadderMatch={id:string;label:string;round:string;position?:number;sides:[LadderSide,LadderSide];status:string;timing?:LadderTiming;meta?:string;action?:ReactNode};
 
 export default function DrawLadder({matches,label="Knockout ladder",slots,note,revealMatch,stackOnMobile=false,onOpenMatch}:{matches:LadderMatch[];label?:string;slots?:number;note?:string;revealMatch?:string;stackOnMobile?:boolean;onOpenMatch?:(id:string)=>void}){
+  const {t,locale}=useLiveLocale();
   const prefix=useId();
   const [selection,setSelection]=useState<{index:number;hint?:string}>({index:0});
   const track=useRef<HTMLDivElement>(null);
@@ -81,15 +84,15 @@ export default function DrawLadder({matches,label="Knockout ladder",slots,note,r
   }
   const byes=matches.filter(m=>m.status==="Bye").length;
   if(!rounds.length)return null;
-  return <section className="es-draw-ladder" data-stack={stackOnMobile||undefined} aria-label={label}>
-    <div className="es-ladder-intro"><h3>{label}</h3>{!!slots&&<p><strong>{slots-byes} qualifiers · {slots} slots · {slots/2-byes} opening matches · {byes} byes</strong></p>}{note&&<p className="es-ladder-note">{note}</p>}<p>Read from the opening round to the final. Select a round or a match link to follow the path.</p></div>
-    {rounds.length>1&&<nav aria-label="Jump to round">{rounds.map((r,i)=><button type="button" key={r} className="es-secondary" aria-pressed={active===i} onClick={()=>jump(prefix+"-round-"+i,i)}>{r}</button>)}</nav>}
+  return <section className="es-draw-ladder" data-stack={stackOnMobile||undefined} aria-label={t(label)}>
+    <div className="es-ladder-intro"><h3>{t(label)}</h3>{!!slots&&<p><strong>{slots-byes} {t("qualifiers ·")} {slots} {t("slots ·")} {slots/2-byes} {t("opening matches ·")} {byes} {t("byes")}</strong></p>}{note&&<p className="es-ladder-note">{note}</p>}<p>{t("Read from the opening round to the final. Select a round or a match link to follow the path.")}</p></div>
+    {rounds.length>1&&<nav aria-label={t("Jump to round")}>{rounds.map((r,i)=><button type="button" key={r} className="es-secondary" aria-pressed={active===i} onClick={()=>jump(prefix+"-round-"+i,i)}>{t(r)}</button>)}</nav>}
     <div className="es-ladder-track" ref={track}>
       <svg className="es-ladder-connectors" ref={lines} aria-hidden="true"><path/></svg>
-      {rounds.map((r,i)=><section className="es-ladder-round" data-current={active===i} key={r} aria-label={r} id={prefix+"-round-"+i} tabIndex={-1}>
-        <h4>{r}</h4>
+      {rounds.map((r,i)=><section className="es-ladder-round" data-current={active===i} key={r} aria-label={t(r)} id={prefix+"-round-"+i} tabIndex={-1}>
+        <h4>{t(r)}</h4>
         <ol>{matches.filter(m=>m.round===r).map(m=><li key={m.id} className="es-ladder-match" data-bye={m.status==="Bye"||undefined} id={anchors.get(m.id)} tabIndex={-1}>
-          <header>{onOpenMatch&&m.status!=="Bye"&&m.status!=="Preview"?<button type="button" className="es-match-title es-ladder-open-match" aria-label={"Manage "+m.label+": "+m.sides.map(side=>side.name).join(" vs ")} onClick={()=>onOpenMatch(m.id)}>{m.label}</button>:<strong>{m.label}</strong>}<span>{m.status}</span></header>
+          <header>{onOpenMatch&&m.status!=="Bye"&&m.status!=="Preview"?<button type="button" className="es-match-title es-ladder-open-match" aria-label={t("Manage")+" "+m.label+": "+m.sides.map(side=>side.name).join(" vs ")} onClick={()=>onOpenMatch(m.id)}>{m.label}</button>:<strong>{m.label}</strong>}<span>{t(m.status)}</span></header>
           <ol>{m.sides.map((side,i)=>{
             const feeder=matches.find(match=>match.id===side.from),anchor=feeder&&anchors.get(feeder.id);
             const source=side.source&&(feeder&&anchor?
@@ -98,23 +101,24 @@ export default function DrawLadder({matches,label="Knockout ladder",slots,note,r
             const sourceIsName=side.source===side.name;
             return <li key={i} id={anchors.get(m.id)+"-side-"+i} data-won={side.won||undefined}>
               <div><strong>{sourceIsName?source:<PlayerLabel name={side.name} players={side.players}/>}</strong>
-                {side.seed!==undefined&&<span className="es-ladder-seed">Seed {side.seed}</span>}{!sourceIsName&&source}{side.projection}</div>
-              {side.score!==undefined&&<span className="es-ladder-score">{side.score}</span>}{side.won&&<span className="es-winner-badge">Winner</span>}
+                {side.seed!==undefined&&<span className="es-ladder-seed">{t("Seed")} {side.seed}</span>}{!sourceIsName&&source}{side.projection}</div>
+              {side.score!==undefined&&<span className="es-ladder-score">{side.score}</span>}{side.won&&<span className="es-winner-badge">{t("Winner")}</span>}
             </li>;
           })}</ol>
           {m.timing&&<dl className="es-ladder-timing">
-            <div><dt>Proposed start</dt><dd>{m.timing.proposed?<time dateTime={m.timing.proposed.value}>{m.timing.proposed.label}</time>:"Not scheduled"}</dd></div>
-            <div><dt>Actual start</dt><dd>{m.timing.actual?<time dateTime={m.timing.actual.value}>{m.timing.actual.label}</time>:"Not recorded"}</dd></div>
+            <div><dt>{t("Proposed start")}</dt><dd>{m.timing.proposed?<time dateTime={m.timing.proposed.value}>{m.timing.proposed.label}</time>:t("Not scheduled")}</dd></div>
+            <div><dt>{t("Actual start")}</dt><dd>{m.timing.actual?<time dateTime={m.timing.actual.value}>{m.timing.actual.label}</time>:t("Not recorded")}</dd></div>
             <div><dt>Court</dt><dd>{m.timing.court??"Not assigned"}</dd></div>
           </dl>}
           {(m.meta||m.action||feeds.has(m.id))&&<footer>{m.meta&&<small>{m.meta}</small>}{m.action}
             {feeds.get(m.id)?.map(next=><button key={next.id} type="button" className="es-ladder-source es-ladder-forward"
-              onClick={()=>jump(anchors.get(next.id)!,rounds.indexOf(next.round))}>Next · {next.label}</button>)}
+              onClick={()=>jump(anchors.get(next.id)!,rounds.indexOf(next.round))}>{t("Next ·")} {next.label}</button>)}
           </footer>}
         </li>)}</ol>
       </section>)}
     </div>
-    {active+1<rounds.length&&<button className="es-secondary es-ladder-next" type="button" onClick={()=>jump(prefix+"-round-"+(active+1),active+1)}>Next · {rounds[active+1]}</button>}
+    {active+1<rounds.length&&<button className="es-secondary es-ladder-next" type="button" onClick={()=>jump(prefix+"-round-"+(active+1),active+1)}>{t("Next ·")} {rounds[active+1]}</button>}
   </section>;
 }
+
 

@@ -380,6 +380,20 @@ export async function verifyManshiCloseout({base,organiser,title,slug,division,s
       const reviewList=page.getByRole("region",{name:"Score review requests"});
       const originalReview=reviewList.getByRole("listitem").filter({hasText:scoreReview.reason});
       await originalReview.getByText("Receipt "+scoreReview.id.slice(0,8).toUpperCase(),{exact:false}).waitFor();
+      if(width===390){
+        // Test the complete bilingual score correction surface on this isolated
+        // fictional fixture; close without saving before the existing English journey.
+        await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        const zhReview=page.getByRole("region",{name:"比分审核请求",exact:true}).getByRole("listitem").filter({hasText:scoreReview.reason});
+        await zhReview.getByRole("button",{name:"打开比赛",exact:true}).click();
+        const zhDesk=page.getByRole("dialog",{name:"更正比分",exact:true});
+        await zhDesk.getByRole("group",{name:"第 1 局",exact:true}).waitFor();
+        await zhDesk.getByLabel("更正原因",{exact:true}).waitFor();
+        await zhDesk.getByRole("button",{name:"保存更正",exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+        await zhDesk.getByRole("button",{name:"关闭",exact:true}).click();
+        await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+      }
       await originalReview.getByRole("button",{name:"Open match",exact:true}).click();
       const desk=page.getByRole("dialog",{name:"Correct a score"});
       await desk.getByRole("region",{name:"Recorded score review request"}).filter({hasText:scoreReview.reason}).waitFor();
@@ -587,4 +601,5 @@ export async function verifyAttentionBrowser({base,organiser,event,matchCode,tas
     console.log("Event attention opened the exact "+panelLabel+" panel on phone and desktop without mutating results.");
   }finally{await browser.close();}
 }
+
 
