@@ -1,3 +1,4 @@
+import {parseDisplayCopy,type EventDisplayCopy} from "./display-copy.ts";
 import { parseCommunitySetup, type CommunitySetup } from "./community-event.ts";
 import type { TiersByDivision } from "./sanction.ts";
 import { divisionIssues, isCalendarDate, parseDivisions, publicDivisions, type Division } from "./competition.ts";
@@ -11,7 +12,7 @@ export const kinds = {
 
 export type ActivityKind = keyof typeof kinds;
 export type Activity = { id: string; kind: ActivityKind; title: string; time: string; location: string; description: string };
-export type EventDraft = { title: string; date: string; timezone: string; venue: string; venueId?:string; venueCourtIds?:string[]; description: string; showPublicTeamNames?:boolean; community?: CommunitySetup; activities: Activity[]; divisions: Division[] };
+export type EventDraft = { title: string; date: string; timezone: string; venue: string; venueId?:string; venueCourtIds?:string[]; description: string; displayCopy?:EventDisplayCopy; showPublicTeamNames?:boolean; community?: CommunitySetup; activities: Activity[]; divisions: Division[] };
 export type Organisation = { id: string; name: string };
 export type EventRecord = {
   id: string; organisation: Organisation; slug: string; revision: number; publishedRevision: number | null;
@@ -54,9 +55,11 @@ export function parseDraft(input: unknown): EventDraft | null {
   }
   if(input.showPublicTeamNames!==undefined&&typeof input.showPublicTeamNames!=="boolean")return null;
   const divisions=parseDivisions(input.divisions,isEventId);
+  const displayCopy=parseDisplayCopy(input.displayCopy,divisions?.map(d=>d.id)??[]);
+  if(displayCopy===null)return null;
   const community=input.community===undefined?undefined:parseCommunitySetup(input.community);
   if(community===null||community&&divisions?.length)return null;
-  return divisions ? {title:title!,date:date!,timezone,venue:venue!,...(typeof venueId==="string"?{venueId,venueCourtIds:venueCourtIds as string[]}:{}),description:description!,...(community?{community}:{}),...(input.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}),activities,divisions} : null;
+  return divisions ? {title:title!,date:date!,timezone,venue:venue!,...(typeof venueId==="string"?{venueId,venueCourtIds:venueCourtIds as string[]}:{}),description:description!,...(displayCopy?{displayCopy}:{}),...(community?{community}:{}),...(input.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}),activities,divisions} : null;
 }
 
 export function draftSetupIssues(draft: EventDraft) {
@@ -82,7 +85,7 @@ export function publishIssues(draft:EventDraft,mixedRotationAvailable=false){
 export function publicProgramme(draft: EventDraft): EventDraft {
   // Copy an explicit set of public fields, not the editor record and its metadata.
   return { title:draft.title, date:draft.date, timezone:draft.timezone, venue:draft.venue,
-    description:draft.description,...(draft.community?{community:draft.community}:{}),...(draft.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}), activities:draft.activities.filter(a=>a.title && a.time)
+    description:draft.description,...(draft.displayCopy?{displayCopy:draft.displayCopy}:{}),...(draft.community?{community:draft.community}:{}),...(draft.showPublicTeamNames===true?{showPublicTeamNames:true as const}:{}), activities:draft.activities.filter(a=>a.title && a.time)
       .map(a=>({id:a.id,kind:a.kind,title:a.title,time:a.time,location:a.location,description:a.description}))
       .sort((a,b)=>a.time.localeCompare(b.time)), divisions:publicDivisions(draft.divisions) };
 }

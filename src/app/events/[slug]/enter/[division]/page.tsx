@@ -1,5 +1,5 @@
 
-import {PublicCopy,PublicDate,PublicDeadline} from "@/app/event-studio/public-locale";
+import {PublicCopy,PublicDate,PublicDeadline,PublicDivisionName} from "@/app/event-studio/public-locale";
 import {PublicLocaleSurface} from "@/app/public-event-tools/public-locale-surface";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,6 +8,7 @@ import { signedInAccount } from "@/lib/control/http";
 import { isEventId, isEventSlug } from "@/lib/events/model";
 import { isSinglesKind } from "@/lib/events/competition";
 import { feeUnit, formatFee, isInvite } from "@/lib/entries/model";
+import {getPublicEvent} from "@/lib/events/service";
 import { entriesReady, registrationFor } from "@/lib/entries/service";
 import { publicResultIds } from "@/lib/tournaments/service";
 import EntryForm from "./form";
@@ -23,14 +24,14 @@ export default async function EntryPage({params,searchParams}:{
   if(!isEventSlug(slug)||!isEventId(division)||q.invite!==undefined&&!isInvite(q.invite)||!await entriesReady())notFound();
   const plan=await registrationFor(slug,division);
   if(!plan||q.invite&&isSinglesKind(plan.kind))notFound();
-  const [account,resultIds]=await Promise.all([signedInAccount().catch(()=>null),publicResultIds(slug).catch(():string[]=>[])]);
+  const [account,resultIds,event]=await Promise.all([signedInAccount().catch(()=>null),publicResultIds(slug).catch(():string[]=>[]),getPublicEvent(slug).catch(()=>null)]);
   const query=new URLSearchParams({mode:"login",from:"event-entry",event:slug,division,...(q.invite?{invite:q.invite}:{})});
   return <main className="es"><div className="es-shell"><PublicLocaleSurface><section className="es-gate es-entry-loop">
     <nav className="es-entry-nav" aria-label="Tournament entry navigation">
       <Link href={"/events/"+slug}><PublicCopy text={"Event page"}/></Link><Link href="/passport/entries"><PublicCopy text={"My entries"}/></Link>
       {resultIds.includes(division)&&<Link href={"/events/"+slug+"/results/"+division}><PublicCopy text={"View verified results"}/></Link>}
     </nav>
-    <p className="es-kicker"><PublicCopy text={"Tournament entry"}/></p><h1>{plan.name}</h1>
+    <p className="es-kicker"><PublicCopy text={"Tournament entry"}/></p><h1><PublicDivisionName name={plan.name} id={division} copy={event?.programme.displayCopy}/></h1>
     <p><strong><PublicCopy text={formatFee(plan.fee)}/></strong> · <PublicCopy text={feeUnit(plan.kind)}/> · {plan.accepting?<PublicDeadline seconds={plan.closesAt} timezone={plan.timeZone}/>:<PublicCopy text={"Registration closed"}/>}</p>
     {plan.ranked&&<p><PublicCopy text={"Test ranking eligibility uses the saved cutoff snapshot."}/> {isSinglesKind(plan.kind)?<PublicCopy text={"Your Passport must meet"}/>:<PublicCopy text={"Both partners must independently meet"}/>} <PublicCopy text={"the published minimum."}/></p>}
     {plan.minimumAge&&<p>{isSinglesKind(plan.kind)?<PublicCopy text={"Players"}/>:<PublicCopy text={"Both partners"}/>} <PublicCopy text={"must be"}/> {plan.minimumAge} <PublicCopy text={"or older on"}/> <PublicDate value={plan.eventDate}/>.</p>}

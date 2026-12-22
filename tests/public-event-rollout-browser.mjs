@@ -7,9 +7,9 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
   const now=new Date();
   const filteredMonth=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,5));
   const date=filteredMonth.toISOString().slice(0,10);
-  const division=randomUUID(), singles=randomUUID(), title="Calendar Test Cup";
+  const division=randomUUID(), singles=randomUUID(), title="Calendar Test Cup", zhTitle="日历测试杯";
   const {data:{event}}=await request("/api/event-studio",{cookie:organiser,status:201,body:{action:"create",organisation,
-    draft:{title,date,timezone:"Asia/Hong_Kong",venue:"Harbour Test Courts",description:"Private test fixture",
+    draft:{title,date,timezone:"Asia/Hong_Kong",venue:"Harbour Test Courts",description:"Private test fixture",displayCopy:{"zh-Hans":{title:zhTitle,venue:"港湾测试场地",description:"虚构测试赛事",divisions:{[division]:"公开双打测试组"}}},
     activities:[],divisions:[{id:division,name:"Open Doubles",kind:"doubles",format:"pools",capacity:8,entry:{mode:"open"}},
       {id:singles,name:"Women’s Singles",kind:"womens-singles",format:"pools",capacity:2,entry:{mode:"open"}}]}}});
   const {cookie:player}=await signIn("public-player","Calendar Player",5);
@@ -70,6 +70,12 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     assert.equal((await owner.goto(studio)).status(),404);
     await request("/api/event-studio",{cookie:organiser,body:{action:"publish",id:event.id,revision:event.revision}});
     await guest.goto(pub);
+    assert.equal(await guest.locator(".wpe-spectator .wpe-public-art").count(),0,"Unpublished cover must not become a placeholder billboard");
+    await guest.getByRole("heading",{name:"Competitions",exact:true}).waitFor();
+    await guest.getByRole("heading",{name:"Open Doubles",exact:true}).waitFor();
+    await layout(guest,"Compact spectator event");
+    await wide.goto(pub);await layout(wide,"Desktop spectator event");
+    assert.equal(await guest.locator(".wpe-entry-details[open]").count(),0);
     assert.equal(await guest.getByRole("link",{name:"Volunteer to officiate"}).count(),0);
     const artwork=await as(organiser);
     await artwork.goto(studio);
@@ -202,7 +208,12 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     await guest.getByRole("link",{name:"使用 WPU 球员护照继续",exact:true}).waitFor();
     await guest.getByText("免费",{exact:true}).waitFor();
     await guest.getByRole("link",{name:"赛事页面",exact:true}).click();
-    await guest.getByRole("heading",{name:title,exact:true}).waitFor();
+    await guest.getByRole("heading",{name:zhTitle,exact:true}).waitFor();
+    await guest.getByRole("heading",{name:"公开双打测试组",exact:true}).waitFor();
+    await guest.getByRole("heading",{name:"女子单打",exact:true}).waitFor();
+    assert.equal(await guest.locator(".wpe-spectator").getByText("Private test fixture",{exact:true}).count(),0);
+    await guest.getByText("虚构测试赛事",{exact:true}).waitFor();
+    await guest.getByText("港湾测试场地",{exact:true}).waitFor();
     await guest.getByRole("link",{name:"查看报名选项",exact:true}).waitFor();
     await guest.getByRole("link",{name:"报名此组别",exact:true}).first().waitFor();
     await layout(guest,"Mandarin public event");
@@ -210,7 +221,7 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     await guest.getByRole("heading",{name:"寻找您的下一场赛事",exact:true}).waitFor();
     await guest.getByRole("heading",{name:"主办赛事",exact:true}).waitFor();
     await guest.goto(calendar);
-    await guest.getByRole("heading",{name:title,exact:true}).waitFor();
+    await guest.getByRole("heading",{name:zhTitle,exact:true}).waitFor();
     await guest.getByLabel("地点",{exact:true}).waitFor();
     assert.equal(await guest.getByPlaceholder("城市或场馆").count(),1);
     const calendarNav=guest.getByRole("navigation",{name:"日历显示方式",exact:true});
@@ -219,7 +230,7 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     const zhGrid=guest.getByRole("region",{name:"月历",exact:true});
     await zhGrid.getByRole("heading",{name:new Intl.DateTimeFormat("zh-CN",{month:"long",year:"numeric",timeZone:"UTC"}).format(filteredMonth),exact:true}).waitFor();
     await zhGrid.getByText("周日",{exact:true}).waitFor();
-    await guest.getByRole("heading",{name:title,exact:true}).waitFor();
+    await guest.getByRole("heading",{name:zhTitle,exact:true}).waitFor();
     await layout(guest,"Mandarin filtered calendar");
     const navLabel=targetWidth===390?"移动端导航":"主导航";
     if(targetWidth===390)await guest.locator(".public-mobile-menu > summary").click();

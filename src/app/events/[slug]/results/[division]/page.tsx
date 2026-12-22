@@ -1,8 +1,9 @@
 
-import {PublicCopy,PublicDate} from "@/app/event-studio/public-locale";
+import {PublicCopy,PublicDate,PublicDivisionName,PublicEventField} from "@/app/event-studio/public-locale";
 import {PublicLocaleSurface} from "@/app/public-event-tools/public-locale-surface";
 import {CountbackSummary} from "@/app/event-studio/pool-scoring-settings";
 import {poolPointsRule} from "@/lib/tournaments/league";
+import {getPublicEvent} from "@/lib/events/service";
 import { publicTeamResult } from "@/lib/team-events/public-results-service";
 import { stageLabels,teamFormats } from "@/lib/team-events/tournament";
 import { gameRuleLabel } from "@/lib/events/starting-score";
@@ -38,14 +39,15 @@ export async function generateMetadata({params}:{params:Promise<{slug:string;div
 export default async function ResultsPage({params}:{params:Promise<{slug:string;division:string}>}) {
   const {slug,division}=await params;
   if(!isEventSlug(slug)||!isEventId(division))notFound();
-  const team=await publicTeamResult(slug,division);
+  const [team,event]=await Promise.all([publicTeamResult(slug,division),getPublicEvent(slug).catch(()=>null)]);
+  const copy=event?.programme.displayCopy;
   const sharePath="/events/"+slug+"/results/"+division;
   const brand=instanceName()||"World Pickleball Union";
   if(team)return <main className="es"><PublicLocaleSurface>
     <header className="es-header"><Link href={"/events/"+slug}><PublicCopy text={"← Back to event"}/></Link></header>
     <div className="es-shell es-run-results">
-      <header className="es-reg-head"><p className="es-kicker"><PublicCopy text={"Organiser-verified test results"}/></p><h1>{team.result.name}</h1>
-        <p>{team.title} · <PublicDate value={team.result.eventDate}/> · <PublicCopy text={teamFormats[team.result.format]}/></p></header>
+      <header className="es-reg-head"><p className="es-kicker"><PublicCopy text={"Organiser-verified test results"}/></p><h1><PublicDivisionName name={team.result.name} copy={copy} id={division}/></h1>
+        <p>{event?<PublicEventField draft={event.programme} field="title"/>:team.title} · <PublicDate value={team.result.eventDate}/> · <PublicCopy text={teamFormats[team.result.format]}/></p></header>
       <ResultPodium team entries={teamPodium(team.result)} division={team.result.name}/>
       <VerifiedResultShare path={sharePath} facts={{brand,event:team.title,division:team.result.name,date:displayDate(team.result.eventDate),team:true,entries:teamPodium(team.result).map(({place,name})=>({place,name}))}}/>
       {team.result.standings.length>0&&<details className="es-run-card"><summary><PublicCopy text={"View standings"}/></summary>
@@ -72,7 +74,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
     return <main className="es"><PublicLocaleSurface>
       <header className="es-header"><Link href={"/events/"+slug}><PublicCopy text={"← Back to event"}/></Link></header>
       <div className="es-shell es-run-results">
-        <header className="es-reg-head"><p className="es-kicker"><PublicCopy text={"Organiser-verified rotation results"}/></p><h1>{rotation.name}</h1><p>{rotation.title} · <PublicDate value={rotation.eventDate}/> · {result.totalMatches} <PublicCopy text={"matches"}/></p></header>
+        <header className="es-reg-head"><p className="es-kicker"><PublicCopy text={"Organiser-verified rotation results"}/></p><h1><PublicDivisionName name={rotation.name} copy={copy} id={division}/></h1><p>{event?<PublicEventField draft={event.programme} field="title"/>:rotation.title} · <PublicDate value={rotation.eventDate}/> · {result.totalMatches} <PublicCopy text={"matches"}/></p></header>
         <ResultPodium entries={podium} division={rotation.name}/>
         <VerifiedResultShare path={sharePath} facts={{brand,event:rotation.title,division:rotation.name,date:displayDate(rotation.eventDate),team:false,entries:podium}}/>
         <section className="es-run-card"><h2><PublicCopy text={"Individual standings"}/></h2><ol className="es-multi-list" style={{listStyle:"none",padding:0}}>
@@ -92,8 +94,8 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
   return <main className="es"><PublicLocaleSurface>
     <header className="es-header"><Link href={"/events/"+slug}><PublicCopy text={"← Back to event"}/></Link><Link className="es-passport" href="/competitions"><PublicCopy text={"WPU Competitions"}/></Link></header>
     <div className="es-shell es-run-results">
-      <header className="es-reg-head"><p className="es-kicker"><PublicCopy text={"Organiser-verified results"}/></p><h1>{published.name}</h1>
-        <p>{published.title} · <PublicDate value={published.eventDate}/> · {pools?<PublicCopy text={pools.some(pool=>pool.advances>0)?"Pools, then knockout":"Pool standings"}/>:format==="double-elimination"?<PublicCopy text={"Double elimination"}/>:bracket?<PublicCopy text={"Single elimination"}/>:<PublicCopy text={"Round robin"}/>}</p></header>
+      <header className="es-reg-head"><p className="es-kicker"><PublicCopy text={"Organiser-verified results"}/></p><h1><PublicDivisionName name={published.name} copy={copy} id={division}/></h1>
+        <p>{event?<PublicEventField draft={event.programme} field="title"/>:published.title} · <PublicDate value={published.eventDate}/> · {pools?<PublicCopy text={pools.some(pool=>pool.advances>0)?"Pools, then knockout":"Pool standings"}/>:format==="double-elimination"?<PublicCopy text={"Double elimination"}/>:bracket?<PublicCopy text={"Single elimination"}/>:<PublicCopy text={"Round robin"}/>}</p></header>
       <ResultPodium identities={identities} entries={individualPodium(published.result)} division={published.name}/>
       <VerifiedResultShare path={sharePath} facts={{brand,event:published.title,division:published.name,date:displayDate(published.eventDate),team:false,entries:individualPodium(published.result).map(({place,name})=>({place,name}))}}/>
       {bracket&&format!=="double-elimination"&&<DrawLadder slots={bracket.seats.length} matches={buildMatchLadder(pairs,bracket,matches.filter(m=>m.stage==="knockout"),true,undefined,undefined,undefined,undefined,identities)}/>}

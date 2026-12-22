@@ -1,5 +1,5 @@
 
-import {PublicCopy} from "@/app/event-studio/public-locale";
+import {PublicCopy,PublicEventField,PublicNav} from "@/app/event-studio/public-locale";
 import { communityReady, publicCommunity } from "@/lib/events/community-service";
 import { signedInAccount } from "@/lib/control/http";
 import { communityTypes } from "@/lib/events/community-event";
@@ -62,7 +62,7 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
   const display=supportsSchedule&&filters.view==="courts";
   const initialMatch=supportsSchedule?publishedMatchCode(filters.match):undefined;
   const schedule=supportsSchedule?await matchDay({slug,host,hasTeam:event.programme.divisions.some(d=>d.kind==="team")}).catch(()=>null):null;
-  if(display)return <PublicShell localized><div className="wpe-programme">{event.testEvent&&<p><PublicCopy text={"WPU acceptance test event"}/></p>}<h1>{event.programme.title}</h1><MatchDayView schedule={schedule} display initialMatch={initialMatch}/></div></PublicShell>;
+  if(display)return <PublicShell localized><div className="wpe-programme">{event.testEvent&&<p><PublicCopy text={"WPU acceptance test event"}/></p>}<h1><PublicEventField draft={event.programme} field="title"/></h1><MatchDayView schedule={schedule} programme={event.programme} display initialMatch={initialMatch}/></div></PublicShell>;
   const [registrations,resultIds,presentation,teams]=await Promise.all([(async()=>await entriesReady()?publicRegistration(slug):[])().catch(()=>[]),Promise.all([publicResultIds(slug),publicRotationResultIds(slug)]).then(ids=>[...new Set(ids.flat())]).catch(()=>[]),publicPresentation(slug).catch(()=>null),event.testEvent?publicTeamResult(slug):undefined]);
   const hasResults=resultIds.length>0||!!teams;
   const accepting=registrations.some(r=>r.accepting&&!r.external);
@@ -73,14 +73,13 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
     <Link className="wpe-inline" href="/events"><PublicCopy text={"All events"}/></Link>
     {event.testEvent&&<p role="status"><PublicCopy text={"WPU acceptance test event · no official ranking points"}/></p>}
     <div className="wpe-programme">
-      <PublicProgramme event={event} registrations={registrations} resultIds={teams?[...resultIds,teams.result.division]:resultIds} slug={slug} hasMatchDay={!!schedule} teamFormatLabel={host&&event.testEvent?(teams?teamFormats[teams.result.format]:"Team entry by organiser invitation"):undefined}
-        artwork={<figure className="wpe-public-art"><EventImage src={presentation?.has_cover===1?"/events/"+slug+"/cover":null} variant="banner"/>{presentation?.public_source==="illustration"&&<figcaption><PublicCopy text={"AI-generated event illustration"}/></figcaption>}</figure>}
-        publicActions={<nav aria-label="Event services" className="wpe-actions">{accepting&&<a className={"wpe-button"+(next==="enter"?" wpe-primary":"")} href="#event-divisions"><PublicCopy text={"See registration options"}/></a>}
-          {hasResults&&supportsSchedule&&<a className={"wpe-button"+(next==="results"?" wpe-primary":"")} href="#event-divisions"><PublicCopy text={"Verified results"}/></a>}
-          {supportsSchedule&&<a className={"wpe-button"+(next==="schedule"?" wpe-primary":"")} href="#match-day"><PublicCopy text={"Match-day schedule"}/></a>}
+      <PublicProgramme event={event} registrations={registrations} resultIds={teams?[...resultIds,teams.result.division]:resultIds} slug={slug} spectatorLayout hasMatchDay={supportsSchedule} matchDay={supportsSchedule?<div id={!schedule?"match-day":undefined}><MatchDayView programme={event.programme} schedule={schedule} initialMatch={initialMatch}/></div>:undefined} teamFormatLabel={host&&event.testEvent?(teams?teamFormats[teams.result.format]:"Team entry by organiser invitation"):undefined}
+        artwork={presentation?.has_cover===1?<figure className="wpe-public-art"><EventImage src={"/events/"+slug+"/cover"} variant="banner"/>{presentation?.public_source==="illustration"&&<figcaption><PublicCopy text={"AI-generated event illustration"}/></figcaption>}</figure>:undefined}
+        publicActions={<PublicNav label="Event services" className="wpe-actions">{accepting&&<a className={"wpe-button"+(next==="enter"?" wpe-primary":"")} href="#event-divisions"><PublicCopy text={"See registration options"}/></a>}
+          {hasResults&&supportsSchedule&&<a className={"wpe-button"+(next==="results"?" wpe-primary":"")} href="#event-divisions"><PublicCopy text={"Results"}/></a>}
+          {supportsSchedule&&<a className={"wpe-button"+(next==="schedule"?" wpe-primary":"")} href="#match-day"><PublicCopy text={"Matches"}/></a>}
           <Link className="wpe-button" href="/passport/entries"><PublicCopy text={"My entries"}/></Link>
-          {presentation?.public_recruit===1&&<Link className="wpe-button" href={"/officiating?event="+slug}><PublicCopy text={"Volunteer to officiate"}/></Link>}</nav>}/>
-      {supportsSchedule&&<div id={!schedule?"match-day":undefined}><MatchDayView schedule={schedule} initialMatch={initialMatch}/></div>}
+          {presentation?.public_recruit===1&&<Link className="wpe-button" href={"/officiating?event="+slug}><PublicCopy text={"Volunteer to officiate"}/></Link>}</PublicNav>}/>
     </div>
   </PublicShell>;
 }

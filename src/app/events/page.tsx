@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {PublicCopy,PublicDate} from "../event-studio/public-locale";
+import {PublicCopy,PublicEventField,PublicDate} from "../event-studio/public-locale";
 import {CalendarRegion,CalendarFilters,CalendarMonth,CalendarDayCount} from "./calendar-locale";
 import { signedInAccount } from "@/lib/control/http";
 import { studioRegistration } from "@/lib/public-paths";
@@ -34,7 +34,7 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
   const source=q.source==="wpu"||q.source==="community"?q.source:"";
   const open=q.open==="yes";
   const [loaded,account]=await Promise.all([calendar(after,before).catch(()=>null),signedInAccount().catch(()=>null)]);
-  const events=(loaded??[]).filter(e=>(!isMonth||e.date.startsWith(month))&&(!location||e.venue.toLowerCase().includes(location.toLowerCase()))&&(!source||e.source===source)&&(!type||e.kind===type)&&(!open||e.open));
+  const events=(loaded??[]).filter(e=>(!isMonth||e.date.startsWith(month))&&(!location||[e.venue,e.displayCopy?.en?.venue,e.displayCopy?.["zh-Hans"]?.venue].some(v=>v?.toLowerCase().includes(location.toLowerCase())))&&(!source||e.source===source)&&(!type||e.kind===type)&&(!open||e.open));
   function url(view:string, target?:string){
     const args=new URLSearchParams();
     for(const field of ["location","type","source","open","from","to"]) if(single(q[field]))args.set(field,single(q[field]));
@@ -74,13 +74,13 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
       {Array.from({length:first.getUTCDay()},(_,i)=><div key={"pad"+i}/>)}
       {Array.from({length:end},(_,i)=>{const day=key(i+1),matches=events.filter(e=>e.date===day);
         return <div className="wpe-day" key={day}><strong>{i+1}</strong>{matches.length>0&&<><CalendarDayCount count={matches.length} day={day}/>
-        {matches.map(e=><Link key={e.source+e.id} className="wpe-day-title" href={e.link}>{e.title}</Link>)}</>}</div>;
+        {matches.map(e=><Link key={e.source+e.id} className="wpe-day-title" href={e.link}><PublicEventField draft={{...e,description:""}} field="title"/></Link>)}</>}</div>;
       })}</div></CalendarRegion>}
     <h2><PublicCopy text={isMonth?"Events this month":q.from?"Matching events":"Upcoming events"}/></h2>
     {!loaded?<p role="alert"><PublicCopy text="The calendar couldn’t load. Please try again."/></p>:events.length===0?<p><PublicCopy text="No events match these filters."/></p>:<div className="wpe-card-grid wpe-event-grid">{events.map((e,i,all)=><article id={i===0||all[i-1].date!==e.date?"day-"+e.date:undefined} key={e.source+e.id} className="wpe-event">
       <Link className="wpe-card-image" href={e.link} aria-label={e.title}><EventImage src={e.image}/></Link>
       <div className="wpe-card-body"><span className="wpe-tag"><PublicCopy text={e.source==="community"?"Community listing · independent organiser":"WPU event page"}/></span>
-      <h3>{e.title}</h3><p><PublicDate value={e.date}/> · {e.venue}</p>
+      <h3><PublicEventField draft={{...e,description:""}} field="title"/></h3><p><PublicDate value={e.date}/> · <PublicEventField draft={{...e,description:""}} field="venue"/></p>
       <p><PublicCopy text={e.source==="community"?"Check the organiser’s site for entries. A listing does not imply WPU sanctioning.":e.open?"WPU registration open":e.compete?"WPU registration not open":"See the event programme."}/>{e.source==="community"&&e.open&&<PublicCopy text=" The organiser reported entries open."/>}</p>
       <div><Link className="wpe-inline" href={e.link}><PublicCopy text={e.source==="community"?"Visit organiser’s website":"View event"}/></Link></div>
     </div></article>)}</div>}</div>

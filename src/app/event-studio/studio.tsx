@@ -3,7 +3,8 @@ import {teamProgrammeSummary} from "@/lib/events/acceptance-consistency";
 import {useCreatorLocale} from "./creator-locale";
 
 
-import { isManagedPilotEvent, pilotOrganiserPrefix } from "@/lib/events/tournament-test-event";
+import {localizedDivisionName,localizedEventField,withAcceptanceDisplayCopy} from "@/lib/events/display-copy";
+import { isFirstEndToEndAcceptanceEvent,isManagedPilotEvent, pilotOrganiserPrefix } from "@/lib/events/tournament-test-event";
 import { managedPilotPublishIssues } from "@/lib/events/managed-pilot";
 import FirstTournamentGuide from "./first-tournament-guide";
 import OtherFormatGuides from "./other-format-guides";
@@ -475,10 +476,10 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         </nav><label>{t("Find an event")}<input type="search" value={eventSearch} onChange={e=>setEventSearch(e.target.value)} placeholder={t("Event name")}/></label></div>
         {!visible.length&&<p className="es-blank">{hosted.length?t("No events match this view."):t("Your drafts and published events will appear here.")}</p>}
         {visible.map(e=>e.archived?<article className="es-existing" key={e.id}>
-          <span><strong>{e.draft.title||t("Untitled event")}</strong><small>{t("Offline · no new entries")}</small></span>
+          <span><strong>{localizedEventField(withAcceptanceDisplayCopy(e.draft,isFirstEndToEndAcceptanceEvent(e.id)),"title",studioLocale)||t("Untitled event")}</strong><small>{t("Offline · no new entries")}</small></span>
           <button className="es-secondary" type="button" disabled={busy} onClick={()=>void archiveEvent(e,true)}>{t("Restore as draft")}</button>
         </article>:<button className="es-existing" key={e.id} onClick={()=>open(e)}>
-          <span><strong>{e.draft.title||t("Untitled event")}</strong><small>{e.draft.community?t(communityTypes[e.draft.community.kind])+" · ":""}{date(e.draft.date)}{e.draft.venue?" · "+e.draft.venue:""}</small></span>
+          <span><strong>{localizedEventField(withAcceptanceDisplayCopy(e.draft,isFirstEndToEndAcceptanceEvent(e.id)),"title",studioLocale)||t("Untitled event")}</strong><small>{e.draft.community?t(communityTypes[e.draft.community.kind])+" · ":""}{date(e.draft.date)}{e.draft.venue?" · "+localizedEventField(withAcceptanceDisplayCopy(e.draft,isFirstEndToEndAcceptanceEvent(e.id)),"venue",studioLocale):""}</small></span>
           <WorkspaceStatus tone={e.publishedRevision===e.revision?"ready":"neutral"}>{e.publishedRevision===null?t("Draft"):e.publishedRevision===e.revision?t("Published"):t("Published · draft changes")}</WorkspaceStatus>
         </button>)}
       </section>
@@ -543,6 +544,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   // Give a guarded mixed programme its own event-wide division selector and
   // division-scoped live desk instead of sending rotation IDs into that service.
   const mixedLive=liveOperational&&mixedRotation&&isPublic;
+  const displayDraft=withAcceptanceDisplayCopy(draft,isFirstEndToEndAcceptanceEvent(current?.id));
   const toolbarDivisions=usesDivision?(liveOperational&&!integrated&&!mixedLive?eligibleDivisions:draft.divisions):[];
   const selectedLiveDivision=integrated?divisionId:workspaceDivisionId(mixedLive?draft.divisions:eligibleDivisions,liveDivision||divisionId);
   const rotationLiveSelected=mixedLive&&draft.divisions.some(d=>d.id===selectedLiveDivision&&d.kind==="rotational-doubles");
@@ -784,7 +786,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       openPracticeMatch={()=>{if(!rehearsalScore.current?.open())return false;chooseView("home");return true;}}
       startRehearsal={target=>{chooseMode("rehearse");if(!scheduleDirty)chooseView(target);}}
       reviewLive={()=>{chooseMode("live");chooseView("home");}}/>;
-  return <ConnectedWorkspace title={draft.title||t("Untitled event")} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions} mode={mode}
+  return <ConnectedWorkspace title={localizedEventField(displayDraft,"title",studioLocale)||t("Untitled event")} division={liveOperational?selectedLiveDivision:rehearsalCopyOpen?liveCourtCopy.snapshot.division:divisionId} divisions={toolbarDivisions.map(d=>({...d,name:localizedDivisionName(d.name,studioLocale,displayDraft.displayCopy,d.id)}))} mode={mode}
     view={workspaceView} rehearsalNeedsSetup={rehearsalNeedsSetup} progress={progress} visibility={practiceVisible?"Practice only":isPublic?"Page public":"Private draft"} busy={busy} onBack={()=>leave(false)}
     publication={{label:status,href:isPublic?"/events/"+current.slug:undefined}}
     milestones={summary} showNewton={!teamPractice}

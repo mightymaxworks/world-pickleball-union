@@ -1,6 +1,7 @@
 import {acceptanceEventIds,pilotEventSQL} from "../events/tournament-test-event.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
+import {parseDisplayCopy} from "../events/display-copy.ts";
 import { dateKey, externalLink, type Listing } from "./model.ts";
 
 export const publicScope = `e.published_json IS NOT NULL AND o.status='verified'
@@ -20,6 +21,7 @@ export async function rolloutReady() {
 export async function calendar(from:string,to:string):Promise<Listing[]> {
   const wpu=queryD1(`SELECT e.slug, EXISTS(SELECT 1 FROM wpu_public_event_presentation p WHERE p.event_id=e.id AND p.public_cover IS NOT NULL) has_cover, json_extract(e.published_json,'$.programme.title') title,
  json_extract(e.published_json,'$.programme.date') date, json_extract(e.published_json,'$.programme.venue') venue,
+ json_extract(e.published_json,'$.programme.displayCopy') display_copy,
  COALESCE(json_array_length(e.published_json,'$.programme.divisions'),0) compete,
  EXISTS(SELECT 1 FROM wpu_event_registration r WHERE r.event_id=e.id AND r.paused=0 AND r.closes_at>?) open
  FROM wpu_studio_events e JOIN wpu_organisations o ON o.id=e.organisation_id
@@ -34,7 +36,7 @@ export async function calendar(from:string,to:string):Promise<Listing[]> {
   const results=await Promise.allSettled([wpu,external]);
   if(results[0].status!=="fulfilled") throw results[0].reason;
   const events:Listing[]=results[0].value.filter(x=>dateKey(String(x.date))).map(x=>({
-    id:String(x.slug),title:String(x.title),date:String(x.date),venue:String(x.venue),kind:x.compete?"tournament":"other",
+    ...(typeof x.display_copy==="string"?{displayCopy:parseDisplayCopy(JSON.parse(x.display_copy),[])??undefined}:{}),id:String(x.slug),title:String(x.title),date:String(x.date),venue:String(x.venue),kind:x.compete?"tournament":"other",
     link:"/events/"+x.slug,source:"wpu",open:!!x.open,compete:!!x.compete,...(x.has_cover?{image:"/events/"+x.slug+"/cover"}:{})}));
   if(results[1].status==="fulfilled") for(const x of results[1].value) {
     const link=externalLink(String(x.website));
