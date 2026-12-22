@@ -1,4 +1,6 @@
 "use client";
+import {useCreatorLocale} from "./creator-locale";
+
 
 import {useEffect,useId,useRef,useState} from "react";
 import type {EventDraft} from "@/lib/events/model";
@@ -9,6 +11,7 @@ type Props={draft:EventDraft;change:Update;organisation:string;required?:boolean
 const MAX_EVENT_COURTS=16;
 const COMMON_TIME_ZONES=["Asia/Singapore","Asia/Shanghai","Asia/Hong_Kong","Asia/Thimphu","Asia/Kuala_Lumpur","Asia/Bangkok","Asia/Tokyo","Asia/Seoul","Asia/Kolkata","Asia/Dubai","Australia/Sydney","Pacific/Auckland","Europe/London","Europe/Paris","America/New_York","America/Los_Angeles","UTC"];
 export default function VenuePicker({draft,change,organisation,required=false,community=false}:Props){
+  const {t,locale,issue}=useCreatorLocale();
  const [open,setOpen]=useState(false),[available,setAvailable]=useState<boolean>(),
   [results,setResults]=useState<VenueRecord[]>([]),[loading,setLoading]=useState(false),
   [creating,setCreating]=useState(false),[saving,setSaving]=useState(false),
@@ -90,55 +93,55 @@ export default function VenuePicker({draft,change,organisation,required=false,co
  }
  const courtIds=draft.venueCourtIds??[];
  return <div className="es-venue-picker">
-  <label>Venue<input ref={input} required={required} maxLength={160} value={draft.venue} placeholder="Search or enter a venue"
+  <label>{t("Venue")}<input ref={input} required={required} maxLength={160} value={draft.venue} placeholder={t("Search or enter a venue")}
    onFocus={()=>{if(!skipFocus.current)setOpen(true);}}
    onChange={e=>{change("venue",e.target.value);change("venueId",undefined);change("venueCourtIds",undefined);
      setSelected(undefined);setNotice("");setCreating(false);setOpen(true);}}/></label>
   <button type="button" className="es-venue-link" aria-expanded={open} onClick={()=>{setOpen(v=>!v);setCreating(false);setError("");}}>
-   {open?"Close venue search":"Find or create venue"}
+   {open?t("Close venue search"):t("Find or create venue")}
   </button>
-  {draft.venueId&&<p className="es-venue-selected" role="status">Registered venue selected · {courtIds.length} {courtIds.length===1?"court":"courts"}</p>}
-  {!!notice&&<p role="status" className="es-venue-notice">{notice}</p>}
-  {open&&!creating&&<div className="es-venue-results" aria-label="Venue search">
-    {loading?<p role="status">Searching venues…</p>:available===false?
-     <p>The venue directory is not enabled here yet. You can still enter a venue name.</p>:available===true?
+  {draft.venueId&&<p className="es-venue-selected" role="status">{locale==="zh-Hans"?"已选择注册场馆 · "+courtIds.length+" 片场地":"Registered venue selected · "+courtIds.length+" "+(courtIds.length===1?"court":"courts")}</p>}
+  {!!notice&&<p role="status" className="es-venue-notice">{locale==="zh-Hans"&&selected&&notice===selected.name+" selected."?"已选择："+selected.name:issue(notice)}</p>}
+  {open&&!creating&&<div className="es-venue-results" aria-label={t("Venue search")}>
+    {loading?<p role="status">{t("Searching venues…")}</p>:available===false?
+     <p>{t("The venue directory is not enabled here yet. You can still enter a venue name.")}</p>:available===true?
      <>{results.length?<ul>{results.map(v=><li key={v.id}><button type="button" className="es-venue-choice" onClick={()=>selectVenue(v)}>
        <span className="es-venue-mark" aria-hidden="true"><i/></span>
        <span><strong>{v.name}</strong>{v.localName&&<small>{v.localName}</small>}
-       <small>{v.city}, {v.country} · {v.courts.length} {v.courts.length===1?"court":"courts"}</small></span>
+       <small>{v.city}, {v.country} · {v.courts.length} {v.courts.length===1?t("court"):t("courts")}</small></span>
        <span aria-hidden="true">›</span>
-     </button></li>)}</ul>:<p>No matching venues. Create one to reuse it next time.</p>}
-     <button type="button" className="es-secondary es-venue-create" onClick={beginCreation}>+ Create a new venue</button></>:null}
-     {draft.venue.trim()&&!draft.venueId&&<button type="button" className="es-venue-link" onClick={useNameOnce}>Use this venue name once</button>}
+     </button></li>)}</ul>:<p>{t("No matching venues. Create one to reuse it next time.")}</p>}
+     <button type="button" className="es-secondary es-venue-create" onClick={beginCreation}>{t("+ Create a new venue")}</button></>:null}
+     {draft.venue.trim()&&!draft.venueId&&<button type="button" className="es-venue-link" onClick={useNameOnce}>{t("Use this venue name once")}</button>}
   </div>}
   {open&&creating&&<fieldset className="es-venue-form" disabled={saving} onKeyDown={e=>{
     if(e.key==="Enter"&&e.target instanceof HTMLInputElement){e.preventDefault();void saveVenue();}
   }}>
-   <legend>Create a new venue</legend>
-   <label>Venue name<input maxLength={160} value={entry.name} onChange={e=>setEntry(v=>({...v,name:e.target.value}))}/></label>
+   <legend>{t("Create a new venue")}</legend>
+   <label>{t("Venue name")}<input maxLength={160} value={entry.name} onChange={e=>setEntry(v=>({...v,name:e.target.value}))}/></label>
    <div className="es-venue-fields">
-    <label>Country<input maxLength={80} value={entry.country} onChange={e=>setEntry(v=>({...v,country:e.target.value}))}/></label>
-    <label>City<input maxLength={80} value={entry.city} onChange={e=>setEntry(v=>({...v,city:e.target.value}))}/></label>
+    <label>{t("Country")}<input maxLength={80} value={entry.country} onChange={e=>setEntry(v=>({...v,country:e.target.value}))}/></label>
+    <label>{t("City")}<input maxLength={80} value={entry.city} onChange={e=>setEntry(v=>({...v,city:e.target.value}))}/></label>
    </div>
-   <label>Venue time zone<input maxLength={100} list={timeZoneListId} placeholder="Choose or search, e.g. Asia/Shanghai" value={entry.timezone} onChange={e=>setEntry(v=>({...v,timezone:e.target.value}))}/></label>
+   <label>{t("Venue time zone")}<input maxLength={100} list={timeZoneListId} placeholder={t("Choose or search, e.g. Asia/Shanghai")} value={entry.timezone} onChange={e=>setEntry(v=>({...v,timezone:e.target.value}))}/></label>
    <datalist id={timeZoneListId}>{timeZones.map(zone=><option key={zone} value={zone}/>)}</datalist>
-   <small>Choose the venue’s local time zone, even if you are organising from another country.</small>
-   <label>Number of venue courts<input type="number" min="0" max={MAX_VENUE_COURTS} value={Number.isNaN(entry.count)?"":entry.count} onChange={e=>setEntry(v=>({...v,count:e.target.valueAsNumber}))}/></label>
-   <details><summary>Optional venue details and custom court names</summary>
-    <label>Local-language name<input maxLength={160} value={entry.localName} onChange={e=>setEntry(v=>({...v,localName:e.target.value}))}/></label>
-    <label>Address<input maxLength={250} value={entry.address} onChange={e=>setEntry(v=>({...v,address:e.target.value}))}/></label>
-    <label>Custom court names<textarea rows={3} value={entry.names} maxLength={MAX_VENUE_COURTS*41} onChange={e=>setEntry(v=>({...v,names:e.target.value}))}/></label>
-    <small>One name per line. If supplied, these replace the numbered courts.</small>
+   <small>{t("Choose the venue’s local time zone, even if you are organising from another country.")}</small>
+   <label>{t("Number of venue courts")}<input type="number" min="0" max={MAX_VENUE_COURTS} value={Number.isNaN(entry.count)?"":entry.count} onChange={e=>setEntry(v=>({...v,count:e.target.valueAsNumber}))}/></label>
+   <details><summary>{t("Optional venue details and custom court names")}</summary>
+    <label>{t("Local-language name")}<input maxLength={160} value={entry.localName} onChange={e=>setEntry(v=>({...v,localName:e.target.value}))}/></label>
+    <label>{t("Address")}<input maxLength={250} value={entry.address} onChange={e=>setEntry(v=>({...v,address:e.target.value}))}/></label>
+    <label>{t("Custom court names")}<textarea rows={3} value={entry.names} maxLength={MAX_VENUE_COURTS*41} onChange={e=>setEntry(v=>({...v,names:e.target.value}))}/></label>
+    <small>{t("One name per line. If supplied, these replace the numbered courts.")}</small>
    </details>
    <div className="es-venue-actions">
-    <button className="es-primary" type="button" disabled={saving} onClick={()=>void saveVenue()}>{saving?"Creating venue…":"Create and select venue"}</button>
-    <button className="es-secondary" type="button" disabled={saving} onClick={()=>{setCreating(false);setError("");}}>Cancel</button>
+    <button className="es-primary" type="button" disabled={saving} onClick={()=>void saveVenue()}>{saving?t("Creating venue…"):t("Create and select venue")}</button>
+    <button className="es-secondary" type="button" disabled={saving} onClick={()=>{setCreating(false);setError("");}}>{t("Cancel")}</button>
    </div>
   </fieldset>}
-  {error&&<p className="es-error" role="alert">{error}</p>}
+  {error&&<p className="es-error" role="alert">{issue(error)}</p>}
   {linked&&linked.courts.length>0&&!creating&&<details className="es-venue-courts">
-   <summary>Choose courts for this event ({courtIds.length})</summary>
-   <p>Use up to {MAX_EVENT_COURTS} courts. These initialise a new court plan; previously saved court plans remain unchanged.</p>
+   <summary>{locale==="zh-Hans"?"选择本赛事场地（"+courtIds.length+"）":"Choose courts for this event ("+courtIds.length+")"}</summary>
+   <p>{locale==="zh-Hans"?"最多使用 "+MAX_EVENT_COURTS+" 片场地，用于初始化新场地计划；已保存计划不变。":"Use up to "+MAX_EVENT_COURTS+" courts. These initialise a new court plan; previously saved court plans remain unchanged."}</p>
    <div>{linked.courts.map(c=><label key={c.id} className="es-venue-court-option">
     <input type="checkbox" checked={courtIds.includes(c.id)} disabled={!courtIds.includes(c.id)&&courtIds.length>=MAX_EVENT_COURTS}
      onChange={e=>change("venueCourtIds",e.target.checked?[...courtIds,c.id]:courtIds.filter(id=>id!==c.id))}/>{c.name}
