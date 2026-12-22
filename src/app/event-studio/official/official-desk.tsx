@@ -1,4 +1,6 @@
 "use client";
+import {useRoleLocale} from "../role-locale";
+
 
 import {useCallback,useEffect,useRef,useState} from "react";
 import RallyDesk from "./rally-desk";
@@ -6,7 +8,6 @@ import ScoreEditor from "../score-editor";
 import PlayerLabel from "../player-label";
 import {officialFlagLabel,outcomeText,type Outcome,type OfficialFlag} from "@/lib/tournaments/round-robin";
 import type {OfficialFixture} from "@/lib/tournaments/official-reporting";
-import {displayDate} from "@/lib/events/model";
 
 const endpoint="/api/event-studio/official";
 const key=(m:OfficialFixture)=>m.event+":"+m.division+":"+m.id;
@@ -14,6 +15,7 @@ type Pending={target:string;receipt:string;outcome:Outcome};
 const statuses={upcoming:"Upcoming",playing:"In play","court-free":"Court free · Score needed",reported:"With tournament desk",verified:"Verified"};
 
 export default function OfficialDesk({account}:{account:string}){
+  const {t,locale,message:localMessage,outcome:localOutcome,date}=useRoleLocale();
   const storageKey="wpu:official-pending:"+account;
   const [fixtures,setFixtures]=useState<OfficialFixture[]>();
   const [selected,setSelected]=useState("");
@@ -96,63 +98,64 @@ export default function OfficialDesk({account}:{account:string}){
     void send("official-report",m,draft);
   }
   return <>
-    {notice&&<p className="es-message" role="status">{notice}</p>}
-    {error&&<p className="es-error" role="alert">{error}</p>}
-    <div className="es-reg-actions">{error&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void load()}>Reload matches</button>}
-      {selected&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>{setSelected("");setEditing(false);requestAnimationFrame(()=>list.current?.focus());}}>All assigned matches</button>}</div>
-    {pending&&<section className="es-run-card" aria-label="Saved score to sync">
-      <h2>Saved score to sync</h2><p>{outcomeText(pending.outcome)} · Waiting for confirmation from WPU.</p><p>When you reconnect, retry this saved score. There’s no need to enter it again.</p>
+    {notice&&<p className="es-message" role="status">{localMessage(notice)}</p>}
+    {error&&<p className="es-error" role="alert">{localMessage(error)}</p>}
+    <div className="es-reg-actions">{error&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void load()}>{t("Reload matches")}</button>}
+      {selected&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>{setSelected("");setEditing(false);requestAnimationFrame(()=>list.current?.focus());}}>{t("All assigned matches")}</button>}</div>
+    {pending&&<section className="es-run-card" aria-label={t("Saved score to sync")}>
+      <h2>{t("Saved score to sync")}</h2><p>{localOutcome(outcomeText(pending.outcome))} {t("· Waiting for confirmation from WPU.")}</p><p>{t("When you reconnect, retry this saved score. There’s no need to enter it again.")}</p>
       <button type="button" disabled={busy||!fixtures?.some(m=>key(m)===pending.target)} className="es-primary" onClick={()=>{
         const target=fixtures?.find(m=>key(m)===pending.target);
         if(target)void send("official-report",target,pending);
-      }}>Retry saved score</button>
-      <details><summary>Discard local copy</summary><p>This does not change anything already received by the tournament desk.</p>
-        <button type="button" className="es-secondary" disabled={busy} onClick={clearPending}>Discard saved copy</button></details>
+      }}>{t("Retry saved score")}</button>
+      <details><summary>{t("Discard local copy")}</summary><p>{t("This does not change anything already received by the tournament desk.")}</p>
+        <button type="button" className="es-secondary" disabled={busy} onClick={clearPending}>{t("Discard saved copy")}</button></details>
     </section>}
-    {!match?<section aria-label="Assigned matches" ref={list} tabIndex={-1}>
-      {next&&!pending&&<section className="es-run-card es-next-official" aria-label="Next referee action">
-        <h2>{next.status==="playing"?"Match in progress":next.status==="court-free"?"Score needed":"Your next match"}</h2>
-        <p className="es-role-match-names"><strong><PlayerLabel name={next.names[0]}/> vs <PlayerLabel name={next.names[1]}/></strong></p>
-        <p>{displayDate(next.day)} · {next.time} · {next.court} · {next.divisionName}</p><p>Venue time · {next.timezone} · {next.matchCode}</p>
-        {next.note&&<p className="es-message">From the desk · {next.note}</p>}
-        <button type="button" disabled={busy} className="es-primary" onClick={()=>openFixture(next)}>{reportNext?"Report this score":"Open "+next.court+" match"}</button>
+    {!match?<section aria-label={t("Assigned matches")} ref={list} tabIndex={-1}>
+      {next&&!pending&&<section className="es-run-card es-next-official" aria-label={t("Next referee action")}>
+        <h2>{next.status==="playing"?t("Match in progress"):next.status==="court-free"?t("Score needed"):t("Your next match")}</h2>
+        <p className="es-role-match-names"><strong><PlayerLabel name={next.names[0]}/> {t("vs")} <PlayerLabel name={next.names[1]}/></strong></p>
+        <p>{date(next.day)} · {next.time} · {next.court} · {next.divisionName}</p><p>{t("Venue time ·")} {next.timezone} · {next.matchCode}</p>
+        {next.note&&<p className="es-message">{t("From the desk ·")} {next.note}</p>}
+        <button type="button" disabled={busy} className="es-primary" onClick={()=>openFixture(next)}>{reportNext?t("Report this score"):locale==="zh-Hans"?"打开 "+next.court+" 的比赛":"Open "+next.court+" match"}</button>
       </section>}
-      {!fixtures?<p role="status">Loading your assignments…</p>:!fixtures.length?<p>No matches assigned. Give your WPU Passport ID to the tournament desk.</p>:
+      {!fixtures?<p role="status">{t("Loading your assignments…")}</p>:!fixtures.length?<p>{t("No matches assigned. Give your WPU Passport ID to the tournament desk.")}</p>:
         <ul className="es-run-matches">{fixtures.map(m=><li key={key(m)}><div>
-          <button type="button" className="es-role-match-title" aria-label={"Manage "+m.names.join(" vs ")+" — "+(m.status==="court-free"&&!m.rally?.held?"Report score":"Open match")} disabled={busy} onClick={()=>openFixture(m)}>
-            <PlayerLabel name={m.names[0]}/> <span className="es-role-versus">vs</span> <PlayerLabel name={m.names[1]}/>
-            <span className="es-role-card-action">{m.status==="court-free"&&!m.rally?.held?"Report score":"Open match"}</span>
+          <button type="button" className="es-role-match-title" aria-label={t("Manage")+" "+m.names.join(" "+t("vs")+" ")+" — "+(m.status==="court-free"&&!m.rally?.held?t("Report score"):t("Open match"))} disabled={busy} onClick={()=>openFixture(m)}>
+            <PlayerLabel name={m.names[0]}/> <span className="es-role-versus">{t("vs")}</span> <PlayerLabel name={m.names[1]}/>
+            <span className="es-role-card-action">{m.status==="court-free"&&!m.rally?.held?t("Report score"):t("Open match")}</span>
           </button>
-          <p>{m.title} · {m.divisionName}</p><p>{displayDate(m.day)} · {m.time} · {m.court} · {statuses[m.status]}</p><p>Venue time · {m.timezone} · {m.matchCode}</p></div></li>)}</ul>}
-    </section>:<section className="es-run-card" aria-label="Assigned match">
-      <h2 className="es-role-match-names" tabIndex={-1} ref={matchHeading}><PlayerLabel name={match.names[0]}/> <span className="es-role-versus">vs</span> <PlayerLabel name={match.names[1]}/></h2><p>{match.title} · {match.divisionName}</p>
-      <p>{displayDate(match.day)} · {match.time} · {match.court} · {match.timezone}</p>
-      <p>Match code · {match.matchCode}</p>
-      <p><strong>{statuses[match.status]}</strong>{match.flag?" · Desk update: "+officialFlagLabel[match.flag]:null}</p>
-      {match.note&&<p className="es-message">From the desk · {match.note}</p>}
-      {match.outcome&&<p>{outcomeText(match.outcome)}</p>}{match.report&&<p>Reported · {outcomeText(match.report)}</p>}
+          <p>{m.title} · {m.divisionName}</p><p>{date(m.day)} · {m.time} · {m.court} · {t(statuses[m.status])}</p><p>{t("Venue time ·")} {m.timezone} · {m.matchCode}</p></div></li>)}</ul>}
+    </section>:<section className="es-run-card" aria-label={t("Assigned match")}>
+      <h2 className="es-role-match-names" tabIndex={-1} ref={matchHeading}><PlayerLabel name={match.names[0]}/> <span className="es-role-versus">{t("vs")}</span> <PlayerLabel name={match.names[1]}/></h2><p>{match.title} · {match.divisionName}</p>
+      <p>{date(match.day)} · {match.time} · {match.court} · {match.timezone}</p>
+      <p>{t("Match code ·")} {match.matchCode}</p>
+      <p><strong>{t(statuses[match.status])}</strong>{match.flag?" "+t("· Desk update:")+" "+t(officialFlagLabel[match.flag]):null}</p>
+      {match.note&&<p className="es-message">{t("From the desk ·")} {match.note}</p>}
+      {match.outcome&&<p>{localOutcome(outcomeText(match.outcome))}</p>}{match.report&&<p>{t("Reported ·")} {localOutcome(outcomeText(match.report))}</p>}
       <div className="es-reg-actions">
-        {match.status==="upcoming"&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("start-match",match)}>Start match</button>}
-        {match.status==="playing"&&!match.rally?.held&&!match.pointScoring&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("official-finish",match)}>Court free</button>}
+        {match.status==="upcoming"&&<button type="button" className="es-primary" disabled={busy} onClick={()=>void send("start-match",match)}>{t("Start match")}</button>}
+        {match.status==="playing"&&!match.rally?.held&&!match.pointScoring&&<button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("official-finish",match)}>{t("Court free")}</button>}
         {(match.status==="playing"||match.status==="court-free")&&!match.rally?.held&&!editing&&!pending&&(!match.pointScoring||match.status==="court-free")&&
-          <button type="button" className="es-primary" disabled={busy} onClick={()=>setEditing(true)}>Report game scores</button>}
+          <button type="button" className="es-primary" disabled={busy} onClick={()=>setEditing(true)}>{t("Report game scores")}</button>}
       </div>
       {match.pointScoring&&(match.status==="playing"||!!match.rally&&(match.status==="reported"||match.status==="verified"))&&!editing&&!pending&&<RallyDesk key={key(match)} match={match} changed={next=>{++version.current;setFixtures(old=>old?.map(f=>key(f)===key(next)?next:f));}}/>}
       {match.pointScoring&&match.status==="playing"&&!match.rally?.held&&!editing&&!pending&&<details className="es-official-secondary">
-        <summary>Enter a finished score or free the court</summary>
+        <summary>{t("Enter a finished score or free the court")}</summary>
         <div className="es-reg-actions">
-          <button type="button" className="es-secondary" disabled={busy} onClick={()=>setEditing(true)}>Report game scores</button>
-          <button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("official-finish",match)}>Court free</button>
+          <button type="button" className="es-secondary" disabled={busy} onClick={()=>setEditing(true)}>{t("Report game scores")}</button>
+          <button type="button" className="es-secondary" disabled={busy} onClick={()=>void send("official-finish",match)}>{t("Court free")}</button>
         </div>
       </details>}
       {editing&&!pending&&(match.status==="playing"||match.status==="court-free")&&<ScoreEditor key={key(match)} names={match.names}
         format={match.format} gameRules={match.gameRules} reportOnly busy={busy} onCancel={()=>setEditing(false)} onSave={outcome=>submit(match,outcome)}/>}
-      {match.status!=="verified"&&<details><summary>Report a court issue</summary><div className="es-reg-actions">
+      {match.status!=="verified"&&<details><summary>{t("Report a court issue")}</summary><div className="es-reg-actions">
         {(Object.entries(officialFlagLabel) as [OfficialFlag,string][]).filter(([flag])=>!match.finishedAt||flag==="call-desk"||flag==="rule-mismatch").map(([flag,label])=>
-          <button type="button" className="es-secondary" key={flag} disabled={busy} onClick={()=>void send("official-flag",match,{flag})}>{label}</button>)}</div>
-        <p>If the displayed rules differ from the rules played, choose Scoring rules differ to alert the tournament desk.</p></details>}
+          <button type="button" className="es-secondary" key={flag} disabled={busy} onClick={()=>void send("official-flag",match,{flag})}>{t(label)}</button>)}</div>
+        <p>{t("If the displayed rules differ from the rules played, choose Scoring rules differ to alert the tournament desk.")}</p></details>}
     </section>}
   </>;
 }
+
 
 

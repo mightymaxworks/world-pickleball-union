@@ -3,6 +3,8 @@ import {notFound} from "next/navigation";
 import {signedInAccount} from "@/lib/control/http";
 import {isEventId} from "@/lib/events/model";
 import {privateTeamPilotEnabled} from "@/lib/team-events/private-service";
+import {StudioBrand,studioLocaleConfig} from "../studio-brand";
+import {StudioLocaleProvider} from "../studio-locale";
 import TeamDesk from "./team-desk";
 import "../studio.css";
 import "../connected.css";
@@ -15,6 +17,7 @@ export default async function TeamPage({searchParams}:{searchParams:Promise<{eve
   const {event}=await searchParams;
   if(!isEventId(event)||!privateTeamPilotEnabled(event))notFound();
   const account=await signedInAccount().catch(()=>null);
-  return <main className="es es-role-desk" data-waypoint-experience="2.1"><div className="es-shell"><TeamDesk key={event} event={event} signedIn={!!account}/></div></main>;
+  return <><StudioBrand/><main className="es es-role-desk" data-waypoint-experience="2.1"><div className="es-shell"><StudioLocaleProvider config={studioLocaleConfig()}><TeamDesk key={event} event={event} signedIn={!!account}/></StudioLocaleProvider></div></main></>;
 }
+
 

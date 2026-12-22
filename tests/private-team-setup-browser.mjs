@@ -111,6 +111,11 @@ export async function verifyCaptainBrowser(base,event,auth,invite,fixture,lineup
       await context.addCookies([{domain:"localhost",path:"/",name,value,secure:true}]);
       await page.goto(path);
       await page.getByText(/You’re the captain/).waitFor();
+      await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+      await page.getByRole("button",{name:"选择阵容",exact:true}).first().waitFor();
+      await page.reload();
+      await page.getByRole("button",{name:"选择阵容",exact:true}).first().waitFor();
+      await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
       const target=page.getByRole("listitem").filter({has:page.getByRole("heading",{name:"vs "+fixture.teams[1],exact:true})});
       assert.equal(await target.getAttribute("data-lineup-task"),"true");
       const action=target.getByRole("button",{name:"Choose lineup"});
@@ -130,7 +135,12 @@ export async function verifyCaptainBrowser(base,event,auth,invite,fixture,lineup
       assert.equal(await progress.evaluate(el=>el.value),0);
       await page.getByRole("button",{name:"Submit lineup"}).click();
       await page.getByRole("status").filter({hasText:"Fill every player position"}).waitFor();
-      const selects=page.getByRole("combobox");
+      await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+      await page.getByRole("button",{name:"提交阵容",exact:true}).waitFor();
+      await page.getByRole("status").filter({hasText:/请选择|请为/}).waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+      await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+      const selects=page.locator("form.es-fields").getByRole("combobox");
       let i=0;
       for(const slot of fixture.slots)for(const id of lineup[slot.id]){
         assert.ok(roster.some(p=>p.id===id));
@@ -271,5 +281,6 @@ export async function verifyTeamOverviewPublication({base,event,auth,division,ch
     console.log("Verified team Overview and signed-out exact results, illustrated podium and share PNG on "+width+"px.");
   }finally{await browser.close();}
 }
+
 
 

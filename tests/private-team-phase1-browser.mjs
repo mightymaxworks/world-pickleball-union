@@ -61,6 +61,10 @@ export async function verifyDeadlineDisplay(base,event,captain,deadline){
     await shown.first().waitFor();
     assert.ok((await shown.all()).length>0);
     assert.equal(await shown.first().getAttribute("datetime"),deadline);
+    await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+    const translated=page.locator("time").filter({hasText:/您的时间.*Asia\/Singapore/});
+    await translated.first().waitFor();
+    assert.equal(await translated.first().getAttribute("datetime"),deadline);
   },"Asia/Singapore");
 }
 export async function approveReserve(base,event,organiser,teams){
@@ -127,3 +131,4 @@ export async function verifyTeamAttentionMove(base,event,organiser,item,unchange
     await page.waitForFunction(()=>document.activeElement?.textContent==="Event attention");
   },"UTC",true);
 }
+

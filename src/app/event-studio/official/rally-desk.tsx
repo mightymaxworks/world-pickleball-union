@@ -1,6 +1,7 @@
 "use client";
+import {useRoleLocale} from "../role-locale";
 
-import {gameRuleLabel} from "@/lib/events/starting-score";
+
 import {seriesLabel} from "@/lib/tournaments/round-robin";
 import {useEffect,useRef,useState} from "react";
 import type { OfficialFixture } from "@/lib/tournaments/official-reporting";
@@ -8,6 +9,7 @@ import type { RallyEvent,Side } from "@/lib/tournaments/rally-score";
 
 type Pending={action:"rally-edit"|"rally-submit";boardRevision:number;receipt:string;rally?:RallyEvent};
 export default function RallyDesk({match,changed}:{match:OfficialFixture;changed:(next:OfficialFixture)=>void}){
+  const {t,locale,message:localMessage,game:localGame}=useRoleLocale();
   const key="wpu:rally:"+match.event+":"+match.division+":"+match.id;
   const [device,setDevice]=useState(""),[connected,setConnected]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
   const [pending,setPending]=useState<Pending>(),[serve,setServe]=useState<Side>("a"),[a,setA]=useState<0|1>(0),[b,setB]=useState<0|1>(0);
@@ -54,29 +56,30 @@ export default function RallyDesk({match,changed}:{match:OfficialFixture;changed
     const name=match.names[side==="a"?0:1];
     return (match.doubles?name.split(" / ")[slot]:name)??name;
   };
-  return <section className="es-run-card es-fields" aria-label="Point by point">
-    <h3>Point by point</h3><p>{seriesLabel(match.format)} · {gameRuleLabel(match.gameRules)}</p>
-    {match.gameRules&&<p>Each game starts {match.gameRules.start.join("–")}.</p>}
-    {message&&<p role="status">{message}</p>}
-    {pending&&<div><p>One action is saved on this device and awaiting confirmation.</p>
-      <button className="es-primary" disabled={busy||!device} onClick={()=>void send(pending.action,pending)}>Retry saved rally action</button>
-      <details><summary>Resolve a scoring conflict</summary><p>Discarding only removes this local action. If it already reached WPU, it remains in the confirmed score. Check with the desk before continuing.</p>
-        <button className="es-secondary" disabled={busy} onClick={()=>{try{sessionStorage.removeItem(key+":pending");}catch{}setPending(undefined);setConnected(false);}}>Discard local action</button>
+  return <section className="es-run-card es-fields" aria-label={t("Point by point")}>
+    <h3>{t("Point by point")}</h3><p>{t(seriesLabel(match.format))} · {localGame(match.gameRules)}</p>
+    {match.gameRules&&<p>{locale==="zh-Hans"?`每局从 ${match.gameRules.start.join("–")} 开始。`:`Each game starts ${match.gameRules.start.join("–")}.`}</p>}
+    {message&&<p role="status">{localMessage(message)}</p>}
+    {pending&&<div><p>{t("One action is saved on this device and awaiting confirmation.")}</p>
+      <button className="es-primary" disabled={busy||!device} onClick={()=>void send(pending.action,pending)}>{t("Retry saved rally action")}</button>
+      <details><summary>{t("Resolve a scoring conflict")}</summary><p>{t("Discarding only removes this local action. If it already reached WPU, it remains in the confirmed score. Check with the desk before continuing.")}</p>
+        <button className="es-secondary" disabled={busy} onClick={()=>{try{sessionStorage.removeItem(key+":pending");}catch{}setPending(undefined);setConnected(false);}}>{t("Discard local action")}</button>
       </details>
     </div>}
-    {canEdit&&!connected&&!pending&&<button className="es-primary" disabled={busy||!device} onClick={()=>void send("rally-claim")}>{match.rally?.held?"Resume on this device":"Use this device to score"}</button>}
-    {board&&<><p className="es-confirmed-score"><strong aria-label="Confirmed score">{board.score.join(" – ")}</strong> · Confirmed score</p>
-      {board.games.length>0&&<p>Games · {board.games.map(g=>g.join("–")).join(", ")}</p>}
-      {board.server&&<p><strong>Serving</strong> · {player(board.server.side,board.server.player)} · {board.server.position}{match.doubles&&match.gameRules?.mode!=="rally"?" · Server "+board.server.number:""}</p>}
+    {canEdit&&!connected&&!pending&&<button className="es-primary" disabled={busy||!device} onClick={()=>void send("rally-claim")}>{match.rally?.held?t("Resume on this device"):t("Use this device to score")}</button>}
+    {board&&<><p className="es-confirmed-score"><strong aria-label={t("Confirmed score")}>{board.score.join(" – ")}</strong> {t("· Confirmed score")}</p>
+      {board.games.length>0&&<p>{t("Games ·")} {board.games.map(g=>g.join("–")).join(", ")}</p>}
+      {board.server&&<p><strong>{t("Serving")}</strong> · {player(board.server.side,board.server.player)} · {t(board.server.position)}{match.doubles&&match.gameRules?.mode!=="rally"?(locale==="zh-Hans"?" · 发球员 ":" · Server ")+board.server.number:""}</p>}
       {canEdit&&connected&&!pending&&(board.complete?
-        <button className="es-primary" disabled={busy} onClick={()=>edit()}>Send score for verification</button>:board.current?
-        <div className="es-rally-actions">{(["a","b"] as const).map((side,i)=><button className="es-primary" key={side} disabled={busy} onClick={()=>edit({type:"rally",winner:side})}>{match.names[i]} won rally</button>)}</div>:
+        <button className="es-primary" disabled={busy} onClick={()=>edit()}>{t("Send score for verification")}</button>:board.current?
+        <div className="es-rally-actions">{(["a","b"] as const).map((side,i)=><button className="es-primary" key={side} disabled={busy} onClick={()=>edit({type:"rally",winner:side})}>{match.names[i]} {t("won rally")}</button>)}</div>:
         <div className="es-fields">
-          <label>First serving side<select value={serve} onChange={e=>setServe(e.target.value as Side)}><option value="a">{match.names[0]}</option><option value="b">{match.names[1]}</option></select></label>
-          {match.doubles&&<><label>Side A · Player on the right<select value={a} onChange={e=>setA(Number(e.target.value) as 0|1)}><option value={0}>{player("a",0)}</option><option value={1}>{player("a",1)}</option></select></label>
-            <label>Side B · Player on the right<select value={b} onChange={e=>setB(Number(e.target.value) as 0|1)}><option value={0}>{player("b",0)}</option><option value={1}>{player("b",1)}</option></select></label></>}
-          <button className="es-primary" disabled={busy} onClick={()=>edit({type:"game",serve,a,b})}>Start game</button></div>)}
-      {canEdit&&connected&&!pending&&match.rally?.canUndo&&<button className="es-secondary" disabled={busy} onClick={()=>edit({type:"undo"})}>Undo last rally</button>}
+          <label>{t("First serving side")}<select value={serve} onChange={e=>setServe(e.target.value as Side)}><option value="a">{match.names[0]}</option><option value="b">{match.names[1]}</option></select></label>
+          {match.doubles&&<><label>{t("Side A · Player on the right")}<select value={a} onChange={e=>setA(Number(e.target.value) as 0|1)}><option value={0}>{player("a",0)}</option><option value={1}>{player("a",1)}</option></select></label>
+            <label>{t("Side B · Player on the right")}<select value={b} onChange={e=>setB(Number(e.target.value) as 0|1)}><option value={0}>{player("b",0)}</option><option value={1}>{player("b",1)}</option></select></label></>}
+          <button className="es-primary" disabled={busy} onClick={()=>edit({type:"game",serve,a,b})}>{t("Start game")}</button></div>)}
+      {canEdit&&connected&&!pending&&match.rally?.canUndo&&<button className="es-secondary" disabled={busy} onClick={()=>edit({type:"undo"})}>{t("Undo last rally")}</button>}
     </>}
   </section>;
 }
+
