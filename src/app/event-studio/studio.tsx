@@ -40,6 +40,7 @@ import ConnectedWorkspace from "./connected-workspace";
 import type { Rules as TeamRules } from "@/lib/team-events/fixture";
 import {studioStatusText} from "@/lib/waypoint/studio-messages";
 import {useStudioLocale} from "./studio-locale";
+import {pilotGuideText,pilotEventDate} from "@/lib/waypoint/pilot-guide-messages";
 import { workspaceGuide } from "@/lib/events/workspace-guide";
 import WorkspacePanel from "./workspace-panel";
 import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceLinkPosition, workspaceLinkSearch, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
@@ -72,6 +73,7 @@ function activity(kind: ActivityKind):Activity {
 
 export default function Studio({organisations,initialEvents,initialEventId,initialOrganisationId,initialLive=false,initialWorkspace,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,communityAvailable=false,mixedRotationAvailable=false,tournamentTestEvent,realScheduleEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialOrganisationId?:string;initialLive?:boolean;initialWorkspace?:{step?:unknown;view?:unknown;division?:unknown};connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;communityAvailable?:boolean;mixedRotationAvailable?:boolean;tournamentTestEvent?:string;realScheduleEvent?:string}) {
   const {locale:studioLocale}=useStudioLocale();
+  const guideText=(text:string)=>pilotGuideText(studioLocale,text);
   const initialEvent=initialEvents.find(e=>initialEventId===e.id&&!e.archived);
   const initialPosition=initialEvent?workspaceLinkPosition(initialWorkspace??{step:initialLive?"live":"prepare"},initialEvent.publishedRevision!==null,initialEvent.draft.divisions):undefined;
   const [events,setEvents]=useState(initialEvents);
@@ -835,7 +837,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       setEditingDrawFormat(undefined);setCourtFocus(false);setScoreFocus(undefined);
       setLiveProgress(undefined);setCourtImpact(undefined);setShowCourtImpact(false);
     }} onNewton={()=>setNewton(x=>!x)}>
-    {managedPilot&&!pilotWorkspace&&<p className="es-comp-help">Test event · Shared by link only. No official WPU ranking points.</p>}
+    {managedPilot&&!pilotWorkspace&&<p className="es-comp-help">{guideText("Test event · Shared by link only. No official WPU ranking points.")}</p>}
     {dayShare&&isPublic&&<WorkspacePanel title="Share event" onClose={()=>setDayShare(false)}>
       <EventShare event={current.id} slug={current.slug} workspace={entryWorkspace} inPanel/>
     </WorkspacePanel>}
@@ -916,21 +918,21 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
           setTeamRules(rules);setTeamFormat(format);setTeamNames(names);setTeamPoolCount(count);setTeamScoring(scoring);setTeamThirdPlace(!!thirdPlace);setTeamRehearsal("open");chooseMode("rehearse");chooseView("home");
         }}/>}
     {managedPilot&&view==="edit"&&!settings&&!review&&mode==="prepare"&&workspaceView==="home"&&
-      <section className="es-ready-home" aria-label="Get your event ready">
-        <p className="es-kicker">{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""}</p>
-        <h1 ref={overviewHeading} tabIndex={-1}>Get your event ready</h1>
+      <section className="es-ready-home" lang={studioLocale} aria-label={guideText("Get your event ready")}>
+        <p className="es-kicker">{pilotEventDate(studioLocale,draft.date,displayDate(draft.date))}{draft.venue?" · "+draft.venue:""}</p>
+        <h1 ref={overviewHeading} tabIndex={-1}>{guideText("Get your event ready")}</h1>
         <FirstTournamentGuide key={current.id} event={current} workspace={entryWorkspace} dirty={dirty} issues={issues}
           refresh={[current.revision,current.publishedRevision,entryRefresh,planningRefresh,launchRefresh].join(":")}
           busy={busy||savingDraft} onStep={pilotGuideStep} navigation={preparationNavigation} selected={guideDivision} onSelect={setGuideDivision}/>
-        <details className="es-ready-tools"><summary>Event details, venue and officials</summary>
+        <details className="es-ready-tools"><summary>{guideText("Event details, venue and officials")}</summary>
           <div className="es-reg-actions">
-            <button className="es-secondary" type="button" onClick={()=>eventSetup("competition")}>Event details and divisions</button>
-            <button className="es-secondary" type="button" onClick={openVenueSetup}>Venue setup</button>
-            {!dirty&&!savingDraft&&!scheduleDirty&&<><Link className="es-secondary" href={"/event-studio/public-page/"+current.id}>Public page artwork</Link>
-              <Link className="es-secondary" href={"/event-studio/officials/"+current.id}>Officials</Link></>}
+            <button className="es-secondary" type="button" onClick={()=>eventSetup("competition")}>{guideText("Event details and divisions")}</button>
+            <button className="es-secondary" type="button" onClick={openVenueSetup}>{guideText("Venue setup")}</button>
+            {!dirty&&!savingDraft&&!scheduleDirty&&<><Link className="es-secondary" href={"/event-studio/public-page/"+current.id}>{guideText("Public page artwork")}</Link>
+              <Link className="es-secondary" href={"/event-studio/officials/"+current.id}>{guideText("Officials")}</Link></>}
           </div>
         </details>
-        {isPublic&&<details className="es-ready-tools"><summary>Share the event</summary>{share}</details>}
+        {isPublic&&<details className="es-ready-tools"><summary>{guideText("Share the event")}</summary>{share}</details>}
       </section>}
     {!managedPilot&&view==="edit"&&!settings&&mode==="prepare"&&workspaceView==="home"&&<div className="es-connected-columns es-launch-overview">
       <section className="es-connected-surface"><h1 ref={overviewHeading} tabIndex={-1}>Overview</h1>

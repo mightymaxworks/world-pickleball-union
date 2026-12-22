@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {useStudioLocale} from "./studio-locale";
+import {pilotGuideText,pilotEntryDeadline} from "@/lib/waypoint/pilot-guide-messages";
 import DraftPreparation, {type DraftNavigation} from "./draft-preparation";
 import { pilotGuide, type PilotGuideAction, type PilotMatchProgress } from "@/lib/events/pilot-guide";
 import { registrationStage } from "@/lib/entries/workspace";
@@ -11,6 +13,7 @@ export default function FirstTournamentGuide({event,workspace,issues,dirty,refre
   event:EventRecord;workspace?:EntryWorkspace;issues:string[];dirty:boolean;refresh:string;busy:boolean;
   onStep:(action:PilotGuideAction,division?:string)=>void;selected:string;onSelect:(id:string)=>void;navigation:DraftNavigation;
 }){
+  const {locale}=useStudioLocale(),t=(text:string)=>pilotGuideText(locale,text);
   const [hidden,setHidden]=useState(false);
   const [retry,setRetry]=useState(0);
   const [loaded,setLoaded]=useState<{key:string;progress?:PilotMatchProgress;error?:boolean}>();
@@ -38,34 +41,32 @@ export default function FirstTournamentGuide({event,workspace,issues,dirty,refre
       }).catch(()=>{if(!abort.signal.aborted)setLoaded({key,error:true});});
     return ()=>abort.abort();
   },[needProgress,event.id,key,divisionId]);
-  if(hidden)return <button className="es-secondary" type="button" onClick={()=>setHidden(false)}>Show tournament guide</button>;
+  if(hidden)return <button className="es-secondary" type="button" onClick={()=>setHidden(false)}>{t("Show tournament guide")}</button>;
   const active=loaded?.key===key?loaded:undefined;
-  const deadline=registered?.closesAt?new Intl.DateTimeFormat("en-GB",{
-    dateStyle:"medium",timeStyle:"short",timeZone:event.draft.timezone,
-  }).format(new Date(registered.closesAt*1000))+" ("+event.draft.timezone+")":undefined;
+  const deadline=registered?.closesAt?pilotEntryDeadline(locale,registered.closesAt,event.draft.timezone):undefined;
   const next=pilotGuide({published,issue:issues[0],registration:stage?.stage,registrationDetail:stage?.detail,
-    confirmed:registered?.counts?.confirmed??0,deadline,progress:active?.progress});
+    confirmed:registered?.counts?.confirmed??0,deadline,progress:active?.progress},locale);
   if(!published)return <DraftPreparation event={event} workspace={workspace} issues={issues} dirty={dirty} refresh={refresh} busy={busy} navigation={navigation} guide/>;
-  return <section className="es-pilot-guide" aria-label="Tournament guide">
-    <p className="es-kicker">{next.step===8?"Finish the event":"Next step"}</p>
-    {eligible.length>1&&<label>Guide division<select value={divisionId??""} onChange={e=>onSelect(e.target.value)}>
+  return <section className="es-pilot-guide" lang={locale} aria-label={t("Tournament guide")}>
+    <p className="es-kicker">{t(next.step===8?"Finish the event":"Next step")}</p>
+    {eligible.length>1&&<label>{t("Guide division")}<select value={divisionId??""} onChange={e=>onSelect(e.target.value)}>
       {eligible.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}
     </select></label>}
     <div aria-live="polite">
-      <h2>{published&&division?.kind==="team"?"Run the team division":needProgress&&active?.error?"Couldn’t check match-day progress":next.title}</h2>
-      <p>{published&&division?.kind==="team"?"Use the team desk for the format, captains, lineups, courts and verified team results.":needProgress&&active?.error?"Refresh the guide or use the Live tools as usual. Your event hasn’t changed.":next.detail}</p>
+      <h2>{published&&division?.kind==="team"?t("Run the team division"):needProgress&&active?.error?t("Couldn’t check match-day progress"):next.title}</h2>
+      <p>{published&&division?.kind==="team"?t("Use the team desk for the format, captains, lineups, courts and verified team results."):needProgress&&active?.error?t("Refresh the guide or use the Live tools as usual. Your event hasn’t changed."):next.detail}</p>
     </div>
-    {published&&division?.kind==="team"?<button className="es-primary" type="button" disabled={busy} onClick={()=>onStep("setup",divisionId)}>Open team desk</button>:next.action?<button className="es-primary" type="button" disabled={busy} onClick={()=>next.action&&onStep(next.action,divisionId)}>{next.label}</button>:
-      needProgress&&active?.error?<button className="es-primary" type="button" onClick={()=>setRetry(n=>n+1)}>Refresh guide</button>:
-      !workspace&&published?<button className="es-secondary" type="button" disabled={busy} onClick={()=>onStep("entries",divisionId)}>Open Players</button>:null}
+    {published&&division?.kind==="team"?<button className="es-primary" type="button" disabled={busy} onClick={()=>onStep("setup",divisionId)}>{t("Open team desk")}</button>:next.action?<button className="es-primary" type="button" disabled={busy} onClick={()=>next.action&&onStep(next.action,divisionId)}>{next.label}</button>:
+      needProgress&&active?.error?<button className="es-primary" type="button" onClick={()=>setRetry(n=>n+1)}>{t("Refresh guide")}</button>:
+      !workspace&&published?<button className="es-secondary" type="button" disabled={busy} onClick={()=>onStep("entries",divisionId)}>{t("Open Players")}</button>:null}
     <details className="es-pilot-steps">
-      <summary>See the full walkthrough</summary>
+      <summary>{t("See the full walkthrough")}</summary>
       <ol>
         {["Prepare privately; publish the page when ready","Set up and open entries","Invite players","Check in players, lock the draw and schedule courts",
           "Rehearse and confirm Go Live","Run matches and verify scores","Publish verified results","Sign off and download the receipt"].map((step,i)=>
-            <li key={step} aria-current={i+1===next.step?"step":undefined}>{step}</li>)}
+            <li key={step} aria-current={i+1===next.step?"step":undefined}>{t(step)}</li>)}
       </ol>
-      <button className="es-secondary" type="button" onClick={()=>setHidden(true)}>Hide guide for this visit</button>
+      <button className="es-secondary" type="button" onClick={()=>setHidden(true)}>{t("Hide guide for this visit")}</button>
     </details>
   </section>;
 }

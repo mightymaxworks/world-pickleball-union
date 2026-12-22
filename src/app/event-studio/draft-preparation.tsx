@@ -1,6 +1,8 @@
 "use client";
 
 import {useEffect,useState} from "react";
+import {useStudioLocale} from "./studio-locale";
+import {pilotGuideText} from "@/lib/waypoint/pilot-guide-messages";
 import {draftPreparation,type DraftAction} from "@/lib/events/draft-preparation";
 import type {EventRecord} from "@/lib/events/model";
 import type {EntryWorkspace} from "./entries";
@@ -10,6 +12,7 @@ export type DraftNavigation={onSetup:()=>void;onVenue:()=>void;onEntries:()=>voi
 export default function DraftPreparation({event,workspace,dirty,issues,refresh,busy=false,navigation,guide=false}:{
   event:EventRecord;workspace?:EntryWorkspace;dirty:boolean;issues:string[];refresh:string;busy?:boolean;navigation:DraftNavigation;guide?:boolean;
 }){
+  const {locale}=useStudioLocale(),t=(text:string)=>pilotGuideText(locale,text);
   const key=event.id+":"+refresh;
   const [venue,setVenue]=useState<{key:string;saved?:boolean}>();
   useEffect(()=>{
@@ -38,25 +41,25 @@ export default function DraftPreparation({event,workspace,dirty,issues,refresh,b
     {id:"rehearse",label:"Open Rehearse",detail:"Practise without changing real scores",action:navigation.onRehearse},
   ];
   const recommended=steps.find(s=>s.id===next)!;
-  return <section className="es-pilot-guide es-draft-preparation" aria-label={guide?"Tournament guide":"Event readiness"}>
-    <h2>Prepare your event privately</h2>
-    <p>Work through these steps in any order. Nothing here publishes your event or opens registration.</p>
+  return <section className="es-pilot-guide es-draft-preparation" lang={locale} aria-label={t(guide?"Tournament guide":"Event readiness")}>
+    <h2>{t("Prepare your event privately")}</h2>
+    <p>{t("Work through these steps in any order. Nothing here publishes your event or opens registration.")}</p>
     <div className="es-draft-next" aria-live="polite">
-      <strong>Suggested next step</strong>
-      <p>{recommended.detail}</p>
-      <button type="button" className="es-primary" disabled={busy} onClick={recommended.action}>{recommended.label}</button>
+      <strong>{t("Suggested next step")}</strong>
+      <p>{t(recommended.detail)}</p>
+      <button type="button" className="es-primary" disabled={busy} onClick={recommended.action}>{t(recommended.label)}</button>
     </div>
-    <ul className="es-draft-steps" aria-label="Preparation steps">
+    <ul className="es-draft-steps" aria-label={t("Preparation steps")}>
       {steps.filter(s=>s.id!==next).map(s=><li key={s.id}>
-        <div><strong>{s.label}</strong><p>{s.detail}</p></div>
-        <button type="button" className="es-secondary" disabled={busy} onClick={s.action}>{s.id==="courts"?"Open court board privately":s.id==="venue"?"Set up venue courts":s.id==="entries"?s.label:s.id==="draw"?"Preview draw":s.id==="rehearse"?"Open Rehearse":"Edit details"}</button>
+        <div><strong>{t(s.label)}</strong><p>{t(s.detail)}</p></div>
+        <button type="button" className="es-secondary" disabled={busy} onClick={s.action}>{t(s.id==="courts"?"Open court board privately":s.id==="venue"?"Set up venue courts":s.id==="entries"?s.label:s.id==="draw"?"Preview draw":s.id==="rehearse"?"Open Rehearse":"Edit details")}</button>
       </li>)}
     </ul>
-    {navigation.onTeam&&event.draft.divisions.filter(d=>d.kind==="team").map(d=><button key={d.id} type="button" className="es-secondary" disabled={busy} onClick={()=>navigation.onTeam?.(d.id)}>Open team desk · {d.name}</button>)}
+    {navigation.onTeam&&event.draft.divisions.filter(d=>d.kind==="team").map(d=><button key={d.id} type="button" className="es-secondary" disabled={busy} onClick={()=>navigation.onTeam?.(d.id)}>{t("Open team desk")} · {d.name}</button>)}
     <div className="es-draft-publish">
-      <h3>Ready to share?</h3>
-      <p>Review the public page before publishing. Registration and Go Live remain separate decisions.</p>
-      <button type="button" className="es-secondary" disabled={busy} onClick={navigation.onReview}>Review &amp; publish</button>
+      <h3>{t("Ready to share?")}</h3>
+      <p>{t("Review the public page before publishing. Registration and Go Live remain separate decisions.")}</p>
+      <button type="button" className="es-secondary" disabled={busy} onClick={navigation.onReview}>{t("Review & publish")}</button>
     </div>
   </section>;
 }
