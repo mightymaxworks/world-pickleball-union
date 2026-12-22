@@ -225,6 +225,12 @@ export async function verifyWholeEventPreview({base,organiser,title}){
       await page.getByText("Adjust settings",{exact:true}).click();
       await page.getByRole("button",{name:"Change inputs and rerun",exact:true}).click();
       assert.equal(await page.getByLabel(/Saved schedule/).inputValue(),"two-day-qa");
+      if(width===390){
+        await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        await page.getByRole("heading",{name:"设置演练",exact:true}).waitFor();
+        await page.getByRole("button",{name:"开始演练",exact:true}).waitFor();
+        await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+      }
       await page.getByRole("checkbox",{name:/Stress-test fictional players/}).check();
       await page.getByRole("button",{name:"Start rehearsal",exact:true}).click();
       await preview.getByText(/30 of 30 court slots placed/).waitFor();
@@ -310,6 +316,12 @@ export async function verifyEventCourtHandoff({base,organiser,title,moves}){
     await page.getByRole("button",{name:"All divisions",exact:true}).click();
     await page.getByRole("button",{name:"Rehearse across divisions",exact:true}).click();
     const panel=page.getByRole("dialog",{name:"Rehearse the live schedule"});
+    await panel.waitFor();
+    await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+    const chinese=page.getByRole("dialog",{name:"演练正式赛程",exact:true});
+    await chinese.getByLabel("要移动或安排的比赛").waitFor();
+    await chinese.getByRole("button",{name:"在正式赛程中审核更改",exact:true}).waitFor();
+    await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
     for(const move of moves){
       await panel.getByLabel("Match to move or assign").selectOption(move.id);
       await panel.getByLabel("Booking day").selectOption(move.date);
@@ -614,5 +626,6 @@ export async function verifyAttentionBrowser({base,organiser,event,matchCode,tas
     console.log("Event attention opened the exact "+panelLabel+" panel on phone and desktop without mutating results.");
   }finally{await browser.close();}
 }
+
 
 

@@ -12,9 +12,9 @@ export function RoleCopy({text}:{text:string}){
 }
 
 export function RoleLanguage(){
- const {locale,chooseLocale,messages}=useStudioLocale();
+ const {locale,ready,chooseLocale,messages}=useStudioLocale();
  return <label lang={locale} style={{display:"block",maxWidth:"100%",fontSize:".9rem"}}>{messages.language}
-  <select aria-label={messages.language} value={locale} style={{minHeight:44,maxWidth:"100%"}} onChange={e=>chooseLocale(e.target.value)}>
+  <select disabled={!ready} aria-label={messages.language} value={locale} style={{minHeight:44,maxWidth:"100%"}} onChange={e=>chooseLocale(e.target.value)}>
    <option value="en" lang="en">English</option><option value="zh-Hans" lang="zh-Hans">简体中文</option>
   </select>
  </label>;

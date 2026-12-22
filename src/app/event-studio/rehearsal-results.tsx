@@ -1,4 +1,6 @@
 "use client";
+import {useRehearsalLocale} from "./rehearsal-locale";
+
 
 import { useContext, useMemo, useState } from "react";
 import { CompetitionResultSummary } from "../passport/competition-record";
@@ -11,6 +13,7 @@ import WorkspacePanel from "./workspace-panel";
 
 export default function RehearsalResults({fixture,draw,division,played,showDraw}:{fixture:Fixture;draw:Draw;division:Division;
   played:Map<string,Result>;showDraw:()=>void}){
+  const {t,locale}=useRehearsalLocale();
   const guided=useContext(GuidedStudioContext);
   const [open,setOpen]=useState(false);
   const [selection,setSelection]=useState("");
@@ -23,25 +26,26 @@ export default function RehearsalResults({fixture,draw,division,played,showDraw}
   const selected=players.find(player=>player.key===selection)??players[0];
   const partner=selected?.entry.players.find(id=>id!==selected.id);
   const placement=selected&&placements.get(selected.entry.id);
-  return <section className="es-rehearsal es-play-board" aria-label="Rehearsal results">
-    <RehearsalHeading title="Results" summary={division.name+" · "+(complete?"Simulation complete":scored+" matches scored")}>
-      {players.length>0&&<button type="button" className={guided?"es-secondary":"es-primary"} onClick={()=>setOpen(true)}>Preview player record</button>}
-      <button type="button" className="es-secondary" onClick={showDraw}>View draw</button>
+  return <section className="es-rehearsal es-play-board" aria-label={t("Rehearsal results")}>
+    <RehearsalHeading title={t("Results")} summary={division.name+" · "+(complete?t("Simulation complete"):locale==="zh-Hans"?scored+" 场比赛已记分":scored+" matches scored")}>
+      {players.length>0&&<button type="button" className={guided?"es-secondary":"es-primary"} onClick={()=>setOpen(true)}>{t("Preview player record")}</button>}
+      <button type="button" className="es-secondary" onClick={showDraw}>{t("View draw")}</button>
     </RehearsalHeading>
-    {!players.length&&<p>{division.unit==="teams"?"Player record preview is available for singles and doubles.":"There are no players in this rehearsal division yet."}</p>}
-    {open&&selected&&<WorkspacePanel title="Preview player record" onClose={()=>setOpen(false)}>
+    {!players.length&&<p>{division.unit==="teams"?t("Player record preview is available for singles and doubles."):t("There are no players in this rehearsal division yet.")}</p>}
+    {open&&selected&&<WorkspacePanel title={t("Preview player record")} onClose={()=>setOpen(false)}>
       <div className="rh-inputs es-preview-record">
-        <p><strong>Simulation only</strong> · Nothing is saved to Passport or published.</p>
-        <label>Player<select value={selected.key} onChange={e=>setSelection(e.target.value)}>
-          {players.map(player=><option key={player.key} value={player.key}>{player.name}{(nameCount.get(player.name)??0)>1?" · Entry "+player.entry.seed:""}</option>)}
+        <p><strong>{t("Simulation only")}</strong> {t("· Nothing is saved to Passport or published.")}</p>
+        <label>{t("Player")}<select value={selected.key} onChange={e=>setSelection(e.target.value)}>
+          {players.map(player=><option key={player.key} value={player.key}>{player.name}{(nameCount.get(player.name)??0)>1?" "+t("· Entry")+" "+player.entry.seed:""}</option>)}
         </select></label>
-        <section className="es-connected-surface" aria-label="Sporting record preview" aria-live="polite">
-          <h3>Sporting record</h3>
+        <section className="es-connected-surface" aria-label={t("Sporting record preview")} aria-live="polite">
+          <h3>{t("Sporting record")}</h3>
           <CompetitionResultSummary event={fixture.name} division={division.name} date={fixture.days[0]}
             partner={partner===undefined?undefined:playerLabel(fixture,partner)} placement={placement}
-            incomplete={complete?"No simulated placement":"Finish pending"}/>
+            incomplete={complete?t("No simulated placement"):t("Finish pending")}/>
         </section>
       </div>
     </WorkspacePanel>}
   </section>;
 }
+

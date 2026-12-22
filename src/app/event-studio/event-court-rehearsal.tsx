@@ -1,16 +1,18 @@
 "use client";
+import {useRehearsalLocale} from "./rehearsal-locale";
+
 
 import { useRef, useState, type FormEvent } from "react";
-import { displayDate } from "@/lib/events/model";
 import { MAX_COURT_BATCH } from "@/lib/tournaments/court-board";
 import type { EventCourtMove, EventCourtReview } from "@/lib/tournaments/event-court-plan";
 import type { eventScheduleBoard } from "@/lib/tournaments/service";
 import WorkspacePanel from "./workspace-panel";
 
 type Board=Awaited<ReturnType<typeof eventScheduleBoard>>;
-const where=(slot:{date:string;time:string;court:string})=>displayDate(slot.date)+" · "+slot.time+" · "+slot.court;
 
 export default function EventCourtRehearsal({event,board,close,applied,initialDay,initialCourt}:{initialDay?:string;initialCourt?:string;event:string;board:Board;close:()=>void;applied:(count:number)=>void}){
+  const {t,locale,date:localDate,message}=useRehearsalLocale();
+  const where=(slot:{date:string;time:string;court:string})=>localDate(slot.date)+" · "+slot.time+" · "+slot.court;
   const [moves,setMoves]=useState<EventCourtMove[]>([]);
   const [selected,setSelected]=useState("");
   const [review,setReview]=useState<EventCourtReview>();
@@ -56,48 +58,49 @@ export default function EventCourtRehearsal({event,board,close,applied,initialDa
     }catch{setError(confirm?"Couldn’t confirm the save. Reopen Live courts to check what was applied.":"Couldn’t check the changes. Try reviewing again.");}
     finally{takingAction.current=false;setBusy(false);}
   }
-  function exit(){if(!busy&&(!moves.length||window.confirm("Discard these private court changes?")))close();}
-  return <WorkspacePanel title={review?"Review changes in Live":"Rehearse the live schedule"} onClose={exit} busy={busy}>
-    {review?<p>Confirming saves all reviewed bookings together. It does not publish results.</p>:
-      <p>Try changes across event days and divisions using the current live fixtures. Started, scored and locked matches are read-only. Nothing changes in Live until you review and apply.</p>}
-    {error&&<p role="alert" className="es-error">{error}</p>}
+  function exit(){if(!busy&&(!moves.length||window.confirm(t("Discard these private court changes?"))))close();}
+  return <WorkspacePanel title={review?t("Review changes in Live"):t("Rehearse the live schedule")} onClose={exit} busy={busy}>
+    {review?<p>{t("Confirming saves all reviewed bookings together. It does not publish results.")}</p>:
+      <p>{t("Try changes across event days and divisions using the current live fixtures. Started, scored and locked matches are read-only. Nothing changes in Live until you review and apply.")}</p>}
+    {error&&<p role="alert" className="es-error">{message(error)}</p>}
     {review?<div className="es-court-change-review">
       <ul>{review.changes.map(m=><li key={m.id}>
         <strong>{m.divisionName} · {m.title}</strong>
-        <span>Before · {m.before?where(m.before):"Not assigned"}</span>
-        <span>After · {where(m.after)} · {m.minutes} min</span>
+        <span>{t("Before ·")} {m.before?where(m.before):t("Not assigned")}</span>
+        <span>{t("After ·")} {where(m.after)} · {m.minutes} {t("min")}</span>
       </li>)}</ul>
       <div className="es-reg-actions">
-        <button type="button" className="es-secondary" disabled={busy} onClick={()=>{setReview(undefined);setError("");}}>Back to private changes</button>
-        <button type="button" className="es-primary" disabled={busy} onClick={()=>void send(true)}>{busy?"Applying…":"Apply to Live ("+review.changes.length+")"}</button>
+        <button type="button" className="es-secondary" disabled={busy} onClick={()=>{setReview(undefined);setError("");}}>{t("Back to private changes")}</button>
+        <button type="button" className="es-primary" disabled={busy} onClick={()=>void send(true)}>{busy?t("Applying…"):(locale==="zh-Hans"?"应用至正式赛程 (":"Apply to Live (")+review.changes.length+")"}</button>
       </div>
     </div>:<>
-      <label>Match to move or assign<select value={selected} onChange={e=>choose(e.target.value)} disabled={busy}>
-        <option value="">Choose an upcoming match</option>
-        {moveable.map(m=><option key={m.id} value={m.id}>{m.divisionName} · {m.title} · {m.time??"Not assigned"}</option>)}
+      <label>{t("Match to move or assign")}<select value={selected} onChange={e=>choose(e.target.value)} disabled={busy}>
+        <option value="">{t("Choose an upcoming match")}</option>
+        {moveable.map(m=><option key={m.id} value={m.id}>{m.divisionName} · {m.title} · {m.time??t("Not assigned")}</option>)}
       </select></label>
       {match&&<form className="es-fields" key={match.id} onSubmit={stage}>
-        <label>Booking day<select value={date} onChange={e=>setDay(e.target.value)} required>
-          {board.days.filter(d=>board.windows.some(w=>w.date===d)).map(d=><option key={d} value={d}>{displayDate(d)}</option>)}
+        <label>{t("Booking day")}<select value={date} onChange={e=>setDay(e.target.value)} required>
+          {board.days.filter(d=>board.windows.some(w=>w.date===d)).map(d=><option key={d} value={d}>{localDate(d)}</option>)}
         </select></label>
-        <label>Court<select aria-label="Court" name="court" key={date} defaultValue={draft?.courtId??match.courtId??(available.some(c=>c.id===initialCourt)?initialCourt:"")} required>
-          <option value="">Choose a court</option>
+        <label>{t("Court")}<select aria-label={t("Court")} name="court" key={date} defaultValue={draft?.courtId??match.courtId??(available.some(c=>c.id===initialCourt)?initialCourt:"")} required>
+          <option value="">{t("Choose a court")}</option>
           {available.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
         </select></label>
-        <label>New start time<input name="time" type="time" defaultValue={draft?.time??match.time??""} required/></label>
-        <button type="submit" className="es-secondary" disabled={busy}>Save in rehearsal</button>
+        <label>{t("New start time")}<input name="time" type="time" defaultValue={draft?.time??match.time??""} required/></label>
+        <button type="submit" className="es-secondary" disabled={busy}>{t("Save in rehearsal")}</button>
       </form>}
-      {moves.length>0&&<div className="es-court-change-review"><h3>Private changes ({moves.length})</h3>
+      {moves.length>0&&<div className="es-court-change-review"><h3>{locale==="zh-Hans"?"私密更改":"Private changes"} ({moves.length})</h3>
         <ul>{moves.map(m=>{
           const before=board.matches.find(s=>s.id===m.id);
           return <li key={m.id}><strong>{before?.divisionName} · {before?.title}</strong>
             <span>{where({...m,court:board.courts.find(c=>c.id===m.courtId)?.name??""})}</span>
-            <div className="es-reg-actions"><button className="es-back" type="button" disabled={busy} onClick={()=>choose(m.id)}>Edit</button>
-              <button className="es-back" type="button" disabled={busy} onClick={()=>{setMoves(moves.filter(s=>s.id!==m.id));if(selected===m.id)setSelected("");setError("");}}>Remove</button></div>
+            <div className="es-reg-actions"><button className="es-back" type="button" disabled={busy} onClick={()=>choose(m.id)}>{t("Edit")}</button>
+              <button className="es-back" type="button" disabled={busy} onClick={()=>{setMoves(moves.filter(s=>s.id!==m.id));if(selected===m.id)setSelected("");setError("");}}>{t("Remove")}</button></div>
           </li>;
         })}</ul></div>}
-      <button type="button" className="es-primary" disabled={busy||!moves.length} onClick={()=>void send()}>{busy?"Checking…":"Review changes in Live"}</button>
+      <button type="button" className="es-primary" disabled={busy||!moves.length} onClick={()=>void send()}>{busy?t("Checking…"):t("Review changes in Live")}</button>
     </>}
   </WorkspacePanel>;
 }
+
 
