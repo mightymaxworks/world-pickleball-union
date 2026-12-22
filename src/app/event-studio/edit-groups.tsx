@@ -20,7 +20,7 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
   onViewPool?:(index:number)=>void;standing?:(id:string,index:number)=>ReactNode;next?:ReactNode;
   onApply:(groups:string[][],basis:number,scoring?:LeagueScoring)=>Promise<string|undefined>;
 }){
-  const {t,locale}=useLiveLocale();
+  const {t:tr,locale}=useLiveLocale();
   const [pending,setPending]=useState<{groups:string[][];revision:number;scoring?:LeagueScoring}>();
   const draft=!locked&&pending?pending.groups:groups;
   const rules=!locked&&pending?pending.scoring:scoring;
@@ -86,25 +86,25 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
     setError("");
   }
   const dirty=changed||changedRules||stale;
-  return <section className="es-pool-board es-inline-pools" aria-label={t("Pool assignments")}>
-    <div className="es-pool-board-top"><h2>{heading}</h2><p>{entries.length} {entries.length===1?t("entry"):t("entries")} · {draft.length} {draft.length===1?t("pool"):t("pools")}</p></div>
-    {draft.length>1&&!locked&&<p className="es-pool-slot-note">{t("Pool slots identify entries for fixtures. Finishing ranks are decided by scores.")}</p>}
-    {planning&&<p>{t("Private draw preview. Save competition changes in Live.")}</p>}
-    {locked?<p role="status">{planning?t("Groups locked in this rehearsal."):t("Groups locked · scores have been saved.")}</p>:<>
+  return <section className="es-pool-board es-inline-pools" aria-label={tr("Pool assignments")}>
+    <div className="es-pool-board-top"><h2>{heading}</h2><p>{entries.length} {entries.length===1?tr("entry"):tr("entries")} · {draft.length} {draft.length===1?tr("pool"):tr("pools")}</p></div>
+    {draft.length>1&&!locked&&<p className="es-pool-slot-note">{tr("Pool slots identify entries for fixtures. Finishing ranks are decided by scores.")}</p>}
+    {planning&&<p>{tr("Private draw preview. Save competition changes in Live.")}</p>}
+    {locked?<p role="status">{planning?tr("Groups locked in this rehearsal."):tr("Groups locked · scores have been saved.")}</p>:<>
     <div className="es-comp-edit-row">
-      <label>{t("Number of pools")}<select value={draft.length} disabled={busy||locked||stale} onChange={e=>balance(Number(e.target.value))}>
+      <label>{tr("Number of pools")}<select value={draft.length} disabled={busy||locked||stale} onChange={e=>balance(Number(e.target.value))}>
         {counts.map(count=><option key={count} value={count}>{count}</option>)}
       </select></label>
-      <button type="button" className="es-secondary" disabled={busy||locked||stale} onClick={()=>balance(draft.length)}>{t("Auto-balance")}</button>
+      <button type="button" className="es-secondary" disabled={busy||locked||stale} onClick={()=>balance(draft.length)}>{tr("Auto-balance")}</button>
     </div>
     <details className="es-group-editor-section">
-      <summary>{t("Points and countback")} <small>{!rules&&rankByWins?t("Most match wins"):poolPointsRule(shownRules)} · {rules?.countback?countbackNames[rules.countback]:t("Standard countback")}</small></summary>
+      <summary>{tr("Points and countback")} <small>{!rules&&rankByWins?tr("Most match wins"):poolPointsRule(shownRules)} · {rules?.countback?countbackNames[rules.countback]:tr("Standard countback")}</small></summary>
       <fieldset className="es-group-editor-rules" disabled={busy||locked||stale}>
         <PoolScoringSettings scoring={shownRules} onChange={next=>update(draft,next)} team={team} legacyRule={standardRule}/>
       </fieldset>
     </details>
     </>}
-    {changed&&<p role="status">{t("Preview ·")} {draft.map(group=>group.length).join(" · ")}</p>}
+    {changed&&<p role="status">{tr("Preview ·")} {draft.map(group=>group.length).join(" · ")}</p>}
     {!locked&&placementMessage&&<p role="status">{placementMessage}</p>}
     <div className="es-connected-pools es-group-members">
       {draft.map((group,i)=><section className="es-connected-pool es-pool-card" key={i} aria-label={groupName(i)}
@@ -114,45 +114,45 @@ export default function EditGroups({entries,groups,counts,revision,locked,busy,m
         <ul>
         {group.map((id,slot)=><li key={id}>
           <div className="es-group-member"><div className="es-pool-identity">
-            {(byId.get(id)?.code||!locked&&draft.length>1)&&<span className="es-pool-assignment-code" aria-label={t("Pool entry code")+" "+(byId.get(id)?.code??poolLabel(i)+(slot+1))}>{byId.get(id)?.code??poolLabel(i)+(slot+1)}</span>}
+            {(byId.get(id)?.code||!locked&&draft.length>1)&&<span className="es-pool-assignment-code" aria-label={tr("Pool entry code")+" "+(byId.get(id)?.code??poolLabel(i)+(slot+1))}>{byId.get(id)?.code??poolLabel(i)+(slot+1)}</span>}
             {team?nameOf(id):<PlayerLabel name={nameOf(id)}/>}
             {locked&&standing?.(id,i)}
           </div>
-            {!locked&&draft.length>1&&<button type="button" className="es-secondary" aria-label={t("Move")+" "+nameOf(id)}
+            {!locked&&draft.length>1&&<button type="button" className="es-secondary" aria-label={tr("Move")+" "+nameOf(id)}
               aria-expanded={placement?.id===id} disabled={disabled}
               ref={node=>{if(node)controls.current.set(id,node);else controls.current.delete(id);}}
-              onClick={()=>setPlacement(placement?.id===id?undefined:{id,from:i,to:i===0?1:0,swap:""})}>{t("Move")}</button>}
+              onClick={()=>setPlacement(placement?.id===id?undefined:{id,from:i,to:i===0?1:0,swap:""})}>{tr("Move")}</button>}
           </div>
-          {!locked&&canPlace&&placement.id===id&&<div className="es-group-placement" aria-label={t("Move")+" "+nameOf(id)}>
-            <label>{t("Destination pool")}<select ref={destination} value={placement.to} disabled={disabled} onChange={e=>setPlacement({...placement,to:Number(e.target.value),swap:""})}>
+          {!locked&&canPlace&&placement.id===id&&<div className="es-group-placement" aria-label={tr("Move")+" "+nameOf(id)}>
+            <label>{tr("Destination pool")}<select ref={destination} value={placement.to} disabled={disabled} onChange={e=>setPlacement({...placement,to:Number(e.target.value),swap:""})}>
               {draft.map((_,j)=>i!==j&&<option value={j} key={j}>{groupName(j)}</option>)}
             </select></label>
-            <label>{t("Swap with")}<select value={placement.swap} disabled={disabled} onChange={e=>setPlacement({...placement,swap:e.target.value})}>
-              <option value="">{moveNeedsSwap?t("Choose a name"):t("No swap — just move")}</option>
+            <label>{tr("Swap with")}<select value={placement.swap} disabled={disabled} onChange={e=>setPlacement({...placement,swap:e.target.value})}>
+              <option value="">{moveNeedsSwap?tr("Choose a name"):tr("No swap — just move")}</option>
               {draft[placement.to].map(other=><option value={other} key={other}>{nameOf(other)}</option>)}
             </select></label>
-            {moveNeedsSwap&&<p>{t("Swap to keep both pools within their size limits.")}</p>}
+            {moveNeedsSwap&&<p>{tr("Swap to keep both pools within their size limits.")}</p>}
             <button type="button" className="es-secondary" onClick={place} disabled={disabled||!!moveNeedsSwap&&!placement.swap}>
-              {placement.swap?t("Swap places"):"Move to "+groupName(placement.to)}
+              {placement.swap?tr("Swap places"):"Move to "+groupName(placement.to)}
             </button>
           </div>}
         </li>)}
         </ul>
         {!dirty&&onViewPool&&<button type="button" className="es-secondary es-pool-open"
-          onClick={()=>onViewPool(i)}>{t("View")} {groupName(i)}</button>}
+          onClick={()=>onViewPool(i)}>{tr("View")} {groupName(i)}</button>}
       </section>)}
     </div>
-    {changed&&<p role="status">{added} {t("new matchups ·")} {affected.length} {t("matchups replaced.")}{courts>0?" "+courts+" court bookings will need new assignments.":""}{setup?" Replaced matches will need new lineup or referee assignments.":""}</p>}
+    {changed&&<p role="status">{added} {tr("new matchups ·")} {affected.length} {tr("matchups replaced.")}{courts>0?" "+courts+" court bookings will need new assignments.":""}{setup?" Replaced matches will need new lineup or referee assignments.":""}</p>}
     {(dirty&&(stale||activeIssue||!valid)||error)&&<p role="alert" className="es-error">
-      {stale?t("The saved draw changed. Discard your draft to see the latest version."):activeIssue?t("Keep the entries in each match already in play together."):!valid?t("Each pool needs at least two entries and must stay within its size limit."):error}
+      {stale?tr("The saved draw changed. Discard your draft to see the latest version."):activeIssue?tr("Keep the entries in each match already in play together."):!valid?tr("Each pool needs at least two entries and must stay within its size limit."):error}
     </p>}
     {dirty?<div className="es-group-save">
       <button type="button" className="es-primary" disabled={!valid||activeIssue||disabled} onClick={async()=>{
         const error=await onApply(draft,pending?.revision??revision,changedRules?rules:undefined);
         if(error)setError(error);
         else discard();
-      }}>{busy?"Saving…":t("Save draw changes")}</button>
-      <button type="button" className="es-secondary" disabled={busy} onClick={discard}>{t("Discard changes")}</button>
+      }}>{busy?"Saving…":tr("Save draw changes")}</button>
+      <button type="button" className="es-secondary" disabled={busy} onClick={discard}>{tr("Discard changes")}</button>
     </div>:next}
   </section>;
 }
