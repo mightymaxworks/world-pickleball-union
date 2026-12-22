@@ -510,7 +510,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
             aria-pressed={kind==="team"?starterKind==="team":kind==="singles"?isSinglesKind(starterKind):starterKind!=="team"&&starterKind!=="rotational-doubles"&&!isSinglesKind(starterKind)}
             onClick={()=>setStarterKind(kind)}>{kind==="singles"?t("Singles"):kind==="doubles"?t("Doubles"):t("Teams")}</button>)}
         </div>}
-        <label>{t("First division")}<select value={starterKind} onChange={e=>{const k=e.target.value;if(Object.hasOwn(divisionKinds,k))setStarterKind(k as DivisionKind);}}>
+        <label>{t("First division")}<select aria-label={t("First division")} value={starterKind} onChange={e=>{const k=e.target.value;if(Object.hasOwn(divisionKinds,k))setStarterKind(k as DivisionKind);}}>
           {Object.entries(divisionKinds).map(([key,value])=><option key={key} value={key}>{key==="doubles"?t("Open doubles"):key==="singles"?t("Open singles"):t(value.label)}</option>)}</select></label>
         {pilotWorkspace&&starterKind!=="team"&&starterKind!=="rotational-doubles"&&<label>{t("Draw format")}<select value={starterFormat} onChange={e=>setStarterFormat(e.target.value==="pools"?"pools":isStandaloneFormat(e.target.value)?e.target.value:"round-robin")}>
           <option value="round-robin">{t("Round robin")}</option><option value="pools">{t("Round robin + knockout")}</option><option value="single-elimination">{t("Single elimination")}</option><option value="double-elimination">{t("Double elimination")}</option>

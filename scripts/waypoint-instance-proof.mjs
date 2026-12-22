@@ -117,7 +117,7 @@ try {
         await page.getByRole("button",{name:"设置组别规则",exact:true}).click();
         await page.getByText("设置共用计分规则",{exact:true}).click();
         const pool=page.locator("fieldset.es-rules-stage").filter({has:page.getByText("小组赛",{exact:true})});
-        await pool.getByRole("combobox").filter({has:page.locator('option[value="rally15"]')}).selectOption("rally15");
+        await pool.getByRole("combobox",{name:"计分",exact:true}).selectOption("rally15");
         await page.getByRole("button",{name:"应用于单打和双打",exact:true}).click();
         await page.getByRole("status").filter({hasText:"计分规则已应用"}).waitFor();
         await page.getByRole("button",{name:"审核赛事",exact:true}).click();

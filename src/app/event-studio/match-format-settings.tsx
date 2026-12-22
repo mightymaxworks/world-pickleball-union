@@ -38,7 +38,7 @@ export default function MatchFormatSettings({current=defaultFormats,stages,onSav
           {([1,3,5] as const).map(games=><option key={games} value={games}>{t(seriesLabel(games))}</option>)}
         </select></label>
         {handicapTarget?<p>{locale==="zh-Hans"?"发球方得分制，"+handicapTarget+" 分 · 净胜 2 分。在起始比分设置中更改目标分数。":"Side-out to "+handicapTarget+" · win by 2. Change the target in starting scores."}</p>:
-          <label>{t("Scoring")}<select value={preset} onChange={e=>{
+          <label>{t("Scoring")}<select aria-label={t("Scoring")} value={preset} onChange={e=>{
             const value=e.target.value;
             setCustom({...custom,[stage]:value==="custom"});
             updateRule(stage,value==="custom"?rule:value==="standard"?undefined:presets[value as keyof typeof presets]);
