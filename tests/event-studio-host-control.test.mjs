@@ -1,3 +1,4 @@
+import * as displayCopy from "../src/lib/events/display-copy.ts";
 import * as communityEvent from "../src/lib/events/community-event.ts";
 import * as testEvent from "../src/lib/events/tournament-test-event.ts";
 import * as managedPilot from "../src/lib/events/managed-pilot.ts";
@@ -26,6 +27,7 @@ const exports={};
 vm.runInNewContext(outputText,{
  exports,
  require(id){
+   if(id==="@/lib/events/display-copy")return displayCopy;
    if(id==="@/lib/events/community-event")return communityEvent;
    if(id==="@/lib/events/tournament-test-event")return testEvent;
    if(id==="@/lib/events/managed-pilot")return managedPilot;
