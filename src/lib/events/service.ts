@@ -4,11 +4,12 @@ import {isAcceptanceEvent,isManagedPilotEvent,pilotEventId,pilotOrganiserPrefix}
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { queryD1 } from "../supporters-db.ts";
-import { eventSlug, isEventSlug, parseDraft, publicProgramme, publishIssues, type EventDraft, type EventRecord, type Organisation, type PublicEvent, type PublishRecovery } from "./model.ts";
+import { eventSlug, isEventSlug, parseDraft, publicProgramme, publishIssues, hasMixedRotationDivisions, type EventDraft, type EventRecord, type Organisation, type PublicEvent, type PublishRecovery } from "./model.ts";
 
 import { organiserPredicate as eligible } from "./organiser-scope.ts";
 import { checkPrivateRosters, externalRosterReceiptSQL } from "../entries/external-roster.ts";
 import { LOCAL_SANCTION_POLICY } from "./sanction.ts";
+import {mixedRotationProgrammeReady} from "../tournaments/rotation-division-publication.ts";
 import { publishedSanctions } from "./sanction-service.ts";
 import { checkVenueSelection } from "../venues/service.ts";
 import { preserveSchedulePolicySQL, withStagedSchedule } from "../scheduling/publication-policy.ts";
@@ -115,11 +116,13 @@ export async function changeEvent(account: string, id: string, revision: number,
   if(recoveryToken&&restored?.recovery.token!==recoveryToken)
     return {status:"invalid" as const,issues:["The settings changed since you reviewed them. No changes were published. Close this review and reopen it to see the latest settings."]};
   const recover=!!(restored&&recoveryToken);
+  let mixedRotation=false;
   if (action==="publish") {
     const programme=recover?restored!.draft:current.draft;
-    const issues=publishIssues(programme);
+    mixedRotation=hasMixedRotationDivisions(programme)&&await mixedRotationProgrammeReady();
+    const issues=publishIssues(programme,mixedRotation);
     if(isManagedPilotEvent(id)&&!programme.community){
-      issues.push(...managedPilotPublishIssues(programme.divisions));
+      issues.push(...managedPilotPublishIssues(programme.divisions,mixedRotation));
       const team=programme.divisions.find(d=>d.kind==="team");
       if(current.publishedRevision!==null||team){
         const [saved]=await queryD1(`SELECT e.published_json,
@@ -144,7 +147,7 @@ export async function changeEvent(account: string, id: string, revision: number,
     : action==="publish" ? (recover?`draft_json=${preserveSchedulePolicySQL}, revision=revision+1, published_revision=revision+1, `:"published_revision=revision, ")+"published_json=?, published_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
     : "published_json=NULL, published_revision=NULL, published_at=NULL";
   const params=action==="save" ? [JSON.stringify(draft)] : action==="publish"
-    ? [...(recover?[JSON.stringify(restored!.draft)]:[]),JSON.stringify({organiser:current.organisation.name,programme:recover?restored!.programme:publicProgramme(current.draft),sanctionPolicy:LOCAL_SANCTION_POLICY})] : [];
+    ? [...(recover?[JSON.stringify(restored!.draft)]:[]),JSON.stringify({organiser:current.organisation.name,programme:recover?restored!.programme:publicProgramme(current.draft),sanctionPolicy:LOCAL_SANCTION_POLICY,...(mixedRotation?{mixedRotationProgrammeVersion:1}:{})})] : [];
   // Revision protects concurrent edits, and the public version comparison protects
   // publish/unpublish races. Scope is checked in the write statement itself.
   const result=await queryD1(`UPDATE wpu_studio_events SET ${mutation}, actor_account_id=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -152,6 +155,8 @@ export async function changeEvent(account: string, id: string, revision: number,
     ${rosterCheck?`AND ${externalRosterReceiptSQL("wpu_studio_events")}=?`:""} RETURNING id`,
     [...params,account,id,revision,current.publishedRevision,account,...(rosterCheck?[rosterCheck.version]:[])]).catch((error:unknown)=>{
       if(error instanceof Error){
+        if(error.message.includes("release private rotation courts first"))return {issue:action==="publish"&&mixedRotation?"Release unstarted rotation court reservations, publish the mixed programme, then reserve courts again. Started private rotations cannot be moved.":"Release the private rotation court reservations before changing event rules."};
+        if(error.message.includes("mixed rotation programme changed"))return {issue:"The mixed programme changed. Review the saved event before publishing."};
         if(error.message.includes("community attendance locks published event settings"))
           return {issue:"Keep the registered event’s date, venue, time zone and entry mode, and retain enough places for current attendees."};
         if(error.message.includes("archived event cannot be published"))return {issue:"This event is archived. Restore the event from Deleted before publishing."};
@@ -178,8 +183,10 @@ export async function setEventArchived(account:string,id:string,revision:number,
     return rows.length?"ok":"conflict";
   }
   try{
+    const [rotation]=await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='wpu_rotation_active_allocations'");
     const rows=await queryD1(`INSERT INTO wpu_studio_event_archives(event_id,actor_account_id)
       SELECT e.id,? FROM wpu_studio_events e WHERE e.id=? AND e.revision=? AND ${eligible("e.organisation_id")}
+      ${rotation?.ready===1?"AND NOT EXISTS(SELECT 1 FROM wpu_rotation_active_allocations a WHERE a.event_id=e.id AND a.active=1)":""}
       ON CONFLICT(event_id) DO NOTHING RETURNING event_id`,[account,...params]);
     return rows.length?"ok":"conflict";
   }catch(error){
@@ -197,6 +204,8 @@ export async function getPublicEvent(slug: string): Promise<PublicEvent | null> 
   const snapshot=JSON.parse(String(row.published_json));
   const programme=parseDraft(snapshot?.programme);
   if (!programme || typeof snapshot.organiser!=="string") return null;
-  const tiers=programme.divisions.length&&!isAcceptanceEvent(String(row.id)) ? await publishedSanctions(String(row.id),programme,snapshot.sanctionPolicy) : {};
+  const tiers=snapshot.rotationVerifiedVersion!==1&&programme.divisions.length&&!isAcceptanceEvent(String(row.id)) ? await publishedSanctions(String(row.id),programme,snapshot.sanctionPolicy) : {};
   return { organiser:snapshot.organiser,programme:publicProgramme(programme),tiers,...(isAcceptanceEvent(String(row.id))?{testEvent:true}:{}) };
 }
+
+

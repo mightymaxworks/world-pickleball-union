@@ -1,0 +1,59 @@
+name: WPU rotation programme migration (guarded)
+on:
+  pull_request:
+    paths:
+      - 'scripts/wpu-rotation-migration.mjs'
+      - 'tests/rotation-migration-ops.test.mjs'
+      - 'database/wpu-rotation-*.sql'
+      - 'database/wpu-private-roster-v1.sql'
+      - '.github/workflows/wpu-rotation-migration.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Read-only preflight or apply the reviewed schema migration (no sporting writes)'
+        type: choice
+        options: [preflight, apply]
+        default: preflight
+      confirm:
+        description: 'For apply only, enter ACTIVATE ROTATION SCHEMA'
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: wpu-rotation-migration-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  local-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/rotation-migration-ops.test.mjs
+      - name: Exercise isolated Wrangler migration and replay (local only, no credentials)
+        run: node scripts/wpu-rotation-migration.mjs local-test
+  production:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: local-migration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Execute approved migration mode
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WPU_ROTATION_CONFIRM: ${{ inputs.confirm }}
+          WPU_ROTATION_MODE: ${{ inputs.mode }}
+        run: node scripts/wpu-rotation-migration.mjs "$WPU_ROTATION_MODE"
+

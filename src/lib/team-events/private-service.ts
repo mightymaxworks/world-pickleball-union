@@ -8,6 +8,7 @@ import { buildTeamResult } from "./publication.ts";
 import { playerDetails } from "../entries/external-csv.ts";
 import { searchRosterPassports, verifiedRosterPassport } from "../entries/roster-passports.ts";
 import { bookingOfficialPeople, liveBookingsForTeams, liveCourtRevisionGuard, sharedCourtsEnabled } from "../scheduling/shared-court-service.ts";
+import {readRotationCourtLease,rotationCourtIssue,rotationCourtCondition,rotationCourtParameters} from "../scheduling/rotation-court-lease.ts";
 import { bookingParticipantOverlap, officialRoleOverlap, officialBookingIssue, changedBookings, moveRecoveryIssue, organiserCourtBoard, sharedCourtIssue, startRecoveryIssue, teamBookings, type CourtBooking } from "../scheduling/shared-courts.ts";
 import { sameScheduledCourt } from "../tournaments/court-board.ts";
 import { unknownImported } from "../scheduling/participant-overlap.ts";
@@ -64,12 +65,13 @@ async function runView(account:string,event:string,state:PrivateRun,ctx:Context,
     ready:!!buildTeamResult(state,{revision,replaces:ctx.publicationRevision,division:division.id,name:division.name,timezone:ctx.timezone}),
   }}:{})};
   if(!actor.organiser||!sharedCourtsEnabled(event))return view;
-  const {bookings,workspace}=await liveBookingsForTeams(account,event);
+  const {bookings,workspace,rotation}=await liveBookingsForTeams(account,event);
+  const allBookings=[...bookings,...rotation.bookings];
   const plan=workspace?.revision?workspace.book.plans[0]:undefined;
-  const scheduleDays=plan?teamVenueAvailability(state,plan,bookings,ctx.timezone).days.map(({day,opening})=>({
+  const scheduleDays=plan?teamVenueAvailability(state,plan,allBookings,ctx.timezone).days.map(({day,opening})=>({
     date:new Date(Date.parse(state.eventDate+"T00:00:00Z")+day*86400000).toISOString().slice(0,10),day,opening,
   })):undefined;
-  return {...view,courtBoard:organiserCourtBoard([...teamBookings(state),...bookings],state.streams),
+  return {...view,courtBoard:organiserCourtBoard([...teamBookings(state),...allBookings],state.streams),
     ...(scheduleDays?{scheduleDays}:{})};
 }
 export async function readPrivateTeamRun(account:string,event:string) {
@@ -113,7 +115,9 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   if(action!=="create"&&action!=="join"&&!captainAction(action)&&!ctx.actor.organiser)
     throw new RunError(403,"Only the event organiser can do that.");
   if(action!=="join"&&cmd.revision!==ctx.revision)throw new RunError(409,"This tournament has changed. Reload before applying the command.");
+  const rotationLease=await readRotationCourtLease(event);
   const clock=sharedCourtsEnabled(event)?new Date().toISOString():undefined;
+  if(rotationLease.bookings.length&&!clock)throw new RunError(409,"This tournament needs the shared court desk before using active rotation reservations.");
   if(referee&&!teamRefereeActions.has(action)||!referee&&teamRefereeActions.has(action))
     throw new RunError(403,"This action isn’t available to this role.");
   if((action==="shift-court"||action==="move-match"||action==="schedule"&&(cmd.day!==undefined||cmd.start!==undefined))&&!sharedCourtsEnabled(event))throw new RunError(400,"Unknown tournament command.");
@@ -121,8 +125,9 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   // Read once before allocation and retain this exact snapshot for the CAS guard.
   const allocationShared=clock&&ctx.state&&["schedule","move-match","shift-court"].includes(action)
     ?await liveBookingsForTeams(account,event):null;
+  if(allocationShared&&(allocationShared.rotation.guard!==rotationLease.guard||allocationShared.rotation.enabled!==rotationLease.enabled))throw new RunError(409,"Rotation court reservations changed. Review the latest schedule.");
   const allocationPlan=allocationShared?.workspace?.revision?allocationShared.workspace.book.plans[0]:undefined;
-  const availability=allocationPlan&&ctx.state?teamVenueAvailability(ctx.state,allocationPlan,allocationShared!.bookings,ctx.timezone,await bookingOfficialPeople([],[ctx.state])):undefined;
+  const availability=allocationPlan&&ctx.state?teamVenueAvailability(ctx.state,allocationPlan,[...allocationShared!.bookings,...rotationLease.bookings],ctx.timezone,await bookingOfficialPeople([],[ctx.state])):undefined;
   if(reviewedTeamMove){
     if(!clock||!ctx.published||ctx.eventPublicationRevision===null||!ctx.eventPublishedAt||!ctx.teamDivision||ctx.teamDivision.id!==cmd.division||!isTeamAcceptanceEvent(event)||
       !ctx.state?.tournament||!allocationShared?.workspace?.revision||!allocationPlan||!availability||
@@ -141,7 +146,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     const now=venueMinute(clock,ctx.timezone);
     if(!origin||!now||origin.date<now.date||!origin.players.length||origin.players.includes(unknownImported))
       throw new RunError(422,"Player identity or booking timing is incomplete. Review this team line manually.");
-    const all=[...existing,...allocationShared.bookings];
+    const all=[...existing,...allocationShared.bookings,...rotationLease.bookings];
     const unknownCourt=allocationShared.rows.some(row=>(JSON.parse(String(row.state_json)) as RunState).matches
       .some(match=>matchInPlay(match)&&(!match.court||!match.time)))||ctx.state.tournament.fixtures.some(row=>
       row.state.started.some(line=>!row.state.scores[line]&&!row.state.finishedAt?.[line]&&!row.state.courts[line]));
@@ -164,7 +169,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
         const revised=teamBookings(moved,officials);
         const differences=changedBookings(existing,revised);
         const choice=differences[0];
-        if(differences.length!==1||choice.id!==id||blockers(choice)||sharedCourtIssue([choice],allocationShared.bookings)||
+        if(differences.length!==1||choice.id!==id||blockers(choice)||rotationCourtIssue([choice],rotationLease,ctx.timezone)||sharedCourtIssue([choice],allocationShared.bookings)||
           officialBookingIssue([choice],[...revised,...allocationShared.bookings])||moveRecoveryIssue([choice],all,ctx.timezone))return;
         return {court,start,choice,moved};
       }catch(error){if(!(error instanceof RunError)||error.status>=500)throw error;}
@@ -199,7 +204,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     }
     const expiresAt=preview?timestamp+180000:Number(cmd.expiresAt);
     const receipt=digest(JSON.stringify(["team-line-move-v1",account,event,ctx.teamDivision.id,ctx.eventRevision,ctx.revision,
-      ctx.eventPublicationRevision,ctx.eventPublishedAt,ctx.eventAuditSequence,allocationShared.guard,allocationShared.workspace.revision,id,origin.date,old.court,old.start,proposal.court,proposal.start,expiresAt]));
+      ctx.eventPublicationRevision,ctx.eventPublishedAt,ctx.eventAuditSequence,allocationShared.guard,rotationLease.guard,allocationShared.workspace.revision,id,origin.date,old.court,old.start,proposal.court,proposal.start,expiresAt]));
     if(preview)return {revision:ctx.revision,preview:{receipt,expiresAt,court:proposal.court,start:proposal.start,
       before:{court:origin.court,date:origin.date,start:origin.start},after:{court:proposal.choice.court,date:proposal.choice.date,start:proposal.choice.start}}};
     if(cmd.receipt!==receipt)throw new RunError(409,"The scheduled team move or its revision changed. Review a fresh preview.");
@@ -282,10 +287,12 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
   const changed=changedBookings(before,after).filter(b=>action!=="team-official-assign"||!!b.official);
   const shared=changed.length?(allocationShared??await liveBookingsForTeams(account,event)):null;
   if(shared){
-    const all=[...after,...shared.bookings];
-    const issue=(action==="start"||action==="start-match")&&clock?
+    if(shared.rotation.guard!==rotationLease.guard||shared.rotation.enabled!==rotationLease.enabled)throw new RunError(409,"Rotation court reservations changed. Review the latest schedule.");
+    const all=[...after,...shared.bookings,...rotationLease.bookings];
+    const rotationIssue=rotationCourtIssue(changed,rotationLease,ctx.timezone,(action==="start"||action==="start-match"),clock);
+    const issue=rotationIssue??((action==="start"||action==="start-match")&&clock?
       changed.map(slot=>startRecoveryIssue(slot,all,clock)).find(Boolean)??officialBookingIssue(changed,all)??sharedCourtIssue(changed,shared.bookings):
-      officialBookingIssue(changed,all)??sharedCourtIssue(changed,shared.bookings)??moveRecoveryIssue(changed,all,ctx.timezone);
+      officialBookingIssue(changed,all)??sharedCourtIssue(changed,shared.bookings)??moveRecoveryIssue(changed,all,ctx.timezone));
     if(issue)throw new RunError(422,issue);
     const plan=shared.workspace?.revision?shared.workspace.book.plans[0]:undefined;
     if(plan)for(const slot of changed){
@@ -300,7 +307,7 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
     const changes=changed.map(({id,court,date,start})=>({
       id,court,date,before:before.find(b=>b.id===id)!.start,after:start,
     }));
-    const receipt=digest(JSON.stringify([account,event,ctx.eventRevision,ctx.revision,shared.guard,shared.workspace?.revision,changes]));
+    const receipt=digest(JSON.stringify([account,event,ctx.eventRevision,ctx.revision,shared.guard,rotationLease.guard,shared.workspace?.revision,changes]));
     if(cmd.preview===true)return {revision:ctx.revision,preview:{changes,receipt}};
     if(cmd.confirmed!==true||cmd.receipt!==receipt)
       throw new RunError(409,"The court plan or tournament changed, or the delay was not confirmed. Review a fresh preview.");
@@ -317,11 +324,11 @@ export async function changePrivateTeamRun(account:string,event:string,cmd:Comma
       AND (?<>'create' OR e.published_revision IS NULL OR (?=1 AND e.published_revision IS NOT NULL AND e.revision=?))
       AND (?=0 OR e.revision=?)
       AND COALESCE((SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id),0)=?
-    ${guard} ${planGuard} ${publishedGuard}
+    ${guard} ${planGuard} ${publishedGuard} ${rotationCourtCondition(rotationLease,"e.id")}
     ON CONFLICT(event_id,revision) DO NOTHING RETURNING revision`,[
     ctx.revision+1,action,serializePrivateRun(next),referee?.account??account,event,Number(organiserOnly),account,action,Number(isManagedPilotEvent(event)&&ctx.published&&!!ctx.teamDivision),ctx.eventRevision,Number(action==="publish-results"||referee!==undefined||teamRefereeDeskActions.has(action)),ctx.eventRevision,ctx.revision,
     ...(shared?[shared.guard]:[]),...(shared?.workspace?[shared.workspace.eventRevision,shared.workspace.revision]:[]),
-    ...(reviewedTeamMove?[ctx.eventPublicationRevision,ctx.eventPublishedAt,ctx.eventAuditSequence]:[]),
+    ...(reviewedTeamMove?[ctx.eventPublicationRevision,ctx.eventPublishedAt,ctx.eventAuditSequence]:[]),...rotationCourtParameters(rotationLease),
   ]);
   if(!written.length)throw new RunError(409,"This tournament or your access changed. Reload before continuing.");
   if(referee)return {revision:ctx.revision+1};

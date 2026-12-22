@@ -10,7 +10,7 @@ import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, type Activity, type ActivityKind, type PublishRecovery, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
+import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, draftSetupIssues, hasMixedRotationDivisions, type Activity, type ActivityKind, type PublishRecovery, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
 import { divisionKinds, drawFormats, isSinglesKind, isStandaloneFormat, newDivision, type DivisionKind } from "@/lib/events/competition";
 import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
@@ -26,6 +26,7 @@ import EventAttention from "./event-attention";
 import type {AttentionItem} from "@/lib/events/attention-v6";
 import type {MatchBoardActions} from "./match-actions";
 import SchedulePlanner from "./schedule-planner";
+import RotationCourts from "./rotation-courts";
 import type {CourtBoardNavigation} from "./court-timeline";
 import SchedulePublishing from "./schedule-publishing";
 import LiveCourtRehearsal from "./live-court-rehearsal";
@@ -37,9 +38,11 @@ import type { MatchFormats } from "@/lib/tournaments/round-robin";
 import type { CourtProposal } from "@/lib/tournaments/court-proposal.ts";
 import ConnectedWorkspace from "./connected-workspace";
 import type { Rules as TeamRules } from "@/lib/team-events/fixture";
+import {studioStatusText} from "@/lib/waypoint/studio-messages";
+import {useStudioLocale} from "./studio-locale";
 import { workspaceGuide } from "@/lib/events/workspace-guide";
 import WorkspacePanel from "./workspace-panel";
-import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
+import { eventView, liveProgressLabel, liveViews, practiceView, readWorkspacePosition, rehearsalView, workspaceDivisionId, workspaceLinkPosition, workspaceLinkSearch, workspaceMilestones, type CourtImpact, type WorkspaceDivision, type EntryProgress, type LiveProgress, type LiveView, type Mode, type PracticeProgress, type View } from "@/lib/events/workspace.ts";
 import MultiDivisionSetup from "./multi-division-setup";
 import VenuePicker from "./venue-picker";
 import Competition, { CompetitionStatus, DivisionDrawFormat, DivisionRules, DivisionRuleSummary, divisionFormatPatch, EventDetails } from "./competition";
@@ -48,6 +51,7 @@ type TeamFormat=import("@/lib/team-events/tournament").TeamFormat;
 type TeamPoolCount=import("@/lib/team-events/tournament").TeamPoolCount;
 const PrivateTeamSetup=dynamic(()=>import("./private-team-setup"));
 const PrivateTeamCourts=dynamic(()=>import("./private-team-courts"));
+const RotationLive=dynamic(()=>import("./rotation-live"));
 const TeamRehearsal=dynamic(()=>import("./team-rehearsal-hub"),{loading:()=> <p className="es-message" role="status">Opening team rehearsal…</p>});
 const RehearsalWorkspace=dynamic(()=>import("./rehearsal"),{loading:()=> <p className="es-message" role="status">Opening private rehearsal…</p>});
 
@@ -66,8 +70,10 @@ function activity(kind: ActivityKind):Activity {
   return {id:crypto.randomUUID(),kind,title:kinds[kind].example,time:"",location:"",description:""};
 }
 
-export default function Studio({organisations,initialEvents,initialEventId,initialOrganisationId,initialLive=false,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,communityAvailable=false,tournamentTestEvent,realScheduleEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialOrganisationId?:string;initialLive?:boolean;connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;communityAvailable?:boolean;tournamentTestEvent?:string;realScheduleEvent?:string}) {
+export default function Studio({organisations,initialEvents,initialEventId,initialOrganisationId,initialLive=false,initialWorkspace,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,communityAvailable=false,mixedRotationAvailable=false,tournamentTestEvent,realScheduleEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialOrganisationId?:string;initialLive?:boolean;initialWorkspace?:{step?:unknown;view?:unknown;division?:unknown};connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;communityAvailable?:boolean;mixedRotationAvailable?:boolean;tournamentTestEvent?:string;realScheduleEvent?:string}) {
+  const {locale:studioLocale}=useStudioLocale();
   const initialEvent=initialEvents.find(e=>initialEventId===e.id&&!e.archived);
+  const initialPosition=initialEvent?workspaceLinkPosition(initialWorkspace??{step:initialLive?"live":"prepare"},initialEvent.publishedRevision!==null,initialEvent.draft.divisions):undefined;
   const [events,setEvents]=useState(initialEvents);
   const [eventFilter,setEventFilter]=useState<"all"|"draft"|"public"|"past"|"archived">("all");
   const [eventSearch,setEventSearch]=useState("");
@@ -93,12 +99,12 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [courtImpact,setCourtImpact]=useState<CourtImpact>();
   const [courtFocus,setCourtFocus]=useState(false);
   const [showCourtImpact,setShowCourtImpact]=useState(false);
-  const [mode,setMode]=useState<Mode>(initialEvent&&initialLive?"live":"prepare");
-  const [workspaceView,setWorkspaceView]=useState<View>("home");
-  const [division,setDivision]=useState("");
+  const [mode,setMode]=useState<Mode>(initialPosition?.mode??"prepare");
+  const [workspaceView,setWorkspaceView]=useState<View>(initialPosition?.view??"home");
+  const [division,setDivision]=useState(initialPosition?.division??"");
   const [guideDivision,setGuideDivision]=useState("");
   const [liveDrawStages,setLiveDrawStages]=useState<Record<string,"pools"|"knockout">>({});
-  const [liveDivision,setLiveDivision]=useState("");
+  const [liveDivision,setLiveDivision]=useState(initialPosition?.division??"");
   const [allLiveCourts,setAllLiveCourts]=useState(false);
   const [allPracticeCourts,setAllPracticeCourts]=useState(false);
   const [schedulePreview,setSchedulePreview]=useState<{plan:string;version:number;initial?:{fixture:Fixture;source:DraftSource;useDivisionTiming:boolean}}>();
@@ -106,7 +112,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const [teamRefresh,setTeamRefresh]=useState(0);
   const [courtTeamMatch,setCourtTeamMatch]=useState<{division:string;fixture:string;line:string;actions?:MatchBoardActions}>();
   const [liveDivisions,setLiveDivisions]=useState<WorkspaceDivision[]>();
-  const [practiceStarted,setPracticeStarted]=useState(false);
+  const [practiceStarted,setPracticeStarted]=useState(initialPosition?.mode==="rehearse"||initialPosition?.mode==="prepare"&&initialPosition.view==="draw");
   const [practiceDay,setPracticeDay]=useState<number|null>(null);
   const [boardDay,setBoardDay]=useState("");
   const [boardCourt,setBoardCourt]=useState("");
@@ -157,8 +163,10 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const managedPilot=!!current&&isManagedPilotEvent(current.id);
   const realSchedule=!!current&&current.id===realScheduleEvent&&current.id!==tournamentTestEvent;
   const scheduleWorkspace=managedPilot||realSchedule;
-  const pilotIssues=managedPilot?managedPilotPublishIssues(draft.divisions):[];
-  const issues=[...publishIssues(draft),...pilotIssues];
+  const mixedRotation=mixedRotationAvailable&&hasMixedRotationDivisions(draft);
+  const pilotIssues=managedPilot?managedPilotPublishIssues(draft.divisions,mixedRotation):[];
+  const issues=[...publishIssues(draft,mixedRotation),...pilotIssues];
+  const privateRotationReady=draft.divisions.some(d=>d.kind==="rotational-doubles")&&!draftSetupIssues(draft).length;
   const sanctionId=view!=="list" && draft.divisions.length ? current?.id : undefined;
   const sanctionKey=sanctionId ? [sanctionId,current?.revision,current?.publishedRevision,sanctionReload].join(":") : "";
   useEffect(()=>{
@@ -198,10 +206,21 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     return ()=>window.removeEventListener("beforeunload",warn);
   },[view,current,dirty,scheduleDirty,savingDraft]);
   const positionId=current&&"wpu:event-workspace:"+current.organisation.id+":"+current.id;
+  const liveUsesIndependentDivision=current?.id!==tournamentTestEvent&&(!managedPilot||mixedRotation&&!draft.divisions.some(d=>d.kind==="team"));
+  const navigationDivision=mode==="live"&&liveUsesIndependentDivision?liveDivision||division:division;
   useEffect(()=>{
     if(!connected||!positionId||view==="list")return;
-    try{localStorage.setItem(positionId,JSON.stringify({mode,view:workspaceView,division:mode==="live"&&current?.id!==tournamentTestEvent?liveDivision||division:division}));}catch{/* optional browser preference */}
-  },[connected,positionId,view,mode,workspaceView,division,liveDivision,current?.id,tournamentTestEvent]);
+    try{localStorage.setItem(positionId,JSON.stringify({mode,view:workspaceView,division:navigationDivision}));}catch{/* optional browser preference */}
+  },[connected,positionId,view,mode,workspaceView,navigationDivision]);
+  useEffect(()=>{
+    if(!connected||current?.draft.community)return;
+    const position=current&&view!=="list"?workspaceLinkPosition({step:mode,view:workspaceView,division:navigationDivision},current.publishedRevision!==null,current.draft.divisions):undefined;
+    const search=workspaceLinkSearch(window.location.search,position&&current?current.id:null,position);
+    if(search!==window.location.search){
+      // Retain the Next.js history state. This is a bookmark, not a page reload or mutation.
+      window.history.replaceState(window.history.state,"",window.location.pathname+search+window.location.hash);
+    }
+  },[connected,current,view,mode,workspaceView,navigationDivision]);
   const initialZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   function resetWorkspace(){
     setEntryWorkspace(undefined);setEntryTarget(undefined);setGuideDivision("");setDayShare(false);setCourtTeamMatch(undefined);setReadinessRequest(0);setScoreFocus(undefined);
@@ -217,7 +236,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       // Preserve a selected division when the equivalent workspace has that division.
       const sharedTeamSelection=!!current&&(current.id===tournamentTestEvent||managedPilot)&&draft.divisions.some(d=>d.kind==="team");
       if(!sharedTeamSelection){
-        if(value==="live"&&liveDivisions?.some(d=>d.id===division))setLiveDivision(division);
+        if(value==="live"&&(liveDivisions?.some(d=>d.id===division)||mixedRotation&&draft.divisions.some(d=>d.id===division)))setLiveDivision(division);
         if(mode==="live"&&draft.divisions.some(d=>d.id===liveDivision))setDivision(liveDivision);
       }
     }
@@ -474,7 +493,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     <form className="es-fields" onSubmit={e=>{
       e.preventDefault();if(!draft.title.trim()||!draft.venue.trim()||!draft.date)return;
       const first=newDivision(starterKind,crypto.randomUUID(),[]);
-      void save("create",false,{...draft,divisions:[{...first,format:pilotWorkspace?(starterKind==="team"?"pools":starterFormat):"round-robin"}]});
+      void save("create",false,{...draft,divisions:[{...first,format:starterKind==="rotational-doubles"?first.format:pilotWorkspace?(starterKind==="team"?"pools":starterFormat):"round-robin"}]});
     }}>
       <fieldset disabled={busy} className="es-fields">
         <label>Tournament name<input required maxLength={100} value={draft.title} onChange={e=>change("title",e.target.value)} placeholder="e.g. Saturday Club Open"/></label>
@@ -482,16 +501,16 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         <VenuePicker draft={draft} change={change} organisation={organisation} required/>
         {pilotWorkspace&&<div className="es-quick-formats" role="group" aria-label="Competition type">
           {(["singles","doubles","team"] as const).map(kind=><button key={kind} type="button" className="es-secondary"
-            aria-pressed={kind==="team"?starterKind==="team":kind==="singles"?isSinglesKind(starterKind):starterKind!=="team"&&!isSinglesKind(starterKind)}
+            aria-pressed={kind==="team"?starterKind==="team":kind==="singles"?isSinglesKind(starterKind):starterKind!=="team"&&starterKind!=="rotational-doubles"&&!isSinglesKind(starterKind)}
             onClick={()=>setStarterKind(kind)}>{kind==="singles"?"Singles":kind==="doubles"?"Doubles":"Teams"}</button>)}
         </div>}
         <label>First division<select value={starterKind} onChange={e=>{const k=e.target.value;if(Object.hasOwn(divisionKinds,k))setStarterKind(k as DivisionKind);}}>
           {Object.entries(divisionKinds).map(([key,value])=><option key={key} value={key}>{key==="doubles"?"Open doubles":key==="singles"?"Open singles":value.label}</option>)}</select></label>
-        {pilotWorkspace&&starterKind!=="team"&&<label>Draw format<select value={starterFormat} onChange={e=>setStarterFormat(e.target.value==="pools"?"pools":isStandaloneFormat(e.target.value)?e.target.value:"round-robin")}>
+        {pilotWorkspace&&starterKind!=="team"&&starterKind!=="rotational-doubles"&&<label>Draw format<select value={starterFormat} onChange={e=>setStarterFormat(e.target.value==="pools"?"pools":isStandaloneFormat(e.target.value)?e.target.value:"round-robin")}>
           <option value="round-robin">Round robin</option><option value="pools">Round robin + knockout</option><option value="single-elimination">Single elimination</option><option value="double-elimination">Double elimination</option>
         </select></label>}
       </fieldset>
-      <p className="es-comp-help">{pilotWorkspace?"Nothing is published and entries stay closed.":"Starts with a round robin. No registration opens and nothing is published."}</p>
+      <p className="es-comp-help">{starterKind==="rotational-doubles"?"Start with six rounds and three courts. Change rotation rules after saving privately.":pilotWorkspace?"Nothing is published and entries stay closed.":"Starts with a round robin. No registration opens and nothing is published."}</p>
       {draftSaveError&&<p className="es-error" role="alert">{draftSaveError}</p>}
       <button type="submit" className="es-primary" disabled={busy}>{busy?"Creating draft…":"Create private draft"}</button>
     </form></section>;
@@ -513,8 +532,14 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const usesDivision=!scheduleOpen&&view==="edit"&&!settings&&(!teamPractice||integrated)&&!rehearsalCopyOpen&&(
     mode==="rehearse"?(!rehearsalNeedsSetup&&!(workspaceView==="courts"&&allPracticeCourts)):
     mode==="live"?workspaceView!=="courts"||!integrated&&!allLiveCourts:integrated&&workspaceView!=="courts");
-  const toolbarDivisions=usesDivision?(liveOperational&&!integrated?eligibleDivisions:draft.divisions):[];
-  const selectedLiveDivision=integrated?divisionId:workspaceDivisionId(eligibleDivisions,liveDivision||divisionId);
+  // The ordinary tournament service deliberately excludes rotational doubles.
+  // Give a guarded mixed programme its own event-wide division selector and
+  // division-scoped live desk instead of sending rotation IDs into that service.
+  const mixedLive=liveOperational&&mixedRotation&&isPublic;
+  const toolbarDivisions=usesDivision?(liveOperational&&!integrated&&!mixedLive?eligibleDivisions:draft.divisions):[];
+  const selectedLiveDivision=integrated?divisionId:workspaceDivisionId(mixedLive?draft.divisions:eligibleDivisions,liveDivision||divisionId);
+  const rotationLiveSelected=mixedLive&&draft.divisions.some(d=>d.id===selectedLiveDivision&&d.kind==="rotational-doubles");
+  const rotationDeskVisible=rotationLiveSelected&&view==="edit"&&!settings&&!review&&workspaceView!=="courts";
   const practiceVisible=view==="edit"&&!settings&&(!teamSelected||rehearsalCopyOpen)&&(mode==="rehearse"||
     mode==="prepare"&&!teamOnly&&!teamSelected&&(workspaceView==="groups"||workspaceView==="draw"));
   const privateCourtPlan=scheduleOpen&&scheduleStep==="build"&&!isPublic;
@@ -581,7 +606,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const ordered=[...draft.activities].sort((a,b)=>(a.time||"99:99").localeCompare(b.time||"99:99"));
   const editor=<div className="es-studio">
     <div className="es-toolbar" ref={toolbar} hidden={useConnected&&view!=="preview"&&!draftSaveError}>{(!useConnected||view==="preview")&&<button className="es-back" disabled={busy||savingDraft} onClick={back}>{view==="preview"?"Close preview":"All events"}</button>}<span className="es-pill">{status}</span>
-      {current&&<span className="es-draft-status" role="status">{savingDraft?"Saving draft…":dirty?(draftSaveError||!cleanDraft?"Draft not saved":"Saving shortly…"):"Draft saved"}</span>}
+      {current&&<span className="es-draft-status" role="status" lang={studioLocale}>{studioStatusText(studioLocale,savingDraft?"Saving draft…":dirty?(draftSaveError||!cleanDraft?"Draft not saved":"Saving shortly…"):"Draft saved")}</span>}
       <div className="es-actions">
         {view==="edit" ? <button className="es-secondary" disabled={busy} onClick={preview}>Preview</button> :
           <div className="es-switch" aria-label="Preview audience"><button aria-pressed={audience==="player"} onClick={()=>setAudience("player")}>Player</button><button aria-pressed={audience==="spectator"} onClick={()=>setAudience("spectator")}>Spectator</button></div>}
@@ -607,6 +632,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
           <ul>{draft.divisions.map(d=><li key={d.id}>{d.name} · {drawFormats[d.format]}</li>)}</ul>
         </section>}
       </>}
+      {mixedRotation&&!isPublic&&<p>Publish the programme first. Rotation player lists and scores stay private until each division’s verified results are published. Reserve rotation courts after publishing the programme.</p>}
       {issues.length>0 && <><h3>Before you can publish</h3><ul>{issues.map((i,index)=><li key={index}>{i}</li>)}</ul></>}
       {!!pilotIssues.length&&<button type="button" className="es-secondary" onClick={()=>{closeReview();setView("edit");chooseMode("prepare");eventSetup("competition");}}>Fix division setup</button>}
       {managedPilot&&!isPublic&&<p>Anyone with the link can view the page. It won’t appear on the WPU event calendar.</p>}
@@ -648,9 +674,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       {section==="overview" ? <section className="es-comp-shell es-event-overview">
         <header className="es-reg-head"><p className="es-kicker">{organiser.name}</p><h1>{draft.title||"Untitled event"}</h1>
           <p>{displayDate(draft.date)}{draft.venue?" · "+draft.venue:""} · {isPublic?"Public event":"Private draft"}</p></header>
-        <WorkspaceNext title={issues.length?"Get your event ready":isPublic?"Manage your event":"Plan your court time"}
-          detail={issues.length?"Start with event details and divisions. Save registration and timing privately.":isPublic?"See registrations or go straight to the live desk on event day.":"See how many courts and days you need before opening registration. Nothing is public yet."}
-          action={<button className="es-primary" onClick={()=>setSection(issues.length?"competition":isPublic?"registration":"schedule")}>{issues.length?"Review event setup":isPublic?"Manage registration":"Estimate timing"}</button>}/>
+        <WorkspaceNext title={privateRotationReady?"Add players and preview rounds":issues.length?"Get your event ready":isPublic?"Manage your event":"Plan your court time"}
+          detail={privateRotationReady?"Add individual players, then preview their rotations privately.":issues.length?"Start with event details and divisions. Save registration and timing privately.":isPublic?"See registrations or go straight to the live desk on event day.":"See how many courts and days you need before opening registration. Nothing is public yet."}
+          action={<button className="es-primary" onClick={()=>setSection(privateRotationReady?"registration":issues.length?"competition":isPublic?"registration":"schedule")}>{privateRotationReady?"Open player list":issues.length?"Review event setup":isPublic?"Manage registration":"Estimate timing"}</button>}/>
         <div className="es-overview-steps">
           {([["competition","Event details and divisions",draft.divisions.length+" divisions"],["programme","Programme",draft.activities.length+" activities"],["registration","Registration and payments","Set fees and see entries"],["schedule","Schedule","Estimate timing or organise courts"],["run","Live desk","Check in and score supported divisions"]] as const).map(([key,label,detail])=>
             <button className="es-existing" key={key} type="button" onClick={()=>setSection(key)}><span><strong>{label}</strong><small>{detail}</small></span><span className="es-pill">Open</span></button>)}
@@ -660,7 +686,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         updateSanction={workspace=>setSanctions({key:sanctionKey,workspace})} refreshSanction={()=>setSanctionReload(n=>n+1)}
         sanctionError={sanction?.error??""} saveScoring={current?saveDivisionScoring:undefined} scoringBusy={busy||savingDraft} openTeamFormat={integrated?openTeam:undefined} selectedDivision={readinessDivision} onSelectDivision={setReadinessDivision}/></fieldset> : section==="registration" ?
       <fieldset className="es-comp-shell" disabled={busy}><Entries key={current?.id??"new"} event={current} dirty={dirty}
-        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")} reviewEvent={openReview}/></fieldset> : section==="run" ?
+        saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>setSection("competition")} onCourts={()=>setSection("schedule")} reviewEvent={openReview}/></fieldset> : section==="run" ?
       <fieldset className="es-comp-shell" disabled={busy}><RunTournament key={current?.id??"new"} event={current}/></fieldset> :
       section==="schedule" ? null : <fieldset className="es-grid" disabled={busy}>
         <section className="es-work">
@@ -699,23 +725,31 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         </aside>}
       <SchedulePlanner courtNavigation={useConnected?courtNavigation:undefined} privateCourtPlan={privateCourtPlan} simpleVenue={scheduleWorkspace} guidedVenue={managedPilot} key={(current?.id??"new")+"-"+planningRefresh} active={useConnected?connectedSchedule:view==="edit"&&section==="schedule"} eventId={current?.id} published={isPublic} draft={draft} onDirty={setScheduleDirty}
         saveEvent={()=>void save(current?"save":"create")} goCompetition={()=>useConnected?eventSetup("competition"):setSection("competition")} onRehearse={openRehearsal} onPreview={previewSchedule}/>
+      {current&&!isPublic&&!dirty&&!scheduleDirty&&(useConnected?connectedSchedule&&(!scheduleWorkspace||privateCourtPlan):section==="schedule")&&
+        current.draft.divisions.filter(d=>d.kind==="rotational-doubles").map(d=><details key={current.id+d.id+current.revision+planningRefresh} className="es-multi-panel">
+          <summary>{d.name} · private court plan</summary>
+          <p>Review proposed rotation times on this shared planning board. Live bookings and published schedules remain separate.</p>
+          <button type="button" className="es-secondary" onClick={()=>useConnected?reviewEntries(d.id):setSection("registration")}>Prepare players and rounds</button>
+          <RotationCourts event={current.id} division={d.id} revision={current.revision} onCourts={scheduleWorkspace?openVenueSetup:undefined}/>
+        </details>)}
     </fieldset>
   </div>;
   if(!useConnected)return editor;
-  const dayOverview=guided&&connectedRun&&view==="edit"&&!review&&workspaceView==="home";
+  const dayOverview=guided&&connectedRun&&!rotationDeskVisible&&view==="edit"&&!review&&workspaceView==="home";
   const launchRefreshKey=[current.revision,planningRefresh,entryRefresh,launchRefresh,scheduleDirty,liveProgress?.scheduled,liveProgress?.scored].join(":");
   const scoreReady=scoringStatus?.event===current.id&&scoringStatus.refresh===launchRefreshKey?scoringStatus.ready:undefined;
   const needsCourts=!!liveProgress&&(liveProgress.unscheduled??liveProgress.matches-liveProgress.scheduled)>0;
   const readyForChecklist=dayOverview&&!teamSelected&&!!liveProgress?.matches&&!needsCourts&&scoreReady===false&&!liveProgress.awaitingKnockout;
   const showNextScore=dayOverview&&scoreReady===true&&!!liveProgress?.matches&&!needsCourts&&liveProgress.scored<liveProgress.matches&&!liveProgress.awaitingKnockout&&!liveProgress.correction;
-  const showGuide=(dayOverview?!teamSelected&&!teamOnly&&!readyForChecklist&&!showNextScore&&!liveProgress?.awaitingKnockout:guided&&(!managedPilot||mode==="rehearse"&&rehearsalNeedsSetup))&&
+  const showGuide=!rotationDeskVisible&&(dayOverview?!teamSelected&&!teamOnly&&!readyForChecklist&&!showNextScore&&!liveProgress?.awaitingKnockout:guided&&(!managedPilot||mode==="rehearse"&&rehearsalNeedsSetup))&&
     !(teamSelected&&mode==="live")&&view==="edit"&&!settings&&!review&&(mode!=="prepare"||workspaceView!=="entries"&&!(hasTeamSetup&&workspaceView==="home"))&&
     !teamPractice&&!rehearsalCopyOpen&&!courtFocus&&(mode!=="rehearse"||rehearsalNeedsSetup||!draft.divisions.some(d=>d.kind!=="team"));
+  const countOf=(a:number,b:number)=>studioLocale==="zh-Hans"?`${a} / ${b}`:a+" of "+b;
   const progressCounts:{label:string;value:string;view:View}[]=liveProgress?[
-    {label:"Checked in",value:liveProgress.checked+" of "+liveProgress.pairs,view:"entries"},
-    {label:"Draw",value:liveProgress.pools?liveProgress.pools+" pools locked":liveProgress.matches?"Matches ready":"Awaiting matches",view:"draw"},
-    {label:"Courts assigned",value:liveProgress.scheduled+" of "+liveProgress.matches,view:"courts"},
-    {label:"Matches scored",value:liveProgress.scored+" of "+liveProgress.matches,view:"results"},
+    {label:"Checked in",value:countOf(liveProgress.checked,liveProgress.pairs),view:"entries"},
+    {label:"Draw",value:liveProgress.pools?(studioLocale==="zh-Hans"?`${liveProgress.pools} 个小组已锁定`:liveProgress.pools+" pools locked"):liveProgress.matches?"Matches ready":"Awaiting matches",view:"draw"},
+    {label:"Courts assigned",value:countOf(liveProgress.scheduled,liveProgress.matches),view:"courts"},
+    {label:"Matches scored",value:countOf(liveProgress.scored,liveProgress.matches),view:"results"},
   ]:[];
   const attentionBusy=busy||savingDraft||dirty||scheduleDirty;
   const canOpenAttention=(item:AttentionItem)=>item.team?hasTeamSetup&&draft.divisions.some(d=>d.kind==="team"&&d.id===item.divisionId):
@@ -734,7 +768,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     else if(item.reason==="draw-review"){setLiveDrawStages(previous=>({...previous,[item.divisionId]:"pools"}));chooseView("draw");}
     else chooseView("results");
   }
-  const readiness=!scheduleOpen&&current.draft.divisions.some(d=>d.kind!=="team")&&view==="edit"&&!settings&&!review&&!rehearsalCopyOpen&&!teamPractice&&!teamSelected&&
+  const readiness=!rotationDeskVisible&&!scheduleOpen&&current.draft.divisions.some(d=>d.kind!=="team")&&view==="edit"&&!settings&&!review&&!rehearsalCopyOpen&&!teamPractice&&!teamSelected&&
     <LaunchReadiness key={current.id} event={current.id} mode={mode} view={workspaceView} busy={busy||savingDraft||dirty||scheduleDirty}
       refresh={launchRefreshKey} guided={guided} practice={practiceProgress} openView={chooseView}
       secondary={dayOverview&&!readyForChecklist}
@@ -750,7 +784,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
     guided={guided} guidedJourney={managedPilot} scheduleNavigation={scheduleWorkspace} venueSetupOpen={scheduleOpen&&scheduleStep==="venue"}
     guide={showGuide&&!scheduleOpen&&!(realSchedule&&isPublic&&workspaceView==="home"&&mode!=="rehearse"&&(!liveProgress||(liveProgress.unscheduled??liveProgress.matches-liveProgress.scheduled)>0))?workspaceGuide({
       mode,view:workspaceView,hasDivisions:!!draft.divisions.length,published:isPublic,practiceReady:!rehearsalNeedsSetup,practice:practiceProgress,live:liveProgress,
-    }):undefined}
+    },studioLocale):undefined}
     eventDay={dayOverview?{
       page:isPublic?isCurrent?"Page published":"Page published · draft changes":"Page private",
       registration:entryWorkspace?entryWorkspace.registered.some(r=>r.accepting&&!r.ended&&!r.external)?"Online registration open":"Online registration closed":undefined,
@@ -925,12 +959,19 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
       detail="Use Live to see official results, or Rehearse to practise a draw. Practice scores are never published."
       action={<button className="es-primary" onClick={()=>chooseMode("live")}>View real results</button>}/>}
     <fieldset className="es-comp-shell" hidden={!connectedEntries||review||teamOnly||teamSelected} disabled={busy}><Entries key={current.id+":"+current.publishedRevision+(integrated?":"+divisionId:"")} event={current} dirty={dirty} scopeDivision={integrated?divisionId:undefined}
-      division={divisionId} onProgress={setEntryProgress} onWorkspace={setEntryWorkspace} refreshKey={entryRefresh} target={entryTarget} onShare={shareOverview} onLive={openLiveDivision} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} reviewEvent={openReview}/></fieldset>
+      division={divisionId} onProgress={setEntryProgress} onWorkspace={setEntryWorkspace} refreshKey={entryRefresh} target={entryTarget} onShare={shareOverview} onLive={openLiveDivision} saveEvent={()=>void save("save")} goCompetition={()=>eventSetup("competition")} onCourts={openVenueSetup} reviewEvent={openReview}/></fieldset>
     {privateTeamCourts&&!integrated&&connectedRun&&workspaceView==="courts"&&
       <PrivateTeamCourts key={current.id} event={current.id} divisionNames={new Map(draft.divisions.map(d=>[d.id,d.name]))}/>}
-    <fieldset className="es-comp-shell" hidden={!connectedRun} disabled={busy}><RunTournament courtNavigation={courtNavigation} key={current.id} event={current} scheduleJourney={scheduleOpen} guidedAllocation={scheduleWorkspace} redesignedCourtBoard={realSchedule} beforePlay={mode==="prepare"}
+    {rotationDeskVisible&&<RotationLive key={current.id+":"+selectedLiveDivision} event={current.id} division={selectedLiveDivision} revision={current.revision}
+      name={draft.divisions.find(d=>d.id===selectedLiveDivision)?.name??""} view={workspaceView} onPrepare={()=>reviewEntries(selectedLiveDivision)}
+      onCourts={()=>chooseView("courts")} onResults={()=>chooseView("results")}/>}
+    {mixedLive&&workspaceView==="courts"&&connectedRun&&<section className="es-multi-panel" aria-label={studioLocale==="zh-Hans"?"轮转双打组别":"Rotation divisions"}>
+      <h2>{studioLocale==="zh-Hans"?"轮转双打组别":"Rotation divisions"}</h2>
+      {draft.divisions.filter(d=>d.kind==="rotational-doubles").map(d=><button key={d.id} className="es-secondary" type="button" onClick={()=>{if(integrated)setDivision(d.id);else setLiveDivision(d.id);chooseView("home");}}>{d.name} · {studioLocale==="zh-Hans"?"记分":"Scoring"}</button>)}
+    </section>}
+    <fieldset className="es-comp-shell" hidden={!connectedRun||rotationDeskVisible} disabled={busy}><RunTournament courtNavigation={courtNavigation} key={current.id} event={current} scheduleJourney={scheduleOpen} guidedAllocation={scheduleWorkspace} redesignedCourtBoard={realSchedule} beforePlay={mode==="prepare"}
       onCheckDraw={()=>{chooseMode("live");chooseView("entries");}} onReviewProgramme={openReview}
-      active={connectedRun} scoreFocus={scoreFocus} overviewInHeader={dayOverview} suppressOverviewPrompt={dayOverview&&(showGuide||readyForChecklist)} overviewScoringLocked={dayOverview&&scoreReady===false} onEditVenue={()=>{if(scheduleWorkspace)openVenueSetup();else{chooseMode("prepare");chooseView("courts");}}} harbourTools={testEvent} integratedCourts={integrated} teamSelected={teamSelected} teamRefresh={teamRefresh} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={integrated?divisionId:liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{if(integrated)setDivision(id);else setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
+      active={connectedRun&&!rotationDeskVisible} scoreFocus={scoreFocus} overviewInHeader={dayOverview} suppressOverviewPrompt={dayOverview&&(showGuide||readyForChecklist)} overviewScoringLocked={dayOverview&&scoreReady===false} onEditVenue={()=>{if(scheduleWorkspace)openVenueSetup();else{chooseMode("prepare");chooseView("courts");}}} harbourTools={testEvent} integratedCourts={integrated} teamSelected={teamSelected} teamRefresh={teamRefresh} onLaunchChange={()=>setLaunchRefresh(n=>n+1)} allCourts={allLiveCourts} onAllCourts={setAllLiveCourts} division={integrated?divisionId:liveDivision||divisionId} onDivisions={setLiveDivisions} onSelectDivision={id=>{if(rotationDeskVisible)return;if(integrated)setDivision(id);else setLiveDivision(id);setCourtFocus(false);}} proposal={courtProposal} onProposal={()=>setCourtProposal(undefined)} view={liveView} unavailable={liveLaunch} onMilestone={()=>setEntryRefresh(n=>n+1)} onManagePlayers={()=>reviewEntries(selectedLiveDivision||undefined)}
       onCloseTeamMatch={()=>setCourtTeamMatch(undefined)} onOpenTeamMatch={(id,fixture,line,actions)=>{if(!integrated){setDivision(id);chooseView("draw");}setCourtTeamMatch({division:id,fixture,line,actions});}}
       onRehearse={snapshot=>{
         setLiveCourtCopy(previous=>({number:(previous?.number??0)+1,snapshot}));
@@ -971,5 +1012,3 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         onProposal:proposal=>{setCourtProposal(proposal);if(integrated)setDivision(proposal.division);else setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
   </ConnectedWorkspace>;
 }
-
-

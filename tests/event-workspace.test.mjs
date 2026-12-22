@@ -56,3 +56,32 @@ test("the five workspace destinations keep old pool locations pointing at Draw",
  assert.equal(eventView("players"),"entries");
  assert.equal(practiceView("entries"),"players");
 });
+
+
+test("bookmark selects a valid division and never restores Live on a private event",async()=>{
+ const {workspaceLinkPosition}=await import("../src/lib/events/workspace.ts");
+ const divisions=[{id:"a",name:"A"},{id:"b",name:"B"}];
+ assert.deepEqual(workspaceLinkPosition({step:"live",view:"courts",division:"b"},false,divisions),{mode:"prepare",view:"courts",division:"b"});
+ assert.deepEqual(workspaceLinkPosition({step:"live",view:"groups",division:"b"},true,divisions),{mode:"live",view:"draw",division:"b"});
+ assert.deepEqual(workspaceLinkPosition({step:["live"],view:"invalid",division:"foreign"},true,divisions),{mode:"prepare",view:"home",division:"a"});
+ assert.deepEqual(workspaceLinkPosition({step:"prepare",view:"results"},false,divisions),{mode:"prepare",view:"home",division:"a"});
+});
+test("bookmark preserves unrelated query settings and clears stale event state in lobby",async()=>{
+ const {workspaceLinkSearch}=await import("../src/lib/events/workspace.ts");
+ const search=workspaceLinkSearch("?workspace=mine&event=old&step=live","new",{mode:"prepare",view:"courts",division:"a"});
+ assert.equal(search,"?workspace=mine&event=new&step=prepare&view=courts&division=a");
+ assert.equal(workspaceLinkSearch(search,null),"?workspace=mine");
+ assert.equal(workspaceLinkSearch("?division=old","new",{mode:"prepare",view:"home",division:""}),"?event=new&step=prepare&view=home");
+});
+
+test("auth hand-off preserves only validated Event Studio bookmark keys",async()=>{
+ const {workspaceAuthPaths}=await import("../src/lib/events/workspace.ts");
+ const event="00000000-0000-4000-8000-000000000001",division="00000000-0000-4000-8000-000000000002";
+ const isEventId=value=>typeof value==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+ const query={event,step:"live",view:"courts",division,next:"https://attacker.invalid/"};
+ const expected="event="+event+"&step=live&view=courts&division="+division;
+ assert.deepEqual(workspaceAuthPaths(query,isEventId),{signIn:"/join?mode=login&from=event-studio&"+expected,returnTo:"/event-studio?"+expected});
+ assert.deepEqual(workspaceAuthPaths({...query,event:[event,event]},isEventId),{signIn:"/join?mode=login&from=event-studio",returnTo:"/event-studio"});
+ assert.equal(workspaceAuthPaths({...query,event:"//attacker.invalid/"},isEventId).returnTo,"/event-studio");
+ assert.equal(workspaceAuthPaths({...query,step:["live"],view:"https://attacker.invalid/",division:"bad"},isEventId).returnTo,"/event-studio?event="+event);
+});

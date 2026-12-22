@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { once } from "node:events";
+import { chromium } from "playwright";
 
 const buildId = (await readFile(new URL("../.next/BUILD_ID", import.meta.url), "utf8")).trim();
 const basePort = Number(process.env.WAYPOINT_PROOF_PORT ?? 3210);
@@ -16,7 +17,8 @@ function start(port, brand) {
       ...inherited,
       NEXT_TELEMETRY_DISABLED: "1",
       WAYPOINT_QA_INSTANCE_PROOF: "1",
-      WAYPOINT_INSTANCE_NAME: brand ?? "",
+      WAYPOINT_INSTANCE_NAME: "",
+      WAYPOINT_INSTANCE_MANIFEST: brand?JSON.stringify({version:1,instanceId:"fictional-partner",displayName:brand,publicOrigin:"https://partner.invalid",defaultLocale:"en",timezone:"Asia/Shanghai",theme:{primary:"#7C2237",accent:"#FFDD99",link:"#A0364D"}}):"",
       WPU_SOLO_PORT: String(port),
       WPU_QA_NATIVE_D1: "1",
       WPU_QA_ORGANISER_APPLICATIONS: "1",
@@ -58,11 +60,37 @@ try {
     const dashboard = JSON.parse(await verify(home.origin, studioApi, 200, home.cookie));
     assert.ok(dashboard.events.some(event => event.id === home.eventId));
     assert.ok(dashboard.events.every(event => event.id !== remote.eventId));
-    assert.match(await verify(home.origin, studioPage, 200, home.cookie), brand);
+    const studio=await verify(home.origin, studioPage, 200, home.cookie);
+    assert.match(studio, brand);
+    if(home===partner){assert.match(studio,/data-waypoint-instance="fictional-partner"/);assert.match(studio,/#7C2237/i);assert.match(studio,/Language preference/);}
     await verify(home.origin, studioApi, 401, remote.cookie);
     await verify(home.origin, "/events/" + home.eventSlug, 200);
     await verify(home.origin, "/events/" + remote.eventSlug, 404);
     console.log(home.origin, "own event and configured brand visible, foreign session and event rejected");
+    if(home===partner){
+      const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+      try{
+        const context=await browser.newContext({viewport:{width:390,height:850}});
+        const split=home.cookie.indexOf("=");
+        await context.addCookies([{url:"https://localhost",name:home.cookie.slice(0,split),value:home.cookie.slice(split+1),secure:true,httpOnly:true}]);
+        const page=await context.newPage();
+        await page.goto(home.origin+"/event-studio?event="+encodeURIComponent(home.eventId));
+        await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        await page.getByRole("button",{name:"所有赛事",exact:true}).waitFor();
+        assert.equal(await page.getByLabel("视图",{exact:true}).isVisible(),true);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+        await page.reload();
+        await page.getByRole("button",{name:"所有赛事",exact:true}).waitFor();
+        await page.getByText("赛事选项",{exact:true}).click();
+        await page.getByRole("button",{name:"打开私下演练",exact:true}).click();
+        await page.locator('.es-connected[data-mode="rehearse"]').waitFor();
+        await page.locator(".es-connected-state").filter({hasText:"仅演练"}).waitFor({state:"attached"});
+        await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+        await page.locator(".es-connected-state").filter({hasText:"Practice only"}).waitFor({state:"attached"});
+        await page.getByRole("button",{name:"All events",exact:true}).waitFor();
+        await context.close();
+      }finally{await browser.close();}
+    }
   }
 } finally {
   for (const {child} of instances) {
@@ -78,3 +106,4 @@ for (const {exit} of instances) {
   assert.equal(status, 0, "An instance failed to cleanly close");
 }
 console.log("Two-instance Waypoint acceptance passed.");
+

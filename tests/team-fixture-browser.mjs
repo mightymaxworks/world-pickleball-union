@@ -9,7 +9,7 @@ const page=await browser.newPage({viewport:{width,height:900}});
 page.setDefaultTimeout(8000);
 const button=(name,root=page)=>root.getByRole("button",{name,exact:true});
 const heading=(name)=>page.getByRole("heading",{name,exact:true});
-const failures=[],writes=[],navigations=[];
+const failures=[],writes=[],navigations=[],documentRequests=[];
 page.on("pageerror",error=>failures.push(error.message));
 try {
   await page.goto(base+"/_solo");
@@ -19,6 +19,15 @@ try {
   await page.getByRole("button",{name:/^Team Practice Cup/}).click();
   await page.getByText("Team Practice Cup",{exact:true}).waitFor();
   page.on("request",r=>{if(!["GET","HEAD","OPTIONS"].includes(r.method())&&new URL(r.url()).pathname.startsWith("/api/"))writes.push(r.url());});
+  // A history.replaceState bookmark emits framenavigated in Playwright, but
+  // must not reload the document, lose the event, or send a sporting write.
+  await page.waitForURL(url=>url.pathname==="/event-studio"&&!!url.searchParams.get("event")&&!!url.searchParams.get("division"));
+  const bookmark=new URL(page.url());
+  const documentMarker=await page.evaluate(()=>{
+    window.__wpuRehearsalDocument=crypto.randomUUID();
+    return window.__wpuRehearsalDocument;
+  });
+  page.on("request",r=>{if(r.isNavigationRequest()&&r.resourceType()==="document"&&r.frame()===page.mainFrame())documentRequests.push(r.url());});
   page.on("framenavigated",f=>{if(f===page.mainFrame())navigations.push(f.url());});
   await button("Rehearse").click();
   await button("Try team event rehearsal").click();
@@ -56,6 +65,7 @@ try {
   await button("Lock and reveal lineups").click();
   await page.getByText("Kai Lin",{exact:true}).first().waitFor();
   await button("Open courts").click();
+  await page.waitForURL(url=>url.searchParams.get("step")==="rehearse"&&url.searchParams.get("view")==="courts");
   await button("Assign courts").click();
   await page.getByRole("status").filter({hasText:"5 matches assigned without court or player clashes."}).waitFor();
   const courtBoard=page.getByRole("region",{name:"Court timeline"});
@@ -133,7 +143,17 @@ try {
   await page.getByText("Manshi 2–3 Hive",{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,"Unexpected horizontal scroll");
   assert.deepEqual(writes,[],"Team rehearsal sent a write request");
-  assert.deepEqual(navigations,[],"Team rehearsal navigated away");
+  await page.waitForURL(url=>url.searchParams.get("step")==="rehearse"&&url.searchParams.get("event")===bookmark.searchParams.get("event"));
+  assert.deepEqual(documentRequests,[],"Team rehearsal requested a new main document");
+  assert.equal(await page.evaluate(()=>window.__wpuRehearsalDocument),documentMarker,"Team rehearsal replaced the document");
+  assert.ok(navigations.some(raw=>new URL(raw).searchParams.get("view")==="courts"),"Court rehearsal must update the URL bookmark");
+  for(const raw of navigations){
+    const url=new URL(raw);
+    assert.equal(url.origin,bookmark.origin);
+    assert.equal(url.pathname,bookmark.pathname);
+    assert.equal(url.searchParams.get("event"),bookmark.searchParams.get("event"),"Rehearsal left its event");
+    assert.equal(url.searchParams.get("division"),bookmark.searchParams.get("division"),"Rehearsal lost its selected division");
+  }
   assert.deepEqual(failures,[]);
   console.log("Team fixture browser acceptance passed at "+width+" px.");
 }finally{

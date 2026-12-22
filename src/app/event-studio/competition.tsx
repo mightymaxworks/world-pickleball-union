@@ -1,3 +1,4 @@
+import {defaultRotationConfig,type RotationConfig} from "@/lib/events/rotation-config";
 import {gameRuleLabel} from "@/lib/events/starting-score";
 import {seriesLabel,type MatchFormats} from "@/lib/tournaments/round-robin";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
@@ -18,7 +19,7 @@ import MatchFormatSettings from "./match-format-settings";
 import { StartingScoreSettings } from "./starting-score";
 
 type Update = <K extends keyof EventDraft>(key:K,value:EventDraft[K])=>void;
-const kinds:readonly DivisionKind[]=[...singlesKinds,...doublesKinds,"team"];
+const kinds:readonly DivisionKind[]=[...singlesKinds,...doublesKinds,"rotational-doubles","team"];
 const label=(kind:DivisionKind)=>isSinglesKind(kind)?singlesCategoryLabel(kind):isDoublesKind(kind)?doublesCategoryLabel(kind):divisionKinds[kind].label;
 const agePresets=[null,35,50,60] as const;
 
@@ -87,16 +88,24 @@ export function EventDetails({draft,change,organisation,compact=false}:{draft:Ev
 }
 
 export function divisionFormatPatch(division:Division,format:DrawFormat):Partial<Division> {
+  if(division.kind==="rotational-doubles"||format==="rotational-doubles")return {};
   return {format,poolAdvance:format==="pools"?division.poolAdvance:undefined,knockoutSeeding:format==="pools"?division.knockoutSeeding:undefined,leagueScoring:format==="pools"||format==="round-robin"?division.leagueScoring:undefined};
 }
 
 export function DivisionDrawFormat({division,onChange,standalone=false}:{division:Division;standalone?:boolean;onChange:(format:DrawFormat)=>void}) {
+  if(division.kind==="rotational-doubles")return <p><strong>Rotational doubles</strong> · Individual standings, different partners every round.</p>;
   return <label>Format<select aria-label="Format" value={division.format} onChange={e=>onChange(e.target.value as DrawFormat)}>
-    {Object.entries(drawFormats).map(([value,name])=><option key={value} value={value}>{name}{division.kind==="team"||isStandaloneFormat(value)&&!standalone?" — rehearsal only":""}</option>)}
+    {Object.entries(drawFormats).filter(([value])=>value!=="rotational-doubles").map(([value,name])=><option key={value} value={value}>{name}{division.kind==="team"||isStandaloneFormat(value)&&!standalone?" — rehearsal only":""}</option>)}
   </select></label>;
 }
 
 export function DivisionRuleSummary({division}:{division:Division}){
+  if(division.kind==="rotational-doubles"&&division.rotation){
+    const {rounds,courts,scoring,standings}=division.rotation;
+    return <dl className="es-rule-summary"><div><dt>Rounds</dt><dd>{rounds}</dd></div><div><dt>Courts</dt><dd>{courts}</dd></div>
+      <div><dt>Scoring</dt><dd>{seriesLabel(scoring.bestOf)} · {gameRuleLabel(scoring.settings)}</dd></div>
+      <div><dt>Individual standings</dt><dd>{standings==="win-rate"?"Win rate, then point difference per match":"Most wins, then total point difference"}</dd></div></dl>;
+  }
   const stages=division.format==="pools"?["pool","knockout"] as const:division.format==="round-robin"?["pool"] as const:["knockout"] as const;
   const scoring=division.leagueScoring;
   return <dl className="es-rule-summary">
@@ -112,7 +121,37 @@ export function DivisionRuleSummary({division}:{division:Division}){
   </dl>;
 }
 
+function RotationRules({division,change,busy}:{division:Division;change:(patch:Partial<Division>)=>void;busy:boolean}){
+  const config=division.rotation??defaultRotationConfig();
+  const update=(patch:Partial<RotationConfig>)=>change({rotation:{...config,...patch}});
+  const settings=config.scoring.settings;
+  const changeSettings=(patch:Partial<typeof settings>)=>update({scoring:{...config.scoring,settings:{...settings,...patch}}});
+  return <fieldset className="es-fields es-division-rules" disabled={busy}>
+    <legend>Rotation rules</legend>
+    <p>Players enter individually. Every round gives them a different partner; opponents vary as much as possible.</p>
+    <div className="es-comp-edit-row">
+      <label>Number of rounds<input type="number" min={1} max={64} value={config.rounds}
+        onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=1&&n<=64)update({rounds:n});}}/></label>
+      <label>Courts to use<select value={config.courts} onChange={e=>update({courts:Number(e.target.value)})}>
+        {Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>
+    </div>
+    <div className="es-comp-edit-row">
+      <label>Games per match<select value={config.scoring.bestOf} onChange={e=>update({scoring:{...config.scoring,bestOf:Number(e.target.value) as 1|3|5}})}>
+        <option value={1}>One game</option><option value={3}>Best of 3</option><option value={5}>Best of 5</option></select></label>
+      <label>Scoring<select value={settings.mode} onChange={e=>changeSettings({mode:e.target.value==="rally"?"rally":"side-out"})}>
+        <option value="rally">Rally scoring</option><option value="side-out">Side-out scoring</option></select></label>
+      <label>Play to<input type="number" min={2} max={97} value={settings.target}
+        onChange={e=>{const n=e.target.valueAsNumber;if(Number.isInteger(n)&&n>=2&&n<=97)changeSettings({target:n,...(settings.cap!==undefined&&settings.cap<n?{cap:undefined}:{})});}}/></label>
+      <label>Win by<select value={settings.margin} onChange={e=>changeSettings({margin:Number(e.target.value)})}>
+        {[1,2,3].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+    </div>
+    <label>Rank players by<select value={config.standings} onChange={e=>update({standings:e.target.value==="wins"?"wins":"win-rate"})}>
+      <option value="win-rate">Win rate (recommended when players rest)</option><option value="wins">Most wins</option></select></label>
+    <p>Individual standings are not official WPU ranking points. Save privately; publication stays unavailable until the rotation desk is ready.</p>
+  </fieldset>;
+}
 export function DivisionRules({division:d,change,saveScoring,scoringBusy=false}:{division:Division;change:(patch:Partial<Division>)=>void;saveScoring?:(formats:MatchFormats)=>void;scoringBusy?:boolean}){
+  if(d.kind==="rotational-doubles")return <RotationRules division={d} change={change} busy={scoringBusy}/>;
   const stages=d.format==="pools"?["pool","knockout"] as const:d.format==="round-robin"?["pool"] as const:["knockout"] as const;
   return <section className="es-fields es-division-rules" aria-label="Division rules">
     <h3>Division rules</h3>
@@ -159,6 +198,7 @@ export function DivisionRules({division:d,change,saveScoring,scoringBusy=false}:
 
 export function DivisionEntryRules({division:d,date,change}:{division:Division;date:string;change:(patch:Partial<Division>)=>void}){
   const {entry}=d,tracks=tracksFor[d.kind];
+  if(d.kind==="rotational-doubles")return <p>Open individual entry. Official WPU ranking eligibility is not used for this format.</p>;
   return <>
     <label>How do players qualify?<select value={entry.mode} onChange={e=>change({entry:e.target.value==="ranking"?{mode:"ranking",track:tracks.length===1?tracks[0]:null,minimum:null,cutoffDate:""}:{mode:"open"}})}>
       <option value="open">Open entry</option><option value="ranking">WPU ranking points</option>
@@ -230,7 +270,7 @@ export default function Competition({
                 {liveTier ? "Live · WPU-sanctioned "+tierLabel(liveTier) : plannedTier && plannedTier!=="T5" ?
                   "Approved · "+tierLabel(plannedTier)+" on publish" : d.entry.mode==="open"&&!participation?"T5 Local on publish":"Not sanctioned"}
               </p>
-              {participation && <p>Starting-score handicap · Participation only</p>}
+              {participation && <p>{d.kind==="rotational-doubles"?"Private preparation · No official ranking points":"Starting-score handicap · Participation only"}</p>}
               {latest?.status==="pending" && <p>{tierLabel(latest.tier)} · Under review</p>}
               {latest?.status==="changes_requested" && <p><strong>{tierLabel(latest.tier)} · Changes requested.</strong> {latest.note}</p>}
               {!latest && ready && requests.length>0 && !requests.some(r=>r.matchesDraft) &&
@@ -250,7 +290,7 @@ export default function Competition({
             <label>Division name<input maxLength={MAX_DIVISION_NAME} value={d.name} onChange={e=>update(d,{name:e.target.value})}/></label>
             <div className="es-comp-edit-row">
               {d.kind==="team"&&openTeamFormat?<div><p>Team competition format is managed in the team desk.</p><button type="button" className="es-secondary" onClick={()=>openTeamFormat(d.id)}>Manage team format</button></div>:<DivisionDrawFormat division={d} standalone={!!event&&isManagedPilotEvent(event.id)} onChange={format=>update(d,divisionFormatPatch(d,format))}/>}
-              <label>Capacity ({meta.units})<input type="number" inputMode="numeric" min={2} max={MAX_DIVISION_CAPACITY} step={1} value={d.capacity??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{capacity:Number.isSafeInteger(n)&&n>=0?n:null});}}/></label>
+              <label>Capacity ({meta.units})<input type="number" inputMode="numeric" min={d.kind==="rotational-doubles"?4:2} max={d.kind==="rotational-doubles"?48:MAX_DIVISION_CAPACITY} step={1} value={d.capacity??""} onChange={e=>{const n=e.target.valueAsNumber;update(d,{capacity:Number.isSafeInteger(n)&&n>=0?n:null});}}/></label>
             </div>
             {d.kind!=="team"&&<DivisionRules division={d} scoringBusy={scoringBusy} saveScoring={saveScoring?formats=>saveScoring(d.id,formats):undefined} change={patch=>update(d,patch)}/>}
             {d.kind!=="team"&&<label>Minimum age <small>Optional · measured on the event date</small>
@@ -290,4 +330,5 @@ export default function Competition({
     </section>
   </div>;
 }
+
 

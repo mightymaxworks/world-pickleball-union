@@ -231,7 +231,13 @@ export async function verifyWholeEventPreview({base,organiser,title}){
       await workspaceView("courts","Courts");
       await page.getByRole("button",{name:"Edit court hours or timing",exact:true}).click();
       await page.getByRole("button",{name:"Preview schedule",exact:true}).waitFor();
+      await page.waitForURL(url=>url.searchParams.get("view")==="courts"&&!!url.searchParams.get("event"));
       await page.reload();
+      await page.getByRole("button",{name:"Preview schedule",exact:true}).waitFor();
+      assert.equal(await page.getByLabel("Minutes per match",{exact:true}).inputValue(),"12");
+      assert.equal(await page.getByLabel("Rest between matches (minutes)",{exact:true}).inputValue(),"7");
+      // Explicit lobby reopening still restores the saved local position.
+      await page.goto(base+studioRoute);
       await page.getByRole("button",{name:new RegExp(title)}).click();
       assert.equal(await page.getByLabel("Minutes per match",{exact:true}).inputValue(),"12");
       assert.equal(await page.getByLabel("Rest between matches (minutes)",{exact:true}).inputValue(),"7");
@@ -499,8 +505,10 @@ export async function verifyGuidedLaunch({base,organiser,title}){
     const checklist=page.getByRole("region",{name:"Rehearsal checklist"});
     await checklist.getByRole("button",{name:"Confirm draw review",exact:true}).click();
     await checklist.getByText("1 of 3 complete",{exact:true}).waitFor();
+    await page.waitForURL(url=>url.searchParams.get("step")==="rehearse"&&url.searchParams.get("view")==="draw"&&!!url.searchParams.get("event"));
     await page.reload();
-    await page.getByRole("button",{name:new RegExp(title)}).click();
+    await page.getByRole("button",{name:"Event day",exact:true}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("view"),"draw");
     await mode("Event day").click();
     await page.getByLabel("View",{exact:true}).selectOption("home");
     await page.getByText("Court scoring locked",{exact:true}).waitFor();
@@ -579,3 +587,4 @@ export async function verifyAttentionBrowser({base,organiser,event,matchCode,tas
     console.log("Event attention opened the exact "+panelLabel+" panel on phone and desktop without mutating results.");
   }finally{await browser.close();}
 }
+

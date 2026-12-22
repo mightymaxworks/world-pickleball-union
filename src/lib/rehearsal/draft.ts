@@ -18,6 +18,7 @@ export function draftFixture(source:DraftSource,timing:{minutes:number;rest:numb
   if(!plan.courts.length||!plan.windows.length)throw new Error("Add courts and their opening hours in Schedule first.");
   if(!Number.isInteger(timing.minutes)||timing.minutes<5||timing.minutes>120||
     !Number.isInteger(timing.rest)||timing.rest<0||timing.rest>240)throw new Error("Enter a match length of 5–120 whole minutes and a rest time of 0–240 whole minutes.");
+  if(draft.divisions.some(d=>d.format==="rotational-doubles"))throw new Error("Rotational doubles needs its own private rehearsal; combined rehearsal is not yet enabled.");
   if(!draft.divisions.length)throw new Error("Add at least one division before rehearsing your tournament.");
   const days=[...plan.days],courts=plan.courts.map((court,i)=>({id:i+1,name:court.name,venue:draft.venue}));
   const courtNumber=(id:string)=>plan.courts.findIndex(c=>c.id===id)+1;
@@ -105,3 +106,4 @@ export function mergeRehearsalSettings(source:DraftSource,fixture:Fixture,settin
   const next={...plan,windows,bookings,rules,timing:keep.timing?{minutes:settings.minutes,rest:settings.rest}:plan.timing};
   return parseScheduleBook({plans:source.book.plans.map(item=>item.id===next.id?next:item)});
 }
+

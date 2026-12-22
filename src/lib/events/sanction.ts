@@ -28,7 +28,7 @@ export function sanctionBasis(draft:EventDraft,division:Division) {
     ...(division.minimumAge===undefined?[]:[division.minimumAge])]);
 }
 
-export const canSanctionDivision=(division:Division)=>!usesStartingHandicap(division.startingScore);
+export const canSanctionDivision=(division:Division)=>division.kind!=="rotational-doubles"&&!usesStartingHandicap(division.startingScore);
 
 export function localTiers(draft:EventDraft):TiersByDivision {
   return Object.fromEntries(draft.divisions.filter(division=>division.entry.mode==="open" && canSanctionDivision(division)).map(division=>[division.id,"T5"]));
@@ -47,3 +47,4 @@ export function readEvidence(input:unknown):Evidence|null {
 }
 
 export function tierLabel(tier:Tier) {return tier+" "+tierNames[tier];}
+

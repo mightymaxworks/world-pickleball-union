@@ -5,6 +5,8 @@ import { isEventId } from "@/lib/events/model";
 import { MAX_DIVISIONS } from "@/lib/events/competition";
 import { getEvent, getPublicEvent } from "@/lib/events/service";
 import { singlesRunEnabled } from "@/lib/tournaments/entrant";
+import {hasMixedRotationProgramme} from "@/lib/tournaments/rotation-division-publication";
+import {reviewRotationPublication,changeRotationPublication,publicRotationResultIds} from "@/lib/tournaments/rotation-publication";
 import { eventRunChoices, publicResultIds } from "@/lib/tournaments/service";
 import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, mixedEntryReady, organiserRosterEditingReady, organiserExternalRoster, editExternalRoster, lockedExternalDivisions, privateRosterReady, readExternalRoster } from "@/lib/entries/external-roster";
 import { passportClaimsReady } from "@/lib/entries/passport-claims";
@@ -12,6 +14,11 @@ import { checkoutConfig } from "@/lib/entries/checkout";
 import { canRegisterDivision, parseRegistrationInput, parseRegistrationSetup, type RegistrationSetupChange } from "@/lib/entries/model";
 import { entriesReady, managePassportEntry, openRegistration, organiserEntryList, organiserRegistrations, organiserRegistrationSetup, registrationSetupReady, rehearsalRoster, resetUnusedRegistration, saveRegistrationSetups, setRegistrationPaused } from "@/lib/entries/service";
 import { organiserPassportSearch } from "@/lib/entries/external-roster";
+
+import {reviewRotationCourts,confirmRotationCourts,activateRotationCourts,reservedRotationDesk,changeReservedRotationMatch} from "@/lib/tournaments/rotation-court-service";
+import {parseRotationScoreCommand} from "@/lib/tournaments/rotation-score-desk";
+import {releaseUnstartedRotationAllocation} from "@/lib/tournaments/rotation-court-persistence";
+import {reviewRotationPlan,confirmRotationPlan} from "@/lib/tournaments/rotation-draft-service";
 
 export const dynamic="force-dynamic";
 const unavailable=()=>controlError(503,"Registration is temporarily unavailable.");
@@ -29,6 +36,40 @@ export async function GET(request:Request) {
     const q=new URL(request.url).searchParams;
     const user=await organiser(q.get("event"));if(user instanceof Response)return user;
     const {account,event}=user;
+    if(q.get("view")==="rotation-publication"){
+      const revision=Number(q.get("revision"));
+      if(revision!==event.revision)return controlError(409,"The event changed. Reload the current event.");
+      const division=q.get("division");
+      return controlJson(await reviewRotationPublication(account,event.id,revision,isEventId(division)?division:undefined));
+    }
+    if(q.get("view")==="rotation-scoring"){
+      const division=q.get("division"),revision=Number(q.get("revision"));
+      if(!isEventId(division)||!Number.isSafeInteger(revision)||revision<1)return controlError(400,"Choose a saved division.");
+      if(revision!==event.revision)return controlError(409,"The event changed. Reload the current division.");
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      if(event.publishedRevision!==null&&!await hasMixedRotationProgramme(account,event.id,revision))return controlError(422,"This scoring desk is private only.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=await reservedRotationDesk(account,event.id,division,revision);
+      return result.status==="ready"||result.status==="unreserved"?controlJson(result):controlError(result.status==="conflict"?409:422,result.reason);
+    }
+    if(q.get("view")==="rotation-courts"){
+      const division=q.get("division"),revision=Number(q.get("revision")),courts=q.getAll("court");
+      if(!isEventId(division)||!Number.isSafeInteger(revision)||revision<1||courts.length>12||courts.some(id=>!id||id.length>48))return controlError(400,"Choose a saved division and venue courts.");
+      if(revision!==event.revision)return controlError(409,"The event changed. Reload the saved rules and roster.");
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=await reviewRotationCourts(account,event.id,division,revision,courts);
+      return result.status==="conflict"?controlError(409,result.reason):controlJson(result);
+    }
+    if(q.get("view")==="rotation-preview"){
+      const division=q.get("division"),revision=Number(q.get("revision"));
+      if(!isEventId(division)||!Number.isSafeInteger(revision)||revision<1)return controlError(400,"Choose a saved division.");
+      if(revision!==event.revision)return controlError(409,"The event changed. Reload the saved rules and roster.");
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=await reviewRotationPlan(account,event.id,division,revision);
+      return result.status==="ready"?controlJson(result):controlError(422,result.reason);
+    }
     if(q.get("view")==="passport-search"){
       const division=q.get("division");
       if(!isEventId(division))return controlError(400,"Choose a division.");
@@ -55,12 +96,15 @@ export async function GET(request:Request) {
       setupReady?organiserRegistrationSetup(account,event.id):[],
       event.publishedRevision!==null?eventRunChoices(account,event.id,singlesLive).catch(()=>null):null,
       event.publishedRevision!==null?getPublicEvent(event.slug).catch(()=>null):null,
-      event.publishedRevision!==null?publicResultIds(event.slug).catch(()=>[]):[],
+      event.publishedRevision!==null?Promise.all([publicResultIds(event.slug),publicRotationResultIds(event.slug)]).then(ids=>[...new Set(ids.flat())]).catch(()=>[]):[],
     ]);
     const programme=publicEvent?.programme;
-    const externalImport=await externalRosterReady(event.id)&&await organiserRosterEditingReady();
-    const privateRosters=externalImport&&await privateRosterReady()?(await readExternalRoster(account,event.id)).filter(x=>!registered.some(r=>r.divisionId===x.divisionId)).map(x=>({id:x.divisionId,count:x.entries.length})):[];
-    return controlJson({registered,setupReady,setups,externalImport,privateRosters,passportClaims:externalImport&&await passportClaimsReady(),externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(d=>canImportExternalDivision(d,isManagedPilotEvent(event.id))).map(d=>d.id):[],
+    const legacyImport=await externalRosterReady(event.id)&&await organiserRosterEditingReady();
+    const rotationImport=event.draft.divisions.some(d=>d.kind==="rotational-doubles"&&d.format===d.kind)&&await privateRosterReady()&&await externalRosterReady(event.id,true)&&await organiserRosterEditingReady();
+    const externalImport=legacyImport||rotationImport;
+    const privateEnabled=externalImport&&await privateRosterReady();
+    const privateRosters=privateEnabled?(await readExternalRoster(account,event.id)).filter(x=>!registered.some(r=>r.divisionId===x.divisionId)).map(x=>({id:x.divisionId,count:x.entries.length})):[];
+    return controlJson({registered,setupReady,setups,externalImport,privateRosters,passportClaims:legacyImport&&await passportClaimsReady(),externalLocked:externalImport?await lockedExternalDivisions(event.id):[],externalDivisions:externalImport?event.draft.divisions.filter(d=>canImportExternalDivision(d,isManagedPilotEvent(event.id))&&(d.kind==="rotational-doubles"?rotationImport:legacyImport)).map(d=>d.id):[],
       live,singlesLive,share:programme?{title:programme.title,date:programme.date,venue:programme.venue,divisions:programme.divisions.map(d=>d.id),results}:null,
       payments:cfg?.host===event.organisation.id&&cfg?.origin===new URL(request.url).origin,
       divisions:event.draft.divisions.filter(d=>canRegisterDivision(d,isManagedPilotEvent(event.id))).map(d=>({id:d.id,name:d.name,kind:d.kind,entry:d.entry})),
@@ -74,6 +118,11 @@ export async function POST(request:Request) {
     if(!body)return controlError(400,"Choose a division.");
     const user=await organiser(body.event);if(user instanceof Response)return user;
     const {account,event}=user;
+    if(body.action==="publish-rotation-results"||body.action==="withdraw-rotation-results"){
+      if(body.eventRevision!==event.revision||typeof body.receipt!=="string"||!/^[a-f0-9]{64}$/.test(body.receipt))return controlError(409,"Review the current final results first.");
+      const result=await changeRotationPublication(account,event.id,event.revision,body.receipt,body.action==="withdraw-rotation-results",isEventId(body.division)?body.division:undefined);
+      return result.status==="conflict"?controlError(409,result.reason):controlJson(result);
+    }
     if(body.action==="save-setup"||body.action==="save-setups"){
       if(!await registrationSetupReady())return unavailable();
       const batch=body.action==="save-setups";
@@ -100,6 +149,45 @@ export async function POST(request:Request) {
       return setups?controlJson(batch?{setups}:{setup:setups[0]}):controlError(409,"A setup changed or registration is already open. No settings were saved. Refresh and try again.");
     }
     if(!isEventId(body.division))return controlError(400,"Choose a division.");
+    if(body.action==="rotation-score"){
+      const division=body.division,run=body.runRevision,allocation=body.allocationRevision;
+      const command=parseRotationScoreCommand(body.command);
+      if(body.eventRevision!==event.revision||typeof run!=="number"||!Number.isSafeInteger(run)||run<1||typeof allocation!=="number"||!Number.isSafeInteger(allocation)||allocation<1)
+        return controlError(409,"Reload the current match before scoring.");
+      if(!command)return controlError(422,"Enter valid scores or a correction reason.");
+      if((event.publishedRevision!==null&&!await hasMixedRotationProgramme(account,event.id,event.revision))||!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose an eligible rotational doubles division.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=await changeReservedRotationMatch(account,event.id,division,event.revision,run,allocation,command);
+      return result.status==="saved"?controlJson(result):controlError(result.status==="conflict"?409:422,result.reason);
+    }
+    if(body.action==="release-rotation-courts"){
+      const division=body.division,rev=body.activeRevision;
+      if(body.eventRevision!==event.revision||typeof rev!=="number"||!Number.isSafeInteger(rev)||rev<1)return controlError(409,"Reload the latest reservation before releasing courts.");
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      const released=await releaseUnstartedRotationAllocation(account,event.id,division,event.revision,rev);
+      return released?controlJson({status:"released",revision:released}):controlError(409,"The reservation changed or play has started. Reload before trying again.");
+    }
+    if(body.action==="confirm-rotation-courts"||body.action==="activate-rotation-courts"){
+      const division=body.division,revision=body.eventRevision,expected=body.planRevision,receipt=body.receipt,courts=body.courtIds;
+      if(typeof revision!=="number"||!Number.isSafeInteger(revision)||revision!==event.revision||
+        typeof expected!=="number"||!Number.isSafeInteger(expected)||expected<0||typeof receipt!=="string"||!/^[a-f0-9]{64}$/.test(receipt)||
+        !Array.isArray(courts)||!courts.length||courts.length>12||courts.some(id=>typeof id!=="string"||!/^[a-zA-Z0-9_-]{1,48}$/.test(id)))
+        return controlError(409,"Review the latest court recommendation before saving.");
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=body.action==="activate-rotation-courts"?await activateRotationCourts(account,event.id,division,revision,courts,expected,receipt):await confirmRotationCourts(account,event.id,division,revision,courts,receipt,expected);
+      return result.status==="saved"||result.status==="active"?controlJson(result):controlError(result.status==="conflict"?409:422,result.reason);
+    }
+    if(body.action==="confirm-rotation"){
+      const division=body.division,revision=body.eventRevision,expected=body.planRevision,receipt=body.receipt;
+      if(typeof revision!=="number"||!Number.isSafeInteger(revision)||revision!==event.revision||
+        typeof expected!=="number"||!Number.isSafeInteger(expected)||expected<0||typeof receipt!=="string"||!/^[a-f0-9]{64}$/.test(receipt))
+        return controlError(409,"Review the latest rotation preview before saving.");
+      if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
+      if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
+      const result=await confirmRotationPlan(account,event.id,division,revision,expected,receipt);
+      return result.status==="saved"?controlJson(result):controlError(result.status==="conflict"?409:422,result.reason);
+    }
     if(body.action==="withdraw-entry"||body.action==="replace-partner"){
       if(!isEventId(body.entry)||typeof body.version!=="string"||!/^[a-f0-9]{64}$/.test(body.version))return controlError(422,"Refresh entries, then select a Passport entry again.");
       const result=await managePassportEntry(account,event.id,body.division,body.entry,body.action,body.version);
@@ -140,3 +228,5 @@ export async function POST(request:Request) {
     return controlJson({registered:await organiserRegistrations(account,event.id)});
   }catch{return unavailable();}
 }
+
+

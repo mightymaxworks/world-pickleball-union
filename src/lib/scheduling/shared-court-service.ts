@@ -4,6 +4,7 @@ import type { PrivateRun } from "../team-events/private-run.ts";
 import { eventBookingPlayers } from "./event-booking-players.ts";
 import type { RunState } from "../tournaments/round-robin.ts";
 import { loadSchedule, scheduleReady } from "./service.ts";
+import {readRotationCourtLease} from "./rotation-court-lease.ts";
 import { divisionBookings, teamBookings } from "./shared-courts.ts";
 
 export function sharedCourtsEnabled(event?:string){
@@ -28,17 +29,17 @@ export async function bookingOfficialPeople(states:readonly RunState[]=[],teams:
 }
 
 export async function liveBookingsForTeams(account:string,event:string){
-  const [rows,workspace]=await Promise.all([
+  const [rows,workspace,rotation]=await Promise.all([
     queryD1(`SELECT x.division_id,x.revision,x.state_json,r.event_date,r.division_name,r.time_zone FROM wpu_tournament_runs x
       JOIN wpu_event_registration r ON r.event_id=x.event_id AND r.division_id=x.division_id
       WHERE x.event_id=? ORDER BY x.division_id`,[event]),
-    scheduleReady().then(ready=>ready?loadSchedule(account,event):null),
+    scheduleReady().then(ready=>ready?loadSchedule(account,event):null),readRotationCourtLease(event),
   ]);
   const states=rows.map(r=>JSON.parse(String(r.state_json)) as RunState);
   const [players,officials]=await Promise.all([eventBookingPlayers(event,states),bookingOfficialPeople(states)]);
   const bookings=rows.flatMap((r,i)=>divisionBookings(String(r.division_id),String(r.event_date),states[i],
     players,workspace?.revision?workspace.book.plans[0]:undefined,officials));
-  return {bookings,rows,players,officials,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision])),workspace,
+  return {bookings,rotation,rows,players,officials,guard:JSON.stringify(rows.map(r=>[r.division_id,r.revision])),workspace,
     peerGuard:(division:string)=>JSON.stringify(rows.filter(r=>r.division_id!==division).map(r=>[r.division_id,r.revision]))};
 }
 

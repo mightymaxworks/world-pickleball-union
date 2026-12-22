@@ -3,7 +3,7 @@
 import { rosterMatches, participantInitials } from "@/lib/entries/roster-search";
 import { PassportSearch, type PassportChoice } from "./passport-search";
 import { useEffect,useRef,useState } from "react";
-import { isSinglesKind } from "@/lib/events/competition";
+import { isIndividualEntryKind } from "@/lib/events/competition";
 import { isChineseName, type PlayerDetails } from "@/lib/entries/external-csv";
 
 type PlayerName={key:string;name:string;displayName:string;pinyinOverride?:string;suggestedPinyin?:string};
@@ -15,7 +15,7 @@ const empty=():Slot=>({firstName:"",lastName:"",gender:"",birthDate:"",reference
 const endpoint="/api/event-studio/entries";
 
 export default function ExternalRosterEditor({event,division,startAdd,onDone,onClose,onImport}:{event:string;division:{id:string;name:string;kind:string};startAdd:boolean;onDone:(message:string)=>void;onClose:()=>void;onImport:()=>void}){
-  const count=isSinglesKind(division.kind)?1:2;
+  const count=isIndividualEntryKind(division.kind)?1:2;
   const label=count===1?"player":"pair";
   const blank=()=>Array.from({length:count},empty);
   const [roster,setRoster]=useState<Roster>();
@@ -148,3 +148,4 @@ export default function ExternalRosterEditor({event,division,startAdd,onDone,onC
     <button type="button" className="es-secondary" disabled={busy} onClick={()=>changed.current?onDone("Roster updated."):onClose()}>Back to divisions</button>
   </div>;
 }
+

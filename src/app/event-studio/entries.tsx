@@ -3,6 +3,7 @@ import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
 import { GuidedStudioContext } from "./connected-workspace";
 import PassportClaims from "./passport-claims";
 import ExternalRosterEditor from "./external-roster-editor";
+import RotationPreview from "./rotation-preview";
 import ExternalRosterImport from "./external-roster-import";
 import type { EntryProgress } from "@/lib/events/workspace.ts";
 import TimeSelect from "./time-select";
@@ -18,7 +19,7 @@ export type EntryWorkspace={externalImport?:boolean;passportClaims?:boolean;exte
   live?:{id:string;name:string;started:boolean;published:boolean}[]|null;singlesLive?:boolean;
   share?:{title:string;date:string;venue:string;divisions:string[];results:string[]}|null};
 export type EntryTarget={id?:string;nonce:number};
-type Panel={kind:"overview"|"claims"}|{kind:"edit";ids:string[]}|{kind:"open"|"manage"|"import"|"roster"|"add";id:string};
+type Panel={kind:"overview"|"claims"}|{kind:"edit";ids:string[]}|{kind:"open"|"manage"|"import"|"roster"|"add"|"rotation";id:string};
 const endpoint="/api/event-studio/entries";
 const defaultSetup:RegistrationSetup={closesAt:null,amount:0,currency:"SGD",terms:"",contact:""};
 
@@ -32,6 +33,7 @@ function displayDeadline(seconds:number,zone:string) {
 }
 export function unavailableReason(division:Division,managed=false) {
   if(canRegisterDivision(division,managed))return undefined;
+  if(division.kind==="rotational-doubles")return "Private individual player list. Online registration is not enabled.";
   if(division.kind==="team")return "Online team registration isn’t available.";
   if(division.entry.mode==="ranking")return "Online registration for ranking-gated divisions isn’t available.";
   return "Online registration for starting-score handicaps isn’t available.";
@@ -121,9 +123,9 @@ function SetupEditor({choices,setups,payments,freeOnly,busy,onSave,onCancel}:{
   </form>;
 }
 
-export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,division,onProgress,onWorkspace,target,onShare,onLive,refreshKey=0,scopeDivision}:{
+export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent,division,onProgress,onWorkspace,target,onShare,onLive,onCourts,refreshKey=0,scopeDivision}:{
   scopeDivision?:string;event:EventRecord|null;dirty:boolean;saveEvent:()=>void;goCompetition:()=>void;reviewEvent:()=>void;division?:string;onProgress?:(p:EntryProgress|undefined)=>void;
-  refreshKey?:number;onWorkspace?:(data:EntryWorkspace|undefined)=>void;target?:EntryTarget;onShare?:()=>void;onLive?:(id:string)=>void;
+  refreshKey?:number;onWorkspace?:(data:EntryWorkspace|undefined)=>void;target?:EntryTarget;onShare?:()=>void;onLive?:(id:string)=>void;onCourts?:()=>void;
 }){
   const [panel,setPanel]=useState<Panel>({kind:"overview"});
   const [selecting,setSelecting]=useState(false);
@@ -206,7 +208,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   const selectedOpening=panel.kind==="open"?eligible.get(panel.id):undefined;
   const openingSetup=selectedOpening?setups.get(selectedOpening.id):undefined;
   const active=roster?live.get(roster):undefined;
-  const importChoice=panel.kind==="import"||panel.kind==="add"||panel.kind==="roster"?eligible.get(panel.id):undefined;
+  const importChoice=panel.kind==="import"||panel.kind==="add"||panel.kind==="roster"?eligible.get(panel.id)??all.find(d=>d.id===panel.id&&d.kind==="rotational-doubles"):undefined;
   const activeRoster=fresh?workspace?.roster:undefined;
   const loadError=fresh?loaded?.error:undefined;
 
@@ -250,7 +252,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   function backToDivisions(){setSelecting(false);setSelection([]);show({kind:"overview"});}
   const guided=useContext(GuidedStudioContext);
   const title=panel.kind==="edit"?editing.length===1?editing[0].name:"Edit selected divisions":
-    panel.kind==="claims"?"Passport claims":panel.kind==="import"?"Import external roster":panel.kind==="add"?"Add entry":panel.kind==="roster"?"Edit player list":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":(guided?"Players":"Registration & payments");
+    panel.kind==="claims"?"Passport claims":panel.kind==="import"?"Import external roster":panel.kind==="add"?"Add entry":panel.kind==="roster"?"Edit player list":panel.kind==="rotation"?"Preview rotation rounds":panel.kind==="open"?selectedOpening?.name??"Open registration":panel.kind==="manage"?active?.name??"Manage entries":(guided?"Players":"Registration & payments");
   return <section className="es-comp es-registration" aria-labelledby="es-registration-title">
     <header className="es-reg-head">
       {panel.kind!=="overview"&&<button className="es-back" type="button" disabled={busy} onClick={backToDivisions}>← All divisions</button>}
@@ -303,7 +305,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
             const count=registration?.counts;
             const locked=workspace.externalLocked?.includes(d.id)??false;
             const external=workspace.externalImport&&workspace.externalDivisions?.includes(d.id)&&
-              (!registration||registration.external)&&!!choice;
+              (!registration||registration.external)&&(!!choice||all.some(row=>row.id===d.id&&row.kind==="rotational-doubles"));
             return <li className="es-reg-division" key={d.id}>
               {selecting&&<div className="es-reg-select">{canEdit&&choice.entry?.mode!=="ranking"&&<input type="checkbox" aria-label={"Select "+d.name}
                 checked={chosen.includes(d.id)} onChange={e=>setSelection(e.target.checked?[...chosen,d.id]:chosen.filter(id=>id!==d.id))}/>}</div>}
@@ -317,6 +319,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
                     onClick={()=>show({kind:"roster",id:d.id})}>Edit player list</button>
                   <button className="es-secondary" type="button" disabled={!fresh} aria-label={"Import external roster for "+d.name}
                     onClick={()=>show({kind:"import",id:d.id})}>Import roster</button>
+                  {all.some(row=>row.id===d.id&&row.kind==="rotational-doubles")&&<button className="es-secondary" type="button" disabled={!fresh||dirty||(privateList?.count??0)<4} onClick={()=>show({kind:"rotation",id:d.id})}>Preview rounds</button>}
                 </>}
                 {registration?<button type="button" className="es-secondary" aria-label={"Manage entries for "+d.name} onClick={()=>show({kind:"manage",id:d.id})}>Manage entries</button>:canEdit&&<>
                   {stage==="ready"&&<button type="button" className="es-primary" aria-label={"Open registration for "+d.name} onClick={()=>show({kind:"open",id:d.id})}>Open registration</button>}
@@ -327,7 +330,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
             </li>;
           })}</ul>}
       </div>
-    </>:event&&workspace?.passportClaims&&panel.kind==="claims"?<PassportClaims key={event.id} event={event.id}/>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
+    </>:event&&panel.kind==="rotation"?<RotationPreview key={panel.id+event.revision} event={event.id} division={panel.id} revision={event.revision} onCourts={onCourts} mixedPublic={event.publishedRevision!==null&&event.draft.divisions.some(d=>d.kind!=="rotational-doubles")} onEdit={()=>show({kind:"roster",id:panel.id})}/>:event&&workspace?.passportClaims&&panel.kind==="claims"?<PassportClaims key={event.id} event={event.id}/>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
         division={importChoice} onDone={done} onCancel={backToDivisions}/>:
       event&&workspace&&(panel.kind==="add"||panel.kind==="roster")&&importChoice?<ExternalRosterEditor key={importChoice.id+panel.kind}
         event={event.id} division={importChoice} startAdd={panel.kind==="add"} onDone={done} onClose={backToDivisions} onImport={()=>show({kind:"import",id:importChoice.id})}/>:
@@ -396,3 +399,5 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     </div>:null}
   </section>;
 }
+
+

@@ -11,6 +11,7 @@ import ts from "typescript";
 import * as model from "../src/lib/events/model.ts";
 import * as sanction from "../src/lib/events/sanction.ts";
 import * as workspace from "../src/lib/events/workspace.ts";
+import * as studioMessages from "../src/lib/waypoint/studio-messages.ts";
 import * as workspaceGuide from "../src/lib/events/workspace-guide.ts";
 import * as competition from "../src/lib/events/competition.ts";
 
@@ -50,6 +51,8 @@ for(const eventId of ["event","a2d2e9d7-7a58-8000-8000-000000000001"])test("begi
    if(id==="@/lib/events/model")return model;
    if(id==="@/lib/rehearsal/draft")return rehearsalDraft;
    if(id==="@/lib/events/workspace-guide")return workspaceGuide;
+   if(id==="@/lib/waypoint/studio-messages")return studioMessages;
+   if(id==="./studio-locale")return {useStudioLocale:()=>({locale:"en",messages:studioMessages.studioMessages("en"),brand:"WPU"})};
    if(id==="@/lib/events/workspace.ts")return workspace;
    if(id==="@/lib/events/sanction")return sanction;
    if(id==="@/lib/events/competition")return competition;
@@ -127,3 +130,4 @@ for(const eventId of ["event","a2d2e9d7-7a58-8000-8000-000000000001"])test("begi
  assert.equal(element(render(true,eventId),n=>n.type===SchedulePlanner).props.privateCourtPlan,true);
  assert.equal(posts.length,1,"private court navigation does not publish, launch, or mutate the event");
 });
+

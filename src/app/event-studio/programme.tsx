@@ -12,7 +12,8 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
   const scheduled=publicProgramme(programme);
   const categories=[
     {id:"singles",label:"Singles",divisions:scheduled.divisions.filter(d=>isSinglesKind(d.kind))},
-    {id:"doubles",label:"Doubles",divisions:scheduled.divisions.filter(d=>!isSinglesKind(d.kind)&&d.kind!=="team")},
+    {id:"doubles",label:"Doubles",divisions:scheduled.divisions.filter(d=>!isSinglesKind(d.kind)&&d.kind!=="team"&&d.kind!=="rotational-doubles")},
+    {id:"rotation",label:"Rotational doubles",divisions:scheduled.divisions.filter(d=>d.kind==="rotational-doubles")},
     {id:"teams",label:"Teams",divisions:scheduled.divisions.filter(d=>d.kind==="team")},
   ].filter(group=>group.divisions.length);
   const grouped=scheduled.divisions.length>=4&&categories.length>1;
@@ -79,3 +80,4 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
     </div>}
   </article>;
 }
+

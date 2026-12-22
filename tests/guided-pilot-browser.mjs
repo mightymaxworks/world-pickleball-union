@@ -26,7 +26,7 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     await page.getByText(/Captains submit lineups in the separate Captain Desk/).waitFor();
     await page.getByRole("button",{name:"Singles One player per entry",exact:true}).click();
     assert.deepEqual(await page.getByLabel("First division").locator("option").evaluateAll(options=>options.map(o=>o.value)),
-      ["singles","mens-singles","womens-singles","doubles","mens-doubles","womens-doubles","mixed","team"]);
+      ["singles","mens-singles","womens-singles","doubles","mens-doubles","womens-doubles","mixed","rotational-doubles","team"]);
     assert.equal(await page.getByLabel("First division").inputValue(),"singles");
     assert.deepEqual(await page.getByLabel("Draw format").locator("option").evaluateAll(options=>options.map(o=>o.value)),["round-robin","pools","single-elimination","double-elimination"]);
     await page.getByLabel("Tournament name").fill("Phone organiser pilot");
@@ -39,6 +39,46 @@ export async function verifyGuidedPilotBrowser({base,host,staff}){
     await privateGuide.getByRole("button",{name:"Prepare entries",exact:true}).waitFor();
     await privateGuide.getByRole("button",{name:"Open court board privately",exact:true}).waitFor();
     await privateGuide.getByRole("button",{name:"Preview draw",exact:true}).waitFor();
+    // The fictional draft is accessible directly, even when a bookmarked Live
+    // URL is requested. No publication or score permission is granted by the URL.
+    await page.getByRole("button",{name:"Go to court board",exact:true}).click();
+    await page.waitForURL(url=>url.searchParams.get("view")==="courts"&&url.searchParams.get("step")==="prepare");
+    const privateLink=new URL(page.url());
+    assert.ok(privateLink.searchParams.get("event"));
+    assert.ok(privateLink.searchParams.get("division"));
+    await page.getByText("Private planning.",{exact:true}).waitFor();
+    await page.reload();
+    await page.getByText("Private planning.",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("View",{exact:true}).inputValue(),"courts");
+    // An expired session keeps the intended private workspace through sign-in;
+    // the signed-out page exposes no private planning content. Use the isolated
+    // fixture cookie to represent completed authentication, never a live account.
+    await context.clearCookies();
+    await page.goto(privateLink.href);
+    const signIn=page.getByRole("link",{name:"Sign in to WPU",exact:true});
+    await signIn.waitFor();
+    assert.equal(await page.getByText("Private planning.",{exact:true}).count(),0);
+    await signIn.click();
+    await page.getByRole("heading",{name:"Sign in",exact:true}).waitFor();
+    const returnLink=page.getByRole("link",{name:/Back to Event Studio/});
+    const returnUrl=new URL(await returnLink.getAttribute("href"),base);
+    assert.equal(returnUrl.pathname,"/event-studio");
+    for(const key of ["event","step","view","division"])assert.equal(returnUrl.searchParams.get(key),privateLink.searchParams.get(key));
+    await setFixtureCookie(host.cookie);
+    await page.goto(returnUrl.href); // Verification uses a document navigation.
+    await page.getByText("Private planning.",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("View",{exact:true}).inputValue(),"courts");
+    assert.equal(new URL(page.url()).searchParams.get("event"),privateLink.searchParams.get("event"));
+    privateLink.searchParams.set("step","live");
+    await page.goto(privateLink.href);
+    await page.getByText("Private planning.",{exact:true}).waitFor();
+    await page.waitForURL(url=>url.searchParams.get("step")==="prepare");
+    for(const width of [320,1440,390]){
+      await page.setViewportSize({width,height:850});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+    }
+    await page.getByLabel("View",{exact:true}).selectOption("home");
+    await privateGuide.getByRole("button",{name:"Set up venue courts",exact:true}).waitFor();
     await privateGuide.getByRole("button",{name:"Set up venue courts",exact:true}).click();
     await page.getByRole("heading",{name:"Venue & courts"}).waitFor();
     await page.getByRole("button",{name:"Save venue courts",exact:true}).click();
@@ -313,3 +353,4 @@ export async function verifyMultiDivisionSetupBrowser({base,host}){
     console.log("Multi-division wizard: four divisions, age selection, shared and per-division rules, two venue days, shared courts and signed-out publication verified.");
   }finally{await browser.close();}
 }
+

@@ -1,3 +1,4 @@
+import {readRotationCourtLease,rotationCourtCondition,rotationCourtParameters} from "./rotation-court-lease.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { organiserPredicate } from "../events/organiser-scope.ts";
 import { defaultPlan, parseScheduleBook, type ScheduleBook } from "./planner.ts";
@@ -41,6 +42,8 @@ export async function loadSchedule(account:string,eventId:string):Promise<Schedu
 }
 
 export async function saveSchedule(account:string,eventId:string,revision:number,book:ScheduleBook,eventRevision:number|null=null,requireUnpublished=false) {
+  const rotation=await readRotationCourtLease(eventId);
+  if(rotation.bookings.length)return {status:"court-in-use"} as const;
   const [runTable]=await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='wpu_tournament_runs'");
   // Check live references inside the same statement as the plan write. An older
   // name-only booking must be attached to its ID before the court can be renamed.
@@ -60,10 +63,10 @@ export async function saveSchedule(account:string,eventId:string,revision:number
       AND (?=0 OR EXISTS(SELECT 1 FROM wpu_event_schedule_drafts WHERE event_id=e.id))
       AND (?=0 OR e.published_json IS NULL AND e.published_revision IS NULL
         AND NOT EXISTS(SELECT 1 FROM wpu_studio_event_audit a WHERE a.event_id=e.id AND a.action IN ('published','unpublished')))
-    ${runTable?.ready===1?`AND NOT ${liveReferences}`:""}
+    ${runTable?.ready===1?`AND NOT ${liveReferences}`:""} ${rotationCourtCondition(rotation,"e.id")}
     ON CONFLICT(event_id) DO UPDATE SET revision=wpu_event_schedule_drafts.revision+1,
       plan_json=excluded.plan_json,actor_account_id=excluded.actor_account_id,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-    WHERE wpu_event_schedule_drafts.revision=? RETURNING revision`,[json,account,eventId,account,eventRevision,eventRevision,revision,requireUnpublished?1:0,...(runTable?.ready===1?[json,json]:[]),revision]);
+    WHERE wpu_event_schedule_drafts.revision=? RETURNING revision`,[json,account,eventId,account,eventRevision,eventRevision,revision,requireUnpublished?1:0,...(runTable?.ready===1?[json,json]:[]),...rotationCourtParameters(rotation),revision]);
   if(row)return {status:"ok",revision:Number(row.revision)} as const;
   const [scope]=await queryD1(`SELECT 1 FROM wpu_studio_events e WHERE e.id=? AND ${authorised}`,[eventId,account]);
   if(scope&&runTable?.ready===1&&await queryD1(`SELECT e.id FROM wpu_studio_events e WHERE e.id=? AND ${authorised} AND ${liveReferences}`,

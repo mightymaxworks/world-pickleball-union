@@ -7,8 +7,7 @@ import {SPORTING_NOTICE,parseSignupVisibility} from "@/lib/passport/signup-visib
 import "./membership.css";
 
 const localities:Record<string,string[]>={BT:["Thimphu","Paro","Punakha","Phuentsholing","Gelephu","Trongsa","Trashigang","Samdrup Jongkhar"],SG:["Singapore"],CN:["Beijing","Shanghai","Guangzhou","Shenzhen","Chengdu","Hangzhou","Hohhot"],MY:["Kuala Lumpur","Johor Bahru","George Town","Ipoh","Kuching","Kota Kinabalu"]};
-export default function MembershipForm({ federation, eventStudio, entryPath, passportClaim=false, initialMode }: { federation: string | null; eventStudio: boolean; entryPath: string|null; passportClaim?:boolean; initialMode: "register" | "login" }) {
- const studioPath="/event-studio";
+export default function MembershipForm({ federation, eventStudio, studioPath="/event-studio", entryPath, passportClaim=false, initialMode }: { federation: string | null; eventStudio: boolean; studioPath?: string; entryPath: string|null; passportClaim?:boolean; initialMode: "register" | "login" }) {
  const [mode,setMode]=useState(initialMode);
  const [step,setStep]=useState<"details"|"code">("details");
  const [email,setEmail]=useState(""); const [givenName,setGivenName]=useState(""); const [familyName,setFamilyName]=useState(""); const [city,setCity]=useState(""); const [other,setOther]=useState("");

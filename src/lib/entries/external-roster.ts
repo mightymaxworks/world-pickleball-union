@@ -3,7 +3,7 @@ import { usesStartingScoreRules } from "../events/starting-score.ts";
 import { completePassport, searchRosterPassports, verifiedRosterPassport } from "./roster-passports.ts";
 import { createHash,randomUUID } from "node:crypto";
 import { organiserPredicate } from "../events/organiser-scope.ts";
-import { isSinglesKind,type Division } from "../events/competition.ts";
+import { isIndividualEntryKind,type Division } from "../events/competition.ts";
 import { type EventRecord } from "../events/model.ts";
 import { queryD1 } from "../supporters-db.ts";
 import { externalRosterEnabled, type Entrant } from "../tournaments/entrant.ts";
@@ -18,8 +18,8 @@ export type ExternalEntrant=Entrant&{players:PrivatePlayer[];batch?:string};
 type StoredRoster={divisionId:string;receipt:string;entries:ExternalEntrant[]};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const bad=(status:number,error:string)=>({ok:false as const,status,error});
-export async function externalRosterReady(event:string) {
-  if(!externalRosterEnabled(event))return false;
+export async function externalRosterReady(event:string,rotationPrivate=false) {
+  if(!externalRosterEnabled(event)&&!rotationPrivate)return false;
   const [schema]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('wpu_event_external_rosters','wpu_external_roster_attach','wpu_external_roster_no_mixed_registration','wpu_external_roster_keep_published')");
   return schema?.n===4;
 }
@@ -44,8 +44,9 @@ export async function organiserRosterEditingReady(){
   const [row]=await queryD1("SELECT 1 AS ok FROM sqlite_master WHERE type='trigger' AND name='wpu_external_roster_edit_before_lock'");
   return row?.ok===1;
 }
-const kindOf=(d:Division)=>isSinglesKind(d.kind)?"singles":"doubles";
+const kindOf=(d:Division)=>isIndividualEntryKind(d.kind)?"singles":"doubles";
 export function canImportExternalDivision(d:Division,managed=false){
+  if(d.kind==="rotational-doubles")return d.format===d.kind&&d.entry.mode==="open"&&!!d.rotation&&Number.isInteger(d.capacity)&&d.capacity!==null&&d.capacity>=4&&d.capacity<=48;
   if(d.entry.mode!=="open"||!canRegisterDivision(d,managed)||!d.capacity)return false;
   return d.format==="pools"?d.capacity>=MIN_POOL_PAIRS&&d.capacity<=MAX_POOL_PAIRS:
     d.format==="round-robin"&&d.capacity>=MIN_PAIRS&&d.capacity<=MAX_PAIRS;
@@ -97,7 +98,8 @@ export async function checkPrivateRosters(account:string,event:string,divisions:
   return {version:rosterVersion(rows),issues};
 }
 async function context(account:string,event:EventRecord,divisionId:string){
-  if(!await externalRosterReady(event.id)||!await organiserRosterEditingReady())return bad(404,"Organiser rosters are not enabled here.");
+  const rotationPrivate=event.draft.divisions.some(d=>d.id===divisionId&&d.kind==="rotational-doubles"&&d.format===d.kind);
+  if(!await externalRosterReady(event.id,rotationPrivate)||!await organiserRosterEditingReady())return bad(404,"Organiser rosters are not enabled here.");
   const privateEnabled=await privateRosterReady();
   if(!privateEnabled&&event.publishedRevision!==event.revision)return bad(409,"Player list editing is temporarily unavailable. Please try again shortly.");
   const mixed=await mixedEntryReady();
@@ -108,11 +110,14 @@ async function context(account:string,event:EventRecord,divisionId:string){
   if(!status)return bad(409,editableError);
   if(status.ordinary)return bad(409,"This division uses Passport registration. Use Manage entries to change its player list.");
   const division=typeof status.division_json==="string"?JSON.parse(status.division_json) as Division:event.draft.divisions.find(d=>d.id===divisionId);
-  if(!division||!canImportExternalDivision(division,isManagedPilotEvent(event.id)))return bad(422,"Use a supported singles or doubles division in Round Robin or Pools + Knockout.");
+  if(!division||!canImportExternalDivision(division,isManagedPilotEvent(event.id)))return bad(422,"Use a supported singles, doubles or private rotational doubles division.");
+  if(division.kind==="rotational-doubles"&&(!privateEnabled||status.division_json))return bad(409,"Rotation entries are private preparation only.");
+  const [rotation]=rotationPrivate?await queryD1("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='wpu_rotation_active_allocations'"):[];
+  const [reserved]=rotation?.ready===1?await queryD1("SELECT 1 AS active FROM wpu_rotation_active_allocations WHERE event_id=? AND division_id=? AND active=1",[event.id,divisionId]):[];
   const rows=await readExternalRoster(account,event.id);
   const current=rows.find(r=>r.divisionId===divisionId);
   return {ok:true as const,division,rows,current,date:typeof status.event_date==="string"?status.event_date:event.draft.date,
-    privateList:!status.division_json&&(!event.publishedRevision||event.publishedRevision!==event.revision),locked:status.locked===1};
+    privateList:!status.division_json&&(!event.publishedRevision||event.publishedRevision!==event.revision),locked:status.locked===1||reserved?.active===1};
 }
 async function writeRoster(account:string,event:EventRecord,division:string,read:StoredRoster[],entries:ExternalEntrant[],receipt:string){
   const rows=await queryD1(`INSERT INTO wpu_event_external_rosters(event_id,division_id,event_revision,receipt,entries_json,actor_account_id)
@@ -120,7 +125,7 @@ async function writeRoster(account:string,event:EventRecord,division:string,read
     WHERE ${scopedEvent(await privateRosterReady())} AND NOT ${ordinary} AND NOT ${locked} AND ${externalRosterReceiptSQL("e")}=?
     ON CONFLICT(event_id,division_id) DO UPDATE SET event_revision=excluded.event_revision,receipt=excluded.receipt,
       entries_json=excluded.entries_json,actor_account_id=excluded.actor_account_id RETURNING division_id`,
-    [division,receipt,JSON.stringify(entries),account,event.id,event.revision,account,division,(await mixedEntryReady())?1:0,division,rosterVersion(read)]);
+    [division,receipt,JSON.stringify(entries),account,event.id,event.revision,account,division,(await mixedEntryReady())?1:0,division,rosterVersion(read)]).catch(error=>{if(error instanceof Error&&error.message.includes("release private rotation courts first"))return [];throw error;});
   return rows.length===1;
 }
 export async function importExternalRoster(account:string,event:EventRecord,divisionId:string,csv:unknown,receipt:unknown,preview:boolean){
@@ -138,7 +143,7 @@ export async function importExternalRoster(account:string,event:EventRecord,divi
     return preview?{ok:true as const,receipt:token,preview:(existing.length?existing:current!.entries).map(e=>e.label)}:
       {ok:true as const,imported:existing.length||current!.entries.length,duplicate:true};
   }
-  if(ctx.locked)return bad(409,"The live draw is locked. You can no longer import entries.");
+  if(ctx.locked)return bad(409,"The draw is locked. Release any private court reservations before importing entries.");
   const allPlayers=new Map(rows.flatMap(r=>r.entries.flatMap(e=>e.players.map(p=>[p.key,p] as const))));
   const currentPlayers=new Set(current?.entries.flatMap(e=>e.players.map(p=>p.key)));
   const entries=parsed.groups.map(({players})=>makeEntry(players.map(p=>{
@@ -188,7 +193,7 @@ export async function organiserPassportSearch(account:string,event:EventRecord,d
 export async function editExternalRoster(account:string,event:EventRecord,divisionId:string,command:Record<string,unknown>){
   const ctx=await context(account,event,divisionId);
   if(!ctx.ok)return ctx;
-  if(ctx.locked)return bad(409,"The live draw is locked. The roster can no longer change.");
+  if(ctx.locked)return bad(409,"The draw is locked. Release any private court reservations before editing the roster.");
   if(command.version!==hash([event.revision,rosterVersion(ctx.rows)]))return bad(409,editableError);
   const entries=ctx.current?.entries??[];
   const index=entries.findIndex(e=>e.id===command.entry);
@@ -282,3 +287,4 @@ export async function editExternalRoster(account:string,event:EventRecord,divisi
   if(!updated.ok)return updated;
   return bad(409,updated.locked?"The live draw has just been locked. The roster was not changed.":editableError);
 }
+

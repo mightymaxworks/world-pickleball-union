@@ -15,6 +15,7 @@ import { newDivision } from "../src/lib/events/competition.ts";
 const hostname="127.0.0.1", port=Number(process.env.WPU_SOLO_PORT||3100);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"Invalid WPU_SOLO_PORT");
 const publicRollout=process.argv.includes("--verify-public-rollout");
+const rotationQa=publicRollout&&process.env.WPU_QA_ROTATION_PRIVATE==="1";
 const phase1Demo=process.argv.includes("--team-phase1");
 const communityQa=publicRollout&&process.env.WPU_QA_COMMUNITY_EVENTS==="1";
 const organiserQa=publicRollout&&process.env.WPU_QA_ORGANISER_APPLICATIONS==="1";
@@ -46,7 +47,7 @@ async function openDatabase(){
 }
 await openDatabase();
 for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","player-appearance-v1","player-appearance-v2","sporting-visibility-v1",
-  "organisation-foundation-v2","event-studio-v1","venues-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","score-review-requests-v1","event-closeout-v1","private-team-tournament-v1",...(process.env.WPU_QA_PUBLIC_PORTRAIT==="1"?["public-portrait-v1"]:[]),...(organiserQa||process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1"||process.env.WPU_QA_TEAM_SCALE==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(hostQa||organiserQa?["inquiries","control-affiliations-v1","control-affiliations-v2","federation-portal-v1","organisation-intake-v1","federation-activation-v1","tournament-hosts-v1"]:[]),...(organiserQa?["organiser-applications-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[]),...(communityQa?["community-attendance-v1"]:[])]){
+  "organisation-foundation-v2","event-studio-v1","venues-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","score-review-requests-v1","event-closeout-v1","private-team-tournament-v1",...(process.env.WPU_QA_PUBLIC_PORTRAIT==="1"?["public-portrait-v1"]:[]),...(organiserQa||process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1"||process.env.WPU_QA_TEAM_SCALE==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(hostQa||organiserQa?["inquiries","control-affiliations-v1","control-affiliations-v2","federation-portal-v1","organisation-intake-v1","federation-activation-v1","tournament-hosts-v1"]:[]),...(organiserQa?["organiser-applications-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[]),...(communityQa?["community-attendance-v1"]:[]),...(rotationQa?["rotation-draft-v1","rotation-publication-v1"]:[])]){
   const sql=readFileSync(new URL("../database/"+(name==="inquiries"?name:"wpu-"+name)+".sql",import.meta.url),"utf8");
   if(nativeD1){
     const {unstable_splitSqlQuery}=await import("wrangler");
@@ -258,7 +259,19 @@ try{
     if(publicRollout){
       const {cookie:staff}=await signIn("reviewer","Test Reviewer",4);
       await query("INSERT INTO wpu_role_assignments(id,account_id,role,scope_type,scope_id) SELECT ?,account_id,'wpu_admin','global',NULL FROM wpu_auth_emails WHERE email_normalized=?",randomUUID(),mail("reviewer"));
-      if(communityQa){
+      if(rotationQa){
+        const {verifyPrivateRotation}=await import("../tests/rotation-private-browser.mjs");
+        await verifyPrivateRotation({...sandbox,base});
+        // Keep the prior isolated rotation-only and blocked mixed tests intact.
+        // Apply mixed programme activation only after they have passed.
+        for(const name of ["rotation-division-publication-v1","rotation-mixed-programme-v1"]){
+          const sql=readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8");
+          if(nativeD1){const {unstable_splitSqlQuery}=await import("wrangler");for(const statement of unstable_splitSqlQuery(sql))if(statement.trim())await binding.prepare(statement).run();}
+          else db.exec(sql);
+        }
+        const {verifyMixedRotation}=await import("../tests/rotation-mixed-browser.mjs");
+        await verifyMixedRotation({...sandbox,base});
+      }else if(communityQa){
         const {verifyCommunityScale}=await import("../tests/community-scale-http.mjs");
         await verifyCommunityScale({...sandbox,base});
         const {verifyCommunityBrowser}=await import("../tests/community-attendance-browser.mjs");
@@ -364,6 +377,7 @@ try{
   await app.close();
   server.close();
 }
+
 
 
 

@@ -13,6 +13,7 @@ import ts from "typescript";
 import * as model from "../src/lib/events/model.ts";
 import * as competition from "../src/lib/events/competition.ts";
 import * as workspace from "../src/lib/events/workspace.ts";
+import * as studioMessages from "../src/lib/waypoint/studio-messages.ts";
 import * as workspaceGuide from "../src/lib/events/workspace-guide.ts";
 import * as sanction from "../src/lib/events/sanction.ts";
 
@@ -30,11 +31,13 @@ vm.runInNewContext(outputText,{
    if(id==="@/lib/rehearsal/draft") return rehearsalDraft;
    if(id==="@/lib/events/competition") return competition;
    if(id==="@/lib/events/workspace-guide")return workspaceGuide;
+   if(id==="@/lib/waypoint/studio-messages")return studioMessages;
+   if(id==="./studio-locale")return {useStudioLocale:()=>({locale:"en",messages:studioMessages.studioMessages("en"),brand:"WPU"})};
    if(id==="@/lib/events/workspace.ts") return workspace;
    if(id==="@/lib/events/sanction") return sanction;
    if(id==="next/dynamic") return {default:()=>()=>null};
    if(id==="../workspace-ui/workspace") return { WorkspaceStatus:({children})=>children, WorkspaceNext:({action})=>action };
-   if(id==="./venue-picker" || id==="./multi-division-setup" || id==="./community-event-editor" || id==="./first-tournament-guide" || id==="./other-format-guides" || id==="./event-share" || id==="./event-launch" || id==="./launch-readiness" || id==="./connected-workspace" || id==="./workspace-panel" || id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./event-attention" || id==="./run-tournament" || id==="./live-court-rehearsal" || id==="./schedule-publishing" || id==="./schedule-planner" || id==="./time-select") return {default:()=>null};
+   if(id==="./venue-picker" || id==="./multi-division-setup" || id==="./community-event-editor" || id==="./first-tournament-guide" || id==="./other-format-guides" || id==="./event-share" || id==="./event-launch" || id==="./launch-readiness" || id==="./connected-workspace" || id==="./workspace-panel" || id==="next/link" || id==="./programme" || id==="./competition" || id==="./entries" || id==="./event-attention" || id==="./run-tournament" || id==="./live-court-rehearsal" || id==="./schedule-publishing" || id==="./schedule-planner" || id==="./rotation-courts" || id==="./time-select") return {default:()=>null};
    return require(id);
  },
 },{filename:"studio.tsx"});
@@ -67,3 +70,5 @@ test("the selected approved workspace shows its own guided home without a presel
   assert.match(available,/>Festival</);
  }
 });
+
+
