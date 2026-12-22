@@ -69,6 +69,15 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
      await courtRegion.getByText(/09:15–09:35/).first().waitFor();
      if(width===390)await courtRegion.getByRole("button",{name:"Save private court plan",exact:true}).click();
      await courtRegion.getByText("Private court plan saved.",{exact:true}).waitFor();
+     if(width===390){
+       await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+       const publication=page.getByRole("region",{name:"轮转双打最终赛果",exact:true});
+       await publication.getByRole("button",{name:"审核发布",exact:true}).click();
+       // Mixed private draft is blocked; the exact server reason must be translated.
+       await publication.getByRole("status").waitFor();
+       assert.match(await publication.getByRole("status").innerText(),/\p{Script=Han}/u);
+       await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+     }
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
      await page.getByRole("button",{name:"Edit player list",exact:true}).click();
      await page.getByRole("heading",{name:"Edit player list",exact:true}).waitFor();
@@ -295,6 +304,29 @@ export async function verifyPrivateRotation({base,request,query,organiser,organi
  const {data:smallSaved}=await request(pQuery+"&view=rotation-courts",{cookie:organiser});
  await request(endpoint,{cookie:organiser,body:{...pBody,action:"activate-rotation-courts",courtIds:smallSaved.courtIds,planRevision:smallSaved.confirmation.revision,receipt:smallSaved.confirmation.receipt}});
  assert.equal((await request(publicationRoute,{cookie:organiser})).data.status,"invalid");
+ const publicationBrowser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+ try{
+   const ctx=await publicationBrowser.newContext({viewport:{width:390,height:850}});
+   await ctx.addCookies([{domain:"localhost",path:"/",name:organiser.split("=")[0],value:organiser.slice(organiser.indexOf("=")+1),secure:true}]);
+   const page=await ctx.newPage();page.setDefaultTimeout(12000);
+   await page.goto(base+"/event-studio");
+   await page.getByRole("button",{name:/Fictional Final Rotation/}).click();
+   const select=page.getByLabel("View",{exact:true});
+   if(await select.isVisible())await select.selectOption("entries");
+   else {
+     const nav=page.getByRole("navigation",{name:"Tournament progress"});
+     if(await nav.isVisible())await nav.getByRole("button",{name:/^(Players|Entries)/}).click();
+     else await page.getByRole("button",{name:"Registration & payments",exact:true}).click();
+   }
+   await page.getByRole("button",{name:"Preview rounds",exact:true}).click();
+   await page.getByRole("region",{name:"Final rotation results",exact:true}).waitFor();
+   await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+   const publication=page.getByRole("region",{name:"轮转双打最终赛果",exact:true});
+   await publication.getByRole("button",{name:"审核发布",exact:true}).click();
+   await publication.getByText("请完成所有比赛后再发布最终赛果。",{exact:true}).waitFor();
+   assert.equal(await publication.getByRole("button",{name:"发布已核实赛果",exact:true}).count(),0);
+   await ctx.close();
+ }finally{await publicationBrowser.close();}
  await request(finalURL,{status:404});await request(resultsURL,{status:404});
  const smallScore={...pBody,action:"rotation-score",runRevision:1,allocationRevision:1,command:{action:"score",fixture:"R1-M1",outcome:{kind:"score",a:11,b:7}}};
  await request(endpoint,{cookie:organiser,body:smallScore});
