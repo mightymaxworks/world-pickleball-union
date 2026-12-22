@@ -123,7 +123,9 @@ export async function changeReservedRotationMatch(account:string,event:string,di
    return failure("The match or court schedule changed. Refresh and try again.","conflict");
  const result=prepareRotationLiveTransition(initial.run,runRevision,division,own,peers,command,new Date().toISOString());
  if(result.status!=="ready")return result;
- const saved=await saveReservedRotationTransition(account,event,division,eventRevision,before,allocationRevision,result);
+ let saved;
+ try{saved=await saveReservedRotationTransition(account,event,division,eventRevision,before,allocationRevision,result);}
+ catch(error){if(error instanceof Error&&error.message.includes("withdraw this rotation division result before correction"))return failure("Withdraw this division’s verified results before correcting a score.");throw error;}
  return saved?{status:"saved" as const,runRevision:saved,allocationRevision:allocationRevision+1}:failure("The match or court schedule changed before saving.","conflict");
 }
 
@@ -141,3 +143,4 @@ export async function reservedRotationDesk(account:string,event:string,division:
    return failure("The match or reservation changed. Reload before scoring.","conflict");
  return projectReservedRotationDesk(initial.run,initial.roster.raw,division,own,row[1]);
 }
+

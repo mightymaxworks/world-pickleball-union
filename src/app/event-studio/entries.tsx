@@ -330,7 +330,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
             </li>;
           })}</ul>}
       </div>
-    </>:event&&panel.kind==="rotation"?<RotationPreview key={panel.id+event.revision} event={event.id} division={panel.id} revision={event.revision} onCourts={onCourts} onEdit={()=>show({kind:"roster",id:panel.id})}/>:event&&workspace?.passportClaims&&panel.kind==="claims"?<PassportClaims key={event.id} event={event.id}/>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
+    </>:event&&panel.kind==="rotation"?<RotationPreview key={panel.id+event.revision} event={event.id} division={panel.id} revision={event.revision} onCourts={onCourts} mixedPublic={event.publishedRevision!==null&&event.draft.divisions.some(d=>d.kind!=="rotational-doubles")} onEdit={()=>show({kind:"roster",id:panel.id})}/>:event&&workspace?.passportClaims&&panel.kind==="claims"?<PassportClaims key={event.id} event={event.id}/>:event&&workspace&&panel.kind==="import"&&importChoice?<ExternalRosterImport key={importChoice.id} event={event.id}
         division={importChoice} onDone={done} onCancel={backToDivisions}/>:
       event&&workspace&&(panel.kind==="add"||panel.kind==="roster")&&importChoice?<ExternalRosterEditor key={importChoice.id+panel.kind}
         event={event.id} division={importChoice} startAdd={panel.kind==="add"} onDone={done} onClose={backToDivisions} onImport={()=>show({kind:"import",id:importChoice.id})}/>:
@@ -399,4 +399,5 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     </div>:null}
   </section>;
 }
+
 

@@ -7,6 +7,10 @@ on:
       - 'database/wpu-rotation-draft-v1.sql'
       - 'database/wpu-rotation-publication-v1.sql'
       - 'database/wpu-rotation-division-publication-v1.sql'
+      - 'database/wpu-rotation-mixed-programme-v1.sql'
+      - 'src/app/api/event-studio/entries/route.ts'
+      - 'tests/rotation-mixed-browser.mjs'
+      - 'scripts/wpu-solo-tournament.mjs'
       - 'tests/rotation*.test.mjs'
       - '.github/workflows/wpu-rotation-draft.yml'
 permissions:

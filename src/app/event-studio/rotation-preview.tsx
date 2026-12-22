@@ -6,7 +6,7 @@ import type {previewSavedRotation} from "@/lib/tournaments/rotation-preview";
 type Plan={status:"unavailable"|"locked"}|{status:"saved";revision:number}|{status:"review";revision:number;receipt:string};
 type Preview=Extract<ReturnType<typeof previewSavedRotation>,{status:"ready"}>&{plan?:Plan};
 
-export default function RotationPreview({event,division,revision,onEdit,onCourts}:{event:string;division:string;revision:number;onEdit:()=>void;onCourts?:()=>void}){
+export default function RotationPreview({event,division,revision,onEdit,onCourts,mixedPublic=false}:{event:string;division:string;revision:number;onEdit:()=>void;onCourts?:()=>void;mixedPublic?:boolean}){
  const [result,setResult]=useState<{key:string;preview?:Preview;error?:string}>(),[reload,setReload]=useState(0);
  const [saving,setSaving]=useState(false),[saveError,setSaveError]=useState("");
  const key=JSON.stringify([event,division,revision,reload]);
@@ -27,7 +27,7 @@ export default function RotationPreview({event,division,revision,onEdit,onCourts
    }catch(e){setSaveError(e instanceof Error?e.message:"Could not save the private plan.");}finally{setSaving(false);}
  }
  return <section className="es-fields" aria-label="Private rotation preview">
-   <p><strong>Private rotation.</strong> Review the generated rounds, reserve venue courts and record results privately. No official ranking points are created.</p>
+   <p><strong>{mixedPublic?"Rotation division.":"Private rotation."}</strong> Review the generated rounds, reserve venue courts and record results privately. No official ranking points are created.</p>
    {loading&&<p role="status">Preparing rounds…</p>}
    {error&&<><p role="alert">{error}</p><button className="es-secondary" type="button" onClick={onEdit}>Review player list</button><button className="es-secondary" type="button" onClick={()=>setReload(n=>n+1)}>Retry preview</button></>}
    {preview&&<>
@@ -41,12 +41,13 @@ export default function RotationPreview({event,division,revision,onEdit,onCourts
        {round.resting.length>0&&<p>Resting: {round.resting.join(", ")}</p>}
      </details>)}
      {preview.plan?.status==="review"&&<><p>{preview.plan.revision>0?"The roster or rules changed. Review these rounds before replacing the unstarted private plan.":"Save these rounds when you are happy with the player rotations."}</p><button type="button" className="es-primary" disabled={saving} onClick={()=>void save()}>{saving?"Saving…":preview.plan.revision>0?"Replace private plan":"Save private plan"}</button></>}
-     {preview.plan?.status==="saved"&&<><p role="status"><strong>Private plan saved.</strong> Venue court allocation is the next step. Nothing has been published.</p><RotationCourts key={preview.plan.revision} event={event} division={division} revision={revision} onCourts={onCourts}/></>}
-     {preview.plan?.status==="locked"&&<><p role="status">Play has started. The saved competition cannot be replaced.</p><RotationCourts event={event} division={division} revision={revision} started/></>}
-     {(preview.plan?.status==="saved"||preview.plan?.status==="locked")&&<RotationPublication event={event} revision={revision}/>}
+     {preview.plan?.status==="saved"&&<><p role="status"><strong>Private plan saved.</strong> Venue court allocation is the next step. {mixedPublic?"Rotation results are not automatically public.":"Nothing has been published."}</p><RotationCourts key={preview.plan.revision} event={event} division={division} revision={revision} onCourts={onCourts} mixedPublic={mixedPublic}/></>}
+     {preview.plan?.status==="locked"&&<><p role="status">Play has started. The saved competition cannot be replaced.</p><RotationCourts event={event} division={division} revision={revision} started mixedPublic={mixedPublic}/></>}
+     {(preview.plan?.status==="saved"||preview.plan?.status==="locked")&&<RotationPublication event={event} division={division} revision={revision} mixedPublic={mixedPublic}/>}
      {saveError&&<p role="alert">{saveError}</p>}
      <button className="es-secondary" type="button" disabled={saving} onClick={onEdit}>Edit player list</button>
      <button className="es-secondary" type="button" disabled={saving} onClick={()=>{setSaveError("");setReload(n=>n+1);}}>Refresh preview</button>
    </>}
  </section>;
 }
+

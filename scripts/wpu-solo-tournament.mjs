@@ -262,6 +262,15 @@ try{
       if(rotationQa){
         const {verifyPrivateRotation}=await import("../tests/rotation-private-browser.mjs");
         await verifyPrivateRotation({...sandbox,base});
+        // Keep the prior isolated rotation-only and blocked mixed tests intact.
+        // Apply mixed programme activation only after they have passed.
+        for(const name of ["rotation-division-publication-v1","rotation-mixed-programme-v1"]){
+          const sql=readFileSync(new URL("../database/wpu-"+name+".sql",import.meta.url),"utf8");
+          if(nativeD1){const {unstable_splitSqlQuery}=await import("wrangler");for(const statement of unstable_splitSqlQuery(sql))if(statement.trim())await binding.prepare(statement).run();}
+          else db.exec(sql);
+        }
+        const {verifyMixedRotation}=await import("../tests/rotation-mixed-browser.mjs");
+        await verifyMixedRotation({...sandbox,base});
       }else if(communityQa){
         const {verifyCommunityScale}=await import("../tests/community-scale-http.mjs");
         await verifyCommunityScale({...sandbox,base});
@@ -368,6 +377,7 @@ try{
   await app.close();
   server.close();
 }
+
 
 
 

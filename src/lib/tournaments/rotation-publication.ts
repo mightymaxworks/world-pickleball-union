@@ -3,18 +3,10 @@ import {queryD1} from "../supporters-db.ts";
 import {organiserPredicate} from "../events/organiser-scope.ts";
 import {draftSetupIssues,isEventId,isEventSlug,parseDraft,publicProgramme} from "../events/model.ts";
 import {reservedRotationDesk} from "./rotation-court-service.ts";
-import type {ReservedRotationDesk} from "./rotation-score-desk.ts";
-
-// The public contract is an explicit, immutable, name-only result snapshot.
-// Never spread private roster data or the underlying run/lease records.
-export function verifiedRotationSnapshot(division:string,desk:ReservedRotationDesk){
- if(desk.totalMatches<1||desk.scoredMatches!==desk.totalMatches||desk.rounds.some(r=>r.matches.some(m=>m.status!=="complete"||!m.games?.length)))return;
- return {division,runRevision:desk.runRevision,allocationRevision:desk.allocationRevision,totalMatches:desk.totalMatches,
-   scoring:desk.scoring,tieBreaks:desk.tieBreaks,
-   standings:desk.standings.map(p=>({name:p.name,rank:p.rank,played:p.played,wins:p.wins,losses:p.losses,pointsFor:p.pointsFor,pointsAgainst:p.pointsAgainst,pointDifference:p.pointDifference})),
-   rounds:desk.rounds.map(r=>({number:r.number,matches:r.matches.map(m=>({id:m.id,sideA:m.sideA,sideB:m.sideB,games:m.games!,court:m.court,date:m.date,start:m.start}))}))};
-}
-export type VerifiedRotationResult=NonNullable<ReturnType<typeof verifiedRotationSnapshot>>;
+import {verifiedRotationSnapshot,type VerifiedRotationResult} from "./rotation-result-projection.ts";
+import {createMixedRotationPublication,hasMixedRotationProgramme,readMixedRotationResults} from "./rotation-division-publication.ts";
+export {verifiedRotationSnapshot,type VerifiedRotationResult} from "./rotation-result-projection.ts";
+const mixedPublication=createMixedRotationPublication(reservedRotationDesk);
 const invalid=(reason:string)=>({status:"invalid" as const,reason});
 const conflict=(reason:string)=>({status:"conflict" as const,reason});
 const guard=`json_array(e.revision,e.draft_json,e.published_json,
@@ -54,13 +46,15 @@ async function prepared(account:string,event:string,revision:number){
  return {status:"review" as const,url,receipt:receipt(JSON.stringify([state.guard,snapshot])),source:state.guard,snapshot,
    divisions:results.map(r=>({id:r.division,name:draft.divisions.find(d=>d.id===r.division)!.name,matches:r.totalMatches,players:r.standings.length}))};
 }
-export async function reviewRotationPublication(account:string,event:string,revision:number){
+export async function reviewRotationPublication(account:string,event:string,revision:number,division?:string){
+ if(await hasMixedRotationProgramme(account,event,revision))return division&&isEventId(division)?mixedPublication.review(account,event,division,revision):invalid("Choose a rotation division.");
  const result=await prepared(account,event,revision);
  if(result.status==="review")return {status:result.status,receipt:result.receipt,divisions:result.divisions};
  if(result.status==="published")return {status:result.status,receipt:result.receipt,url:result.url};
  return result;
 }
-export async function changeRotationPublication(account:string,event:string,revision:number,token:string,withdraw=false){
+export async function changeRotationPublication(account:string,event:string,revision:number,token:string,withdraw=false,division?:string){
+ if(await hasMixedRotationProgramme(account,event,revision))return division&&isEventId(division)?mixedPublication.change(account,event,division,revision,token,withdraw):conflict("Choose a rotation division.");
  const result=await prepared(account,event,revision);
  if(result.status!==(withdraw?"published":"review")||!("receipt" in result)||result.receipt!==token)return conflict("The publication review changed. Review again.");
  const snapshot=result.status==="review"?result.snapshot:null;
@@ -80,9 +74,11 @@ async function readPublic(slug:string){
  if(results.length!==draft.divisions.length||results.some(r=>!isEventId(r.division)||!draft.divisions.some(d=>d.id===r.division&&d.kind==="rotational-doubles")||!Array.isArray(r.standings)||!Array.isArray(r.rounds)))return;
  return {draft,results};
 }
-export async function publicRotationResultIds(slug:string){return (await readPublic(slug))?.results.map(r=>r.division)??[];}
+export async function publicRotationResultIds(slug:string){if(!isEventSlug(slug))return [];const [legacy,mixed]=await Promise.all([readPublic(slug),readMixedRotationResults(slug)]);return [...new Set([...(legacy?.results.map(r=>r.division)??[]),...mixed.map(r=>r.result.division)])];}
 export async function publicRotationResult(slug:string,division:string){
- if(!isEventId(division))return;
+ if(!isEventId(division)||!isEventSlug(slug))return;
+ const mixed=(await readMixedRotationResults(slug)).find(r=>r.result.division===division);if(mixed)return mixed;
  const data=await readPublic(slug),result=data?.results.find(r=>r.division===division);
  return data&&result?{title:data.draft.title,eventDate:data.draft.date,name:data.draft.divisions.find(d=>d.id===division)!.name,result}:undefined;
 }
+

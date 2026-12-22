@@ -71,10 +71,12 @@ export function draftSetupIssues(draft: EventDraft) {
   return [...issues,...divisionIssues(draft.divisions,draft.date)];
 }
 
-// Rotation has a private setup path, but no public release until the dedicated
-// scoring, shared schedule and verified public projection are integrated.
-export function publishIssues(draft:EventDraft){
-  return [...draftSetupIssues(draft),...draft.divisions.filter(d=>d.kind==="rotational-doubles").map(d=>d.name+" is private preparation only. Its competition desk is not ready for publication.")];
+// Rotation-only final publication is explicit. Mixed programme launch is
+// available only when the server verifies the additive activation schema.
+export function hasMixedRotationDivisions(draft:EventDraft){return draft.divisions.some(d=>d.kind==="rotational-doubles")&&draft.divisions.some(d=>d.kind!=="rotational-doubles");}
+export function publishIssues(draft:EventDraft,mixedRotationAvailable=false){
+  const rotationBlocked=!(mixedRotationAvailable&&hasMixedRotationDivisions(draft));
+  return [...draftSetupIssues(draft),...(rotationBlocked?draft.divisions.filter(d=>d.kind==="rotational-doubles").map(d=>d.name+" is private preparation only. Its competition desk is not ready for publication."):[])];
 }
 
 export function publicProgramme(draft: EventDraft): EventDraft {
@@ -94,4 +96,5 @@ export function eventSlug(title: string, id: string) {
 export function displayDate(date: string) {
   return isCalendarDate(date) ? new Intl.DateTimeFormat("en-GB",{dateStyle:"full",timeZone:"UTC"}).format(new Date(date+"T00:00:00Z")) : "Date to be added";
 }
+
 

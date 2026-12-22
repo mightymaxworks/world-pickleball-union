@@ -10,7 +10,7 @@ import { WorkspaceNext, WorkspaceStatus } from "../workspace-ui/workspace";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, draftSetupIssues, type Activity, type ActivityKind, type PublishRecovery, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
+import { displayDate, emptyDraft, kinds, MAX_ACTIVITIES, parseDraft, publishIssues, draftSetupIssues, hasMixedRotationDivisions, type Activity, type ActivityKind, type PublishRecovery, type EventDraft, type EventRecord, type Organisation } from "@/lib/events/model";
 import { divisionKinds, drawFormats, isSinglesKind, isStandaloneFormat, newDivision, type DivisionKind } from "@/lib/events/competition";
 import { localTiers, type SanctionWorkspace } from "@/lib/events/sanction";
 import PublicProgramme from "./programme";
@@ -67,7 +67,7 @@ function activity(kind: ActivityKind):Activity {
   return {id:crypto.randomUUID(),kind,title:kinds[kind].example,time:"",location:"",description:""};
 }
 
-export default function Studio({organisations,initialEvents,initialEventId,initialOrganisationId,initialLive=false,initialWorkspace,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,communityAvailable=false,tournamentTestEvent,realScheduleEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialOrganisationId?:string;initialLive?:boolean;initialWorkspace?:{step?:unknown;view?:unknown;division?:unknown};connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;communityAvailable?:boolean;tournamentTestEvent?:string;realScheduleEvent?:string}) {
+export default function Studio({organisations,initialEvents,initialEventId,initialOrganisationId,initialLive=false,initialWorkspace,connected=false,guided=false,privateTeamCourts=false,privateTeamSetup=false,communityAvailable=false,mixedRotationAvailable=false,tournamentTestEvent,realScheduleEvent}:{organisations:Organisation[];initialEvents:EventRecord[];initialEventId?:string;initialOrganisationId?:string;initialLive?:boolean;initialWorkspace?:{step?:unknown;view?:unknown;division?:unknown};connected?:boolean;guided?:boolean;privateTeamCourts?:boolean;privateTeamSetup?:boolean;communityAvailable?:boolean;mixedRotationAvailable?:boolean;tournamentTestEvent?:string;realScheduleEvent?:string}) {
   const initialEvent=initialEvents.find(e=>initialEventId===e.id&&!e.archived);
   const initialPosition=initialEvent?workspaceLinkPosition(initialWorkspace??{step:initialLive?"live":"prepare"},initialEvent.publishedRevision!==null,initialEvent.draft.divisions):undefined;
   const [events,setEvents]=useState(initialEvents);
@@ -159,8 +159,9 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
   const managedPilot=!!current&&isManagedPilotEvent(current.id);
   const realSchedule=!!current&&current.id===realScheduleEvent&&current.id!==tournamentTestEvent;
   const scheduleWorkspace=managedPilot||realSchedule;
-  const pilotIssues=managedPilot?managedPilotPublishIssues(draft.divisions):[];
-  const issues=[...publishIssues(draft),...pilotIssues];
+  const mixedRotation=mixedRotationAvailable&&hasMixedRotationDivisions(draft);
+  const pilotIssues=managedPilot?managedPilotPublishIssues(draft.divisions,mixedRotation):[];
+  const issues=[...publishIssues(draft,mixedRotation),...pilotIssues];
   const privateRotationReady=draft.divisions.some(d=>d.kind==="rotational-doubles")&&!draftSetupIssues(draft).length;
   const sanctionId=view!=="list" && draft.divisions.length ? current?.id : undefined;
   const sanctionKey=sanctionId ? [sanctionId,current?.revision,current?.publishedRevision,sanctionReload].join(":") : "";
@@ -620,6 +621,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
           <ul>{draft.divisions.map(d=><li key={d.id}>{d.name} · {drawFormats[d.format]}</li>)}</ul>
         </section>}
       </>}
+      {mixedRotation&&!isPublic&&<p>Publish the programme first. Rotation player lists and scores stay private until each division’s verified results are published. Reserve rotation courts after publishing the programme.</p>}
       {issues.length>0 && <><h3>Before you can publish</h3><ul>{issues.map((i,index)=><li key={index}>{i}</li>)}</ul></>}
       {!!pilotIssues.length&&<button type="button" className="es-secondary" onClick={()=>{closeReview();setView("edit");chooseMode("prepare");eventSetup("competition");}}>Fix division setup</button>}
       {managedPilot&&!isPublic&&<p>Anyone with the link can view the page. It won’t appear on the WPU event calendar.</p>}
@@ -991,6 +993,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         onProposal:proposal=>{setCourtProposal(proposal);if(integrated)setDivision(proposal.division);else setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
   </ConnectedWorkspace>;
 }
+
 
 
 

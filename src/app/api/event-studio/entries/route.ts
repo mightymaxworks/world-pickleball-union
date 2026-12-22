@@ -5,6 +5,7 @@ import { isEventId } from "@/lib/events/model";
 import { MAX_DIVISIONS } from "@/lib/events/competition";
 import { getEvent, getPublicEvent } from "@/lib/events/service";
 import { singlesRunEnabled } from "@/lib/tournaments/entrant";
+import {hasMixedRotationProgramme} from "@/lib/tournaments/rotation-division-publication";
 import {reviewRotationPublication,changeRotationPublication,publicRotationResultIds} from "@/lib/tournaments/rotation-publication";
 import { eventRunChoices, publicResultIds } from "@/lib/tournaments/service";
 import { canImportExternalDivision, externalRosterReady, externalSinglesInUse, importExternalRoster, mixedEntryReady, organiserRosterEditingReady, organiserExternalRoster, editExternalRoster, lockedExternalDivisions, privateRosterReady, readExternalRoster } from "@/lib/entries/external-roster";
@@ -38,14 +39,15 @@ export async function GET(request:Request) {
     if(q.get("view")==="rotation-publication"){
       const revision=Number(q.get("revision"));
       if(revision!==event.revision)return controlError(409,"The event changed. Reload the current event.");
-      return controlJson(await reviewRotationPublication(account,event.id,revision));
+      const division=q.get("division");
+      return controlJson(await reviewRotationPublication(account,event.id,revision,isEventId(division)?division:undefined));
     }
     if(q.get("view")==="rotation-scoring"){
       const division=q.get("division"),revision=Number(q.get("revision"));
       if(!isEventId(division)||!Number.isSafeInteger(revision)||revision<1)return controlError(400,"Choose a saved division.");
       if(revision!==event.revision)return controlError(409,"The event changed. Reload the current division.");
       if(!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a rotational doubles division.");
-      if(event.publishedRevision!==null)return controlError(422,"This scoring desk is private only.");
+      if(event.publishedRevision!==null&&!await hasMixedRotationProgramme(account,event.id,revision))return controlError(422,"This scoring desk is private only.");
       if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
       const result=await reservedRotationDesk(account,event.id,division,revision);
       return result.status==="ready"||result.status==="unreserved"?controlJson(result):controlError(result.status==="conflict"?409:422,result.reason);
@@ -118,7 +120,7 @@ export async function POST(request:Request) {
     const {account,event}=user;
     if(body.action==="publish-rotation-results"||body.action==="withdraw-rotation-results"){
       if(body.eventRevision!==event.revision||typeof body.receipt!=="string"||!/^[a-f0-9]{64}$/.test(body.receipt))return controlError(409,"Review the current final results first.");
-      const result=await changeRotationPublication(account,event.id,event.revision,body.receipt,body.action==="withdraw-rotation-results");
+      const result=await changeRotationPublication(account,event.id,event.revision,body.receipt,body.action==="withdraw-rotation-results",isEventId(body.division)?body.division:undefined);
       return result.status==="conflict"?controlError(409,result.reason):controlJson(result);
     }
     if(body.action==="save-setup"||body.action==="save-setups"){
@@ -153,7 +155,7 @@ export async function POST(request:Request) {
       if(body.eventRevision!==event.revision||typeof run!=="number"||!Number.isSafeInteger(run)||run<1||typeof allocation!=="number"||!Number.isSafeInteger(allocation)||allocation<1)
         return controlError(409,"Reload the current match before scoring.");
       if(!command)return controlError(422,"Enter valid scores or a correction reason.");
-      if(event.publishedRevision!==null||!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose a private rotational doubles division.");
+      if((event.publishedRevision!==null&&!await hasMixedRotationProgramme(account,event.id,event.revision))||!event.draft.divisions.some(d=>d.id===division&&d.kind==="rotational-doubles"&&d.format===d.kind))return controlError(422,"Choose an eligible rotational doubles division.");
       if(!await privateRosterReady()||!await externalRosterReady(event.id,true))return unavailable();
       const result=await changeReservedRotationMatch(account,event.id,division,event.revision,run,allocation,command);
       return result.status==="saved"?controlJson(result):controlError(result.status==="conflict"?409:422,result.reason);
@@ -226,4 +228,5 @@ export async function POST(request:Request) {
     return controlJson({registered:await organiserRegistrations(account,event.id)});
   }catch{return unavailable();}
 }
+
 

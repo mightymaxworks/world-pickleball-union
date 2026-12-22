@@ -5,7 +5,7 @@ type Court={id:string;name:string};
 type Confirmation={status:"saved";revision:number;receipt:string}|{status:"review";revision:number;receipt:string};
 type Suggestion={revision?:number;canRelease?:boolean;confirmation?:Confirmation;status:string;reason?:string;courts?:Court[];courtIds?:string[];required?:number;bookings?:{fixture:string;date:string;court:string;start:number;minutes:number}[]};
 const time=(n:number)=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
-export default function RotationCourts({event,division,revision,onCourts,started=false}:{event:string;division:string;revision:number;onCourts?:()=>void;started?:boolean}){
+export default function RotationCourts({event,division,revision,onCourts,started=false,mixedPublic=false}:{event:string;division:string;revision:number;onCourts?:()=>void;started?:boolean;mixedPublic?:boolean}){
  const [data,setData]=useState<Suggestion>(),[selection,setSelection]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[confirm,setConfirm]=useState(false);
  async function suggest(courts?:string[]){
   if(busy)return;setBusy(true);setData(undefined);setError("");setConfirm(false);
@@ -50,17 +50,18 @@ export default function RotationCourts({event,division,revision,onCourts,started
    {data?.courts&&<><fieldset className="es-fields"><legend>Choose {data.required} venue courts</legend>
       {data.courts.map(c=><label key={c.id}><input type="checkbox" checked={selection.includes(c.id)} disabled={busy} onChange={e=>setSelection(previous=>e.target.checked?[...previous,c.id]:previous.filter(id=>id!==c.id))}/>{c.name}</label>)}
      </fieldset><button className="es-secondary" type="button" disabled={busy||selection.length!==data.required} onClick={()=>void suggest(selection)}>Check selected courts</button></>}
-   {data?.status==="active"&&<><p role="status"><strong>Courts reserved privately.</strong> The event is still unpublished. {data.canRelease?"Release these courts before changing rules, players or venue timing.":"Play has started. The reservations are locked."}</p>
+   {data?.status==="active"&&<><p role="status"><strong>Courts reserved privately.</strong> {mixedPublic?"The programme is public; final rotation results are separate.":"The event is still unpublished."} {data.canRelease?"Release these courts before changing rules, players or venue timing.":"Play has started. The reservations are locked."}</p>
      {data.canRelease&&<button className="es-secondary" type="button" disabled={busy} onClick={()=>void reserveOrRelease(true)}>Release unstarted reservations</button>}
      <RotationScoring event={event} division={division} revision={revision} onMutation={activeRevision=>setData(current=>current?{...current,revision:activeRevision,canRelease:false}:current)}/></>}
    {data?.bookings&&!changed&&data.status!=="active"&&<><p role="status"><strong>{data.bookings.length} matches suggested.</strong> No court reservations have been made.</p>
      {data.confirmation?.status==="review"&&<button className="es-primary" type="button" disabled={busy} onClick={()=>void save()}>{busy?"Saving…":data.confirmation.revision?"Replace private court plan":"Save private court plan"}</button>}
      {data.confirmation?.status==="saved"&&<><p role="status"><strong>Private court plan saved.</strong> These times are not yet reserved.</p>
        {!confirm?<button className="es-primary" type="button" disabled={busy} onClick={()=>setConfirm(true)}>Reserve courts privately</button>:
-       <><p>Reserve all {data.bookings.length} matches? This prevents changes to event rules and this player list until you release the reservations. The event stays private.</p>
+       <><p>Reserve all {data.bookings.length} matches? This prevents changes to event rules and this player list until you release the reservations. {mixedPublic?"The rotation results remain private until verified publication.":"The event stays private."}</p>
        <button className="es-primary" type="button" disabled={busy} onClick={()=>void reserveOrRelease(false)}>Confirm private reservations</button>
        <button className="es-secondary" type="button" disabled={busy} onClick={()=>setConfirm(false)}>Cancel</button></>}</>}
      <ul className="es-multi-list">{data.bookings.map(b=><li key={b.fixture}><div><strong>{b.fixture} · {b.court}</strong><p>{b.date} · {time(b.start)}–{time(b.start+b.minutes)}</p></div></li>)}</ul></>}
    {onCourts&&<button className="es-secondary" type="button" disabled={busy} onClick={onCourts}>Edit venue courts and timing</button>}
  </section>;
 }
+
