@@ -33,3 +33,10 @@ test("rotation score and publication errors translate without changing raw serve
  assert.equal(courtMessage("zh-Hans","Complete all matches before publishing final results."),"请完成所有比赛后再发布最终赛果。");
  assert.equal(courtMessage("zh-Hans","Unknown diagnostic 1234"),"Unknown diagnostic 1234");
 });
+
+test("court advisory, delay and schedule helper translate application-owned instructions",()=>{
+ for(const label of ["Court recommendation","How much time do you need?","Preview delay","Checked alternatives","Confirm match change","Review suggested schedule","Assign court","Matches that still need a court","Keep the original booking if anyone hasn’t agreed. No early walkover."]){
+  assert.equal(courtMessage("en",label),label);
+  assert.match(courtMessage("zh-Hans",label),/\p{Script=Han}/u,label);
+ }
+});

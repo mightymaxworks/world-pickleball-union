@@ -45,6 +45,15 @@ export async function verifyManshiBrowser({base,organiser,title,expectAlternativ
       await court.getByText("Open Doubles",{exact:true}).first().waitFor();
       await court.getByRole("button",{name:"Running late?",exact:true}).click();
       const panel=page.getByRole("dialog",{name:"Running late?"});
+      if(width===390){
+        await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        const chinese=page.getByRole("dialog",{name:"比赛延误？",exact:true});
+        await chinese.getByRole("button",{name:"5 分钟",exact:true}).waitFor();
+        await chinese.getByRole("button",{name:"预览延误调整",exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1),false);
+        await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+        await panel.getByRole("button",{name:"5 min",exact:true}).waitFor();
+      }
       await panel.getByRole("button",{name:"5 min",exact:true}).click();
       await panel.getByRole("button",{name:"Preview delay",exact:true}).click();
       if(expectAlternatives){
