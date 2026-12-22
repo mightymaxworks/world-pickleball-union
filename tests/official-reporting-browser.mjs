@@ -9,6 +9,14 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     await page.context().addCookies([{url:"https://localhost",name:cookie.slice(0,split),value:cookie.slice(split+1),secure:true,httpOnly:true}]);
     page.setDefaultTimeout(12000);
     await page.goto(base+"/event-studio/official");
+    await page.getByRole("heading",{name:"My matches",exact:true}).waitFor();
+    await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+    await page.getByRole("heading",{name:"我的比赛",exact:true}).waitFor();
+    await page.getByRole("button",{name:/^管理 /}).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+    await page.reload();
+    await page.getByRole("button",{name:/^管理 /}).waitFor();
+    await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
     const card=page.getByRole("button",{name:/^Manage /});
     await card.waitFor();
     assert.ok(await card.locator(".es-player-avatar").count()>0,"Assigned match card includes player identities");
@@ -44,6 +52,9 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     // The actual card also opens the score form in one activation.
     await card.click();
     const scores=page.getByRole("spinbutton",{name:/Game 1 score for/});
+    await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+    await page.getByRole("button",{name:"提交赛果",exact:true}).waitFor();
+    await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
     await scores.nth(0).fill("11");
     await scores.nth(1).fill("7");
     assert.equal(await page.getByRole("combobox",{name:"Outcome",exact:true}).count(),0);
@@ -82,5 +93,6 @@ export async function verifyOfficialScoring({base,cookie,retryAfterCommit=false}
     return firstReceipt;
   }finally{await browser.close();}
 }
+
 
 

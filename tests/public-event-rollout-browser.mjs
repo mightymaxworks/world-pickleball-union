@@ -74,6 +74,11 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     const artwork=await as(organiser);
     await artwork.goto(studio);
     await org.goto(officials);
+    await org.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+    await org.getByRole("heading",{name:"裁判与工作人员",exact:true}).waitFor();
+    await org.getByRole("heading",{name:"招募",exact:true}).waitFor();
+    assert.ok(await org.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+    await org.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
     await layout(org,"Officials workspace");
     await exact(org,"Open recruitment").click();
     await org.getByText("Recruitment opened.",{exact:true}).waitFor();
@@ -366,3 +371,4 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     console.log("Verified public calendar, artwork draft/publish, community moderation/cancellation, official interest/approval without match access, Passport credential, doubles partner confirmation and singles waitlisting. No layout overflow at 390px and 1440px.");
   } finally {await browser.close();}
 }
+
