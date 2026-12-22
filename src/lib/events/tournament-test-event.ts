@@ -28,12 +28,17 @@ export const pilotEventId=(uuid:string)=>pilotEventPrefix+uuid.slice(pilotEventP
 // an organiser-wide permission or a runtime flag which could later be removed.
 // Keep it after the pilot ends so historical test results never become official.
 export const finalAcceptanceDraftId="598b1767-c47b-4f64-bf28-c340c46f6bf8";
+// The previous acceptance event is historical. This new fictional fixture is
+// separately reserved by immutable ID for the first multi-division end-to-end test.
+export const firstEndToEndAcceptanceId="01bcbd5b-bc29-4c27-8bb0-eff4d304a7c5";
+export const isFirstEndToEndAcceptanceEvent=(event?:string)=>event===firstEndToEndAcceptanceId;
 export const isManagedPilotEvent=(event:string)=>isEventId(event)&&
-  (event.startsWith(pilotEventPrefix)||event===finalAcceptanceDraftId);
+  (event.startsWith(pilotEventPrefix)||event===finalAcceptanceDraftId||isFirstEndToEndAcceptanceEvent(event));
 // Match the exact same set in every SQL consumer. Parentheses matter for NOT
 // filters in the public calendar and Passport record queries.
-export const pilotEventSQL=(field:string)=>`(${field} LIKE '${pilotEventPrefix}%' OR ${field}='${finalAcceptanceDraftId}')`;
+export const pilotEventSQL=(field:string)=>`(${field} LIKE '${pilotEventPrefix}%' OR ${field}='${finalAcceptanceDraftId}' OR ${field}='${firstEndToEndAcceptanceId}')`;
 export const isAcceptanceEvent=(event:string)=>isManagedPilotEvent(event)||acceptanceEventIds().includes(event);
 
 // Team operations are separate from Harbour's fixture seeding and test-role controls.
 export const isTeamAcceptanceEvent=(event?:string)=>!!event&&(isManagedPilotEvent(event)||isTournamentTestEvent(event));
+

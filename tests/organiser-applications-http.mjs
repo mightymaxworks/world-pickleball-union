@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { newDivision } from "../src/lib/events/competition.ts";
 import { randomUUID } from "node:crypto";
 import { emptyDraft, eventSlug } from "../src/lib/events/model.ts";
-import { isManagedPilotEvent, finalAcceptanceDraftId } from "../src/lib/events/tournament-test-event.ts";
+import { isManagedPilotEvent, firstEndToEndAcceptanceId } from "../src/lib/events/tournament-test-event.ts";
 import { verifyManagedBracket } from "./managed-bracket-http.mjs";
 import { verifyTeamPhase1 } from "./private-team-phase1-http.mjs";
 import { verifyManagedFormats } from "./managed-formats-http.mjs";
@@ -140,14 +140,14 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   await create(draft,other.cookie,404);
   if(process.env.WPU_QA_SPORTING_16==="1"){
     const division={...newDivision("singles",randomUUID(),[]),name:"16-player sporting bracket",format:"single-elimination",capacity:16};
-    // Isolated native D1 only: reuse the exact opted-in acceptance UUID to
+    // Isolated native D1 only: reuse the exact new opted-in acceptance UUID to
     // exercise the existing-draft exception through the complete sporting journey.
     // No production request or real event data is involved in this fixture.
     const acceptanceDraft={...draft,title:"Isolated 16-player sporting bracket",divisions:[division]};
-    const acceptanceSlug=eventSlug(acceptanceDraft.title,finalAcceptanceDraftId);
+    const acceptanceSlug=eventSlug(acceptanceDraft.title,firstEndToEndAcceptanceId);
     await query("INSERT INTO wpu_studio_events(id,organisation_id,slug,draft_json,actor_account_id) VALUES(?,?,?,?,?)",
-      finalAcceptanceDraftId,organisations[0].id,acceptanceSlug,JSON.stringify(acceptanceDraft),a.id);
-    const event=(await request(studio,{cookie:host.cookie})).data.events.find(item=>item.id===finalAcceptanceDraftId);
+      firstEndToEndAcceptanceId,organisations[0].id,acceptanceSlug,JSON.stringify(acceptanceDraft),a.id);
+    const event=(await request(studio,{cookie:host.cookie})).data.events.find(item=>item.id===firstEndToEndAcceptanceId);
     assert.ok(event);
     assert.equal(event.publishedRevision,null);
     await request(studio,{cookie:other.cookie,status:404,body:{action:"publish",id:event.id,revision:event.revision}});
@@ -239,3 +239,4 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   console.log("Verified email-first sign-in and registration, open applications for verified accounts, matched enquiry, explicit approval, and an unlisted singles lifecycle.");
   return {cookie:host.cookie, eventId:event.id, eventSlug:event.slug};
 }
+
