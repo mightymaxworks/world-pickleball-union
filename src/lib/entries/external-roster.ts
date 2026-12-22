@@ -6,7 +6,7 @@ import { organiserPredicate } from "../events/organiser-scope.ts";
 import { isIndividualEntryKind,type Division } from "../events/competition.ts";
 import { type EventRecord } from "../events/model.ts";
 import { queryD1 } from "../supporters-db.ts";
-import { externalRosterEnabled, type Entrant } from "../tournaments/entrant.ts";
+import { acceptanceRosterEnabled, externalRosterEnabled, type Entrant } from "../tournaments/entrant.ts";
 import { MIN_PAIRS, MAX_PAIRS } from "../tournaments/round-robin.ts";
 import { MIN_POOL_PAIRS, MAX_POOL_PAIRS } from "../tournaments/live-pools.ts";
 import { canRegisterDivision,meetsMinimumAge } from "./model.ts";
@@ -19,7 +19,7 @@ type StoredRoster={divisionId:string;receipt:string;entries:ExternalEntrant[]};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const bad=(status:number,error:string)=>({ok:false as const,status,error});
 export async function externalRosterReady(event:string,rotationPrivate=false) {
-  if(!externalRosterEnabled(event)&&!rotationPrivate)return false;
+  if(!externalRosterEnabled(event)&&!acceptanceRosterEnabled(event)&&!rotationPrivate)return false;
   const [schema]=await queryD1("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('wpu_event_external_rosters','wpu_external_roster_attach','wpu_external_roster_no_mixed_registration','wpu_external_roster_keep_published')");
   return schema?.n===4;
 }
@@ -287,4 +287,5 @@ export async function editExternalRoster(account:string,event:EventRecord,divisi
   if(!updated.ok)return updated;
   return bad(409,updated.locked?"The live draw has just been locked. The roster was not changed.":editableError);
 }
+
 
