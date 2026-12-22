@@ -116,7 +116,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
       <p>{tr("Creating another link for the same team replaces its previous link.")}</p>
     </div>}
     {onCourtClose&&!locked?<p role="status">{tr("This tie is no longer available. Close the panel to see the current court board.")}</p>:view==="liveOverview"&&!locked?<>
-      <p>{!state?tr("Save the team format and roster first."):checked+" of "+state.run.teams.length+" teams checked in."}</p>
+      <p>{!state?tr("Save the team format and roster first."):localMessage(checked+" of "+state.run.teams.length+" teams checked in.")}</p>
       <button type="button" className="es-primary" onClick={!state?onSetup:onPlayers}>
         {!state?tr("Open team setup"):tr("Open team check-in")}</button>
     </>:view==="rehearse"?<>
@@ -132,16 +132,16 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
         <button type="button" className="es-primary" onClick={onDraw}>{tr("Open team draw")}</button>
         <ul className="es-team-list">{state.run.teams.map(t=><li key={t.name}><h3>{t.name}</h3><small>{tr("Seed")} {t.seed}</small><p>{t.registered} {tr("players · Captain")} {t.members?.find(p=>p.captain)?.name}</p></li>)}</ul>
       </>:<>
-      <p>{checked+" of "+state.run.teams.length+" teams checked in. Choose a captain and check in each team before locking the draw."}</p>
+      <p>{localMessage(checked+" of "+state.run.teams.length+" teams checked in. Choose a captain and check in each team before locking the draw.")}</p>
       <ul className="es-team-list">{state.run.teams.map(t=><li key={t.name}>
         <h3>{t.name}</h3><small>{tr("Seed")} {t.seed}</small><p>{t.registered} {tr("players ·")} {t.checkedIn?tr("Checked in"):tr("Not checked in")}</p>
         {!locked&&<div className="es-reg-actions">
-          <button className="es-secondary" type="button" disabled={busy} onClick={()=>void send("invite",{team:t.name})} aria-label={"Create invite link for "+t.name}>{tr("Create invite link")}</button>
-          {!!t.members?.some(m=>!m.manual)&&<label>{tr("Captain")}<select aria-label={t.name+" captain"} value={t.members.find(m=>m.captain)?.id??""} disabled={busy}
+          <button className="es-secondary" type="button" disabled={busy} onClick={()=>void send("invite",{team:t.name})} aria-label={tr("Create invite link for")+" "+t.name}>{tr("Create invite link")}</button>
+          {!!t.members?.some(m=>!m.manual)&&<label>{tr("Captain")}<select aria-label={t.name+" "+tr("captain")} value={t.members.find(m=>m.captain)?.id??""} disabled={busy}
             onChange={e=>void send("captain",{team:t.name,player:Number(e.target.value)},"Captain saved for "+t.name+".")}>
             <option value="" disabled>{tr("Choose captain")}</option>{t.members.filter(m=>!m.manual).map(m=><option value={m.id} key={m.id}>{m.name}</option>)}
           </select></label>}
-          <button className="es-secondary" type="button" disabled={busy||t.checkedIn||!t.members?.some(m=>m.captain)} onClick={()=>void send("check-in",{team:t.name},t.name+" checked in.")} aria-label={"Check in "+t.name}>{tr("Check in")}</button>
+          <button className="es-secondary" type="button" disabled={busy||t.checkedIn||!t.members?.some(m=>m.captain)} onClick={()=>void send("check-in",{team:t.name},t.name+" checked in.")} aria-label={tr("Check in")+" "+t.name}>{tr("Check in")}</button>
         </div>}
         <TeamRoster event={event} team={t} busy={busy} send={send}/>
       </li>)}</ul>
@@ -192,9 +192,9 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
                 setTeamNames(previous=>previous.map((team,i)=>i===index?value:team));
               }}/></label>
               <div className="es-reg-actions">
-                <button className="es-secondary" type="button" disabled={index===0} aria-label={"Move seed "+(index+1)+" up"} onClick={()=>changeSeed(index,-1)}>{tr("Move up")}</button>
-                <button className="es-secondary" type="button" disabled={index===teamNames.length-1} aria-label={"Move seed "+(index+1)+" down"} onClick={()=>changeSeed(index,1)}>{tr("Move down")}</button>
-                {!registered&&teamNames.length>minimumTeams&&<button className="es-back" type="button" aria-label={"Remove seed "+(index+1)} onClick={()=>setTeamNames(previous=>previous.filter((_,i)=>i!==index))}>{tr("Remove")}</button>}
+                <button className="es-secondary" type="button" disabled={index===0} aria-label={localMessage("Move seed "+(index+1)+" up")} onClick={()=>changeSeed(index,-1)}>{tr("Move up")}</button>
+                <button className="es-secondary" type="button" disabled={index===teamNames.length-1} aria-label={localMessage("Move seed "+(index+1)+" down")} onClick={()=>changeSeed(index,1)}>{tr("Move down")}</button>
+                {!registered&&teamNames.length>minimumTeams&&<button className="es-back" type="button" aria-label={tr("Remove seed")+" "+(index+1)} onClick={()=>setTeamNames(previous=>previous.filter((_,i)=>i!==index))}>{tr("Remove")}</button>}
               </div>
             </li>;
           })}</ol>
@@ -253,16 +253,16 @@ function TeamRoster({event,team,busy,send}:{event:string;team:TeamRow;busy:boole
     {!!team.members?.length&&<details>
       <summary>{tr("Manage roster ·")} {team.members.filter(p=>p.reserve).length} {tr("reserves")}</summary>
       <ul className="es-team-list">{team.members.map(player=><li key={player.id}>
-        <p>{player.name} · {player.reserve?tr("Reserve"):tr("Starter")}{player.manual?" · Manual entry":""}{player.captain?" · Captain":""}</p>
+        <p>{player.name} · {player.reserve?tr("Reserve"):tr("Starter")}{player.manual?" "+tr("· Manual entry"):""}{player.captain?" "+tr("· Captain"):""}</p>
         <div className="es-reg-actions">
-          <button type="button" className="es-secondary" aria-label={(player.reserve?"Make starter: ":"Mark reserve: ")+player.name} disabled={busy}
+          <button type="button" className="es-secondary" aria-label={tr(player.reserve?"Make starter":"Mark reserve")+": "+player.name} disabled={busy}
             onClick={()=>void send("set-reserve",{team:team.name,player:player.id,reserve:!player.reserve},player.name+(player.reserve?" is a starter.":" is a reserve."))}>
             {player.reserve?tr("Make starter"):tr("Mark reserve")}
           </button>
           {remove===player.id?<><button type="button" className="es-secondary" disabled={busy}
             onClick={()=>void send("remove-roster-player",{team:team.name,player:player.id},"Player removed.").then(ok=>{if(ok)confirmRemove(undefined);})}>{tr("Confirm remove")} {player.name}</button>
             <button type="button" className="es-back" onClick={()=>confirmRemove(undefined)}>{tr("Cancel")}</button></>:
-            <button type="button" className="es-back" onClick={()=>confirmRemove(player.id)} aria-label={"Remove "+player.name}>{tr("Remove")}</button>}
+            <button type="button" className="es-back" onClick={()=>confirmRemove(player.id)} aria-label={tr("Remove")+" "+player.name}>{tr("Remove")}</button>}
         </div>
       </li>)}</ul>
     </details>}
