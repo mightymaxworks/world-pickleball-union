@@ -1,4 +1,5 @@
 
+import {scopedEntryTarget} from "@/lib/events/acceptance-consistency";
 import {useEntryLocale} from "./entry-locale";
 import { parseTestRankingRows, readTestRankingCutoff } from "@/lib/entries/test-ranking-cutoff";
 import { isManagedPilotEvent } from "@/lib/events/tournament-test-event";
@@ -207,7 +208,7 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   const unconfigured=configurable.filter(d=>!setups.has(d.id)&&d.entry?.mode!=="ranking");
   const chosen=selection.filter(id=>configurable.some(d=>d.id===id&&d.entry?.mode!=="ranking"));
   const editing=panel.kind==="edit"?panel.ids.flatMap(id=>{
-    const d=eligible.get(id);return d&&!live.has(id)?[d]:[];
+    const d=eligible.get(id);return d&&(!scopeDivision||d.id===scopeDivision)&&!live.has(id)?[d]:[];
   }):[];
   const selectedOpening=panel.kind==="open"?eligible.get(panel.id):undefined;
   const openingSetup=selectedOpening?setups.get(selectedOpening.id):undefined;
@@ -219,14 +220,14 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
   useEffect(()=>{
     if(!target||consumedTarget.current===target.nonce||!fresh)return;
     consumedTarget.current=target.nonce;
-    const id=target.id;
+    const id=scopedEntryTarget(target.id,scopeDivision);
     const setup=workspace?.setups.find(s=>s.divisionId===id)?.settings;
     const page={date:event?.draft.date??"",timezone:event?.draft.timezone??"UTC",publishedCurrent:!!event&&published===revision&&!dirty,payments:workspace?.payments===true};
     const next:Panel=id&&workspace?.registered.some(r=>r.divisionId===id)?{kind:"manage",id}:
       id&&workspace?.setupReady&&!dirty&&workspace.divisions.some(d=>d.id===id)?
         registrationStage({settings:setup,page}).stage==="ready"?{kind:"open",id}:{kind:"edit",ids:[id]}:{kind:"overview"};
     focusNext.current=true;setPanel(next);setOffset(0);setSelecting(false);setSelection([]);setFeedback({error:false,text:""});
-  },[target,fresh,workspace,event,published,revision,dirty]);
+  },[target,fresh,workspace,event,published,revision,dirty,scopeDivision]);
 
   function show(next:Panel){
     focusNext.current=true;setPanel(next);setOffset(0);setOpened(undefined);setFeedback({error:false,text:""});
@@ -403,5 +404,6 @@ export default function Entries({event,dirty,saveEvent,goCompetition,reviewEvent
     </div>:null}
   </section>;
 }
+
 
 

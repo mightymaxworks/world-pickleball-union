@@ -334,6 +334,33 @@ export async function verifyMultiDivisionSetupBrowser({base,host}){
     assert.equal((await phone.request.get(base+"/events/"+event.slug)).status(),404);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByLabel("View",{exact:true}).selectOption("home");
+    // Open the selected division's setup via the guide, then switch divisions
+    // while the first form is open. The old form must not be editable.
+    const privateSwitcher=divisionSwitcher(page);
+    const first=event.draft.divisions.find(d=>d.kind==="singles");
+    const second=event.draft.divisions.find(d=>d.kind==="womens-singles");
+    const teamDivision=event.draft.divisions.find(d=>d.kind==="team");
+    await privateSwitcher.getByRole("button",{name:first.name,exact:true}).click();
+    await page.getByRole("region",{name:"Tournament guide"}).getByRole("button",{name:"Prepare entries",exact:true}).click();
+    await page.getByRole("heading",{name:first.name,exact:true}).waitFor();
+    await page.getByLabel("Entry deadline date",{exact:true}).waitFor();
+    await privateSwitcher.getByRole("button",{name:second.name,exact:true}).click();
+    await page.getByRole("heading",{name:first.name,exact:true}).waitFor({state:"hidden"});
+    await page.getByRole("heading",{name:second.name,exact:true}).waitFor();
+    await page.getByLabel("View",{exact:true}).selectOption("home");
+    await privateSwitcher.getByRole("button",{name:teamDivision.name,exact:true}).click();
+    const teamSetup=page.getByRole("region",{name:"Team event setup",exact:true});
+    await teamSetup.getByRole("button",{name:"Change team rules",exact:true}).click();
+    await teamSetup.getByLabel("Competition format",{exact:true}).selectOption("single-elimination");
+    await teamSetup.getByText(/Teams and seed order · 4 teams/).click();
+    await teamSetup.getByRole("button",{name:"Remove seed 4",exact:true}).click();
+    await teamSetup.getByRole("button",{name:"Remove seed 3",exact:true}).click();
+    const synced=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/event-studio"&&
+      response.request().method()==="POST"&&response.request().postDataJSON().action==="save"&&response.ok());
+    await teamSetup.getByRole("button",{name:"Save private team rules",exact:true}).click();
+    const {event:saved}=await (await synced).json();
+    assert.equal(saved.draft.divisions.find(d=>d.id===teamDivision.id).format,"single-elimination");
+    assert.equal(saved.draft.divisions.find(d=>d.id===teamDivision.id).capacity,2);
     await page.getByRole("region",{name:"Tournament guide"}).getByRole("button",{name:"Review & publish",exact:true}).click();
     await page.getByRole("button",{name:"Publish event page",exact:true}).click();
     await page.getByRole("button",{name:"Publish event",exact:true}).click();
@@ -364,5 +391,6 @@ export async function verifyMultiDivisionSetupBrowser({base,host}){
     console.log("Multi-division wizard: four divisions, age selection, shared and per-division rules, two venue days, shared courts and signed-out publication verified.");
   }finally{await browser.close();}
 }
+
 
 
