@@ -1,3 +1,4 @@
+"use client";
 
 import {useLiveLocale} from "./live-locale";
 import PlayerLabel,{type PlayerIdentity} from "./player-label";
