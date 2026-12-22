@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import Form from "next/form";
-import { displayDate } from "@/lib/events/model";
+import {PublicCopy,PublicDate} from "../event-studio/public-locale";
+import {CalendarRegion,CalendarFilters,CalendarMonth,CalendarDayCount} from "./calendar-locale";
 import { signedInAccount } from "@/lib/control/http";
 import { studioRegistration } from "@/lib/public-paths";
 import { calendar } from "@/lib/public-events/service";
@@ -42,58 +42,47 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
     if(target)args.set("month",target);
     return "/events?"+args;
   }
-  return <PublicShell>
-    <section className="wpe-lead"><p className="wpe-kicker">World Pickleball Union</p><h1>Find your next event</h1>
-    <p>Browse WPU competitions and pickleball events listed by independent organisers.</p></section>
-    <section className="wpe-card-grid wpe-host-options" aria-label="Organise or list an event">
+  return <PublicShell localized>
+    <section className="wpe-lead"><p className="wpe-kicker">World Pickleball Union</p><h1><PublicCopy text="Find your next event"/></h1>
+    <p><PublicCopy text="Browse WPU competitions and pickleball events listed by independent organisers."/></p></section>
+    <CalendarRegion className="wpe-card-grid wpe-host-options" label="Organise or list an event">
       <article className="wpe-panel wpe-stack" id="host-a-tournament">
-        <p className="wpe-kicker">Run your event with WPU</p>
-        <h2>Host a tournament</h2>
-        <p>Use WPU’s free tournament management tools for registration, draws, scheduling and results.</p>
-        <div className="wpe-actions"><Link className="wpe-button wpe-primary" href="/workspaces/organiser-application">Become a tournament organiser</Link>
+        <p className="wpe-kicker"><PublicCopy text="Run your event with WPU"/></p>
+        <h2><PublicCopy text="Host a tournament"/></h2>
+        <p><PublicCopy text="Use WPU’s free tournament management tools for registration, draws, scheduling and results."/></p>
+        <div className="wpe-actions"><Link className="wpe-button wpe-primary" href="/workspaces/organiser-application"><PublicCopy text="Become a tournament organiser"/></Link>
           <Link className="wpe-button" href={account?"/event-studio":studioRegistration}>
-          {account?"Open Event Studio":"Create a free WPU account"}</Link>
-          {!account&&<Link className="wpe-inline" href="/join?mode=login&from=event-studio">Already have an account? Sign in</Link>}</div>
-        <p className="wpe-muted">Apply once for organiser access. Already approved? Open Event Studio to create a tournament.</p>
+          <PublicCopy text={account?"Open Event Studio":"Create a free WPU account"}/></Link>
+          {!account&&<Link className="wpe-inline" href="/join?mode=login&from=event-studio"><PublicCopy text="Already have an account? Sign in"/></Link>}</div>
+        <p className="wpe-muted"><PublicCopy text="Apply once for organiser access. Already approved? Open Event Studio to create a tournament."/></p>
       </article>
       <article className="wpe-panel wpe-stack">
-        <p className="wpe-kicker">Already running your event?</p>
-        <h2>List a community event</h2>
-        <p>Put your event on the WPU calendar. You keep registration on your own site.</p>
-        <div><Link className="wpe-button" href="/events/submit">Submit a community event</Link></div>
+        <p className="wpe-kicker"><PublicCopy text="Already running your event?"/></p>
+        <h2><PublicCopy text="List a community event"/></h2>
+        <p><PublicCopy text="Put your event on the WPU calendar. You keep registration on your own site."/></p>
+        <div><Link className="wpe-button" href="/events/submit"><PublicCopy text="Submit a community event"/></Link></div>
       </article>
-    </section>
-    <div className="wpe-calendar-toolbar"><nav className="wpe-actions" aria-label="Calendar layout"><Link className="wpe-button" aria-current={!isMonth?"page":undefined} href={url("list")}>List</Link><Link className="wpe-button" aria-current={isMonth?"page":undefined} href={url("month",month)}>Calendar</Link></nav><Link className="wpe-inline wpe-my-entries" href="/passport/entries">My entries</Link></div>
-    <details className="wpe-filter-box" open={location||type||source||open||single(q.from)||single(q.to)?true:undefined}>
-      <summary>Filter events</summary>
-    <Form action="/events" className="wpe-panel wpe-form wpe-filters" aria-label="Filter events">
-      {isMonth&&<><input type="hidden" name="view" value="month"/><input type="hidden" name="month" value={month}/></>}
-      <label>Location<input name="location" defaultValue={location} placeholder="City or venue" maxLength={100}/></label>
-      <label>Type<select name="type" defaultValue={type}><option value="">Any type</option>{eventTypes.map(t=><option key={t} value={t}>{t[0].toUpperCase()+t.slice(1)}</option>)}</select></label>
-      <label>Listed by<select name="source" defaultValue={source}><option value="">Everyone</option><option value="wpu">WPU</option><option value="community">Community</option></select></label>
-      <label>From<input type="date" name="from" defaultValue={single(q.from)}/></label>
-      <label>To<input type="date" name="to" defaultValue={single(q.to)}/></label>
-      <label className="wpe-check"><input type="checkbox" name="open" value="yes" defaultChecked={open}/> Registration open</label>
-      <div className="wpe-actions"><button className="wpe-button wpe-primary">Filter</button><Link className="wpe-inline" href="/events">Clear</Link></div>
-    </Form></details>
+    </CalendarRegion>
+    <div className="wpe-calendar-toolbar"><CalendarRegion as="nav" className="wpe-actions" label="Calendar layout"><Link className="wpe-button" aria-current={!isMonth?"page":undefined} href={url("list")}><PublicCopy text="List"/></Link><Link className="wpe-button" aria-current={isMonth?"page":undefined} href={url("month",month)}><PublicCopy text="Calendar"/></Link></CalendarRegion><Link className="wpe-inline wpe-my-entries" href="/passport/entries"><PublicCopy text="My entries"/></Link></div>
+    <CalendarFilters key={JSON.stringify([isMonth,month,location,type,source,open,single(q.from),single(q.to)])} isMonth={isMonth} month={month} location={location} type={type} source={source} open={open} from={single(q.from)} to={single(q.to)}/>
     <div className="wpe-stack">
-    {isMonth&&<section className="wpe-panel wpe-stack" aria-label="Month grid"><div className="wpe-actions">
-      {year>1900&&<Link className="wpe-button" href={url("month",new Date(Date.UTC(year,num-2,1)).toISOString().slice(0,7))}>Previous month</Link>}
-      <h2>{new Intl.DateTimeFormat("en",{month:"long",year:"numeric",timeZone:"UTC"}).format(first)}</h2>
-      {year<9998&&<Link className="wpe-button" href={url("month",new Date(Date.UTC(year,num,1)).toISOString().slice(0,7))}>Next month</Link>}</div>
-      <div className="wpe-month">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(x=><strong className="wpe-month-label" key={x}>{x}</strong>)}
+    {isMonth&&<CalendarRegion className="wpe-panel wpe-stack" label="Month grid"><div className="wpe-actions">
+      {year>1900&&<Link className="wpe-button" href={url("month",new Date(Date.UTC(year,num-2,1)).toISOString().slice(0,7))}><PublicCopy text="Previous month"/></Link>}
+      <CalendarMonth month={month}/>
+      {year<9998&&<Link className="wpe-button" href={url("month",new Date(Date.UTC(year,num,1)).toISOString().slice(0,7))}><PublicCopy text="Next month"/></Link>}</div>
+      <div className="wpe-month">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(x=><strong className="wpe-month-label" key={x}><PublicCopy text={x}/></strong>)}
       {Array.from({length:first.getUTCDay()},(_,i)=><div key={"pad"+i}/>)}
       {Array.from({length:end},(_,i)=>{const day=key(i+1),matches=events.filter(e=>e.date===day);
-        return <div className="wpe-day" key={day}><strong>{i+1}</strong>{matches.length>0&&<><a aria-label={matches.length+" events on "+displayDate(day)} className="wpe-day-summary" href={"#day-"+day}>{matches.length} {matches.length===1?"event":"events"}</a>
+        return <div className="wpe-day" key={day}><strong>{i+1}</strong>{matches.length>0&&<><CalendarDayCount count={matches.length} day={day}/>
         {matches.map(e=><Link key={e.source+e.id} className="wpe-day-title" href={e.link}>{e.title}</Link>)}</>}</div>;
-      })}</div></section>}
-    <h2>{isMonth?"Events this month":q.from?"Matching events":"Upcoming events"}</h2>
-    {!loaded?<p role="alert">The calendar couldn’t load. Please try again.</p>:events.length===0?<p>No events match these filters.</p>:<div className="wpe-card-grid wpe-event-grid">{events.map((e,i,all)=><article id={i===0||all[i-1].date!==e.date?"day-"+e.date:undefined} key={e.source+e.id} className="wpe-event">
+      })}</div></CalendarRegion>}
+    <h2><PublicCopy text={isMonth?"Events this month":q.from?"Matching events":"Upcoming events"}/></h2>
+    {!loaded?<p role="alert"><PublicCopy text="The calendar couldn’t load. Please try again."/></p>:events.length===0?<p><PublicCopy text="No events match these filters."/></p>:<div className="wpe-card-grid wpe-event-grid">{events.map((e,i,all)=><article id={i===0||all[i-1].date!==e.date?"day-"+e.date:undefined} key={e.source+e.id} className="wpe-event">
       <Link className="wpe-card-image" href={e.link} aria-label={e.title}><EventImage src={e.image}/></Link>
-      <div className="wpe-card-body"><span className="wpe-tag">{e.source==="community"?"Community listing · independent organiser":"WPU event page"}</span>
-      <h3>{e.title}</h3><p>{displayDate(e.date)} · {e.venue}</p>
-      <p>{e.source==="community"?"Check the organiser’s site for entries. A listing does not imply WPU sanctioning.":e.open?"WPU registration open":e.compete?"WPU registration not open":"See the event programme."}{e.source==="community"&&e.open?" The organiser reported entries open.":""}</p>
-      <div><Link className="wpe-inline" href={e.link}>{e.source==="community"?"Visit organiser’s website":"View event"}</Link></div>
+      <div className="wpe-card-body"><span className="wpe-tag"><PublicCopy text={e.source==="community"?"Community listing · independent organiser":"WPU event page"}/></span>
+      <h3>{e.title}</h3><p><PublicDate value={e.date}/> · {e.venue}</p>
+      <p><PublicCopy text={e.source==="community"?"Check the organiser’s site for entries. A listing does not imply WPU sanctioning.":e.open?"WPU registration open":e.compete?"WPU registration not open":"See the event programme."}/>{e.source==="community"&&e.open&&<PublicCopy text=" The organiser reported entries open."/>}</p>
+      <div><Link className="wpe-inline" href={e.link}><PublicCopy text={e.source==="community"?"Visit organiser’s website":"View event"}/></Link></div>
     </div></article>)}</div>}</div>
   </PublicShell>;
 }

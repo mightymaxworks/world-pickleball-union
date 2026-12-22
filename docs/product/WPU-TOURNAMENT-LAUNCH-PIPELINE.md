@@ -285,3 +285,7 @@ baseline timing form and refreshable court suggestions, preserving the
 allocation, score-lock and publication guards. Require the isolated browser
 regression and an actual WPU private fixture allocation before declaring
 rotation end-to-end ready.
+
+### Competition calendar and team desk Mandarin continuation
+
+Extend the existing per-instance language preference to the public competition calendar and shared navigation/footer inside localised competition shells. Localise team check-in summaries, accessible seed and roster controls and generated feedback without changing actions or identities. Calendar filtering maintains the same URL semantics and user-authored listings. No schema or data mutation. This does not certify marketing/legal pages, authentication provider or community submission form translations; require native-language human acceptance separately.

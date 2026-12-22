@@ -347,6 +347,19 @@ export function teamText(locale:WaypointLocale,text:string){return locale==="zh-
 export function teamMessage(locale:WaypointLocale,text:string){
  if(locale!=="zh-Hans")return text;
  // Application-owned summaries only: preserve counts, sporting labels, and arbitrary user names.
+ const checkIn=text.match(/^(\d+) of (\d+) teams checked in\.( Choose a captain and check in each team before locking the draw\.)?$/);
+ if(checkIn)return `已签到 ${checkIn[1]}/${checkIn[2]} 支队伍。${checkIn[3]?"锁定签表前请为每支队伍选择队长并完成签到。":""}`;
+ const move=text.match(/^Move seed (\d+) (up|down)$/);
+ if(move)return `种子 ${move[1]} ${move[2]==="up"?"上移":"下移"}`;
+ const feedback=[
+  [/^Invite link ready\. Share it with (.+) players\.$/,"邀请链接已生成，请分享给 $1 的球员。"],
+  [/^Captain saved for (.+)\.$/,"已保存 $1 的队长。"],
+  [/^(.+) checked in\.$/,"$1 已签到。"],
+  [/^(.+) is a starter\.$/,"$1 已设为首发。"],
+  [/^(.+) is a reserve\.$/,"$1 已设为替补。"],
+  [/^(.+) added\.$/,"已添加 $1。"],
+ ] as const;
+ for(const [pattern,copy] of feedback)if(pattern.test(text))return text.replace(pattern,copy);
  const lines=text.match(/^(Any-Player Singles|Any-Pair Doubles|Men’s Singles|Women’s Singles|Men’s Doubles|Women’s Doubles|Mixed Doubles) · (All Ages|\d+\+)$/);
  if(lines)return teamText(locale,lines[1])+" · "+teamText(locale,lines[2]);
  const pools=text.match(/^(\d+) pools of ([\d, ]+)\. The top two in each pool reach the (quarterfinals|semifinals)\.$/);
