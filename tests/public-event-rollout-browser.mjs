@@ -196,6 +196,23 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     const enter="/events/"+event.slug+"/enter/"+division;
     await guest.goto(base+enter);
     assert.match(await guest.locator("body").innerText(),/Passport/);
+    const localeWrites=[];const observeLocale=req=>{if(req.method()!=="GET"&&req.url().includes("/api/"))localeWrites.push(req.url());};
+    guest.on("request",observeLocale);
+    await guest.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+    await guest.getByRole("link",{name:"使用 WPU 球员护照继续",exact:true}).waitFor();
+    await guest.getByText("免费",{exact:true}).waitFor();
+    await guest.getByRole("link",{name:"赛事页面",exact:true}).click();
+    await guest.getByRole("heading",{name:title,exact:true}).waitFor();
+    await guest.getByRole("link",{name:"查看报名选项",exact:true}).waitFor();
+    await guest.getByRole("link",{name:"报名此组别",exact:true}).first().waitFor();
+    await layout(guest,"Mandarin public event");
+    await guest.goto(base+enter);
+    await guest.getByRole("link",{name:"使用 WPU 球员护照继续",exact:true}).waitFor();
+    await layout(guest,"Mandarin entry");
+    assert.deepEqual(localeWrites,[],"Language switch and public navigation are read-only");
+    guest.off("request",observeLocale);
+    await guest.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+
     const wpuEntry=(cookie,action,extra={})=>request("/api/events/entries",{cookie,body:{event:event.slug,division,action,...extra}});
     await wpuEntry(player,"birthDate",{birthDate:"1990-01-01"});
     await wpuEntry(partner,"birthDate",{birthDate:"1990-01-01"});
@@ -205,6 +222,14 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     assert.equal(confirmed.status,"confirmed");
     await owner.goto(base+"/passport/entries");
     await owner.getByText(title,{exact:false}).first().waitFor();
+    await owner.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+    await owner.getByRole("heading",{name:"我的赛事报名",exact:true}).waitFor();
+    await owner.getByText("已确认",{exact:true}).waitFor();
+    await owner.goto(base+enter);
+    await owner.getByText("您的组合参赛名额已确认。",{exact:true}).waitFor();
+    await layout(owner,"Mandarin confirmed entry");
+    await owner.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+
     const singleSetup=await request(setupPath,{cookie:organiser,body:{event:event.id,division:singles,action:"save-setup",setupRevision:0,eventRevision:event.revision,settings:setup}});
     await request(setupPath,{cookie:organiser,body:{event:event.id,division:singles,action:"open",setupRevision:singleSetup.data.setup.revision}});
     const singleEntry=(cookie,action,extra={})=>request("/api/events/entries",{cookie,body:{event:event.slug,division:singles,action,...extra}});
@@ -371,4 +396,5 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     console.log("Verified public calendar, artwork draft/publish, community moderation/cancellation, official interest/approval without match access, Passport credential, doubles partner confirmation and singles waitlisting. No layout overflow at 390px and 1440px.");
   } finally {await browser.close();}
 }
+
 

@@ -2,6 +2,7 @@
 
 import {useEffect,useState} from "react";
 import {useStudioLocale} from "./studio-locale";
+import {creatorIssue} from "@/lib/waypoint/creator-messages";
 import {pilotGuideText} from "@/lib/waypoint/pilot-guide-messages";
 import {draftPreparation,type DraftAction} from "@/lib/events/draft-preparation";
 import type {EventRecord} from "@/lib/events/model";
@@ -12,7 +13,7 @@ export type DraftNavigation={onSetup:()=>void;onVenue:()=>void;onEntries:()=>voi
 export default function DraftPreparation({event,workspace,dirty,issues,refresh,busy=false,navigation,guide=false}:{
   event:EventRecord;workspace?:EntryWorkspace;dirty:boolean;issues:string[];refresh:string;busy?:boolean;navigation:DraftNavigation;guide?:boolean;
 }){
-  const {locale}=useStudioLocale(),t=(text:string)=>pilotGuideText(locale,text);
+  const {locale}=useStudioLocale(),t=(text:string)=>creatorIssue(locale,pilotGuideText(locale,text));
   const key=event.id+":"+refresh;
   const [venue,setVenue]=useState<{key:string;saved?:boolean}>();
   useEffect(()=>{
@@ -63,3 +64,4 @@ export default function DraftPreparation({event,workspace,dirty,issues,refresh,b
     </div>
   </section>;
 }
+

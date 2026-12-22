@@ -1,3 +1,6 @@
+
+import {PublicCopy,PublicDate} from "@/app/event-studio/public-locale";
+import {PublicLocaleSurface} from "@/app/public-event-tools/public-locale-surface";
 import {CountbackSummary} from "@/app/event-studio/pool-scoring-settings";
 import {poolPointsRule} from "@/lib/tournaments/league";
 import { publicTeamResult } from "@/lib/team-events/public-results-service";
@@ -38,77 +41,78 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
   const team=await publicTeamResult(slug,division);
   const sharePath="/events/"+slug+"/results/"+division;
   const brand=instanceName()||"World Pickleball Union";
-  if(team)return <main className="es">
-    <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link></header>
+  if(team)return <main className="es"><PublicLocaleSurface>
+    <header className="es-header"><Link href={"/events/"+slug}><PublicCopy text={"← Back to event"}/></Link></header>
     <div className="es-shell es-run-results">
-      <header className="es-reg-head"><p className="es-kicker">Organiser-verified test results</p><h1>{team.result.name}</h1>
-        <p>{team.title} · {displayDate(team.result.eventDate)} · {teamFormats[team.result.format]}</p></header>
+      <header className="es-reg-head"><p className="es-kicker"><PublicCopy text={"Organiser-verified test results"}/></p><h1>{team.result.name}</h1>
+        <p>{team.title} · <PublicDate value={team.result.eventDate}/> · <PublicCopy text={teamFormats[team.result.format]}/></p></header>
       <ResultPodium team entries={teamPodium(team.result)} division={team.result.name}/>
       <VerifiedResultShare path={sharePath} facts={{brand,event:team.title,division:team.result.name,date:displayDate(team.result.eventDate),team:true,entries:teamPodium(team.result).map(({place,name})=>({place,name}))}}/>
-      {team.result.standings.length>0&&<details className="es-run-card"><summary>View standings</summary>
+      {team.result.standings.length>0&&<details className="es-run-card"><summary><PublicCopy text={"View standings"}/></summary>
         {team.result.scoring&&<><p>{poolPointsRule(team.result.scoring)}.</p><CountbackSummary scoring={team.result.scoring} team/></>}
-        {team.result.standings.map(pool=><div key={pool.pool}><h3>{team.result.format==="round-robin"&&team.result.standings.length===1?"Round robin":"Pool "+pool.pool}</h3>
-          <table className="es-team-standings"><thead><tr><th scope="col">Team</th><th scope="col">Played</th><th scope="col">Won</th><th scope="col">Points</th></tr></thead>
+        {team.result.standings.map(pool=><div key={pool.pool}><h3>{team.result.format==="round-robin"&&team.result.standings.length===1?<PublicCopy text={"Round robin"}/>:<><PublicCopy text="Pool "/>{pool.pool}</>}</h3>
+          <table className="es-team-standings"><thead><tr><th scope="col"><PublicCopy text={"Team"}/></th><th scope="col"><PublicCopy text={"Played"}/></th><th scope="col"><PublicCopy text={"Won"}/></th><th scope="col"><PublicCopy text={"Points"}/></th></tr></thead>
             <tbody>{pool.rows.map(row=><tr key={row.team}><th scope="row">{row.team}</th><td>{row.played}</td><td>{row.wins}</td><td>{row.points}</td></tr>)}</tbody>
           </table></div>)}
       </details>}
-      <section className="es-run-card"><h2>Team ties</h2>
-        {team.result.ties.map(tie=><details key={tie.id}><summary>{tie.placement==="third-place"?"Third-place playoff":stageLabels[tie.stage]} · {tie.teams.join(" vs ")} · {tie.wins.a}–{tie.wins.b}</summary>
-          <p>Winner · {tie.teams[tie.winner==="a"?0:1]}</p>
+      <section className="es-run-card"><h2><PublicCopy text={"Team ties"}/></h2>
+        {team.result.ties.map(tie=><details key={tie.id}><summary>{tie.placement==="third-place"?<PublicCopy text={"Third-place playoff"}/>:<PublicCopy text={stageLabels[tie.stage]}/>} · {tie.teams.join(" vs ")} · {tie.wins.a}–{tie.wins.b}</summary>
+          <p><PublicCopy text={"Winner ·"}/> {tie.teams[tie.winner==="a"?0:1]}</p>
           <ul>{tie.matches.map(m=><li key={m.id}>{m.label} · {matchReference(slug,division,tie.id+"/"+m.id)} · {outcomeText(m.outcome)} · {tie.teams[outcomeWinner(m.outcome)==="a"?0:1]}</li>)}</ul>
-          {tie.decider&&<p>Deciding game · {outcomeText(tie.decider)}</p>}
+          {tie.decider&&<p><PublicCopy text={"Deciding game ·"}/> {outcomeText(tie.decider)}</p>}
         </details>)}
       </section>
-      <p className="es-comp-help">This test result does not award WPU ranking points.</p>
+      <p className="es-comp-help"><PublicCopy text={"This test result does not award WPU ranking points."}/></p>
     </div>
-  </main>;
+  </PublicLocaleSurface></main>;
   const rotation=await publicRotationResult(slug,division);
   if(rotation){
     const {result}=rotation;
     const podium=result.standings.flatMap<PodiumEntry>(p=>p.rank===1||p.rank===2||p.rank===3?[{place:p.rank,name:p.name}]:[]);
-    return <main className="es">
-      <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link></header>
+    return <main className="es"><PublicLocaleSurface>
+      <header className="es-header"><Link href={"/events/"+slug}><PublicCopy text={"← Back to event"}/></Link></header>
       <div className="es-shell es-run-results">
-        <header className="es-reg-head"><p className="es-kicker">Organiser-verified rotation results</p><h1>{rotation.name}</h1><p>{rotation.title} · {displayDate(rotation.eventDate)} · {result.totalMatches} matches</p></header>
+        <header className="es-reg-head"><p className="es-kicker"><PublicCopy text={"Organiser-verified rotation results"}/></p><h1>{rotation.name}</h1><p>{rotation.title} · <PublicDate value={rotation.eventDate}/> · {result.totalMatches} <PublicCopy text={"matches"}/></p></header>
         <ResultPodium entries={podium} division={rotation.name}/>
         <VerifiedResultShare path={sharePath} facts={{brand,event:rotation.title,division:rotation.name,date:displayDate(rotation.eventDate),team:false,entries:podium}}/>
-        <section className="es-run-card"><h2>Individual standings</h2><ol className="es-multi-list" style={{listStyle:"none",padding:0}}>
-          {result.standings.map((p,i)=><li key={i}><div><strong>{p.rank??"–"} · {p.name}</strong><p>{p.played} played · {p.wins} wins · {p.losses} losses · {p.pointDifference>0?"+":""}{p.pointDifference} net points</p></div></li>)}
+        <section className="es-run-card"><h2><PublicCopy text={"Individual standings"}/></h2><ol className="es-multi-list" style={{listStyle:"none",padding:0}}>
+          {result.standings.map((p,i)=><li key={i}><div><strong>{p.rank??"–"} · {p.name}</strong><p>{p.played} <PublicCopy text={"played ·"}/> {p.wins} <PublicCopy text={"wins ·"}/> {p.losses} <PublicCopy text={"losses ·"}/> {p.pointDifference>0?"+":""}{p.pointDifference} <PublicCopy text={"net points"}/></p></div></li>)}
         </ol></section>
-        <section className="es-run-card"><h2>Round results</h2>{result.rounds.map(r=><details key={r.number}><summary>Round {r.number}</summary>
-          <ul className="es-run-matches">{r.matches.map(m=><li key={m.id}><p>{m.id} · {m.court}</p><strong>{m.sideA.join(" & ")} vs {m.sideB.join(" & ")}</strong><p>{m.games.map(g=>g.join("–")).join(" · ")}</p></li>)}</ul>
+        <section className="es-run-card"><h2><PublicCopy text={"Round results"}/></h2>{result.rounds.map(r=><details key={r.number}><summary><PublicCopy text={"Round"}/> {r.number}</summary>
+          <ul className="es-run-matches">{r.matches.map(m=><li key={m.id}><p>{m.id} · {m.court}</p><strong>{m.sideA.join(" & ")} <PublicCopy text={"vs"}/> {m.sideB.join(" & ")}</strong><p>{m.games.map(g=>g.join("–")).join(" · ")}</p></li>)}</ul>
         </details>)}</section>
-        <p className="es-comp-help">Official WPU ranking points are not awarded for these rotational doubles results.</p>
+        <p className="es-comp-help"><PublicCopy text={"Official WPU ranking points are not awarded for these rotational doubles results."}/></p>
       </div>
-    </main>;
+    </PublicLocaleSurface></main>;
   }
   const published=await publicResultFor(slug,division);
   if(!published)notFound();
   const {matches,pairs,standings,scoring,pools,bracket,format,totalPointTieBreak}=published.result;
   const identities:Awaited<ReturnType<typeof publishedPortraits>>=await publishedPortraits(slug,division,published.revision,pairs).catch(()=>({}));
-  return <main className="es">
-    <header className="es-header"><Link href={"/events/"+slug}>← Back to event</Link><Link className="es-passport" href="/competitions">WPU Competitions</Link></header>
+  return <main className="es"><PublicLocaleSurface>
+    <header className="es-header"><Link href={"/events/"+slug}><PublicCopy text={"← Back to event"}/></Link><Link className="es-passport" href="/competitions"><PublicCopy text={"WPU Competitions"}/></Link></header>
     <div className="es-shell es-run-results">
-      <header className="es-reg-head"><p className="es-kicker">Organiser-verified results</p><h1>{published.name}</h1>
-        <p>{published.title} · {displayDate(published.eventDate)} · {pools?(pools.some(pool=>pool.advances>0)?"Pools, then knockout":"Pool standings"):format==="double-elimination"?"Double elimination":bracket?"Single elimination":"Round robin"}</p></header>
+      <header className="es-reg-head"><p className="es-kicker"><PublicCopy text={"Organiser-verified results"}/></p><h1>{published.name}</h1>
+        <p>{published.title} · <PublicDate value={published.eventDate}/> · {pools?<PublicCopy text={pools.some(pool=>pool.advances>0)?"Pools, then knockout":"Pool standings"}/>:format==="double-elimination"?<PublicCopy text={"Double elimination"}/>:bracket?<PublicCopy text={"Single elimination"}/>:<PublicCopy text={"Round robin"}/>}</p></header>
       <ResultPodium identities={identities} entries={individualPodium(published.result)} division={published.name}/>
       <VerifiedResultShare path={sharePath} facts={{brand,event:published.title,division:published.name,date:displayDate(published.eventDate),team:false,entries:individualPodium(published.result).map(({place,name})=>({place,name}))}}/>
       {bracket&&format!=="double-elimination"&&<DrawLadder slots={bracket.seats.length} matches={buildMatchLadder(pairs,bracket,matches.filter(m=>m.stage==="knockout"),true,undefined,undefined,undefined,undefined,identities)}/>}
-      {pools?<details className="es-run-card"><summary>View pool standings</summary>
+      {pools?<details className="es-run-card"><summary><PublicCopy text={"View pool standings"}/></summary>
         {pools.map(p=><RunStandings key={p.name} title={p.name} rows={p.rows} pairs={pairs} identities={identities} scoring={scoring} advances={p.advances} totalPointTieBreak={totalPointTieBreak}/>)}
       </details>:!bracket&&<RunStandings rows={standings} pairs={pairs} identities={identities} scoring={scoring}/>}
-      <section className="es-run-card"><h2>Match outcomes</h2><ul className="es-run-matches">{matches.map(m=><li key={m.id}>
-        <p className="es-kicker">{m.placement?"Third-place playoff":m.bracketPhase?m.bracketPhase+" · Match "+m.bracketNumber:(m.stage==="knockout"?"Knockout · ":m.pool===undefined?"":(pools?.[m.pool]?.name??"Pool")+" · ")+"Round "+m.round}{m.court?" · "+(m.date?displayDate(m.date)+" · ":"")+m.court:""}</p>
+      <section className="es-run-card"><h2><PublicCopy text={"Match outcomes"}/></h2><ul className="es-run-matches">{matches.map(m=><li key={m.id}>
+        <p className="es-kicker">{m.placement?<PublicCopy text={"Third-place playoff"}/>:m.bracketPhase?m.bracketPhase+" · Match "+m.bracketNumber:(m.stage==="knockout"?"Knockout · ":m.pool===undefined?"":(pools?.[m.pool]?.name??"Pool")+" · ")+"Round "+m.round}{m.court?" · "+(m.date?displayDate(m.date)+" · ":"")+m.court:""}</p>
         <p>{matchReference(slug,division,m.id)}</p>
-        <strong><PlayerLabel name={pairs[m.a]} players={identities[m.a]} position={m.a*2}/> <span className="es-run-versus">vs</span> <PlayerLabel name={pairs[m.b]} players={identities[m.b]} position={m.b*2}/></strong>
+        <strong><PlayerLabel name={pairs[m.a]} players={identities[m.a]} position={m.a*2}/> <span className="es-run-versus"><PublicCopy text={"vs"}/></span> <PlayerLabel name={pairs[m.b]} players={identities[m.b]} position={m.b*2}/></strong>
         {m.gameRules&&<p>{gameRuleLabel(m.gameRules)}{m.gameRules.start.some(Boolean)?" · Starts "+m.gameRules.start.join("–"):""}</p>}
         {m.outcome&&<MatchWinner name={pairs[m[outcomeWinner(m.outcome)]]} players={identities[m[outcomeWinner(m.outcome)]]} detail={outcomeText(m.outcome)}/>}
       </li>)}</ul></section>
-      <p className="es-comp-help">Official WPU ranking points are not calculated by this pilot.</p>
+      <p className="es-comp-help"><PublicCopy text={"Official WPU ranking points are not calculated by this pilot."}/></p>
     </div>
-    <footer className="es-footer">Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.</footer>
-  </main>;
+    <footer className="es-footer"><PublicCopy text={"Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved."}/></footer>
+  </PublicLocaleSurface></main>;
 }
+
 
 
 

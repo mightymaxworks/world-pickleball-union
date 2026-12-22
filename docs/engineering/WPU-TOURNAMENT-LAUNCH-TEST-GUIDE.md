@@ -367,3 +367,7 @@ scoring, correction and verified publication in the isolated fixture. The
 rotation-only estimate directs the organiser to generated rounds instead of
 the unsupported combined rehearsal. Refresh court choices after a venue edit.
 No protected event changes are permitted.
+
+
+### C13n — Public journey language continuity
+Use only isolated synthetic fixtures or an already-marked link-only, no-ranking acceptance event. Never change Manshi Cup or Harbour. Switch English to Simplified Chinese from the published tournament programme; verify the public entry link, free fee, player entry confirmation and My entries. Persist the same per-instance language during navigation and reload. On published results, verify Chinese podium labels and unchanged winner identities. On the venue board, verify search, counts, status and date labels without changing the court, match code, or actual schedule; switch to English and verify the original strings. A language change emits no mutations to sporting APIs. Authored names, terms and unknown diagnostics are unchanged. This does not certify the wider marketing site, sign-in provider, downloadable poster language or full Passport profile. The protected sporting regression and independent human acceptance remain separate gates.
