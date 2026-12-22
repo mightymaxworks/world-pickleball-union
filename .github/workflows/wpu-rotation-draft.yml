@@ -5,6 +5,8 @@ on:
       - 'src/lib/tournaments/rotation-*.ts'
       - 'src/lib/tournaments/rotational-doubles.ts'
       - 'database/wpu-rotation-draft-v1.sql'
+      - 'database/wpu-rotation-publication-v1.sql'
+      - 'database/wpu-rotation-division-publication-v1.sql'
       - 'tests/rotation*.test.mjs'
       - '.github/workflows/wpu-rotation-draft.yml'
 permissions:
@@ -20,7 +22,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --test tests/rotational-doubles.test.mjs tests/rotation-standings.test.mjs tests/rotation-run.test.mjs tests/rotation-draft.test.mjs tests/rotation-draft-d1.test.mjs tests/rotation-court-preview.test.mjs tests/rotation-court-persistence.test.mjs tests/rotation-court-lease.test.mjs tests/rotation-roster.test.mjs tests/rotation-division.test.mjs
+      - run: node --test tests/rotational-doubles.test.mjs tests/rotation-standings.test.mjs tests/rotation-run.test.mjs tests/rotation-draft.test.mjs tests/rotation-draft-d1.test.mjs tests/rotation-court-preview.test.mjs tests/rotation-court-persistence.test.mjs tests/rotation-court-lease.test.mjs tests/rotation-roster.test.mjs tests/rotation-division.test.mjs tests/rotation-division-publication.test.mjs
   private-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -34,3 +36,4 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: WPU_QA_NATIVE_D1=1 WPU_QA_ROTATION_PRIVATE=1 node scripts/wpu-solo-tournament.mjs --verify-public-rollout
+
