@@ -1,4 +1,6 @@
 "use client";
+import {useTeamLocale} from "./team-locale";
+
 
 import {useEffect,useState} from "react";
 import {clock} from "@/lib/rehearsal/schedule";
@@ -13,6 +15,7 @@ type State={revision:number;run:Run};
 const endpoint="/api/event-studio/private-team";
 
 export default function PrivateTeamCourts({event,divisionNames}:{event:string;divisionNames:Map<string,string>}){
+  const {t:tr,locale,game:localGame,message:localMessage}=useTeamLocale();
   const [state,setState]=useState<State>();
   const [day,setDay]=useState("");
   const [selected,setSelected]=useState("");
@@ -30,7 +33,7 @@ export default function PrivateTeamCourts({event,divisionNames}:{event:string;di
     return ()=>abort.abort();
   },[event,refresh]);
   const board=state?.run.courtBoard;
-  if(!state||!board)return error?<p className="es-error" role="alert">{error}</p>:null;
+  if(!state||!board)return error?<p className="es-error" role="alert">{localMessage(error)}</p>:null;
   const byId=new Map(state.run.fixtures?.flatMap(f=>f.slots.map(slot=>[f.id+"/"+slot.id,{fixture:f,slot}] as const)));
   const days=[...new Set(board.map(b=>b.date))];
   const date=days.includes(day)?day:days[0];
@@ -46,11 +49,11 @@ export default function PrivateTeamCourts({event,divisionNames}:{event:string;di
     const data=await response.json();
     return {response,data};
   }
-  return <section className="es-run-card" aria-label="Shared team court timeline">
-    <h2>Shared court timeline</h2>
-    <p>Saved team and individual bookings. From here, delay upcoming matches in one team fixture. Other divisions stay put.</p>
-    {days.length>1&&<label>Day<select value={date} onChange={e=>setDay(e.target.value)}>{days.map(d=><option key={d}>{d}</option>)}</select></label>}
-    {notice&&<p role="status" className="es-message">{notice}</p>}
+  return <section className="es-run-card" aria-label={tr("Shared team court timeline")}>
+    <h2>{tr("Shared court timeline")}</h2>
+    <p>{tr("Saved team and individual bookings. From here, delay upcoming matches in one team fixture. Other divisions stay put.")}</p>
+    {days.length>1&&<label>{tr("Day")}<select value={date} onChange={e=>setDay(e.target.value)}>{days.map(d=><option key={d}>{d}</option>)}</select></label>}
+    {notice&&<p role="status" className="es-message">{localMessage(notice)}</p>}
     <CourtTimeline items={board.filter(b=>b.date===date).map(b=>({
       id:b.division+"/"+b.id,time:clock(b.start),court:b.court,
       title:b.division==="teams"?label(b.id):divisionNames.get(b.division)??"Individual division",
@@ -58,7 +61,7 @@ export default function PrivateTeamCourts({event,divisionNames}:{event:string;di
       delay:b.division==="teams"&&b.status==="scheduled"&&byId.get(b.id)?.fixture.stage===state.run.phase?
         ()=>{setNotice("");setSelected(b.id);}:undefined,
       action:b.stream?<div className="es-court-fixture-actions">
-        {b.stream&&<a href={b.stream.url} target="_blank" rel="noreferrer">Watch</a>}
+        {b.stream&&<a href={b.stream.url} target="_blank" rel="noreferrer">{tr("Watch")}</a>}
       </div>:undefined,
     }))}/>
     {active&&destination&&<CourtDelayPanel key={selected+":"+state.revision} court={active.court} time={clock(active.start)}
@@ -81,3 +84,4 @@ export default function PrivateTeamCourts({event,divisionNames}:{event:string;di
       }}/>}
   </section>;
 }
+

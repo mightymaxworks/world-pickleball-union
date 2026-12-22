@@ -336,6 +336,10 @@ export async function verifyManshiCloseout({base,organiser,title,slug,division,s
       await switchDivision(page,{label:"Men’s Singles"});
       const eventCloseout=page.getByRole("region",{name:"Event closeout",exact:true});
       if(width===390){
+        await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        const zhCloseout=page.getByRole("region",{name:"赛事结项",exact:true});
+        await zhCloseout.getByRole("button",{name:"审核签核",exact:true}).waitFor();
+        await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
         await eventCloseout.getByText("Needs review",{exact:true}).waitFor();
         await eventCloseout.getByRole("button",{name:"Review sign-off",exact:true}).click();
         assert.equal(await eventCloseout.getByRole("button",{name:"Sign off event",exact:true}).isEnabled(),false);
