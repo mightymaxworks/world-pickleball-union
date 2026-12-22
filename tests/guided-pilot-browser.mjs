@@ -341,6 +341,17 @@ export async function verifyMultiDivisionSetupBrowser({base,host}){
     const categoryControl=divisionSwitcher(page);
     assert.equal(await categoryControl.getByRole("button").count(),4);
     assert.equal(await categoryControl.getByRole("combobox").count(),0);
+    const guide=page.getByRole("region",{name:"Tournament guide",exact:true});
+    const teamName=event.draft.divisions.find(d=>d.kind==="team").name;
+    const singlesName=event.draft.divisions.find(d=>d.kind==="singles").name;
+    await categoryControl.getByRole("button",{name:teamName,exact:true}).click();
+    await guide.getByRole("heading",{name:"Run the team division",exact:true}).waitFor();
+    assert.equal(await guide.getByRole("combobox",{name:"Guide division"}).count(),0);
+    await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+    await page.getByRole("region",{name:"赛事指南",exact:true}).getByRole("heading",{name:"管理团体组别",exact:true}).waitFor();
+    await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+    await categoryControl.getByRole("button",{name:singlesName,exact:true}).click();
+    await guide.getByRole("heading",{name:"Run the team division",exact:true}).waitFor({state:"hidden"});
     const spectator=await browser.newPage({viewport:{width:1440,height:900}});
     await spectator.goto(base+"/events/"+event.slug);
     const categoryLinks=spectator.getByRole("navigation",{name:"Division categories"});
@@ -353,4 +364,5 @@ export async function verifyMultiDivisionSetupBrowser({base,host}){
     console.log("Multi-division wizard: four divisions, age selection, shared and per-division rules, two venue days, shared courts and signed-out publication verified.");
   }finally{await browser.close();}
 }
+
 

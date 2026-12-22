@@ -927,7 +927,7 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         <h1 ref={overviewHeading} tabIndex={-1}>{guideText("Get your event ready")}</h1>
         <FirstTournamentGuide key={current.id} event={current} workspace={entryWorkspace} dirty={dirty} issues={issues}
           refresh={[current.revision,current.publishedRevision,entryRefresh,planningRefresh,launchRefresh].join(":")}
-          busy={busy||savingDraft} onStep={pilotGuideStep} navigation={preparationNavigation} selected={guideDivision} onSelect={setGuideDivision}/>
+          busy={busy||savingDraft} onStep={pilotGuideStep} navigation={preparationNavigation} selected={integrated?divisionId:guideDivision} onSelect={setGuideDivision} divisionControlled={integrated}/>
         <details className="es-ready-tools"><summary>{guideText("Event details, venue and officials")}</summary>
           <div className="es-reg-actions">
             <button className="es-secondary" type="button" onClick={()=>eventSetup("competition")}>{guideText("Event details and divisions")}</button>
@@ -1018,3 +1018,4 @@ export default function Studio({organisations,initialEvents,initialEventId,initi
         onProposal:proposal=>{setCourtProposal(proposal);if(integrated)setDivision(proposal.division);else setLiveDivision(proposal.division);},onReviewLive:()=>{setNewton(false);chooseView("courts");chooseMode("live");}}}/></div>}
   </ConnectedWorkspace>;
 }
+
