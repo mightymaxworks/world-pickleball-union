@@ -78,6 +78,7 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
         publicActions={<PublicNav label="Event services" className="wpe-actions">{accepting&&<a className={"wpe-button"+(next==="enter"?" wpe-primary":"")} href="#event-divisions"><PublicCopy text={"See registration options"}/></a>}
           {hasResults&&supportsSchedule&&<a className={"wpe-button"+(next==="results"?" wpe-primary":"")} href="#event-divisions"><PublicCopy text={"Results"}/></a>}
           {supportsSchedule&&<a className={"wpe-button"+(next==="schedule"?" wpe-primary":"")} href="#match-day"><PublicCopy text={"Matches"}/></a>}
+          {event.programme.divisions.length>0&&!accepting&&!hasResults&&<a className="wpe-button" href="#event-divisions"><PublicCopy text="Competitions"/></a>}
           <Link className="wpe-button" href="/passport/entries"><PublicCopy text={"My entries"}/></Link>
           {presentation?.public_recruit===1&&<Link className="wpe-button" href={"/officiating?event="+slug}><PublicCopy text={"Volunteer to officiate"}/></Link>}</PublicNav>}/>
     </div>
