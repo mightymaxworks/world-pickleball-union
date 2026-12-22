@@ -24,3 +24,12 @@ test("rotation planning and reservation prompts are translated without changing 
  }
  assert.equal(courtText("zh-Hans","Fictional Player 01"),"Fictional Player 01");
 });
+
+test("rotation score and publication errors translate without changing raw server diagnostics",()=>{
+ for(const label of ["Complete all matches before publishing final results.","Complete all matches in this division before publishing final results.","A completed match and a correction reason are required.","Enter a completed match using the configured scoring rules.","Results changed. Nothing was published."]){
+  assert.equal(courtMessage("en",label),label);
+  assert.match(courtMessage("zh-Hans",label),/\p{Script=Han}/u,label);
+ }
+ assert.equal(courtMessage("zh-Hans","Complete all matches before publishing final results."),"请完成所有比赛后再发布最终赛果。");
+ assert.equal(courtMessage("zh-Hans","Unknown diagnostic 1234"),"Unknown diagnostic 1234");
+});

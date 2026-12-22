@@ -1,6 +1,7 @@
 "use client";
 import {useState} from "react";
 import {useStudioLocale} from "./studio-locale";
+import {courtMessage} from "@/lib/waypoint/court-messages";
 type View={status:"review";receipt:string;divisions:{id:string;name:string;matches:number;players:number}[]}|{status:"published";receipt:string;url:string}|{status:"invalid"|"conflict";reason:string};
 export default function RotationPublication({event,division,revision,mixedPublic=false,onWithdraw}:{event:string;division:string;revision:number;mixedPublic?:boolean;onWithdraw?:()=>void}){
  const {locale}=useStudioLocale(),zh=locale==="zh-Hans";
@@ -27,8 +28,8 @@ export default function RotationPublication({event,division,revision,mixedPublic
  return <section className="es-multi-panel" lang={locale} aria-label={zh?"轮转双打最终赛果":"Final rotation results"}>
    <h3>{zh?"最终赛果":"Final results"}</h3><p>{zh?(mixedPublic?"审核并发布本轮转双打组别的赛果。其他组别保持不变。":"公开赛果前，请审核所有已完成的轮转双打组别。"):mixedPublic?"Review and publish this rotation division. Other divisions stay as they are.":"Review all completed rotation divisions before making their sporting results public."}</p>
    <button className="es-secondary" type="button" disabled={busy} onClick={()=>void review()}>{busy?(zh?"正在检查…":"Checking…"):(zh?"审核发布":"Review publication")}</button>
-   {error&&<p role="alert">{error}</p>}
-   {view&&(view.status==="invalid"||view.status==="conflict")&&<p role="status">{view.reason}</p>}
+   {error&&<p role="alert">{courtMessage(locale,error)}</p>}
+   {view&&(view.status==="invalid"||view.status==="conflict")&&<p role="status">{courtMessage(locale,view.reason)}</p>}
    {view?.status==="review"&&<>
      <ul>{view.divisions.map(d=><li key={d.id}>{d.name} · {d.matches} {zh?"场比赛":"matches"} · {d.players} {zh?"名球员":"players"}</li>)}</ul>
      <label><input type="checkbox" checked={confirmation} disabled={busy} onChange={e=>setConfirmation(e.target.checked)}/> {zh?"我已核对最终比分，并获得公开球员姓名和赛果的许可。":"I have checked the final scores and have permission to publish the sporting names and results."}</label>
@@ -39,4 +40,5 @@ export default function RotationPublication({event,division,revision,mixedPublic
      <button className="es-secondary" type="button" disabled={busy||!confirmation} onClick={()=>void change(true)}>{zh?"撤下已核实赛果":"Withdraw verified results"}</button></>}
  </section>;
 }
+
 

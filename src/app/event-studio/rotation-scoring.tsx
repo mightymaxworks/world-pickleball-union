@@ -3,6 +3,7 @@ import {useEffect,useState} from "react";
 import type {ReservedRotationDesk} from "@/lib/tournaments/rotation-score-desk";
 import type {RotationTieBreak} from "@/lib/tournaments/rotation-standings";
 import {useStudioLocale} from "./studio-locale";
+import {courtMessage} from "@/lib/waypoint/court-messages";
 import {rotationScoreCopy} from "./rotation-score-copy";
 type Match=ReservedRotationDesk["rounds"][number]["matches"][number];
 type Game=[string,string];
@@ -46,7 +47,7 @@ export default function RotationScoring({event,division,revision,onMutation,mixe
  return <section className="es-multi-panel" lang={locale} aria-label={t.heading}>
    <h3>{t.heading}</h3><p>{mixedPublic?(locale==="zh-Hans"?"内部记录比分。赛事页面已公开，轮转双打赛果必须单独审核发布，不计入官方排名积分。":"Record scores privately. The programme is public; verified rotation results are published separately and award no official ranking points."):t.intro}</p>
    {loading&&<p role="status">{t.loading}</p>}
-   {error&&<><p role="alert">{error}</p><button className="es-secondary" type="button" disabled={busy} onClick={()=>{setEdit(undefined);setError("");setRefresh(v=>v+1);}}>{t.retry}</button></>}
+   {error&&<><p role="alert">{courtMessage(locale,error)}</p><button className="es-secondary" type="button" disabled={busy} onClick={()=>{setEdit(undefined);setError("");setRefresh(v=>v+1);}}>{t.retry}</button></>}
    {desk&&selected&&<>
      <p role="status"><strong>{desk.scoredMatches}/{desk.totalMatches} {t.completed}</strong></p>
      {desk.scoredMatches===desk.totalMatches&&<p>{t.finish}</p>}
@@ -55,7 +56,7 @@ export default function RotationScoring({event,division,revision,onMutation,mixe
      {selected.resting.length>0&&<p>{t.resting}: {selected.resting.join(", ")}</p>}
      {selected.matches.map(m=><article key={m.id} className="es-multi-panel" aria-label={m.id}>
        <p><strong>{m.id} · {m.court}</strong> · {time(m.start)} · {t[m.status]}</p>
-       <p style={{overflowWrap:"anywhere"}}>{m.sideA.join(" & ")} <strong>vs</strong> {m.sideB.join(" & ")}</p>
+       <p style={{overflowWrap:"anywhere"}}>{m.sideA.join(" & ")} <strong>{locale==="zh-Hans"?"对阵":"vs"}</strong> {m.sideB.join(" & ")}</p>
        {m.games&&<p><strong>{m.games.map(g=>g.join("–")).join(" · ")}</strong></p>}
        {edit!==m.id?<div className="es-participant-actions">
          {m.status==="planned"&&<button className="es-secondary" type="button" disabled={busy||loading} onClick={()=>void submit(m,true)}>{t.start}</button>}
@@ -77,4 +78,5 @@ export default function RotationScoring({event,division,revision,onMutation,mixe
    </>}
  </section>;
 }
+
 
