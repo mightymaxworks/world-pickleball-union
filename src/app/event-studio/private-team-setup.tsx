@@ -152,12 +152,12 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
       </>}
     </>:<><p>{tr("Save a team setup in Overview first.")}</p>{onSetup&&<button className="es-primary" type="button" onClick={onSetup}>{tr("Open team setup")}</button>}</>:<>
       {!editing&&<>
-        <p><strong>{teamFormats[format]}</strong> · {teamFormatDetail(format,teamNames.length,poolCount)}</p>
+        <p><strong>{tr(teamFormats[format])}</strong> · {localMessage(teamFormatDetail(format,teamNames.length,poolCount))}</p>
         {format!=="round-robin"&&supportsThirdPlace&&<p>{tr("Third-place playoff:")} <strong>{playThirdPlace?tr("Included"):tr("Not included")}</strong>.</p>}
-        {format!=="single-elimination"&&<p>{poolPointsRule(scoring??DEFAULT_POOL_SCORING)}.</p>}
+        {format!=="single-elimination"&&<p>{localMessage(poolPointsRule(scoring??DEFAULT_POOL_SCORING))}.</p>}
         {scoring?.countback&&<CountbackSummary scoring={scoring} team/>}
         <p>{rules.slots.length} {tr("match lines per team tie.")} {rules.minRoster}–{rules.maxRoster} {tr("players per team.")} {locked?tr("The team draw is locked."):state?tr("Your rules are saved privately."):managedTest?tr("Start with the club preset or choose your own match lines."):tr("Start with the Manshi five-line preset, or choose another format.")}</p>
-        <ol>{rules.slots.map(line=><li key={line.id}>{slotName(line)}</li>)}</ol>
+        <ol>{rules.slots.map(line=><li key={line.id}>{localMessage(slotName(line))}</li>)}</ol>
         {!state&&published&&!allowPublishedSetup&&<p>{tr("Use an unpublished test event to save a private team run. You can still rehearse these rules here.")}</p>}
         <div className="es-reg-actions">
           {!locked&&(!published||allowPublishedSetup)&&!state&&<button className="es-primary" type="button" disabled={!ready||busy||state===undefined} onClick={()=>void send("create",setup,"Private team setup saved.")}>{tr("Save private team setup")}</button>}
@@ -169,17 +169,17 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
       {editing&&<fieldset className="es-fields" disabled={busy}>
         <legend>{tr("Team rules")}</legend>
         <label>{tr("Competition format")}<select value={format} onChange={e=>{const next=e.target.value as TeamFormat;setFormat(next);setPoolCount(defaultTeamPoolCount(next,teamNames.length));}}>
-          {Object.entries(teamFormats).map(([id,label])=><option value={id} key={id}>{label}</option>)}
+          {Object.entries(teamFormats).map(([id,label])=><option value={id} key={id}>{tr(label)}</option>)}
         </select></label>
         {format!=="single-elimination"&&<label>{tr("Number of pools")}<select value={poolCount} onChange={e=>setPoolCount(e.target.value==="4"?4:e.target.value==="2"?2:1)}>
           {format==="round-robin"&&<option value={1}>1</option>}
-          <option value={2} disabled={teamNames.length<4||teamNames.length>16}>2{teamNames.length<4?" (at least 4 teams)":""}</option><option value={4} disabled={teamNames.length<8}>4{teamNames.length<8?" (at least 8 teams)":""}</option>
+          <option value={2} disabled={teamNames.length<4||teamNames.length>16}>2{teamNames.length<4?tr(" (at least 4 teams)"):""}</option><option value={4} disabled={teamNames.length<8}>4{teamNames.length<8?tr(" (at least 8 teams)"):""}</option>
         </select></label>}
         {format==="pools-knockout"&&teamNames.length>16&&<p>{tr("17–32 teams use four pools of up to eight teams.")}</p>}
-        <p>{teamFormatDetail(format,teamNames.length,poolCount)}</p>
+        <p>{localMessage(teamFormatDetail(format,teamNames.length,poolCount))}</p>
         {format!=="round-robin"&&<fieldset className="es-fields"><legend>{tr("Placement matches")}</legend>
           <label className="es-launch-confirm"><input type="checkbox" checked={playThirdPlace} disabled={!supportsThirdPlace} onChange={e=>setThirdPlace(e.target.checked)}/>{tr("Play a third-place playoff")}</label>
-          <p>{supportsThirdPlace?"The two losing semifinalists play for bronze. Adds one team tie ("+rules.slots.length+" match lines).":tr("At least four teams are required for a third-place playoff.")}</p>
+          <p>{supportsThirdPlace?(locale==="zh-Hans"?`两支半决赛落败队伍争夺季军，增加一场团体对阵（${rules.slots.length} 场单项比赛）。`:"The two losing semifinalists play for bronze. Adds one team tie ("+rules.slots.length+" match lines)."):tr("At least four teams are required for a third-place playoff.")}</p>
         </fieldset>}
         <details>
           <summary>{tr("Teams and seed order ·")} {teamNames.length} {tr("teams")}</summary>
@@ -202,7 +202,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
             let n=previous.length+1;while(previous.includes("Team "+n))n++;
             return [...previous,"Team "+n];
           });}}>{tr("Add team")}</button>}
-          {fieldIssue&&<p role="status">{fieldIssue}</p>}
+          {fieldIssue&&<p role="status">{localMessage(fieldIssue)}</p>}
         </details>
         <label>{tr("Match lineup preset")}<select value={preset} onChange={e=>toggle(e.target.value as Preset)}>
           <option value="manshi">{tr("Manshi · five lines")}</option><option value="club">{tr("Club · singles and doubles")}</option><option value="custom">{tr("Custom rules")}</option>
@@ -211,12 +211,12 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
           <div className="es-fields">
             <div className="es-comp-edit-row">
               {([["minRoster","Minimum roster",1,MAX_TEAM_PLAYERS],["maxRoster","Maximum roster",1,MAX_TEAM_PLAYERS],["maxAppearances","Matches per player (0 = no limit)",0,30],["rest","Rest minutes between matches",0,60],["courtCount","Number of courts",1,12]] as const).map(([key,label,min,max])=>
-                <label key={key}>{label}<input type="number" min={min} max={max} value={rules[key]} onChange={e=>updateRules({[key]:Number(e.target.value)})}/></label>)}
+                <label key={key}>{tr(label)}<input type="number" min={min} max={max} value={rules[key]} onChange={e=>updateRules({[key]:Number(e.target.value)})}/></label>)}
             </div>
             {rules.slots.map((line,index)=><fieldset className="es-fields" key={index}>
               <legend>{tr("Line")} {index+1}</legend><div className="es-comp-edit-row">
                 <label>{tr("Match type")}<select value={line.category} onChange={e=>changeLine(index,{category:e.target.value as MatchSlot["category"]})}>
-                  {Object.entries(categories).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label>
+                  {Object.entries(categories).map(([id,name])=><option value={id} key={id}>{tr(name)}</option>)}</select></label>
                 <label>{tr("Minimum age (0 = all ages)")}<input type="number" min={0} max={99} value={line.minAge} onChange={e=>changeLine(index,{minAge:Number(e.target.value)})}/></label>
 
               </div>
@@ -231,7 +231,7 @@ export default function PrivateTeamSetup({event,divisionName,initialMatch,publis
         </details>
         {format!=="single-elimination"&&<PoolScoringSettings scoring={scoring??DEFAULT_POOL_SCORING} onChange={setScoring} team
           legacyRule={tr("Match-line wins minus losses, then point difference across the match lines, then seed order.")}/>}
-        {issue&&<p role="status">{issue}</p>}
+        {issue&&<p role="status">{localMessage(issue)}</p>}
         {!!checked&&<p>{tr("Saving different rules will send checked-in teams back for a quick recheck.")}</p>}
         <div className="es-reg-actions">
           <button className="es-secondary" type="button" onClick={()=>{const current=state?.run.rules??manshiRules();setRules(current);setScoring(state?.run.scoring);setThirdPlace(state?.run.thirdPlace===true);setFormat(state?.run.format??defaultTeamFormat);setPoolCount(state?.run.poolCount??defaultTeamPoolCount(state?.run.format??defaultTeamFormat));setTeamNames(state?.run.teams.map(team=>team.name)??[...defaultTeamNames]);setPreset(presetFor(current));setEditing(false);}}>{tr("Cancel")}</button>

@@ -309,12 +309,58 @@ const zh:Readonly<Record<string,string>>={
  "Review sign-off": "审核签核",
  "I’ve checked the verified results for every division.": "我已核查所有组别的已审核赛果。",
  "Signing off…": "正在签核…",
- "Sign off event": "签核赛事"
+ "Sign off event": "签核赛事",
+ "Pools + knockout": "小组赛 + 淘汰赛",
+ "Single elimination": "单败淘汰赛",
+ "Any-Player Singles": "不限性别单打",
+ "Any-Pair Doubles": "不限性别组合双打",
+ "Men’s Singles": "男子单打",
+ "Women’s Singles": "女子单打",
+ "Men’s Doubles": "男子双打",
+ "Women’s Doubles": "女子双打",
+ "Mixed Doubles": "混合双打",
+ "All Ages": "不限年龄",
+ "Pool stage": "小组赛",
+ "Round of 32": "32 强赛",
+ "Round of 16": "16 强赛",
+ "Quarterfinals": "四分之一决赛",
+ "Opening round": "首轮",
+ "Semifinals": "半决赛",
+ "The two teams meet in the final.": "两支队伍直接进行决赛。",
+ "Every team plays in the opening round.": "所有队伍均参加首轮比赛。",
+ "Every team plays every other team. The final table decides the winner.": "每支队伍与其他所有队伍交手，最终排名决定冠军。",
+ "Minimum roster": "最少队员人数",
+ "Maximum roster": "最多队员人数",
+ "Matches per player (0 = no limit)": "每位球员比赛场数（0 为不限）",
+ "Rest minutes between matches": "比赛间休息分钟数",
+ "Number of courts": "场地数量",
+ " (at least 4 teams)": "（至少 4 支队伍）",
+ " (at least 8 teams)": "（至少 8 支队伍）",
+ "Choose four pools for 17 to 32 teams.": "17 至 32 支队伍请选择四个小组。",
+ "Give every team a name of 1 to 32 characters.": "请为每支队伍输入 1 至 32 个字符的名称。",
+ "Use a different name for each team.": "每支队伍须使用不同的名称。",
+ "Two pools of three. The top two in each pool reach the semifinals.": "两个小组，每组三支队伍。每组前两名晋级半决赛。",
+ "Seeds 1 and 2 start in the semifinals. Other teams play one opening tie.": "1 号与 2 号种子直接晋级半决赛，其余队伍先进行首轮对阵。",
 };
 export function teamText(locale:WaypointLocale,text:string){return locale==="zh-Hans"?(Object.hasOwn(zh,text)?zh[text]:liveText(locale,text)):text;}
 
 export function teamMessage(locale:WaypointLocale,text:string){
  if(locale!=="zh-Hans")return text;
+ // Application-owned summaries only: preserve counts, sporting labels, and arbitrary user names.
+ const lines=text.match(/^(Any-Player Singles|Any-Pair Doubles|Men’s Singles|Women’s Singles|Men’s Doubles|Women’s Doubles|Mixed Doubles) · (All Ages|\d+\+)$/);
+ if(lines)return teamText(locale,lines[1])+" · "+teamText(locale,lines[2]);
+ const pools=text.match(/^(\d+) pools of ([\d, ]+)\. The top two in each pool reach the (quarterfinals|semifinals)\.$/);
+ if(pools)return `${pools[1]} 个小组，各组队伍数：${pools[2]}。每组前两名晋级${pools[3]==="quarterfinals"?"四分之一决赛":"半决赛"}。`;
+ const groups=text.match(/^(\d+) pools of ([\d, ]+)\. Each pool has its own standings\.$/);
+ if(groups)return `${groups[1]} 个小组，各组队伍数：${groups[2]}。各组独立排名。`;
+ const byes=text.match(/^(\d+) highest seeds advance without playing in the opening round\.$/);
+ if(byes)return `排名最高的 ${byes[1]} 支种子队伍首轮轮空晋级。`;
+ const points=text.match(/^Pool points · Win (-?\d+(?:\.\d+)?) · Loss (-?\d+(?:\.\d+)?)$/);
+ if(points)return `小组积分 · 胜 ${points[1]} · 负 ${points[2]}`;
+ const minimum=text.match(/^Add at least (\d+) teams for the chosen pool count\.$/);
+ if(minimum)return `所选小组数量至少需要 ${minimum[1]} 支队伍。`;
+ const count=text.match(/^Choose (\d+) to (\d+) teams for (Pools \+ knockout|Round robin|Single elimination)\.$/);
+ if(count)return `请选择 ${count[1]} 至 ${count[2]} 支队伍参加${teamText(locale,count[3])}。`;
  const revision=text.match(/^Verified revision (\d+)$/);if(revision)return "已审核版本 "+revision[1];
  const chunks=text.split(" · ");if(chunks.every(x=>/^\d+ (?:match needs a court|matches need courts|score missing|scores missing)$/.test(x)))return chunks.map(x=>x.replace(/^(\d+) (?:match needs a court|matches need courts)$/,"$1 场比赛待安排场地").replace(/^(\d+) (?:score missing|scores missing)$/,"$1 场比赛缺少比分")).join(" · ");
  return teamText(locale,text);
