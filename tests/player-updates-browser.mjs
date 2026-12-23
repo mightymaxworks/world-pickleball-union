@@ -80,6 +80,13 @@ try{
   await page.getByRole("status").filter({hasText:"请登录"}).waitFor();
   assert.equal(await page.locator(".wp-updates-card").count(),0);
   const count=calls;await page.clock.fastForward(45000);assert.equal(calls,count,"No polling after signed out");
+  // Persisted Mandarin on cold navigation, including delayed streamed metadata.
+  await page.reload({waitUntil:"networkidle"});
+  await page.getByRole("status").filter({hasText:"请登录"}).waitFor();
+  await page.waitForFunction(()=>document.title.startsWith("我的消息 | ")&&document.documentElement.lang==="zh-Hans");
+  await page.evaluate(()=>{document.title="My updates | World Pickleball Union";});
+  await page.waitForFunction(()=>document.title.startsWith("我的消息 | "));
+  assert.match(await page.locator(".wpu-platform-credit").innerText(),/由 Waypoint 与 OurOwn 提供技术支持/);
   await page.close();console.log("PASS: private signed-out boundary and simulated bilingual updates at "+width+"px");
  }
 }finally{await browser.close();}
