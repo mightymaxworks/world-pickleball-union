@@ -46,6 +46,8 @@ test("generated pool references translate without translating player or team nam
  assert.equal(publicMatchDetail("zh-Hans","A1 vs B2"),"A1 对阵 B2");
  assert.equal(publicMatchDetail("en","A1 vs B2"),"A1 vs B2");
  assert.equal(publicMatchDetail("zh-Hans","Team A vs Team B"),"Team A vs Team B");
+ assert.equal(publicMatchDetail("zh-Hans","Pool B · Round 1"),"B 组 · 第 1 轮");
+ assert.equal(publicMatchDetail("zh-Hans","Round 2"),"第 2 轮");
 });
 
 test("numbered courts and venue timezone display in the chosen language without rewriting stored identifiers",()=>{

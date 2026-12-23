@@ -518,8 +518,12 @@ try{
  await playerMatch.getByRole("heading",{name:"Next match"}).waitFor();
  await playerPage.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
  await playerPage.getByRole("heading",{name:"我的赛事报名",exact:true}).waitFor();
- await playerMatch.getByRole("heading",{name:"下一场比赛",exact:true}).waitFor();
- assert.match(await playerMatch.innerText(),/\d\d:\d\d · Court/);
+ await playerPage.getByRole("region",{name:"比赛赛程",exact:true}).getByRole("heading",{name:"下一场比赛",exact:true}).waitFor();
+ const translatedMatch=await playerPage.getByRole("region",{name:"比赛赛程",exact:true}).innerText();
+ assert.match(translatedMatch,/\d\d:\d\d · \d+ 号场地/);
+ assert.match(translatedMatch,/新加坡.*时间/);
+ assert.match(translatedMatch,/[A-Z]+ 组 · 第 \d+ 轮/);
+ assert.doesNotMatch(translatedMatch,/\bCourt\b|\bPool\b|\bRound\b/);
  await playerPage.getByRole("button",{name:"刷新赛程",exact:true}).waitFor();
  await playerPage.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
  await playerPage.close();

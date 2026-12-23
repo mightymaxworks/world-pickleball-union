@@ -225,6 +225,15 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     await guest.getByText("现已开放报名",{exact:true}).waitFor();
     await guest.getByRole("button",{name:"复制赛事链接",exact:true}).waitFor();
     await guest.getByRole("heading",{name:"赛事帮助",exact:true}).waitFor();
+    await guest.locator(".wpe-spectator").getByRole("link",{name:"我的报名",exact:true}).click();
+    await guest.getByRole("heading",{name:"我的赛事报名",exact:true}).waitFor();
+    await guest.getByRole("link",{name:"登录 WPU",exact:true}).click();
+    await guest.getByRole("heading",{name:"登录",exact:true}).waitFor();
+    await guest.getByLabel("电子邮箱",{exact:true}).waitFor();
+    assert.equal(await guest.getByRole("button",{name:"Continue",exact:true}).count(),0);
+    assert.equal(new URL(await guest.locator(".membership-back").getAttribute("href"),base).searchParams.get("event"),event.slug);
+    await layout(guest,"Mandarin scoped sign-in");
+    await guest.goto(pub);
     await guest.getByText("在哪里查看已核实赛果？",{exact:true}).click();
     await guest.getByText("主办方公布后，即可查看已核实赛果。",{exact:true}).waitFor();
     await guest.getByRole("heading",{name:"女子单打",exact:true}).waitFor();

@@ -3,7 +3,7 @@ import {localizedDivisionName,localizedEventField,type EventDisplayCopy} from "@
 import type {EventDraft} from "@/lib/events/model";
 import type {ReactNode} from "react";
 import {useStudioLocale} from "./studio-locale";
-import {publicText,publicDate,publicCount,publicTimeZone,publicCourtName} from "@/lib/waypoint/public-messages";
+import {publicText,publicDate,publicCount,publicTimeZone,publicCourtName,publicMatchDetail} from "@/lib/waypoint/public-messages";
 import {useCreatorLocale} from "./creator-locale";
 import type {Division} from "@/lib/events/competition";
 import {displayDate} from "@/lib/events/model";
@@ -43,3 +43,8 @@ export function PublicNav({label,className,children}:{label:string;className?:st
 
 export function PublicTimezone({value}:{value:string}){return publicTimeZone(usePublicLocale().locale,value);}
 export function PublicCourtName({value}:{value:string}){return publicCourtName(usePublicLocale().locale,value);}
+
+export function PublicMatchDescription({value}:{value?:string}){return publicMatchDetail(usePublicLocale().locale,value??"");}
+export function PublicRegion({label,className,children}:{label:string;className?:string;children:ReactNode}){
+ return <section className={className} aria-label={usePublicLocale().t(label)}>{children}</section>;
+}
