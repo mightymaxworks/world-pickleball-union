@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spectatorStage,stageLabels,filterPublicMatches,refreshPublishedSchedule} from "../src/lib/public-events/spectator-centre.ts";
-import {publicText,publicMatchDetail} from "../src/lib/waypoint/public-messages.ts";
+import {publicText,publicMatchDetail,publicTimeZone,publicCourtName} from "../src/lib/waypoint/public-messages.ts";
 const a={date:"2027-01-16",court:"Court 1",division:"Open Singles",status:"scheduled",matchCode:"A-1",detail:"A1 vs A2"};
 const b={...a,court:"Court 2",division:"Open Doubles",status:"playing",matchCode:"B-1"};
 const c={...a,date:"2027-01-17",status:"complete",matchCode:"A-2"};
@@ -24,6 +24,7 @@ test("published match filters compose without widening exact match-code deep lin
  assert.deepEqual(filterPublicMatches(rows,{...defaultFilter,query:"Ａ-１",exact:true},name),[a]);
  assert.deepEqual(filterPublicMatches(rows,{...defaultFilter,division:"Open Singles",day:c.date,status:"complete"},name),[c]);
  assert.deepEqual(filterPublicMatches(rows,{...defaultFilter,division:"unpublished"},name),[]);
+ assert.deepEqual(filterPublicMatches(rows,{...defaultFilter,query:"2 号场地"},name,raw=>publicCourtName("zh-Hans",raw)),[b]);
 });
 test("refresh runs only during actual play or a scheduled venue-local day",()=>{
  const now=new Date("2027-01-15T18:00:00Z");
@@ -45,4 +46,13 @@ test("generated pool references translate without translating player or team nam
  assert.equal(publicMatchDetail("zh-Hans","A1 vs B2"),"A1 对阵 B2");
  assert.equal(publicMatchDetail("en","A1 vs B2"),"A1 vs B2");
  assert.equal(publicMatchDetail("zh-Hans","Team A vs Team B"),"Team A vs Team B");
+});
+
+test("numbered courts and venue timezone display in the chosen language without rewriting stored identifiers",()=>{
+ assert.equal(publicCourtName("zh-Hans","Court 1"),"1 号场地");
+ assert.equal(publicCourtName("en","1 号场地"),"Court 1");
+ assert.equal(publicCourtName("zh-Hans","Harbour Show Court"),"Harbour Show Court");
+ assert.equal(publicTimeZone("en","Asia/Shanghai"),"Asia/Shanghai");
+ assert.match(publicTimeZone("zh-Hans","Asia/Shanghai"),/\p{Script=Han}/u);
+ assert.equal(publicText("zh-Hans","World Pickleball Union"),"世界匹克球联盟");
 });

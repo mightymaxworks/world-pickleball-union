@@ -5,6 +5,7 @@ import {entryMessage} from "./entry-messages.ts";
 import {roleMessage} from "./role-messages.ts";
 import {formatWaypointDate,type WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+  "World Pickleball Union": "世界匹克球联盟",
   "Matches played · Results not yet published": "已有比赛结束 · 赛果尚未公布",
   "Event help": "赛事帮助",
   "How can I enter the event?": "如何报名参加赛事？",
@@ -434,4 +435,15 @@ export function publicCalendarDayLabel(locale:WaypointLocale,count:number,date:s
 export function publicMatchDetail(locale:WaypointLocale,detail:string){
  if(locale==="zh-Hans"&&/^[A-Z]+\d+ vs [A-Z]+\d+$/.test(detail))return detail.replace(" vs "," 对阵 ");
  return publicText(locale,detail);
+}
+
+export function publicTimeZone(locale:WaypointLocale,timezone:string){
+ if(locale==="zh-Hans")try{
+  return new Intl.DateTimeFormat("zh-CN",{timeZone:timezone,timeZoneName:"longGeneric",hour:"numeric"}).formatToParts(new Date("2026-01-01T00:00:00Z")).find(p=>p.type==="timeZoneName")?.value??timezone;
+ }catch{/* Preserve a real configured identifier if unavailable. */}
+ return timezone.replaceAll("_"," ");
+}
+export function publicCourtName(locale:WaypointLocale,court:string){
+ const numbered=/^Court ([1-9]\d{0,2})$/i.exec(court),chinese=/^([1-9]\d{0,2})\s*号场地$/.exec(court);
+ return locale==="zh-Hans"&&numbered?numbered[1]+" 号场地":locale==="en"&&chinese?"Court "+chinese[1]:court;
 }

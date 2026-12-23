@@ -58,7 +58,7 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
     return "/events?"+args;
   }
   return <PublicShell localized>
-    <section className="wpe-lead"><p className="wpe-kicker">{partner?.displayName??"World Pickleball Union"}</p><h1><PublicCopy text="Find your next event"/></h1>
+    <section className="wpe-lead"><p className="wpe-kicker">{partner?partner.displayName:<PublicCopy text="World Pickleball Union"/>}</p><h1><PublicCopy text="Find your next event"/></h1>
     <p><PublicCopy text={partner?"Browse competitions and pickleball events listed by independent organisers.":"Browse WPU competitions and pickleball events listed by independent organisers."}/></p><a className="wpe-inline" href="#host-a-tournament"><PublicCopy text="Organise an event"/></a></section>
     <div className="wpe-calendar-toolbar"><CalendarRegion as="nav" className="wpe-actions" label="Calendar layout"><Link className="wpe-button" aria-current={!isMonth?"page":undefined} href={url("list")}><PublicCopy text="List"/></Link><Link className="wpe-button" aria-current={isMonth?"page":undefined} href={url("month",month)}><PublicCopy text="Calendar"/></Link></CalendarRegion><Link className="wpe-inline wpe-my-entries" href="/passport/entries"><PublicCopy text="My entries"/></Link></div>
     <CalendarRegion as="nav" label="Event date range" className="wpe-actions wpe-calendar-period"><Link className="wpe-button" aria-current={!past?"page":undefined} href={periodUrl(false)}><PublicCopy text="Upcoming events"/></Link><Link className="wpe-button" aria-current={past?"page":undefined} href={periodUrl(true)}><PublicCopy text="Past events"/></Link></CalendarRegion>

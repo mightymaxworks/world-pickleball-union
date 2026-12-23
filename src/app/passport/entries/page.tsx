@@ -1,5 +1,5 @@
 
-import {PublicCopy,PublicDate,PublicDivisionName,PublicEventField} from "@/app/event-studio/public-locale";
+import {PublicCopy,PublicDate,PublicDivisionName,PublicEventField,PublicTimezone,PublicCourtName} from "@/app/event-studio/public-locale";
 import {PublicLocaleSurface} from "@/app/public-event-tools/public-locale-surface";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -73,11 +73,11 @@ export default async function MyEntries({searchParams}:{searchParams:Promise<{ev
     {(confirmed.length>0||!!teamSchedule?.rows.length)&&<div className="es-reg-actions"><RefreshSchedule/></div>}
     {next&&<section className="es-player-match wpu-next-match" aria-label="My next match">
       <h2>{next.active?<PublicCopy text={"Your match is in play"}/>:<PublicCopy text={"My next match"}/>}</h2>
-      <p><strong><time dateTime={next.date+"T"+next.time}>{next.time}</time> · {next.court}</strong></p>
+      <p><strong><time dateTime={next.date+"T"+next.time}>{next.time}</time> · <PublicCourtName value={next.court}/></strong></p>
       <p>{divisionName(next.division)} · {eventTitle(next.event)}</p>
-      <p><PublicDate value={next.date}/> <PublicCopy text={"· Venue time ·"}/> {next.timezone.replaceAll("_"," ")}</p>
+      <p><PublicDate value={next.date}/> <PublicCopy text={"· Venue time ·"}/> <PublicTimezone value={next.timezone}/></p>
       {next.detail&&<p>{next.detail}</p>}
-      {next.previous&&<p><strong><PublicCopy text={"Schedule changed"}/></strong> <PublicCopy text={"· Was"}/> {next.previous.time} · {next.previous.court}
+      {next.previous&&<p><strong><PublicCopy text={"Schedule changed"}/></strong> <PublicCopy text={"· Was"}/> {next.previous.time} · <PublicCourtName value={next.previous.court}/>
         {next.previous.date!==next.date?<> · <PublicDate value={next.previous.date}/></>:""}</p>}
       <div className="es-reg-actions wpu-personal-match-actions">
         {matchLinks.get(next.key)&&<Link className="es-primary" href={matchLinks.get(next.key)!}><PublicCopy text={"View my match"}/></Link>}
@@ -85,7 +85,7 @@ export default async function MyEntries({searchParams}:{searchParams:Promise<{ev
       </div>
     </section>}
     {!!teamSchedule?.rows.length&&<section aria-label="My team match schedule"><h2><PublicCopy text={"My team matches"}/></h2>
-      <p><PublicCopy text={"Upcoming team matches from"}/> {eventTitle(teamSchedule.title)} <PublicCopy text={"· Venue time ·"}/> {teamSchedule.timezone.replaceAll("_"," ")}</p>
+      <p><PublicCopy text={"Upcoming team matches from"}/> {eventTitle(teamSchedule.title)} <PublicCopy text={"· Venue time ·"}/> <PublicTimezone value={teamSchedule.timezone}/></p>
       <MatchDayTimes rows={teamSchedule.rows} personal matchLinks={Object.fromEntries(teamSchedule.rows.filter(row=>matchLinks.has(row.key)).map(row=>[row.key,matchLinks.get(row.key)!]))}/>
       <Link href={"/events/"+teamSchedule.slug+"#match-day"}><PublicCopy text={"See all courts"}/></Link>
     </section>}
@@ -101,13 +101,13 @@ export default async function MyEntries({searchParams}:{searchParams:Promise<{ev
           <WorkspaceStatus tone={entry.status==="confirmed"?"ready":entry.status==="invited"||entry.status==="paying"||entry.status==="ready"?"attention":"neutral"}><PublicCopy text={registrationStatus[entry.status]}/></WorkspaceStatus></div>
         {change&&!verified&&<section className="es-player-match" aria-label="Schedule update">
           <h2><PublicCopy text={"Schedule update"}/></h2>
-          <p><PublicCopy text={"Was"}/> {change.before.time} · {change.before.court}{change.before.date!==change.after.date?<> · <PublicDate value={change.before.date}/></>:""}</p>
-          <p><strong><PublicCopy text={"Now"}/> {change.after.time} · {change.after.court} · <PublicDate value={change.after.date}/></strong></p>
+          <p><PublicCopy text={"Was"}/> {change.before.time} · <PublicCourtName value={change.before.court}/>{change.before.date!==change.after.date?<> · <PublicDate value={change.before.date}/></>:""}</p>
+          <p><strong><PublicCopy text={"Now"}/> {change.after.time} · <PublicCourtName value={change.after.court}/> · <PublicDate value={change.after.date}/></strong></p>
         </section>}
         {match&&!verified&&<section className="es-player-match" aria-label="Match schedule">
           <h2>{match.status==="in-play"?<PublicCopy text={"Match in play"}/>:<PublicCopy text={"Next match"}/>}</h2>
-          {"time" in match?<><p><strong>{match.time} · {match.court}</strong></p>
-            <p><PublicDate value={match.day}/> · {match.timezone.replaceAll("_"," ")}</p><p>{match.detail}</p>
+          {"time" in match?<><p><strong>{match.time} · <PublicCourtName value={match.court}/></strong></p>
+            <p><PublicDate value={match.day}/> · <PublicTimezone value={match.timezone}/></p><p>{match.detail}</p>
             {matchLinks.get(entry.id)&&<Link className="es-secondary wpu-personal-match-link" href={matchLinks.get(entry.id)!}><PublicCopy text={"View match"}/></Link>}</>:
             match.status==="awaiting-court"?<p>{match.detail} <PublicCopy text={"· Court and time not assigned yet."}/></p>:<p><PublicCopy text={"Waiting for the next fixture to be confirmed."}/></p>}
         </section>}

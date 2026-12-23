@@ -1,5 +1,5 @@
 
-import {PublicCopy,PublicDate,PublicDivisionName} from "@/app/event-studio/public-locale";
+import {PublicCopy,PublicDate,PublicDivisionName,PublicTimezone} from "@/app/event-studio/public-locale";
 import type {EventDraft} from "@/lib/events/model";
 import Link from "next/link";
 import { timeText } from "@/lib/scheduling/planner";
@@ -12,8 +12,8 @@ export default function MatchDayView({schedule,display=false,initialMatch,initia
   if(!schedule)return <p role="status"><PublicCopy text={"The match schedule is temporarily unavailable. Try refreshing."}/></p>;
   // Keep identity and personal schedule data server-side. These are only the
   // fields that the published schedule already exposes as visible text.
-  const rows=schedule.rows.map(({date,time,court,division,detail,matchCode,status,publicLabel,liveScore},index)=>({
-    key:"published-"+index,date,time,court,division,detail,matchCode,status,publicLabel,liveScore,
+  const rows=schedule.rows.map(({date,time,court,division,detail,matchCode,status,publicLabel,publicTeams,liveScore},index)=>({
+    key:"published-"+index,date,time,court,division,detail,matchCode,status,publicLabel,publicTeams,liveScore,
   }));
 
   const divisionNames=Object.fromEntries((programme?.divisions??[]).map(d=>[d.name,d.id]));
@@ -21,7 +21,7 @@ export default function MatchDayView({schedule,display=false,initialMatch,initia
   const selected=!initialMatch&&initialDivision?Object.keys(divisionNames).find(name=>divisionNames[name]===initialDivision):undefined;
   return <section id="match-day" aria-labelledby="match-day-title" className={"wpu-match-day"+(display?" wpu-venue-board":"")}>
     <h2 id="match-day-title">{display?<PublicCopy text={"Venue court board"}/>:<PublicCopy text={"Match-day schedule"}/>}</h2>
-    <p><PublicCopy text={"Venue time ·"}/> {schedule.timezone.replaceAll("_"," ")}</p>
+    <p><PublicCopy text={"Venue time ·"}/> <PublicTimezone value={schedule.timezone}/></p>
     <div className="wpe-actions"><RefreshSchedule auto={display||refresh}/>
       {display?<Link className="wpe-button" href={"/events/"+schedule.slug+"#match-day"}><PublicCopy text={"Back to event"}/></Link>:
         <Link className="wpe-button" href={"/events/"+schedule.slug+"?view=courts"}><PublicCopy text={"View courts"}/></Link>}</div>

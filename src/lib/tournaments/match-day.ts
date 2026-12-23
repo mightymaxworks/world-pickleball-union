@@ -14,7 +14,7 @@ import { matchBestOf, type RunState } from "./round-robin.ts";
 
 export type MatchDayRow = {
   key:string; date:string; time:string; court:string; division:string; detail?:string; matchCode?:string;
-  status:CourtBooking["status"]; publicLabel?:string; liveScore?:string; personalMatchCode?:string; previous?:{date:string;time:string;court:string};
+  status:CourtBooking["status"]; publicLabel?:string; publicTeams?:[string,string]; liveScore?:string; personalMatchCode?:string; previous?:{date:string;time:string;court:string};
 };
 const safeSlot=(key:string,division:string,b:CourtBooking):MatchDayRow=>({
   key,date:b.date,time:timeText(b.start),court:b.court,division,status:b.status,
@@ -103,7 +103,7 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
         const group=pool?team.tournament?.groups[pool]:undefined;
         if(group&&pool)output.detail=[f.state.sides.a,f.state.sides.b].map(side=>pool+(group.findIndex(entry=>entry.name===side.name)+1)).join(" vs ");
       }
-      if(spectator&&programme.showPublicTeamNames===true)output.publicLabel=f.state.sides.a.name+" vs "+f.state.sides.b.name;
+      if(spectator&&programme.showPublicTeamNames===true){output.publicTeams=[f.state.sides.a.name,f.state.sides.b.name];output.publicLabel=output.publicTeams.join(" vs ");}
       const rally=f.state.officiating?.[slot.id]?.rally;
       if(spectator&&b.status==="playing"&&rally&&rallyPilotEnabled(String(row.id))){
         const board=replayRallies(teamRallyConfig(slot),rally.events.map(e=>e.value));
