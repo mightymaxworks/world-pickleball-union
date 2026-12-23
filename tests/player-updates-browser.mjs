@@ -27,8 +27,15 @@ try{
   await page.goto(base+"/passport/updates",{waitUntil:"networkidle"});
   await page.getByRole("heading",{name:"Schedule changed",exact:true}).waitFor();
   assert.match(await page.locator(".wp-updates-list").innerText(),/14:30.*Court 3/);
+  await page.waitForFunction(()=>document.title.startsWith("My updates | "));
+  assert.match(await page.locator(".wpu-platform-credit").innerText(),/Powered by Waypoint/);
   await page.getByRole("combobox").selectOption("zh-Hans");
   await page.getByRole("heading",{name:"赛程已变更",exact:true}).waitFor();
+  await page.waitForFunction(()=>document.title.startsWith("我的消息 | "));
+  const credit=page.locator(".wpu-platform-credit");
+  assert.match(await credit.innerText(),/由 Waypoint 与 OurOwn 提供技术支持/);
+  assert.doesNotMatch(await credit.innerText(),/Powered by|All Rights Reserved/);
+  assert.equal(await credit.getAttribute("lang"),"zh-Hans");
   const cn=await page.locator(".wp-updates").innerText();
   assert.match(cn,/虚构验收赛事/);assert.match(cn,/3 号场地/);assert.doesNotMatch(cn,/Schedule changed|Court 3|Open doubles|View my schedule/);
   assert.equal(await page.getByRole("link",{name:"查看我的赛程"}).getAttribute("href"),"/passport/entries?event=fictional");
