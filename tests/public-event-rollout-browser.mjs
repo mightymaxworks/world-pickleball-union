@@ -70,7 +70,8 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     assert.equal((await owner.goto(studio)).status(),404);
     await request("/api/event-studio",{cookie:organiser,body:{action:"publish",id:event.id,revision:event.revision}});
     await guest.goto(pub);
-    assert.equal(await guest.locator(".wpe-spectator .wpe-public-art").count(),0,"Unpublished cover must not become a placeholder billboard");
+    assert.equal(await guest.locator(".wpe-spectator .wpe-public-art .wpe-event-image[data-default=true]").count(),1,"Every event has a compact branded cover until artwork is published");
+    assert.equal(await guest.locator(".wpe-public-art img[src$=\"/cover\"]").count(),0,"Unpublished upload remains private");
     await guest.getByRole("heading",{name:"Competitions",exact:true}).waitFor();
     await guest.getByText("Event announced",{exact:true}).waitFor();
     await guest.getByRole("button",{name:"Copy event link",exact:true}).click();
@@ -118,6 +119,10 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     const cover=await guest.request.get(pub+"/cover");
     assert.equal(cover.status(),200);assert.equal(cover.headers()["content-type"],"image/png");
     assert.deepEqual(await cover.body(),image);
+    await guest.reload();
+    await guest.locator(".wpe-public-art img[src$=\"/cover\"]").waitFor();
+    assert.equal(await guest.locator(".wpe-public-art .wpe-event-image[data-default]").count(),0);
+    await layout(guest,"Published artwork spectator page");
     await org.getByLabel("Optional visual direction").fill("Test racquet illustration");
     await exact(org,"Generate AI cover").click();
     const aiText=process.env.WPU_QA_ART_AI==="1"?"AI-generated illustration · Private preview":"Image generation isn’t available right now.";

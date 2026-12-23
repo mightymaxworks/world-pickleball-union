@@ -132,3 +132,15 @@
 .wpe-event-help summary{font-weight:700;min-height:44px;align-content:center;cursor:pointer}
 .wpe-event-help p{margin:.35rem 0}
 .wpe-event-help a{display:inline-flex;min-height:44px;align-items:center}
+
+/* A compact branded default, rather than a stock photo suggesting a real venue. */
+.wpe-event-image[data-default]{position:relative;isolation:isolate}
+.wpe-default-cover{position:relative;display:grid;place-items:center;isolation:isolate;width:100%;height:100%;overflow:hidden}
+.wpe-cover-court{position:absolute;z-index:-1;inset:-28% -12%;transform:rotate(-19deg);opacity:.2;border:3px solid currentColor;background:linear-gradient(90deg,transparent 22%,currentColor 22%,currentColor 22.5%,transparent 22.5%,transparent 49.6%,currentColor 49.6%,currentColor 50.4%,transparent 50.4%,transparent 77.5%,currentColor 77.5%,currentColor 78%,transparent 78%),linear-gradient(0deg,transparent 33%,currentColor 33%,currentColor 34%,transparent 34%,transparent 66%,currentColor 66%,currentColor 67%,transparent 67%);}
+.wpe-cover-ball{position:absolute;z-index:-1;width:37%;aspect-ratio:1;right:-7%;bottom:-31%;border-radius:50%;background:radial-gradient(circle at 35% 27%,#ffffff60,transparent 45%),var(--cover-accent,#d9f93c);opacity:.72;box-shadow:0 0 0 1.5rem #ffffff12}
+.wpe-default-cover:before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(135deg,#0004,transparent 70%)}
+.wpe-event-image[data-default] .wpe-default-cover img{width:min(64%,19rem);height:auto;max-height:75%;object-fit:contain;margin:0;filter:drop-shadow(0 2px 10px #0004)}
+.wpe-default-cover .wpe-partner-cover-name{padding:.65rem 1rem;text-align:center;width:min(90%,22rem);font-size:clamp(.85rem,3vw,1.45rem);line-height:1.2;overflow-wrap:anywhere;color:inherit}
+.wpe-spectator .wpe-public-art{align-content:stretch;min-width:0}
+.wpe-spectator .wpe-public-art .wpe-event-image{min-height:0;height:100%;aspect-ratio:16/10}
+@media(max-width:760px){.wpe-spectator .wpe-public-art{order:-1}.wpe-spectator .wpe-public-art .wpe-event-image{height:auto;aspect-ratio:16/6;min-height:0}}

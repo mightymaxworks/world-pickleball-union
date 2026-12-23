@@ -14,7 +14,7 @@ import { matchBestOf, type RunState } from "./round-robin.ts";
 
 export type MatchDayRow = {
   key:string; date:string; time:string; court:string; division:string; detail?:string; matchCode?:string;
-  status:CourtBooking["status"]; publicLabel?:string; publicTeams?:[string,string]; liveScore?:string; personalMatchCode?:string; previous?:{date:string;time:string;court:string};
+  status:CourtBooking["status"]; publicLabel?:string; publicTeams?:[string,string]; liveScore?:string; liveGames?:[number,number][]; servingSide?:"a"|"b"; personalMatchCode?:string; previous?:{date:string;time:string;court:string};
 };
 const safeSlot=(key:string,division:string,b:CourtBooking):MatchDayRow=>({
   key,date:b.date,time:timeText(b.start),court:b.court,division,status:b.status,
@@ -77,7 +77,11 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
         const bestOf=fixture?matchBestOf(run,fixture):1;
         
         const board=fixture?.rally&&replayRallies({doubles:run.entrantKind!=="singles",bestOf,rules:fixture.gameRules},fixture.rally.events.map(e=>e.value));
-        if(board&&(board.current||board.complete))entry.liveScore=board.score.join("–");
+        if(board&&(board.current||board.complete)){
+          entry.liveScore=board.score.join("–");
+          entry.liveGames=board.games.map(([a,b])=>[a,b]);
+          if(board.server)entry.servingSide=board.server.side;
+        }
       }
       rows.push(entry);
     }
@@ -107,7 +111,11 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
       const rally=f.state.officiating?.[slot.id]?.rally;
       if(spectator&&b.status==="playing"&&rally&&rallyPilotEnabled(String(row.id))){
         const board=replayRallies(teamRallyConfig(slot),rally.events.map(e=>e.value));
-        if(board&&(board.current||board.complete))output.liveScore=board.score.join("–");
+        if(board&&(board.current||board.complete)){
+          output.liveScore=board.score.join("–");
+          output.liveGames=board.games.map(([a,b])=>[a,b]);
+          if(board.server)output.servingSide=board.server.side;
+        }
       }
       if(!spectator){
         // A personal reference stays server-side until checked against the public schedule.

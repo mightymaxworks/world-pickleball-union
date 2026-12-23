@@ -383,6 +383,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     const publicPage=async()=>(await request("/events/"+event.slug+"?view=courts")).data;
     assert.match(await publicPage(),/Confirmed match times will appear here/);
     assert.doesNotMatch(await publicPage(),/Find scheduled matches/);
+    assert.deepEqual((await request("/events/"+event.slug+"/display/feed?lang=en")).data.matches,[],"Private schedule cannot leak through display feed");
     const publish=(p,action,extra={},status=200)=>request(scheduleApi,{cookie:host.cookie,status,body:{
       event:event.id,action,revision:p.revision,eventRevision:p.eventRevision,publishedRevision:p.publishedRevision,basis:p.basis,confirmed:true,...extra}});
     await publish(privateBoard,"publish-programme",{confirmed:false},400);
@@ -452,6 +453,16 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     assert.match(live,/data-status="In play"/,"Current court state is explicit");
     assert.doesNotMatch(live,/First Event Referee|Test Entrant 1/);
     assert.match(live,/Find a match/,"Published schedule has a direct find action");
+    const liveCode=matchReference(event.slug,division.id,fixture.id);
+    const liveFeed=async(lang="en")=>(await request("/events/"+event.slug+"/display/feed?lang="+lang)).data;
+    const feed=await liveFeed();
+    assert.equal(feed.version,1);
+    assert.deepEqual(feed.matches.find(m=>m.code===liveCode)?.score,[1,0]);
+    assert.doesNotMatch(JSON.stringify(feed),/First Event Referee|Test Entrant 1|personalMatchCode|pointRecorded|device|receipt/);
+    const chinese=await liveFeed("zh-Hans");
+    assert.equal(chinese.locale,"zh-Hans");
+    assert.deepEqual(chinese.matches.find(m=>m.code===liveCode)?.score,[1,0]);
+    await request("/events/no-such-fictional-event/display/feed?lang=en",{status:404});
     if(base&&inlineTrial){
       const {chromium}=await import("playwright");
       const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
@@ -509,6 +520,43 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
           assert.ok(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         }
         console.log("Public match search: exact code, current live score, hidden identity exclusion, refresh, clear and 320/390/1440px controls verified.");
+        // The dedicated screen and scoreboard overlay run from the same API,
+        // not from a separate simulated or editable scoring system.
+        const display=route+"/display?lang=en";
+        await publicPage.goto(base+display);
+        await publicPage.getByText("Venue display",{exact:true}).waitFor();
+        const board=publicPage.locator(".wp-screen-match").filter({hasText:code});
+        await board.locator('[data-score-side="0"]').filter({hasText:/^1$/}).waitFor();
+        for(const width of [320,390,1440]){
+          await publicPage.setViewportSize({width,height:850});
+          assert.ok(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Venue display fits "+width);
+        }
+        const overlayLink=await publicPage.getByRole("link",{name:"Open score overlay",exact:true}).first().getAttribute("href");
+        assert.ok(overlayLink?.includes("match="));
+        const overlay=await browser.newPage({viewport:{width:390,height:400}});
+        await overlay.goto(base+overlayLink);
+        await overlay.locator('[data-score-side="0"]').filter({hasText:/^1$/}).waitFor();
+        await send("rally-edit",{rally:{type:"rally",winner:"a"}});
+        await board.locator('[data-score-side="0"]').filter({hasText:/^2$/}).waitFor({timeout:20000});
+        await overlay.locator('[data-score-side="0"]').filter({hasText:/^2$/}).waitFor({timeout:20000});
+        await send("rally-edit",{rally:{type:"undo"}});
+        await overlay.locator('[data-score-side="0"]').filter({hasText:/^1$/}).waitFor({timeout:20000});
+        await overlay.goto(base+display+"&mode=overlay&match=NOT-A-PUBLISHED-MATCH");
+        await overlay.getByText("No live match selected.",{exact:true}).waitFor();
+        assert.equal(await overlay.locator("[data-score-side]").count(),0);
+        await overlay.close();
+        await publicPage.getByLabel("Display language",{exact:true}).selectOption("zh-Hans");
+        await publicPage.getByText("赛场大屏",{exact:true}).waitFor();
+        await publicPage.getByText("实时比分 · 尚未核实为赛果",{exact:true}).waitFor();
+        assert.equal(await publicPage.getByText("Live score · Not a verified result",{exact:true}).count(),0);
+        await publicPage.route("**/display/feed?*",r=>r.abort());
+        await publicPage.getByRole("button",{name:"立即刷新",exact:true}).click();
+        await publicPage.locator(".wp-screen-status").getByText("连接中断。重新连接前暂不显示比分。",{exact:true}).waitFor();
+        await board.locator('[data-score-side="0"]').filter({hasText:/^–$/}).waitFor();
+        await publicPage.unroute("**/display/feed?*");
+        await publicPage.getByRole("button",{name:"立即刷新",exact:true}).click();
+        await board.locator('[data-score-side="0"]').filter({hasText:/^1$/}).waitFor();
+        console.log("Dedicated phone/desktop screen, actual referee point propagation, overlay exact-match safety, Mandarin and disconnected recovery verified.");
       }finally{await browser.close();}
     }
 
@@ -516,6 +564,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     await send("rally-submit");
     run=(await request(runApi+"?"+new URLSearchParams(runArgs),{cookie:host.cookie})).data.run;
     await act("score",{match:fixture.id,officialReceipt:run.state.matches.find(m=>m.id===fixture.id).officialReport.id});
+    assert.equal((await liveFeed()).matches.find(m=>m.code===liveCode)?.score,undefined,"Verified sporting finish is not a second live result");
     assert.match((await request("/events/"+event.slug+"?view=courts")).data,/09:00/);
     for(const m of run.state.matches.filter(m=>!m.outcome))await act("score",{match:m.id,outcome:{kind:"score",a:inlineTrial?15:11,b:4}});
     if(inlineTrial){
