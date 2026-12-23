@@ -8,7 +8,7 @@ The existing public rehearsal and actual-event read-only readiness view remain a
 
 ## Operator
 Open /event-studio/court-calls/pilot?lang=en or zh-Hans, sign in as an organiser.
-Choose natural AI speech or visual-only; enable on a device connected to headphones
+Choose verified English natural AI speech or visual-only in either display language; enable on a device connected to headphones
 or a test speaker. An explicit button resumes the local audio context. Confirm
 speaker output, advance the fictional clock to 09:30, finish DEMO-01 and advance to
 09:40. DEMO-03 should be delivered once. Pause from any authorised account device.
@@ -21,13 +21,12 @@ one intentional retry (at most two retries per code per rehearsal).
   generation, begin, acknowledgement and expiry; only the claiming device can
   deliver the terminal receipt. Other devices can pause. No retry on uncertain delivery.
 - Voice input is constructed from fixed fictional codes only. Cloudflare AI
-  binding: Deepgram Aura-2 English, MeloTTS Chinese (zh). MP3 output is bounded,
+  binding: Deepgram Aura-2 English. The retired MeloTTS Mandarin model is no longer requested. Natural Mandarin and bilingual speech are blocked until a supported replacement passes a real provider/audio check. MP3 output is bounded,
   validated and never retrieved from a model-supplied external URL. Existing
   authenticated rate limiter bounds synthesis; each language requested once per lease.
   No arbitrary text endpoint, new secrets or third-party API key. Missing support,
   rate limit or network failure pauses the session; no silent fallback.
-- UI selected language is independent from announcement language; both may be
-  deliberately selected. Browser audio is decoded before beginning; pause or
+- UI selected language is independent from announcement language; visual presentation remains available in both languages. Browser audio is decoded before beginning; pause or
   connectivity loss aborts playback. Device acknowledgement is not acoustic proof.
 - Tests: deterministic transition, CAS concurrency, cross-account scope, expired
   lease, retry and provider response validation. Authenticated native-D1 HTTP
@@ -41,6 +40,20 @@ route is unavailable if the table is absent. Standalone installations must
 include this schema in their own migration, and provide an optional compatible
 voice binding; otherwise visual-only is available. Never run the WPU migration
 script against partner instances.
+
+## WPU production acceptance — 23 December 2026
+PR #295, main b7de8160759745d99914f2cd778b359b8c1ecbb5, Cloudflare
+51d9ec71, 20 exact-head PR workflows and additive PA schema migration passed.
+The authenticated bilingual natural run paused with an uncertain delivery and
+did not replay. Cloudflare retired MeloTTS on 20 November 2026
+(https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/).
+An explicit fictional English-only retry completed the real provider and browser
+playback path; its receipt survived switching to Simplified Chinese. Physical
+audibility/pronunciation was not assessed. The subsequent safety gate removes the
+retired provider and prevents arming unsupported natural voice combinations.
+A Mandarin replacement must support actual Mandarin, bounded authenticated audio
+retrieval, provider configuration and cost limits before it is enabled. Do not
+treat mock audio or an English receipt as bilingual acceptance.
 
 ## Next gate: live fixture dispatch (V12c)
 Connect the durable queue to a new explicitly approved fictional tournament:

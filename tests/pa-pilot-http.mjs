@@ -10,13 +10,15 @@ export async function verifyPaPilot({request,host,outsider,base}){
    const {data}=await request(api,{cookie,body:{revision:state.revision,...body},status});
    if(data.snapshot)state=data.snapshot;return data;
  };
- await act({action:"arm",voice:"both",mode:"natural"});
+ await act({action:"arm",voice:"both",mode:"natural"},409);
+ await act({action:"arm",voice:"zh-Hans",mode:"natural"},409);
+ await act({action:"arm",voice:"en",mode:"natural"});
  const device=randomUUID(),other=randomUUID(),{claim}=await act({action:"claim",device});
  assert.equal(claim.row.code,"DEMO-02");
  assert.doesNotMatch(JSON.stringify(state),new RegExp(claim.token));
  await act({action:"claim",device:other},409);
  await act({action:"begin",device:other,token:claim.token},409);
- for(const locale of ["en","zh-Hans"]){
+ for(const locale of ["en"]){
    const response=await fetch(base+api,{method:"POST",headers:{Origin:base,Cookie:host.cookie,"Content-Type":"application/json","cf-connecting-ip":"192.0.2.17"},body:JSON.stringify({action:"audio",revision:state.revision,device,token:claim.token,locale})});
    assert.equal(response.status,200);assert.match(response.headers.get("content-type"),/^audio\/mpeg/);
    assert.equal((await response.arrayBuffer()).byteLength,200);
@@ -31,7 +33,7 @@ export async function verifyPaPilot({request,host,outsider,base}){
  await act({action:"resolve",key:claim.row.key,retry:false});
  assert.equal(state.history.at(-1).status,"confirmed-by-operator");
  await act({action:"reset"});
- console.log("Persistent PA: authentication, organiser scope, same-account fencing, both natural speech adapters, duplicate generation denial, interruption and explicit reconciliation verified.");
+ console.log("Persistent PA: authentication, organiser scope, same-account fencing, verified English speech adapter and unsupported Mandarin gate, duplicate generation denial, interruption and explicit reconciliation verified.");
  if(process.env.WPU_QA_ORGANISER_SIGNIN_BROWSER!=="1")return;
  const {chromium}=await import("playwright");
  const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
@@ -60,7 +62,9 @@ export async function verifyPaPilot({request,host,outsider,base}){
    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    await page.setViewportSize({width:1440,height:900});
    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-   await page.getByLabel("输出方式",{exact:true}).selectOption("visual");
+   assert.equal(await page.getByLabel("输出方式",{exact:true}).inputValue(),"visual");
+   assert.equal(await page.getByRole("option",{name:"自然人工智能语音"}).isDisabled(),true);
+   await page.getByText("普通话自然语音正在升级。",{exact:false}).waitFor();
    await page.getByRole("button",{name:"启用广播",exact:true}).click();
    for(let i=0;i<3;i++){
      await page.getByRole("button",{name:"推进 10 分钟"}).click();

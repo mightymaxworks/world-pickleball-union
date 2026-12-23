@@ -35,13 +35,18 @@ test("expiry, pause and interrupted playback require explicit human reconciliati
   const confirmed=transitionPa(paused,{action:"resolve",key:held.lease.row.key,retry:false},now,token).state;
   assert.deepEqual(confirmed.history.map(x=>x.status),["interrupted","confirmed-by-operator"]);
 });
-test("natural speech requires each language request before playback and will not repeat a request",()=>{
-  let s=claim(arm("natural","both")).state;
+test("natural speech requires a verified provider, one generation request, and explicit visual fallback",()=>{
+  for(const voice of ["zh-Hans","both"]){
+    assert.equal(transitionPa(initialPaState(),{action:"arm",voice,mode:"natural"},now,token).error,"blocked");
+    assert.equal(claim(arm("visual",voice)).claim.row.code,"DEMO-02");
+    assert.equal(claim({...arm("visual",voice),mode:"natural"}).error,"blocked");
+  }
+  let s=claim(arm("natural","en")).state;
   assert.equal(transitionPa(s,{action:"begin",device:terminal,token},now,token).error,"blocked");
+  assert.equal(transitionPa(s,{action:"audio",device:terminal,token,locale:"zh-Hans"},now,token).error,"blocked");
   const first=transitionPa(s,{action:"audio",device:terminal,token,locale:"en"},now,token);
   assert.equal(first.audio.locale,"en");s=first.state;
   assert.equal(transitionPa(s,{action:"audio",device:terminal,token,locale:"en"},now,token).error,"blocked");
-  s=transitionPa(s,{action:"audio",device:terminal,token,locale:"zh-Hans"},now,token).state;
   assert.equal(transitionPa(s,{action:"begin",device:terminal,token},now,token).state.lease.stage,"playing");
   assert.equal(parsePaAction({action:"audio",device:terminal,token,locale:"fr"}),null);
 });
@@ -65,14 +70,14 @@ test("native SQL CAS isolates accounts and rejects concurrent claims",async()=>{
 test("provider mapping is fictional-only, uses natural voices, and rejects external URLs or invalid audio",async()=>{
   const row=claim(arm()).claim.row;
   assert.match(voiceInput("en",row).text,/Demo zero two.*court two/);
-  assert.match(voiceInput("zh-Hans",row).prompt,/演练零二号.*二号场地/);
+  assert.throws(()=>voiceInput("zh-Hans",row));
   assert.throws(()=>voiceInput("en",{...row,code:"REAL-01"}));
-  assert.equal(voiceModel("zh-Hans"),"@cf/myshell-ai/melotts");
+  assert.equal(voiceModel("zh-Hans"),null);
   const ctx=Symbol.for("__cloudflare-context__"),bytes=new Uint8Array(200);bytes.set([0x49,0x44,0x33]);
   try{
     globalThis[ctx]={env:{WPU_REHEARSAL_RATE:{limit:async()=>({success:true})},WPU_REHEARSAL_AI:{run:async(model)=>model===voiceModel("en")?new ReadableStream({start(c){c.enqueue(bytes);c.close();}}):{audio:Buffer.from(bytes).toString("base64")}}}};
     assert.deepEqual(await naturalPilotVoice("a",row,"en"),bytes);
-    assert.deepEqual(await naturalPilotVoice("a",row,"zh-Hans"),bytes);
+    assert.equal(await naturalPilotVoice("a",row,"zh-Hans"),null);
     globalThis[ctx].env.WPU_REHEARSAL_AI.run=async()=>({audio:"https://outside.example/audio"});
     assert.equal(await naturalPilotVoice("a",row,"en"),null);
     globalThis[ctx].env.WPU_REHEARSAL_RATE.limit=async()=>({success:false});

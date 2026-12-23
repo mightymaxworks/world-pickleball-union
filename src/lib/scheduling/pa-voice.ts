@@ -4,16 +4,16 @@ type Ai={run:(model:string,input:Record<string,unknown>)=>Promise<unknown>};
 type Rate={limit:(opts:{key:string})=>Promise<{success:boolean}>};
 type VoiceBindings={WPU_REHEARSAL_AI?:Ai;WPU_REHEARSAL_RATE?:Rate};
 export function voiceBindings(){return (globalThis as unknown as Record<symbol,{env?:VoiceBindings}|undefined>)[Symbol.for("__cloudflare-context__")]?.env;}
-export const voiceModel=(locale:WaypointLocale)=>locale==="en"?"@cf/deepgram/aura-2-en":"@cf/myshell-ai/melotts";
+export const voiceModel=(locale:WaypointLocale)=>locale==="en"?"@cf/deepgram/aura-2-en":null;
 export function voiceInput(locale:WaypointLocale,row:CallRow){
   // The two fixed demo references are pronounced naturally, while the visual
   // board retains the exact published demo code.
   if(row.code!=="DEMO-02"&&row.code!=="DEMO-03")throw Error("Not a pilot code");
   const match=row.code==="DEMO-02"?2:3,court=row.court==="Court 1"?1:2;
-  const digits=["zero","one","two","three"],zh=["零","一","二","三"];
-  const text=locale==="en"?`Attention, please. This is a rehearsal announcement. Players for match Demo zero ${digits[match]}, please report to court ${digits[court]}. Thank you.`:
-    `各位球员请注意。这是一条演练广播。请演练零${zh[match]}号比赛的球员前往${zh[court]}号场地。谢谢。`;
-  return locale==="en"?{text,speaker:"luna",encoding:"mp3"}:{prompt:text,lang:"zh"};
+  if(locale!=="en")throw Error("Natural Mandarin provider unavailable");
+  const digits=["zero","one","two","three"];
+  const text=`Attention, please. This is a rehearsal announcement. Players for match Demo zero ${digits[match]}, please report to court ${digits[court]}. Thank you.`;
+  return {text,speaker:"luna",encoding:"mp3"};
 }
 // Never resolve external audio URLs or render arbitrary text. Bound data sizes
 // and verify an MP3 frame or ID3 header before replying to the authenticated terminal.
@@ -38,9 +38,11 @@ async function audioBytes(result:unknown):Promise<Uint8Array|null>{
   try{const bytes=Uint8Array.from(atob(audio),c=>c.charCodeAt(0));return mp3(bytes)?bytes:null;}catch{return null;}
 }
 export async function naturalPilotVoice(account:string,row:CallRow,locale:WaypointLocale){
+  const model=voiceModel(locale);
+  if(!model)return null;
   const env=voiceBindings();
   if(!env?.WPU_REHEARSAL_AI||!env.WPU_REHEARSAL_RATE)return null;
   if(!(await env.WPU_REHEARSAL_RATE.limit({key:"pa-pilot:"+account})).success)return null;
-  const raw=await env.WPU_REHEARSAL_AI.run(voiceModel(locale),voiceInput(locale,row));
+  const raw=await env.WPU_REHEARSAL_AI.run(model,voiceInput(locale,row));
   return audioBytes(raw);
 }

@@ -6,6 +6,9 @@ export const leaseMs=90_000;
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 export const paDeviceId=(value:unknown):value is string=>typeof value==="string"&&uuid.test(value);
 export type PaMode="natural"|"visual";
+// Only production-verified providers may be armed. Mandarin visual delivery
+// is independent of speech provider availability.
+export const paNaturalVoiceAvailable=(voice:CallVoice)=>voice==="en";
 export type PaReceipt={key:string;row:CallRow;at:number;status:"spoken"|"visual-only"|"interrupted"|"retry-approved"|"confirmed-by-operator"};
 export type PaLease={token:string;device:string;row:CallRow;expires:number;stage:"preparing"|"playing";requested:WaypointLocale[]};
 export type PaState={clock:RehearsalState;armed:boolean;voice:CallVoice;mode:PaMode;history:PaReceipt[];lease?:PaLease};
@@ -55,6 +58,7 @@ export function transitionPa(input:PaState,command:PaAction,now:number,token:str
   const own=(c:{device:string;token:string})=>!!lease&&lease.device===c.device&&lease.token===c.token&&lease.expires>now;
   switch(command.action){
     case "arm":
+      if(command.mode==="natural"&&!paNaturalVoiceAvailable(command.voice))return reject("blocked");
       if(lease||state.armed)return reject("busy");
       if(paUnresolved(state.history).length>0)return reject("review");
       return change({...state,armed:true,voice:command.voice,mode:command.mode});
@@ -63,7 +67,7 @@ export function transitionPa(input:PaState,command:PaAction,now:number,token:str
     case "finish":return lease?reject("busy"):state.clock.courtOneFinished!==undefined?reject("blocked"):change({...state,clock:{...state.clock,courtOneFinished:state.clock.minute}});
     case "reset":return state.armed||lease||paUnresolved(state.history).length>0?reject("review"):change(initialPaState());
     case "claim":{
-      if(!state.armed)return reject("blocked");
+      if(!state.armed||state.mode==="natural"&&!paNaturalVoiceAvailable(state.voice))return reject("blocked");
       if(lease)return reject("busy");
       const row=nextCourtCall(rehearsalReview(state.clock).ready,latestReceipts(state.history).filter(h=>h.status!=="retry-approved").map(h=>({key:h.key,status:"spoken"})));
       if(!row)return change(state);
@@ -72,12 +76,12 @@ export function transitionPa(input:PaState,command:PaAction,now:number,token:str
     }
     case "audio":{
       if(!own(command)||!lease||!state.armed||lease.stage!=="preparing")return reject("stale");
-      if(state.mode!=="natural"||!callVoices(state.voice).includes(command.locale)||lease.requested.includes(command.locale))return reject("blocked");
+      if(state.mode!=="natural"||!paNaturalVoiceAvailable(state.voice)||!callVoices(state.voice).includes(command.locale)||lease.requested.includes(command.locale))return reject("blocked");
       return {state:{...state,lease:{...lease,requested:[...lease.requested,command.locale]}},audio:{row:lease.row,locale:command.locale}};
     }
     case "begin":
       if(!own(command)||!lease||lease.stage!=="preparing"||!state.armed)return reject("stale");
-      if(state.mode==="natural"&&callVoices(state.voice).some(l=>!lease.requested.includes(l)))return reject("blocked");
+      if(state.mode==="natural"&&(!paNaturalVoiceAvailable(state.voice)||callVoices(state.voice).some(l=>!lease.requested.includes(l))))return reject("blocked");
       if(!rehearsalReview(state.clock).ready.some(r=>r.key===lease.row.key))return reject("blocked");
       return change({...state,lease:{...lease,stage:"playing"}});
     case "ack":{
