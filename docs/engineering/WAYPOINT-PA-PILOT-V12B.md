@@ -63,3 +63,34 @@ playback. Use an event-scoped terminal assignment, not an organiser personal
 session. Include simultaneous officials, score undo, court moves, stream mapping,
 network failures, PA audibility and operator override. Actual event dispatch stays
 disabled until this gate is completed and the hardware is accepted.
+
+## Mandarin provider candidate (V12b.2)
+The portable, unconnected diagnostic adapter in `src/lib/scheduling/pa-mandarin.ts`
+uses MiniMax Speech 2.8 Turbo via the Cloudflare AI binding and fixed fictional
+Mandarin text. The professional announcer voice is an initial choice, not an
+acoustic acceptance result. The provider is usage-billed through AI Gateway;
+no production playback or spend path is enabled by adding this module.
+
+The documented provider response may contain a URL instead of inline MP3.
+Unapproved origins are returned as origin-only diagnostics (never the signed
+URL) and are not fetched. An installation operator must independently verify
+and configure the exact HTTPS audio origin; no wildcard hosts, redirects or
+credentials are accepted. Responses have a ten-second download deadline,
+MP3 content type and bounded length/signature checks. Tests inject fake audio,
+not a real voice call. Before wiring this adapter into any route, reserve a
+persistent one-use diagnostic allowance and verify the real provider output
+shape/origin; do not automatically retry. Only then test actual audio playback
+and Mandarin pronunciation on independent devices, followed by bilingual
+queue and the fresh event-connected test fixture.
+
+Provider references:
+- https://developers.cloudflare.com/ai/models/minimax/speech-2.8-turbo/
+- https://platform.minimax.io/docs/guides/speech-voice-management
+
+Maintainers may run the manual `WPU Mandarin fictional voice diagnostic` GitHub
+Actions workflow on main by entering `FICTIONAL-ONLY`. The first run attempt
+only makes one request using the existing Cloudflare account credential,
+without increasing permissions or creating a new credential. This diagnostic
+prints only HTTP status and validated byte count or an unapproved origin;
+an API permission error stops the workflow. It does not inspect event data,
+fetch an unverified URL, modify any tournament or enable venue playback.

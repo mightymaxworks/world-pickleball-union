@@ -19,7 +19,7 @@ export function voiceInput(locale:WaypointLocale,row:CallRow){
 // and verify an MP3 frame or ID3 header before replying to the authenticated terminal.
 const maxBytes=1_800_000;
 function mp3(bytes:Uint8Array){return bytes.length>=128&&bytes.length<=maxBytes&&(bytes[0]===0x49&&bytes[1]===0x44&&bytes[2]===0x33||bytes[0]===0xff&&(bytes[1]&0xe0)===0xe0);}
-async function audioBytes(result:unknown):Promise<Uint8Array|null>{
+export async function validatedMp3Bytes(result:unknown):Promise<Uint8Array|null>{
   if(result instanceof Response)result=result.body;
   if(result instanceof ReadableStream){
     const reader=result.getReader(),parts:Uint8Array[]=[];let total=0;
@@ -44,5 +44,5 @@ export async function naturalPilotVoice(account:string,row:CallRow,locale:Waypoi
   if(!env?.WPU_REHEARSAL_AI||!env.WPU_REHEARSAL_RATE)return null;
   if(!(await env.WPU_REHEARSAL_RATE.limit({key:"pa-pilot:"+account})).success)return null;
   const raw=await env.WPU_REHEARSAL_AI.run(model,voiceInput(locale,row));
-  return audioBytes(raw);
+  return validatedMp3Bytes(raw);
 }
