@@ -1,0 +1,29 @@
+name: WPU Mandarin fictional voice diagnostic
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type FICTIONAL-ONLY to allow one billed fictional request"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wpu-mandarin-voice-probe
+  cancel-in-progress: false
+jobs:
+  fixed-sample:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && inputs.confirmation == 'FICTIONAL-ONLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/pa-pilot.test.mjs
+      - name: Generate one fictional speech sample
+        run: node scripts/wpu-mandarin-probe.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

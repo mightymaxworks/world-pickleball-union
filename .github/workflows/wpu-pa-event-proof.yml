@@ -1,0 +1,21 @@
+name: Waypoint event PA atomic proof
+on:
+  pull_request:
+    paths:
+      - .github/workflows/wpu-pa-event-proof.yml
+      - src/lib/scheduling/pa-event-proof.ts
+      - tests/pa-event-proof.test.mjs
+      - src/lib/events/organiser-scope.ts
+      - src/lib/events/tournament-test-event.ts
+permissions:
+  contents: read
+jobs:
+  isolated-sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/pa-event-proof.test.mjs

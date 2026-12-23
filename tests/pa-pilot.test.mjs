@@ -84,3 +84,45 @@ test("provider mapping is fictional-only, uses natural voices, and rejects exter
     assert.equal(await naturalPilotVoice("a",row,"en"),null);
   }finally{delete globalThis[ctx];}
 });
+
+import {decodeMandarinProbe,mandarinProbeInput,mandarinProviderModel,mandarinProviderVoice,runMandarinProbe} from "../src/lib/scheduling/pa-mandarin.ts";
+const speechBytes=()=>{const bytes=new Uint8Array(200);bytes.set([0x49,0x44,0x33]);return bytes;};
+const speechResponse=(audio)=>({state:"Completed",result:{audio}});
+test("Mandarin candidate is fictional-only and never silently activates natural playback",async()=>{
+  const input=mandarinProbeInput();
+  assert.match(input.text,/演练通知.*模拟比赛.*二号球场/);
+  assert.equal(input.voice_id,mandarinProviderVoice);
+  assert.equal(voiceModel("zh-Hans"),null);
+  let calls=0;
+  const ai={run:async(model,body,options)=>{
+    calls++;assert.equal(model,mandarinProviderModel);assert.deepEqual(body,input);
+    assert.deepEqual(options,{gateway:{id:"test-gateway"}});
+    return speechResponse(Buffer.from(speechBytes()).toString("base64"));
+  }};
+  assert.equal((await runMandarinProbe(ai,"invalid gateway")).status,"unavailable");
+  assert.equal(calls,0);
+  assert.deepEqual(await runMandarinProbe(ai,"test-gateway"),{status:"audio",bytes:speechBytes()});
+  assert.equal(calls,1);
+});
+test("Mandarin probe rejects untrusted audio origins, credentials, redirect and malformed provider shape",async()=>{
+  let fetched=0;
+  const unexpected=async()=>{fetched++;throw Error("unexpected fetch");};
+  const good="https://audio.example";
+  assert.deepEqual(await decodeMandarinProbe(speechResponse(good+"/clip.mp3?secret=not-returned"),undefined,unexpected),{status:"origin-unapproved",origin:good});
+  for(const url of ["https://audio.example.evil.test/a","https://elsewhere.example/a","https://audio.example:444/a","https://user:pass@audio.example/a","http://audio.example/a",good+"/a#fragment"]){
+    assert.notEqual((await decodeMandarinProbe(speechResponse(url),good,unexpected)).status,"audio");
+  }
+  for(const raw of [{audio:good+"/a"},{state:"Pending",result:{audio:good+"/a"}},speechResponse("not audio"),null]){
+    assert.equal((await decodeMandarinProbe(raw,good,unexpected)).status,"invalid-response");
+  }
+  assert.equal(fetched,0);
+  const configured=await decodeMandarinProbe(speechResponse(good+"/clip.mp3"),good,async(url,init)=>{
+    assert.equal(url,good+"/clip.mp3");assert.equal(init.redirect,"error");assert.equal(init.credentials,"omit");
+    assert.ok(init.signal);return new Response(speechBytes(),{headers:{"content-type":"audio/mpeg"}});
+  });
+  assert.deepEqual(configured,{status:"audio",bytes:speechBytes()});
+  assert.equal((await decodeMandarinProbe(speechResponse(good+"/clip.mp3"),good,async()=>Response.redirect("https://elsewhere.example/a"))).status,"invalid-response");
+  assert.equal((await decodeMandarinProbe(speechResponse(good+"/clip.mp3"),good,async()=>new Response("not audio",{headers:{"content-type":"text/html"}}))).status,"invalid-response");
+  assert.equal((await decodeMandarinProbe(speechResponse(good+"/clip.mp3"),good,async()=>new Response(speechBytes(),{headers:{"content-type":"audio/mpeg","content-length":"1800001"}}))).status,"invalid-response");
+  assert.equal((await decodeMandarinProbe(speechResponse(good+"/clip.mp3"),good,async()=>new Response(new Uint8Array(1_800_001),{headers:{"content-type":"audio/mpeg"}}))).status,"invalid-response");
+});
