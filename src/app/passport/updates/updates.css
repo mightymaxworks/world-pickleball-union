@@ -8,3 +8,17 @@
 .wp-updates-event{color:var(--es-soft);font-weight:650}
 .wp-updates-auto{font-size:.9rem;color:var(--es-soft)}
 .wp-updates .es-reg-actions button{min-height:44px}
+
+.wp-inbox{display:grid;gap:.75rem;margin-top:1.5rem;padding-top:1.25rem;border-top:2px solid var(--es-border);min-width:0}
+.wp-inbox-heading{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.wp-inbox-heading h2{font-size:clamp(1.35rem,3vw,1.7rem)}
+.wp-inbox-count{border:1px solid #846100;border-radius:999px;padding:.3rem .7rem;background:#fff9e8;color:#5c4200;font-weight:700}
+.wp-inbox-filters,.wp-inbox-tabs{display:flex;gap:.5rem;flex-wrap:wrap;align-items:end}
+.wp-inbox-filters label{display:grid;gap:.3rem;min-width:0;max-width:100%}
+.wp-inbox-filters select{max-width:100%;min-height:44px}
+.wp-inbox button{justify-self:start;min-height:44px}
+.wp-inbox button[aria-pressed="true"]{background:#0b2a66;color:#fff}
+.wp-inbox-list{list-style:none;margin:0;padding:0;display:grid;gap:.5rem;min-width:0}
+.wp-inbox-card{display:grid;gap:.4rem;padding:1rem;border:1px solid var(--es-border);border-radius:.8rem;min-width:0;background:#fff}
+.wp-inbox-card h3{font-size:1.1rem;line-height:1.35}
+.wp-inbox-unread{border-inline-start:4px solid #0b2a66}
