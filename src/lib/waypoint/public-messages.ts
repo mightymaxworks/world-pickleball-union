@@ -419,6 +419,7 @@ const zh:Readonly<Record<string,string>>={
   "Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.": "由 Waypoint 与 OurOwn 提供技术支持。© 2026 世界匹克球联盟。保留所有权利。",
   "Player Passport": "球员护照",
   "My tournament entries": "我的赛事报名",
+  "My updates": "我的消息",
   "See what’s confirmed and what needs your attention.": "查看已确认的报名及待处理事项。",
   "My next match": "我的下一场比赛",
   "Your match is in play": "您的比赛正在进行",
@@ -562,3 +563,4 @@ const regionNamesZh=new Intl.DisplayNames(["zh-CN"],{type:"region",fallback:"non
 export function publicResidenceName(locale:WaypointLocale,code:string,name:string){return locale==="zh-Hans"?regionNamesZh.of(code)??name:name;}
 const cityZh:Readonly<Record<string,string>>={"Beijing":"北京","Shanghai":"上海","Guangzhou":"广州","Shenzhen":"深圳","Chengdu":"成都","Hangzhou":"杭州","Hohhot":"呼和浩特","Singapore":"新加坡","Kuala Lumpur":"吉隆坡","Johor Bahru":"新山","George Town":"乔治市","Ipoh":"怡保","Kuching":"古晋","Kota Kinabalu":"亚庇","Thimphu":"廷布","Paro":"帕罗","Punakha":"普纳卡"};
 export function publicLocality(locale:WaypointLocale,city:string){return locale==="zh-Hans"?cityZh[city]??city:city;}
+

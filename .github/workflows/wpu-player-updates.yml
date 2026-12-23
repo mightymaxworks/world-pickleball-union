@@ -1,0 +1,42 @@
+name: Waypoint private player updates
+on:
+  pull_request:
+    paths:
+      - .github/workflows/wpu-player-updates.yml
+      - src/app/passport/updates/**
+      - src/app/api/passport/updates/**
+      - src/app/passport/entries/**
+      - src/lib/player-updates/**
+      - src/lib/waypoint/public-messages.ts
+      - tests/player-updates*
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      PLAYER_UPDATES_TEST_URL: http://127.0.0.1:3214
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/player-updates.test.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Bilingual private update centre browser acceptance, 390 and 1440px
+        run: |
+          set -euo pipefail
+          node_modules/.bin/next start -p 3214 -H 127.0.0.1 > /tmp/waypoint-update-browser.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/waypoint-update-browser.log' EXIT
+          for i in $(seq 1 45); do
+            if curl --silent --fail "$PLAYER_UPDATES_TEST_URL/passport/updates" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --silent --fail "$PLAYER_UPDATES_TEST_URL/passport/updates" >/dev/null
+          node tests/player-updates-browser.mjs

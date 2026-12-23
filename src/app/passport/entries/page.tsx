@@ -67,6 +67,7 @@ export default async function MyEntries({searchParams}:{searchParams:Promise<{ev
   });
   return <main className="es"><div className="es-shell"><PublicLocaleSurface><section className="es-gate es-entry-loop">
     <Link href="/passport"><PublicCopy text={"Player Passport"}/></Link><h1><PublicCopy text={"My tournament entries"}/></h1><p><PublicCopy text={"See what’s confirmed and what needs your attention."}/></p>
+    {account&&<div className="es-reg-actions"><Link className="es-primary" href="/passport/updates"><PublicCopy text="My updates"/></Link></div>}
     {eventSlug&&<section className="es-player-match wpu-entry-event-scope"><p><strong><PublicCopy text="Showing entries for this event"/></strong></p>{selected&&<h2><PublicEventField draft={selected} field="title"/></h2>}
       <div className="es-reg-actions"><Link className="es-secondary" href="/passport/entries"><PublicCopy text="All my entries"/></Link>{publicEvent&&<Link className="es-secondary" href={"/events/"+eventSlug}><PublicCopy text="Back to event"/></Link>}</div>
     </section>}
@@ -119,4 +120,5 @@ export default async function MyEntries({searchParams}:{searchParams:Promise<{ev
       </li>;})}</ul>}
   </section></PublicLocaleSurface></div></main>;
 }
+
 

@@ -317,7 +317,7 @@ Approved direction: the whole Waypoint Event Management System powered by OurOwn
 | V12 | Authorised court calling and deterministic bilingual announcement queue; eligibility, rest, conflicts, per-court playback, deduplication, acknowledgement, privacy, pause/manual and connectivity failure. Only approved dispatch may produce a live audio call. |
 | V13 | Multi-court programme, camera mapping, match movement and stream recovery. |
 | V14 | Media archive, rights/consent and replay/clip mapping to stable fixtures. |
-| V15 | Player/referee notifications and grounded Newton assistant, no speculative sporting claims. |
+| V15 | [Player updates and match-day communications](../engineering/WAYPOINT-PLAYER-UPDATES-V15.md): V15a private current-status centre; V15b durable scoped inbox and read receipts; V15c readiness-fenced coordinated court calls; V15d opt-in delivery adapters and grounded Newton assistant. No speculative sporting claims. |
 | V16 | Modular engine and complete standalone source handover, including UI/backend/officiating. Neutral config, traceable exact revision, fresh database proof. |
 | V17 | Versioned API/SDK, themes, adapters, documentation and frontend replacement proof. |
 | V18 | WordPress/CMS embeds, plugin and AI developer full handover; secure integration and role workflows. |
@@ -335,3 +335,8 @@ V12b adds a durable, authenticated fictional PA pilot and production-verified pr
 V12b.2 adds a tested, unconnected Mandarin diagnostic adapter; actual provider and independent device acceptance remain required. No new live speech or spend path is enabled.
 V12c begins with the [atomic event dispatch proof](../engineering/WAYPOINT-PA-EVENT-PROOF-V12C.md), with no live dispatch activation. It is the integration gate for a new fictional live fixture, before any ordinary
 competition is authorised. Existing event records are not used for pilot writes.
+
+
+
+### V15 player communication track
+Player Passport is the in-system source for participant updates, using the same current confirmed sporting state as the officials, public displays and PA. Implement V15a independently as a read-only player projection; durable history, team/claimed roster recipient resolution, unread receipts, operational acknowledgement, organiser messages and optional outbound channels have separate acceptance gates. See [V15 specification and checks](../engineering/WAYPOINT-PLAYER-UPDATES-V15.md). V20 requires seven-court cross-device notification and hardware acceptance; no new live scoring or dispatch permissions are implied.

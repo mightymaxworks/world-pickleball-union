@@ -63,6 +63,24 @@ export async function verifySingles({request,signIn,organiser,organisation,query
     await enter(b.cookie,doubles,"accept",{invite:entry.invite});
   }
 
+  // Exercise the actual session-bound updates endpoint on the same isolated
+  // database as the native entries. No fake browser feed or real WPU records.
+  const updateFeed=async cookie=>{
+    const {data}=await request("/api/passport/updates",{cookie});
+    assert.equal(data.version,1);
+    assert.ok(Array.isArray(data.updates));
+    return data.updates;
+  };
+  const updateFor=async (cookie,d)=>(await updateFeed(cookie)).find(u=>u.key===event.slug+"/"+d.id);
+  await request("/api/passport/updates",{status:401});
+  const alice=adults[0],partner=womenEntries[0];
+  const aliceUpdates=await updateFeed(alice.cookie);
+  assert.deepEqual(new Set(aliceUpdates.map(u=>u.key)),new Set([men,open,doubles].map(d=>event.slug+"/"+d.id)));
+  assert.equal((await updateFor(alice.cookie,men)).kind,"confirmed");
+  assert.equal((await updateFor(partner.cookie,doubles)).kind,"confirmed","Actual doubles partner receives her own entry update");
+  assert.equal(await updateFor(partner.cookie,men),undefined,"A different person's singles entry is private");
+  assert.equal(await updateFor(young.cookie,doubles),undefined);
+  assert.deepEqual(await updateFeed(organiser),[],"Organiser role alone grants no player messages");
   const getPath=(d,kind)=>path+"?"+new URLSearchParams({event:event.id,...(d?{division:d.id}:{}),...(kind?{entrantKind:kind}:{})});
   const resPath=d=>"/events/"+event.slug+"/results/"+d.id;
   assert.deepEqual((await request(getPath(),{cookie:organiser})).data.divisions.map(d=>d.id),[doubles.id],"Unqualified API listing remains doubles-only.");
@@ -111,6 +129,16 @@ export async function verifySingles({request,signIn,organiser,organisation,query
   const stateM=runs[men.id].state,stateO=runs[open.id].state;
   const pM=stateM.pairs.findIndex(e=>e.id===adults[0].id),pO=stateO.pairs.findIndex(e=>e.id===openEntries[0].id);
   const matchM=stateM.matches.find(m=>[m.a,m.b].includes(pM)), matchO=stateO.matches.find(m=>[m.a,m.b].includes(pO));
+  const publishedStage=(await query("SELECT json_extract(draft_json,'$._scheduleVisibility') AS stage FROM wpu_studio_events WHERE id=?",event.id))[0].stage;
+  const nextUpdate=await updateFor(alice.cookie,men);
+  if(publishedStage==="staged-v1"){
+    assert.equal(nextUpdate.kind,"confirmed","Private fixtures do not become player updates");
+    assert.equal(nextUpdate.match,undefined);
+  }else{
+    assert.ok(["scheduled","schedule-changed"].includes(nextUpdate.kind));
+    assert.equal(nextUpdate.match.time,matchM.time);
+    assert.equal(nextUpdate.match.court,matchM.court);
+  }
   const blocked=await act(open,"match-court",{match:matchO.id,court:"Court 6",time:matchM.time,minutes:15,shiftLater:false,confirmed:true},422);
   assert.match(blocked.error,/player/i);
 
@@ -127,6 +155,11 @@ export async function verifySingles({request,signIn,organiser,organisation,query
     await act(d,"publish",{},422);
     await act(d,"publish",{confirmed:true});
     const first=await card(d);
+    const participant=d.id===men.id?adults[0]:womenEntries[0];
+    const resultUpdate=await updateFor(participant.cookie,d);
+    assert.equal(resultUpdate.kind,"results","Current published result appears for actual participant");
+    assert.equal(resultUpdate.href,resPath(d));
+    assert.equal(await updateFor(d.id===men.id?womenEntries[0].cookie:adults[0].cookie,d),undefined);
     const result=JSON.parse(first.public_json);
     assert.equal(result.entrantKind,"singles");
     assert.equal(locate(result),previousWinner);
@@ -187,5 +220,9 @@ export async function verifySingles({request,signIn,organiser,organisation,query
   await request(getPath(women,"singles"),{cookie:organiser,status:404});
   await act(women,"publish",{confirmed:true},404);
   assert.match((await request(resPath(women))).data,/Organiser-verified results/);
+  // Revoke only this fictional actor's session; stale cookies must fail closed.
+  await query("UPDATE wpu_auth_sessions SET revoked_at=datetime('now') WHERE account_id IN (SELECT account_id FROM wpu_auth_emails WHERE email_normalized=?)","singles-young@solo.wpu.test");
+  await request("/api/passport/updates",{cookie:young.cookie,status:401});
+  console.log("Actual private player updates HTTP acceptance passed: signed-in ownership, doubles partner, scheduled publication fence, published results, revoked session.");
   console.log("Saved singles HTTP acceptance passed: Passport entry, shared courts, round robin, pools, knockout, corrections and republished results.");
 }
