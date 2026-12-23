@@ -92,7 +92,6 @@ globalThis[Symbol.for("__cloudflare-context__")]={env:{
     WPU_REHEARSAL_AI:{run:async(model,value)=>{
       const bytes=new Uint8Array(200);bytes.set([0x49,0x44,0x33]);
       if(model==="@cf/deepgram/aura-2-en"){assert.match(value.text,/This is a rehearsal announcement/);return new ReadableStream({start(c){c.enqueue(bytes);c.close();}});}
-      if(model==="@cf/myshell-ai/melotts"){assert.equal(value.lang,"zh");assert.match(value.prompt,/演练广播/);return {audio:Buffer.from(bytes).toString("base64")};}
       throw Error("Unexpected QA AI model");
     }},
   }:{}),

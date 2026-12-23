@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {paLabels} from "@/lib/scheduling/pa-language";
-import {paUnresolved,type PaAction,type PaMode,type PaSnapshot} from "@/lib/scheduling/pa-pilot";
+import {paNaturalVoiceAvailable,paUnresolved,type PaAction,type PaMode,type PaSnapshot} from "@/lib/scheduling/pa-pilot";
 import {announcementText,callVoices,type CallRow,type CallVoice} from "@/lib/scheduling/court-calls";
 import {publicCourtName} from "@/lib/waypoint/public-messages";
 import {timeText} from "@/lib/scheduling/planner";
@@ -12,7 +12,7 @@ type Claim={token:string;row:CallRow};
 type Result={snapshot:PaSnapshot;claim?:Claim};
 export default function PaPilotControls({locale}:{locale:WaypointLocale}){
  const t=paLabels(locale),[data,setData]=useState<PaSnapshot>(),[notice,setNotice]=useState(""),[working,setWorking]=useState(false),[connected,setConnected]=useState(false);
- const [voice,setVoice]=useState<CallVoice>(locale),[mode,setMode]=useState<PaMode>("natural");
+ const [voice,setVoice]=useState<CallVoice>(locale),[mode,setMode]=useState<PaMode>(locale==="en"?"natural":"visual");
  const state=useRef<PaSnapshot|undefined>(undefined),device=useRef(""),context=useRef<AudioContext|null>(null),alive=useRef(true),active=useRef(false),busy=useRef(false),polling=useRef(false);
  const source=useRef<AudioBufferSourceNode|null>(null),abort=useRef<AbortController|null>(null),localClaim=useRef<Claim|null>(null),[speaking,setSpeaking]=useState(false);
  const accept=useCallback((s:PaSnapshot)=>{
@@ -115,6 +115,7 @@ export default function PaPilotControls({locale}:{locale:WaypointLocale}){
  },[pauseServer,quiet,tick]);
  async function connect(arm:boolean){
    if(working||busy.current||!state.current)return;
+   if((arm?mode:state.current.mode)==="natural"&&!paNaturalVoiceAvailable(arm?voice:state.current.voice)){setNotice(t.naturalUnavailable);return;}
    setWorking(true);busy.current=true;setNotice("");
    try{
      const chosen=arm?mode:state.current.mode;
@@ -134,16 +135,21 @@ export default function PaPilotControls({locale}:{locale:WaypointLocale}){
    try{await send(cmd);}catch{setNotice(t.error);try{await read();}catch{}}
    finally{setWorking(false);busy.current=false;void tick();}
  }
+ const chosenVoice=data?.armed?data.voice:voice;
+ const chosenMode=data?.armed?data.mode:mode;
+ const naturalUnavailable=!paNaturalVoiceAvailable(chosenVoice);
+ const unsupported=chosenMode==="natural"&&naturalUnavailable;
  const unresolved=data?paUnresolved(data.history):[];
  const receipt=(status:string)=>status==="spoken"?t.spoken:status==="visual-only"?t.visualOnly:status==="interrupted"?t.interrupted:status==="retry-approved"?t.retryApproved:t.confirmed;
  return <>
   <section className="wp-call-panel"><p className="wp-call-tag">{t.noCalls}</p><p>{t.intro}</p>
    {!data?<p role="status">{notice||t.checking}</p>:<>
-    <div className="wp-call-settings"><label className="wp-call-field">{t.voice}<select aria-label={t.voice} disabled={data.armed||working} value={data.armed?data.voice:voice} onChange={e=>setVoice(e.target.value as CallVoice)}><option value="en">{t.english}</option><option value="zh-Hans">{t.mandarin}</option><option value="both">{t.both}</option></select></label>
-    <label className="wp-call-field">{t.output}<select aria-label={t.output} disabled={data.armed||working} value={data.armed?data.mode:mode} onChange={e=>setMode(e.target.value as PaMode)}><option value="natural">{t.natural}</option><option value="visual">{t.visual}</option></select></label></div>
+    <div className="wp-call-settings"><label className="wp-call-field">{t.voice}<select aria-label={t.voice} disabled={data.armed||working} value={data.armed?data.voice:voice} onChange={e=>{const v=e.target.value as CallVoice;setVoice(v);if(!paNaturalVoiceAvailable(v)&&mode==="natural")setMode("visual");}}><option value="en">{t.english}</option><option value="zh-Hans">{t.mandarin}</option><option value="both">{t.both}</option></select></label>
+    <label className="wp-call-field">{t.output}<select aria-label={t.output} disabled={data.armed||working} value={data.armed?data.mode:mode} onChange={e=>setMode(e.target.value as PaMode)}><option value="natural" disabled={naturalUnavailable}>{t.natural}</option><option value="visual">{t.visual}</option></select></label></div>
+    {naturalUnavailable&&<p className="wp-call-warning">{t.naturalUnavailable}</p>}
     <div className="wp-call-actions">
-     {!data.armed?<button type="button" className="wp-call-primary" disabled={working||unresolved.length>0||data.pending} onClick={()=>void connect(true)}>{t.start}</button>:
-      <>{!connected&&<button type="button" className="wp-call-primary" disabled={working} onClick={()=>void connect(false)}>{t.connect}</button>}<button type="button" className="wp-call-primary" onClick={()=>void pauseServer()}>{t.pause}</button></>}
+     {!data.armed?<button type="button" className="wp-call-primary" disabled={working||unsupported||unresolved.length>0||data.pending} onClick={()=>void connect(true)}>{t.start}</button>:
+      <>{!connected&&<button type="button" className="wp-call-primary" disabled={working||unsupported} onClick={()=>void connect(false)}>{t.connect}</button>}<button type="button" className="wp-call-primary" onClick={()=>void pauseServer()}>{t.pause}</button></>}
      <button type="button" disabled={working||data.revision===0||data.armed||data.pending||unresolved.length>0} onClick={()=>void action({action:"reset"})}>{t.reset}</button>
      <button type="button" disabled={working} onClick={()=>void tick()}>{t.refresh}</button>
     </div>

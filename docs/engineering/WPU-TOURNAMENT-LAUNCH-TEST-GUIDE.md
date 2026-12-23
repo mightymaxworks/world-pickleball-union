@@ -421,7 +421,7 @@ organiser's read-only readiness review; this does not start or edit matches.
 
 ### V12b — natural venue PA pilot
 Sign in as an organiser and open /event-studio/court-calls/pilot?lang=en.
-Use a test speaker or headphones. Test English, Mandarin, both, visual-only,
+Use a test speaker or headphones. Test English natural speech, visual-only in both UI languages, unsupported Mandarin/bilingual natural speech gating,
 pause, reload, uncertain delivery reconciliation and duplicate protection
 with two authorised tabs. Verify actual voice quality on the device; see
 [PA pilot](WAYPOINT-PA-PILOT-V12B.md). No real fixture is linked.
