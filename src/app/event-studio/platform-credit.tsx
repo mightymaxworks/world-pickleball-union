@@ -8,7 +8,7 @@ export default function PlatformCredit({config}:{config?:{instanceId:string;defa
  const {locale}=useLocalePreference(config?.instanceId??"",config?.defaultLocale??"en");
  // These standalone screens render a server-localised footer from their explicit display locale.
  if(/^\/event-studio\/court-calls(?:\/|$)/.test(path??""))return null;
- const competition=/^\/(events|event-studio|passport\/entries)(?:\/|$)/.test(path??"");
+ const competition=/^\/(events|event-studio|passport\/(?:entries|updates))(?:\/|$)/.test(path??"");
  const selected=competition?locale:"en";
- return <aside className="wpu-platform-credit" aria-label={selected==="zh-Hans"?"WPU 平台信息":"WPU platform branding"}><p>{publicText(selected,"Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.")}</p></aside>;
+ return <aside className="wpu-platform-credit" lang={selected} aria-label={selected==="zh-Hans"?"WPU 平台信息":"WPU platform branding"}><p>{publicText(selected,"Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.")}</p></aside>;
 }

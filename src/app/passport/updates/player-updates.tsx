@@ -1,12 +1,20 @@
 "use client";
 import Link from "next/link";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {PublicCourtName,PublicDate,PublicTimezone,usePublicLocale} from "@/app/event-studio/public-locale";
+import {PublicCourtName,PublicDate,PublicTimezone} from "@/app/event-studio/public-locale";
+import {useStudioLocale} from "@/app/event-studio/studio-locale";
 import {updateCopy,type PlayerUpdateFeed,type PlayerUpdate} from "@/lib/player-updates/model";
 
 type State={kind:"loading"}|{kind:"signed-out"}|{kind:"unavailable"}|{kind:"ready";feed:PlayerUpdateFeed};
 export default function PlayerUpdates(){
- const {locale}=usePublicLocale(),t=updateCopy[locale];
+ const {locale,brand}=useStudioLocale(),t=updateCopy[locale];
+ useEffect(()=>{
+  const previous=document.title;
+  const name=brand==="WPU"?(locale==="zh-Hans"?"世界匹克球联盟":"World Pickleball Union"):brand;
+  const title=t.title+" | "+name;
+  document.title=title;
+  return ()=>{if(document.title===title)document.title=previous;};
+ },[locale,brand,t.title]);
  const [state,setState]=useState<State>({kind:"loading"});
  const running=useRef<AbortController|null>(null),stopped=useRef(false);
  const refresh=useCallback(async()=>{
