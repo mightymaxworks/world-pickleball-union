@@ -1,5 +1,5 @@
 
-import {PublicCopy,PublicDate,PublicEntryDescription,PublicEventField,PublicDivisionName,PublicCapacity,PublicNav} from "@/app/event-studio/public-locale";
+import {PublicCopy,PublicDate,PublicEntryDescription,PublicEventField,PublicDivisionName,PublicCapacity,PublicNav,PublicTimezone} from "@/app/event-studio/public-locale";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { feeUnit, formatFee, type Registration } from "@/lib/entries/model";
@@ -41,7 +41,7 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
   }
   return <article className={"es-public-view"+(spectatorLayout?" wpe-spectator":"")}>
     <div className="es-poster">
-      <div className="es-poster-copy"><p className="es-kicker"><PublicCopy text={"Hosted by"}/> {organiser}</p>
+      <div className="es-poster-copy"><p className="es-kicker"><PublicCopy text={"Hosted by"}/> {organiser==="World Pickleball Union"?<PublicCopy text={organiser}/>:organiser}</p>
         {heroStatus&&<p className="wpe-event-status"><PublicCopy text={heroStatus}/></p>}
         <h1><PublicEventField draft={programme} field="title" fallback="Untitled event"/></h1>{(programme.description||programme.displayCopy?.en?.description||programme.displayCopy?.["zh-Hans"]?.description)&&<p><PublicEventField draft={programme} field="description"/></p>}
         <div className="es-event-facts"><span><PublicDate value={programme.date}/></span><span><PublicEventField draft={programme} field="venue" fallback="Venue to be added"/></span></div>
@@ -75,7 +75,7 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
       </section>)}</>:<div className="es-public-cards">{scheduled.divisions.map(divisionCard)}</div>}
       {!spectatorLayout&&<p className="es-disclaimer">{preview?<PublicCopy text={"This is a preview. Publishing does not open registration."}/>:<PublicCopy text={"Only the tiers shown as sanctioned are confirmed."}/>}</p>}
     </div>}
-    {(!hasMatchDay||!!scheduled.activities.length)&&<div id={programme.community?"event-programme":undefined} className="es-lineup-preview"><div className="es-preview-heading"><div><p className="es-kicker">{spectator ? <PublicCopy text={"Plan your visit"}/> : <PublicCopy text={"One event · Different ways to join"}/>}</p><h2><PublicCopy text={"The lineup"}/></h2></div><span><PublicCopy text={"Local time ·"}/> {programme.timezone}</span></div>
+    {(!hasMatchDay||!!scheduled.activities.length)&&<div id={programme.community?"event-programme":undefined} className="es-lineup-preview"><div className="es-preview-heading"><div><p className="es-kicker">{spectator ? <PublicCopy text={"Plan your visit"}/> : <PublicCopy text={"One event · Different ways to join"}/>}</p><h2><PublicCopy text={"The lineup"}/></h2></div><span><PublicCopy text={"Local time ·"}/> <PublicTimezone value={programme.timezone}/></span></div>
       {!scheduled.activities.length && !hasMatchDay && <p>{scheduled.divisions.length?<PublicCopy text={"The schedule has not been announced."}/>:<PublicCopy text={"Scheduled activities will appear here."}/>}</p>}
       <div className="es-public-cards">{scheduled.activities.map(activity=><section key={activity.id} className={"es-kind-"+activity.kind}>
         <p className="es-kicker">{activity.time} · <PublicCopy text={kinds[activity.kind].label}/></p>

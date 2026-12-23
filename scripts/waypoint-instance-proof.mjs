@@ -64,7 +64,10 @@ try {
     assert.match(studio, brand);
     if(home===partner){assert.match(studio,/data-waypoint-instance="fictional-partner"/);assert.match(studio,/#7C2237/i);assert.match(studio,/Language preference/);}
     await verify(home.origin, studioApi, 401, remote.cookie);
-    await verify(home.origin, "/events/" + home.eventSlug, 200);
+    const publicPage=await verify(home.origin, "/events/" + home.eventSlug, 200);
+    if(home===partner){assert.match(publicPage,/data-waypoint-instance="fictional-partner"/);assert.match(publicPage,/#7C2237/i);assert.doesNotMatch(publicPage,/<img[^>]+alt="World Pickleball Union"/);}
+    else assert.match(publicPage,/alt="World Pickleball Union"/);
+    if(home===partner){const listing=await verify(home.origin,"/events",200);assert.match(listing,/data-waypoint-instance="fictional-partner"/);assert.doesNotMatch(listing,/<img[^>]+alt="World Pickleball Union"/);}
     await verify(home.origin, "/events/" + remote.eventSlug, 404);
     console.log(home.origin, "own event and configured brand visible, foreign session and event rejected");
     {
@@ -77,6 +80,12 @@ try {
         page.on("dialog",dialog=>dialog.type()==="beforeunload"?dialog.accept():dialog.dismiss());
         const writes=[];
         page.on("request",r=>{if(!["GET","HEAD"].includes(r.method())&&new URL(r.url()).pathname.startsWith("/api/event-studio"))writes.push(r.method()+" "+r.url());});
+        await page.goto(home.origin+"/events/"+home.eventSlug);
+        if(home===partner){await page.locator(".wpe-partner-header").getByText("Waypoint Partner Sandbox",{exact:true}).waitFor();assert.equal(await page.locator(".wpe-partner-public").count(),1);}
+        await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        await page.getByRole("button",{name:"复制赛事链接",exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+        await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
         const openEvent=id=>page.goto(home.origin+"/event-studio?event="+encodeURIComponent(id)+"&step=prepare&view=home");
         await openEvent(home.eventId);
         await page.getByRole("region",{name:"Tournament guide",exact:true}).waitFor();

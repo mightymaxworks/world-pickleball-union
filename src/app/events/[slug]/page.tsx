@@ -20,6 +20,7 @@ import { publicResultIds } from "@/lib/tournaments/service";
 import { publicHostSchedule } from "@/lib/events/host-onboarding";
 import { matchDay } from "@/lib/tournaments/match-day";
 import {spectatorStage,stageLabels} from "@/lib/public-events/spectator-centre";
+import EventHelp from "./event-help";
 import CopyEventLink from "./copy-event-link";
 import MatchDayView from "./match-day-view";
 import { publishedMatchCode } from "@/lib/tournaments/published-match-link";
@@ -86,8 +87,9 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
           {!!publishedDivisions.length&&<a className={"wpe-button"+(next==="results"?" wpe-primary":"")} href="#event-results"><PublicCopy text={"Results"}/></a>}
           {supportsSchedule&&<a className={"wpe-button"+(next==="schedule"?" wpe-primary":"")} href="#match-day"><PublicCopy text={"Matches"}/></a>}
           {event.programme.divisions.length>0&&!accepting&&<a className="wpe-button" href="#event-divisions"><PublicCopy text="Competitions"/></a>}
-          <Link className="wpe-button" href="/passport/entries"><PublicCopy text={"My entries"}/></Link>
+          <Link className="wpe-button" href={"/passport/entries?event="+encodeURIComponent(slug)}><PublicCopy text={"My entries"}/></Link>
           {presentation?.public_recruit===1&&<Link className="wpe-button" href={"/officiating?event="+slug}><PublicCopy text={"Volunteer to officiate"}/></Link>}<CopyEventLink slug={slug}/></PublicNav>}/>
+      {event.programme.divisions.length>0&&<EventHelp slug={slug} accepting={accepting} hasSchedule={supportsSchedule} hasResults={!!publishedDivisions.length}/>}
     </div>
   </PublicShell>;
 }

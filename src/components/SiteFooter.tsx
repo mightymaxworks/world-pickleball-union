@@ -8,7 +8,7 @@ export default function SiteFooter() {
   const {t}=usePublicLocale();
   return <footer className="public-site-footer">
     <div>
-      <Link className="public-footer-brand" href="/">World Pickleball Union</Link>
+      <Link className="public-footer-brand" href="/">{t("World Pickleball Union")}</Link>
       <nav aria-label={t("Footer navigation")}>
         <Link href={joinWpu}>{t("Join WPU")}</Link><Link href={playerSignIn}>{t("Sign in")}</Link>
         <Link href="/events">{t("Events")}</Link><Link href="/events/submit">{t("Submit a community event")}</Link>
