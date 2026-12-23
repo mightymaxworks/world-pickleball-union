@@ -140,6 +140,15 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     const {data}=await request("/api/events/entries",{cookie,body:{...entry,action:"enter"}});
     assert.equal(data.entry.status,"confirmed");
   }
+  if(inlineTrial){
+    const calls="/api/event-studio/court-calls?event="+event.id+"&lang=zh-Hans";
+    await request(calls,{status:401});
+    await request(calls,{cookie:firstPlayer,status:404});
+    await request(calls,{cookie:host.cookie,body:{action:"dispatch"},status:405});
+    const {data:review}=await request(calls,{cookie:host.cookie});
+    assert.ok(["noSchedule","notPublished"].includes(review.status));
+    assert.deepEqual(review.ready,[]);
+  }
   // Expire only the isolated fixture's registration without changing the event date.
   await query("UPDATE wpu_event_registration SET closes_at=unixepoch()-1 WHERE event_id=? AND division_id=?",event.id,division.id);
   const runApi="/api/event-studio/run";
@@ -467,6 +476,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
       const {chromium}=await import("playwright");
       const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
       try{
+        await (await import("./court-call-rehearsal-browser.mjs")).verifyCourtCallRehearsal(browser,base);
         const publicPage=await browser.newPage({viewport:{width:390,height:850}});
         publicPage.setDefaultTimeout(14000);
         const route="/events/"+event.slug;

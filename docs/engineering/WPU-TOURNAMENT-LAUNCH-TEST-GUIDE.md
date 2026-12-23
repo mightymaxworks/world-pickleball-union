@@ -408,3 +408,13 @@ On isolated fictional instances, follow My entries from a public event, check th
 
 ### Account and organiser onboarding language continuity
 The ordinary email-code login/registration and organiser-application entry/profile/application surfaces now consume the same instance language preference. Keep all original auth API payloads, age/consent requirements, verified-sign-in behaviour, codes, role decisions, country codes and submitted names/localities. Test the isolated returning desktop organiser in English and new mobile organiser in Simplified Mandarin using the seeded verification code, no actual email. Verify scoped public event -> My entries -> login -> event-specific return URL, with Mandarin controls and no production writes. Legal documents, external provider messages and organiser-authored content are not machine-rewritten; canonical terms and privacy links remain unchanged and native review is still required.
+
+### V12a: court-call rehearsal (no live dispatch)
+
+Open `/event-studio/court-calls/rehearsal?lang=en` or select 简体中文. Use
+headphones, choose announcement language, and start. DEMO-02 is called once.
+Advance to 09:30, finish DEMO-01, then advance 10 minutes: DEMO-03 is called
+only after the rest window. Pause/resume must not duplicate calls. Verify visual-only
+mode, deliberate paused replay, and a missing language voice. Check on phones and
+desktop. Do not connect to a real tournament PA. The court-board link opens the
+organiser's read-only readiness review; this does not start or edit matches.
