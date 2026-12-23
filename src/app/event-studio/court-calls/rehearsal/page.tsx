@@ -1,3 +1,5 @@
+import Link from "next/link";
+import {paLabels} from "@/lib/scheduling/pa-language";
 import type {Metadata} from "next";
 import type {CSSProperties} from "react";
 import {publicText} from "@/lib/waypoint/public-messages";
@@ -19,6 +21,7 @@ export default async function RehearsalPage({searchParams}:{searchParams:Promise
  const style={"--call-primary":brand.theme.primary,"--call-on-primary":brandForeground(brand.theme.primary)} as CSSProperties;
  return <main className="wp-calls" lang={locale} style={style}><div className="wp-call-wrap">
   <header className="wp-call-header"><nav><span>{brand.displayName}</span><CallLanguage locale={locale} href="/event-studio/court-calls/rehearsal"/></nav><h1>{t.rehearsalTitle}</h1></header>
+  <section className="wp-call-panel"><Link href={"/event-studio/court-calls/pilot?lang="+locale}>{paLabels(locale).title}</Link></section>
   <CallRehearsal locale={locale}/>
  <aside className="wpu-platform-credit" aria-label={locale==="zh-Hans"?"平台信息":"Platform information"}><p>{publicText(locale,"Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.")}</p></aside>
  </div></main>;

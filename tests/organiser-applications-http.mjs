@@ -176,6 +176,7 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   await request(admin,{cookie:staff,body:{id:otherId.id,revision:1,decision:"decline",note:"Fictional decline."}});
   assert.match((await request(app,{cookie:other.cookie})).data,/Application declined/);
   assert.deepEqual((await request(studio,{cookie:other.cookie})).data.organisations,[]);
+  if(base&&process.env.WPU_QA_ORGANISER_SIGNIN_BROWSER==="1")await (await import("./pa-pilot-http.mjs")).verifyPaPilot({request,host,outsider:other,base});
   await verifyOrganiserDay({request,signIn,query,host,event,fields,managed:true,category:"womens-singles"});
   const pooledFields={...fields,title:"Pools Only Singles Trial"};
   const {data:{event:pooled}}=await create({...draft,...pooledFields});
