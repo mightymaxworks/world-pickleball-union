@@ -19,6 +19,11 @@ export async function verifySingles({request,signIn,organiser,organisation,query
   const draft={...emptyDraft(),title:"Singles Acceptance Cup",date,timezone:"Asia/Singapore",venue:"Test Arena",divisions:sections};
   const {data:{event:created}}=await request(studio,{cookie:organiser,status:201,body:{action:"create",organisation,draft}});
   const {data:{event}}=await request(studio,{cookie:organiser,body:{action:"publish",id:created.id,revision:created.revision}});
+  const inboxPilot=process.env.WPU_QA_INBOX==="1";
+  // Isolated native D1 only: explicitly enroll this newly created synthetic
+  // tournament. The production adapter enrolls only new reserved pilots.
+  if(inboxPilot)await query("INSERT INTO wpu_player_inbox_scopes(event_id) VALUES(?)",event.id);
+  const inbox=async(cookie,status=200)=>(await request("/api/passport/inbox",{cookie,status})).data;
   const setup={closesAt:Math.floor(Date.now()/1000)+86400,amount:0,currency:"SGD",contact:"organiser@solo.wpu.test",terms:"Synthetic test entries."};
   for(const d of sections){
     const meta={event:event.id,division:d.id};
@@ -81,6 +86,26 @@ export async function verifySingles({request,signIn,organiser,organisation,query
   assert.equal(await updateFor(partner.cookie,men),undefined,"A different person's singles entry is private");
   assert.equal(await updateFor(young.cookie,doubles),undefined);
   assert.deepEqual(await updateFeed(organiser),[],"Organiser role alone grants no player messages");
+  if(inboxPilot){
+    await inbox(undefined,401);
+    const a=await inbox(alice.cookie),b=await inbox(partner.cookie);
+    assert.equal(a.version,1);assert.equal(a.unread,a.notices.length);
+    assert.ok(a.notices.some(n=>n.kind==="confirmed"&&n.division.en===men.name));
+    assert.ok(b.notices.some(n=>n.kind==="confirmed"&&n.division.en===doubles.name));
+    const singles=a.notices.find(n=>n.kind==="confirmed"&&n.division.en===men.name);
+    assert.ok(singles&&/^[a-f0-9]{32}$/.test(singles.id));
+    await request("/api/passport/inbox",{cookie:partner.cookie,body:{id:singles.id},status:404});
+    await request("/api/passport/inbox",{cookie:organiser,body:{id:singles.id},status:404});
+    await request("/api/passport/inbox",{cookie:alice.cookie,body:{id:singles.id,person:"other"},status:400});
+    await request("/api/passport/inbox",{cookie:alice.cookie,body:{id:singles.id}});
+    await request("/api/passport/inbox",{cookie:alice.cookie,body:{id:singles.id}});
+    assert.equal((await inbox(alice.cookie)).unread,a.unread-1);
+    const second=await signIn("singles-men-0",alice.name,70);
+    assert.equal((await inbox(second.cookie)).notices.find(n=>n.id===singles.id).read,true,"Same account's second session retains read receipt");
+    assert.equal((await inbox(partner.cookie)).unread,b.unread);
+    assert.deepEqual((await inbox(organiser)).notices,[]);
+    assert.doesNotMatch(JSON.stringify(a),/person_id|entry_id|state_json|checkout_ref/);
+  }
   const getPath=(d,kind)=>path+"?"+new URLSearchParams({event:event.id,...(d?{division:d.id}:{}),...(kind?{entrantKind:kind}:{})});
   const resPath=d=>"/events/"+event.slug+"/results/"+d.id;
   assert.deepEqual((await request(getPath(),{cookie:organiser})).data.divisions.map(d=>d.id),[doubles.id],"Unqualified API listing remains doubles-only.");
@@ -159,6 +184,10 @@ export async function verifySingles({request,signIn,organiser,organisation,query
     const resultUpdate=await updateFor(participant.cookie,d);
     assert.equal(resultUpdate.kind,"results","Current published result appears for actual participant");
     assert.equal(resultUpdate.href,resPath(d));
+    if(inboxPilot){
+      const received=(await inbox(participant.cookie)).notices;
+      assert.ok(received.some(n=>n.kind==="results"&&n.division.en===d.name),"Native committed publication captured for the player");
+    }
     assert.equal(await updateFor(d.id===men.id?womenEntries[0].cookie:adults[0].cookie,d),undefined);
     const result=JSON.parse(first.public_json);
     assert.equal(result.entrantKind,"singles");
@@ -186,6 +215,11 @@ export async function verifySingles({request,signIn,organiser,organisation,query
     assert.equal(locate(revised),newWinner);
     assert.ok(current.public_revision>first.public_revision);
     assert.match((await request(resPath(d))).data,new RegExp(revised.pairs[newWinner]));
+    if(inboxPilot){
+      const received=(await inbox(participant.cookie)).notices.filter(n=>n.division.en===d.name);
+      assert.ok(received.some(n=>n.kind==="results-corrected"&&!n.previous));
+      assert.ok(received.some(n=>n.kind==="results"&&n.previous));
+    }
     const updated=await record(player);
     assert.equal(updated.records.length,1);
     assert.equal(updated.records[0].placement.place,2);
@@ -223,6 +257,11 @@ export async function verifySingles({request,signIn,organiser,organisation,query
   // Revoke only this fictional actor's session; stale cookies must fail closed.
   await query("UPDATE wpu_auth_sessions SET revoked_at=datetime('now') WHERE account_id IN (SELECT account_id FROM wpu_auth_emails WHERE email_normalized=?)","singles-young@solo.wpu.test");
   await request("/api/passport/updates",{cookie:young.cookie,status:401});
+  if(inboxPilot){
+    await inbox(young.cookie,401);
+    console.log("Actual native player inbox HTTP acceptance passed: committed notices, private receipts, second session, verified correction, revoked session.");
+  }
   console.log("Actual private player updates HTTP acceptance passed: signed-in ownership, doubles partner, scheduled publication fence, published results, revoked session.");
   console.log("Saved singles HTTP acceptance passed: Passport entry, shared courts, round robin, pools, knockout, corrections and republished results.");
 }
+
