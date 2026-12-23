@@ -5,6 +5,28 @@ import {entryMessage} from "./entry-messages.ts";
 import {roleMessage} from "./role-messages.ts";
 import {formatWaypointDate,type WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+  "Event announced": "赛事已公布",
+  "Entries are open": "现已开放报名",
+  "Matches announced": "赛程已公布",
+  "Playing windows announced": "预计比赛时段已公布",
+  "Competition group": "组别",
+  "Play underway": "比赛正在进行",
+  "Verified results available": "已公布核实赛果",
+  "Match status": "比赛状态",
+  "All matches": "全部比赛",
+  "Live matches": "进行中的比赛",
+  "Upcoming matches": "即将开始的比赛",
+  "Completed matches": "已结束的比赛",
+  "All competitions": "全部组别",
+  "Updates every 20 seconds while this schedule is open.": "打开此赛程页面时，每 20 秒自动更新。",
+  "Find matches": "查看比赛",
+  "Copy event link": "复制赛事链接",
+  "Event link copied.": "已复制赛事链接。",
+  "Event link": "赛事链接",
+  "Results confirmed and published by the organiser.": "由主办方核实并发布的赛果。",
+  "Event name": "赛事名称",
+  "Search event name": "搜索赛事名称",
+  "Organise an event": "主办赛事",
   "Matches": "比赛",
   "Results": "赛果",
   "Entry and ranking details": "报名及排名详情",
@@ -382,4 +404,10 @@ export function publicCalendarCount(locale:WaypointLocale,count:number){
 }
 export function publicCalendarDayLabel(locale:WaypointLocale,count:number,date:string,englishDate:string){
  return locale==="zh-Hans"?publicDate(locale,date,englishDate)+" · "+publicCalendarCount(locale,count):count+" events on "+englishDate;
+}
+
+// Generated pool slot references, not user-entered player/team names.
+export function publicMatchDetail(locale:WaypointLocale,detail:string){
+ if(locale==="zh-Hans"&&/^[A-Z]+\d+ vs [A-Z]+\d+$/.test(detail))return detail.replace(" vs "," 对阵 ");
+ return publicText(locale,detail);
 }

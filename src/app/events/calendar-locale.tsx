@@ -11,12 +11,13 @@ export function CalendarRegion({as:Tag="section",label,className,children}:{as?:
  const {t}=usePublicLocale();
  return <Tag aria-label={t(label)} className={className}>{children}</Tag>;
 }
-export function CalendarFilters({isMonth,month,location,type,source,open,from,to}:{isMonth:boolean;month:string;location:string;type:string;source:string;open:boolean;from:string;to:string}){
+export function CalendarFilters({isMonth,month,location,name,type,source,open,from,to}:{isMonth:boolean;month:string;location:string;name:string;type:string;source:string;open:boolean;from:string;to:string}){
  const {t}=usePublicLocale();
- return <details className="wpe-filter-box" open={location||type||source||open||from||to?true:undefined}>
+ return <details className="wpe-filter-box" open={name||location||type||source||open||from||to?true:undefined}>
   <summary>{t("Filter events")}</summary>
   <Form action="/events" className="wpe-panel wpe-form wpe-filters" aria-label={t("Filter events")}>
     {isMonth&&<><input type="hidden" name="view" value="month"/><input type="hidden" name="month" value={month}/></>}
+    <label>{t("Event name")}<input name="name" defaultValue={name} placeholder={t("Search event name")} maxLength={100}/></label>
     <label>{t("Location")}<input name="location" defaultValue={location} placeholder={t("City or venue")} maxLength={100}/></label>
     <label>{t("Type")}<select name="type" defaultValue={type}><option value="">{t("Any type")}</option>{eventTypes.map(kind=><option key={kind} value={kind}>{t(kind[0].toUpperCase()+kind.slice(1))}</option>)}</select></label>
     <label>{t("Listed by")}<select name="source" defaultValue={source}><option value="">{t("Everyone")}</option><option value="wpu">WPU</option><option value="community">{t("Community")}</option></select></label>

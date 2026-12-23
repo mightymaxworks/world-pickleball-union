@@ -29,42 +29,25 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
   const key=(d:number)=>month+"-"+String(d).padStart(2,"0");
   const after=from??(isMonth?key(1):today);
   const before=to??(isMonth?key(end):"9999-12-31");
+  const name=single(q.name).trim().slice(0,100);
   const location=single(q.location).trim().slice(0,100);
   const type=eventTypes.find(t=>t===q.type)??"";
   const source=q.source==="wpu"||q.source==="community"?q.source:"";
   const open=q.open==="yes";
   const [loaded,account]=await Promise.all([calendar(after,before).catch(()=>null),signedInAccount().catch(()=>null)]);
-  const events=(loaded??[]).filter(e=>(!isMonth||e.date.startsWith(month))&&(!location||[e.venue,e.displayCopy?.en?.venue,e.displayCopy?.["zh-Hans"]?.venue].some(v=>v?.toLowerCase().includes(location.toLowerCase())))&&(!source||e.source===source)&&(!type||e.kind===type)&&(!open||e.open));
+  const events=(loaded??[]).filter(e=>(!isMonth||e.date.startsWith(month))&&(!name||[e.title,e.displayCopy?.en?.title,e.displayCopy?.["zh-Hans"]?.title].some(v=>v?.normalize("NFKC").toLowerCase().includes(name.normalize("NFKC").toLowerCase())))&&(!location||[e.venue,e.displayCopy?.en?.venue,e.displayCopy?.["zh-Hans"]?.venue].some(v=>v?.toLowerCase().includes(location.toLowerCase())))&&(!source||e.source===source)&&(!type||e.kind===type)&&(!open||e.open));
   function url(view:string, target?:string){
     const args=new URLSearchParams();
-    for(const field of ["location","type","source","open","from","to"]) if(single(q[field]))args.set(field,single(q[field]));
+    for(const field of ["name","location","type","source","open","from","to"]) if(single(q[field]))args.set(field,single(q[field]));
     args.set("view",view);
     if(target)args.set("month",target);
     return "/events?"+args;
   }
   return <PublicShell localized>
     <section className="wpe-lead"><p className="wpe-kicker">World Pickleball Union</p><h1><PublicCopy text="Find your next event"/></h1>
-    <p><PublicCopy text="Browse WPU competitions and pickleball events listed by independent organisers."/></p></section>
-    <CalendarRegion className="wpe-card-grid wpe-host-options" label="Organise or list an event">
-      <article className="wpe-panel wpe-stack" id="host-a-tournament">
-        <p className="wpe-kicker"><PublicCopy text="Run your event with WPU"/></p>
-        <h2><PublicCopy text="Host a tournament"/></h2>
-        <p><PublicCopy text="Use WPU’s free tournament management tools for registration, draws, scheduling and results."/></p>
-        <div className="wpe-actions"><Link className="wpe-button wpe-primary" href="/workspaces/organiser-application"><PublicCopy text="Become a tournament organiser"/></Link>
-          <Link className="wpe-button" href={account?"/event-studio":studioRegistration}>
-          <PublicCopy text={account?"Open Event Studio":"Create a free WPU account"}/></Link>
-          {!account&&<Link className="wpe-inline" href="/join?mode=login&from=event-studio"><PublicCopy text="Already have an account? Sign in"/></Link>}</div>
-        <p className="wpe-muted"><PublicCopy text="Apply once for organiser access. Already approved? Open Event Studio to create a tournament."/></p>
-      </article>
-      <article className="wpe-panel wpe-stack">
-        <p className="wpe-kicker"><PublicCopy text="Already running your event?"/></p>
-        <h2><PublicCopy text="List a community event"/></h2>
-        <p><PublicCopy text="Put your event on the WPU calendar. You keep registration on your own site."/></p>
-        <div><Link className="wpe-button" href="/events/submit"><PublicCopy text="Submit a community event"/></Link></div>
-      </article>
-    </CalendarRegion>
+    <p><PublicCopy text="Browse WPU competitions and pickleball events listed by independent organisers."/></p><a className="wpe-inline" href="#host-a-tournament"><PublicCopy text="Organise an event"/></a></section>
     <div className="wpe-calendar-toolbar"><CalendarRegion as="nav" className="wpe-actions" label="Calendar layout"><Link className="wpe-button" aria-current={!isMonth?"page":undefined} href={url("list")}><PublicCopy text="List"/></Link><Link className="wpe-button" aria-current={isMonth?"page":undefined} href={url("month",month)}><PublicCopy text="Calendar"/></Link></CalendarRegion><Link className="wpe-inline wpe-my-entries" href="/passport/entries"><PublicCopy text="My entries"/></Link></div>
-    <CalendarFilters key={JSON.stringify([isMonth,month,location,type,source,open,single(q.from),single(q.to)])} isMonth={isMonth} month={month} location={location} type={type} source={source} open={open} from={single(q.from)} to={single(q.to)}/>
+    <CalendarFilters key={JSON.stringify([isMonth,month,location,name,type,source,open,single(q.from),single(q.to)])} isMonth={isMonth} month={month} location={location} name={name} type={type} source={source} open={open} from={single(q.from)} to={single(q.to)}/>
     <div className="wpe-stack">
     {isMonth&&<CalendarRegion className="wpe-panel wpe-stack" label="Month grid"><div className="wpe-actions">
       {year>1900&&<Link className="wpe-button" href={url("month",new Date(Date.UTC(year,num-2,1)).toISOString().slice(0,7))}><PublicCopy text="Previous month"/></Link>}
@@ -84,5 +67,23 @@ export default async function EventsCalendar({searchParams}:{searchParams:Promis
       <p><PublicCopy text={e.source==="community"?"Check the organiser’s site for entries. A listing does not imply WPU sanctioning.":e.open?"WPU registration open":e.compete?"WPU registration not open":"See the event programme."}/>{e.source==="community"&&e.open&&<PublicCopy text=" The organiser reported entries open."/>}</p>
       <div><Link className="wpe-inline" href={e.link}><PublicCopy text={e.source==="community"?"Visit organiser’s website":"View event"}/></Link></div>
     </div></article>)}</div>}</div>
+    <CalendarRegion className="wpe-card-grid wpe-host-options" label="Organise or list an event">
+      <article className="wpe-panel wpe-stack" id="host-a-tournament">
+        <p className="wpe-kicker"><PublicCopy text="Run your event with WPU"/></p>
+        <h2><PublicCopy text="Host a tournament"/></h2>
+        <p><PublicCopy text="Use WPU’s free tournament management tools for registration, draws, scheduling and results."/></p>
+        <div className="wpe-actions"><Link className="wpe-button wpe-primary" href="/workspaces/organiser-application"><PublicCopy text="Become a tournament organiser"/></Link>
+          <Link className="wpe-button" href={account?"/event-studio":studioRegistration}>
+          <PublicCopy text={account?"Open Event Studio":"Create a free WPU account"}/></Link>
+          {!account&&<Link className="wpe-inline" href="/join?mode=login&from=event-studio"><PublicCopy text="Already have an account? Sign in"/></Link>}</div>
+        <p className="wpe-muted"><PublicCopy text="Apply once for organiser access. Already approved? Open Event Studio to create a tournament."/></p>
+      </article>
+      <article className="wpe-panel wpe-stack">
+        <p className="wpe-kicker"><PublicCopy text="Already running your event?"/></p>
+        <h2><PublicCopy text="List a community event"/></h2>
+        <p><PublicCopy text="Put your event on the WPU calendar. You keep registration on your own site."/></p>
+        <div><Link className="wpe-button" href="/events/submit"><PublicCopy text="Submit a community event"/></Link></div>
+      </article>
+    </CalendarRegion>
   </PublicShell>;
 }
