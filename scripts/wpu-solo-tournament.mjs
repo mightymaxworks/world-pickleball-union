@@ -47,7 +47,7 @@ async function openDatabase(){
 }
 await openDatabase();
 for(const name of ["identity-foundation-v1","identity-invariants-v1","passwordless-auth-v1","passwordless-auth-v2","passwordless-auth-v3","player-appearance-v1","player-appearance-v2","sporting-visibility-v1",
-  "organisation-foundation-v2","event-studio-v1","venues-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","score-review-requests-v1","event-closeout-v1","private-team-tournament-v1",...(process.env.WPU_QA_PUBLIC_PORTRAIT==="1"?["public-portrait-v1"]:[]),...(organiserQa||process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1"||process.env.WPU_QA_TEAM_SCALE==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(hostQa||organiserQa?["inquiries","control-affiliations-v1","control-affiliations-v2","federation-portal-v1","organisation-intake-v1","federation-activation-v1","tournament-hosts-v1"]:[]),...(organiserQa?["organiser-applications-v1","court-pa-pilot-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[]),...(communityQa?["community-attendance-v1"]:[]),...(rotationQa?["rotation-draft-v1","rotation-publication-v1"]:[])]){
+  "organisation-foundation-v2","event-studio-v1","venues-v1","event-sanction-v1","event-entries-v1","event-registration-setup-v1","event-schedule-v1","tournament-run-v1","score-review-requests-v1","event-closeout-v1","private-team-tournament-v1",...(singles&&process.env.WPU_QA_INBOX==="1"?["player-inbox-v1"]:[]),...(process.env.WPU_QA_PUBLIC_PORTRAIT==="1"?["public-portrait-v1"]:[]),...(organiserQa||process.env.WPU_QA_LAUNCH==="1"?["event-launch-v1"]:[]),...((external||publicRollout||gateB||process.env.WPU_QA_HARBOUR_COURT_SEED==="1"||process.env.WPU_QA_TEAM_SCALE==="1")?["event-external-rosters-v1","event-organiser-roster-v1","event-passport-claims-v1","mixed-division-entry-v1"]:[]),...(hostQa||organiserQa?["inquiries","control-affiliations-v1","control-affiliations-v2","federation-portal-v1","organisation-intake-v1","federation-activation-v1","tournament-hosts-v1"]:[]),...(organiserQa?["organiser-applications-v1","court-pa-pilot-v1"]:[]),...(publicRollout?["event-archive-v1","public-tournament-rollout-v1","community-cover-v1","entry-admin-v1","private-roster-v1"]:[]),...(communityQa?["community-attendance-v1"]:[]),...(rotationQa?["rotation-draft-v1","rotation-publication-v1"]:[])]){
   const sql=readFileSync(new URL("../database/"+(name==="inquiries"?name:"wpu-"+name)+".sql",import.meta.url),"utf8");
   if(nativeD1){
     const {unstable_splitSqlQuery}=await import("wrangler");
@@ -385,6 +385,7 @@ try{
   await app.close();
   server.close();
 }
+
 
 
 
