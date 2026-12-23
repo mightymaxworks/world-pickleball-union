@@ -27,14 +27,14 @@ export async function verifyOrganiserSignInBrowser({base,seedSignInCode,app}){
       if(!existing){
         await page.getByRole("heading",{name:label("Finish creating your WPU account","完成 WPU 账户创建"),exact:true}).waitFor();
         await page.getByLabel(label("Given name(s)","名"),{exact:true}).fill("Mobile");
-        await page.getByLabel(zh?"姓":/Family name/).fill("Applicant");
+        await page.getByRole("textbox",{name:zh?/^姓(?:\s|$)/:/Family name/}).fill("Applicant");
         await page.getByLabel(label("Gender","性别"),{exact:true}).selectOption("female");
         await page.getByLabel(label("Country of residence","居住国家或地区"),{exact:true}).selectOption("SG");
         await page.getByLabel(label("City, town or locality","城市、城镇或地区"),{exact:true}).fill("Singapore");
         await page.getByLabel(label("Date of birth (private)","出生日期（不公开）"),{exact:true}).fill("1990-01-01");
         assert.equal(await page.getByLabel(zh?"运动档案":/Sporting profile/).inputValue(),"public");
         await page.getByLabel(zh?/我确认已年满 18 周岁/:/I confirm I am 18/).check();
-        await page.getByLabel(zh?/我同意会员条款/:/I agree to the Terms of Membership/).check();
+        await page.getByLabel(zh?/我同意\s*会员条款/:/I agree to the Terms of Membership/).check();
         await page.getByRole("button",{name:label("Create account and continue","创建账户并继续"),exact:true}).click();
       }
       await page.getByRole("button",{name:label("Submit application","提交申请"),exact:true}).waitFor();
