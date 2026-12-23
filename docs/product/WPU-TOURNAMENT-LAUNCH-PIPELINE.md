@@ -325,3 +325,8 @@ Approved direction: the whole Waypoint Event Management System powered by OurOwn
 | V20 | Seven-court multi-division championship, genuine official/organiser and spectator test, PA/video hardware rehearsal, independent brand, English/Mandarin, 8/88 and closeout. |
 
 Initial implementation covers branded fallback artwork, read-only display feed, polling screen/overlay and complete internal source package build. Remaining video, actual audio playback, archive and independent provisioning remain separate gates. See [full standalone handover](../engineering/WAYPOINT-STANDALONE-HANDOVER.md).
+
+V12a implements an organiser-scoped **read-only court-call review** and an
+automatic fictional rehearsal using browser speech; see [court-call review and
+rehearsal](../engineering/WAYPOINT-COURT-CALLS-V12A.md). V12b still requires a
+durable dispatch and acknowledgement contract with real PA hardware acceptance.

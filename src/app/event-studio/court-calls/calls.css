@@ -1,0 +1,33 @@
+.wp-calls{--call-ink:#152c44;--call-muted:#526475;--call-border:#c7d1da;min-height:100vh;padding:clamp(.75rem,3vw,2.5rem);background:#edf2f5;color:var(--call-ink);font-family:system-ui,sans-serif}
+.wp-calls *{box-sizing:border-box}
+.wp-call-wrap{max-width:72rem;margin:auto;display:grid;gap:1rem;min-width:0}
+.wp-call-header{background:var(--call-primary);color:var(--call-on-primary);border-radius:.9rem;padding:clamp(1rem,3vw,2rem);display:grid;gap:.8rem;overflow-wrap:anywhere}
+.wp-call-header h1{font-size:clamp(1.7rem,4vw,2.8rem);margin:0;color:inherit;font-weight:750;line-height:1.15}
+.wp-call-header a{color:inherit;text-decoration:underline;display:inline-flex;align-items:center;min-height:44px}
+.wp-call-header nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem}
+.wp-call-header label{color:inherit}
+.wp-call-panel{background:white;border:1px solid var(--call-border);border-radius:.85rem;padding:clamp(.9rem,2.5vw,1.5rem);display:grid;gap:.8rem;min-width:0;align-content:start}
+.wp-call-panel h2{font-size:1.35rem;line-height:1.25;margin:0;color:var(--call-ink)}
+.wp-call-panel h3,.wp-call-panel p{margin:0;overflow-wrap:anywhere;line-height:1.5}
+.wp-call-panel h3{font-size:1.1rem}
+.wp-call-tag{font-weight:750;color:#8c3909}
+.wp-call-warning{background:#fff4df;border-left:4px solid #a65a12;padding:.7rem;line-height:1.5;border-radius:.25rem;color:#743100}
+.wp-calls button,.wp-calls select{font:inherit;font-weight:650;color:var(--call-ink);background:#fff;border:1px solid #8799ad;border-radius:.55rem;padding:.6rem .85rem;min-height:48px;max-width:100%;white-space:normal}
+.wp-calls button{cursor:pointer}
+.wp-calls button:disabled,.wp-calls select:disabled{opacity:.55;cursor:default}
+.wp-calls .wp-call-primary{background:var(--call-primary);color:var(--call-on-primary);border:2px solid var(--call-primary)}
+.wp-calls button:focus-visible,.wp-calls select:focus-visible,.wp-calls a:focus-visible{outline:3px solid #2b6fff;outline-offset:2px}
+.wp-call-settings,.wp-call-actions{display:flex;flex-wrap:wrap;gap:.65rem;align-items:end}
+.wp-call-field{display:grid;gap:.25rem;min-width:0;font-size:.85rem;font-weight:650}
+.wp-call-field select{width:100%}
+.wp-call-state{font-weight:700}
+.wp-call-clock{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;color:var(--call-muted)}
+.wp-call-clock strong{font-size:2rem;color:var(--call-ink);font-variant-numeric:tabular-nums}
+.wp-call-courts,.wp-call-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;align-items:start}
+.wp-call-courts>div{display:grid;gap:.3rem;background:#f1f5f8;border:1px solid var(--call-border);padding:.8rem;border-radius:.55rem;min-width:0}
+.wp-call-courts span,.wp-call-list span,.wp-call-history span,.wp-call-note{color:var(--call-muted);font-size:.9rem}
+.wp-call-list,.wp-call-history,.wp-call-reasons{display:grid;gap:.6rem;list-style:none;padding:0;margin:0;min-width:0}
+.wp-call-list li,.wp-call-history li{border:1px solid var(--call-border);border-radius:.5rem;padding:.7rem;display:grid;gap:.4rem;overflow-wrap:anywhere}
+.wp-call-history li>div{display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.wp-call-panel summary{cursor:pointer;min-height:44px;align-content:center}
+@media(max-width:650px){.wp-call-columns{grid-template-columns:minmax(0,1fr)}.wp-call-actions button{flex:1 1 100%}.wp-call-settings .wp-call-field{flex:1 1 100%}}

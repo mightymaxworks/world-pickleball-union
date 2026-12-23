@@ -1239,6 +1239,7 @@ function EventCourtBoard({courtNavigation,event,reload,onChanged,openDivision,op
       </ul>}
       <header className="es-shared-board-head">
         <div><h1>{tr("Court board")}</h1><p>{design?.venue?design.venue+" · ":""}{tr("Venue time")}</p></div>
+        <Link className="es-secondary" href={"/event-studio/court-calls?"+new URLSearchParams({event,lang:locale})}>{locale==="zh-Hans"?"场地广播":"Court announcements"}</Link>
         <div className="es-court-presentation" role="group" aria-label={tr("Court board view")}>
           <button className="es-secondary" type="button" aria-pressed={presentation==="cards"} onClick={()=>setPresentation("cards")}>{tr("Court cards")}</button>
           <button className="es-secondary" type="button" aria-pressed={presentation==="timeline"} onClick={()=>{setPresentation("timeline");setShowTimeline(true);}}>{tr("Detailed timeline")}</button>
