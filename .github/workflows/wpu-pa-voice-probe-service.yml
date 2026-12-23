@@ -18,7 +18,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: wpu-production-d1
+  group: ${{ github.event_name == 'push' && 'wpu-production-d1' || format('wpu-pa-probe-pr-{0}', github.ref) }}
   cancel-in-progress: false
 jobs:
   isolated-probe:
