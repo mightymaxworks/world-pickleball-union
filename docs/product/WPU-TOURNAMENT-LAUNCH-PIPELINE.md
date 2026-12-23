@@ -340,3 +340,6 @@ competition is authorised. Existing event records are not used for pilot writes.
 
 ### V15 player communication track
 Player Passport is the in-system source for participant updates, using the same current confirmed sporting state as the officials, public displays and PA. Implement V15a independently as a read-only player projection; durable history, team/claimed roster recipient resolution, unread receipts, operational acknowledgement, organiser messages and optional outbound channels have separate acceptance gates. See [V15 specification and checks](../engineering/WAYPOINT-PLAYER-UPDATES-V15.md). V20 requires seven-court cross-device notification and hardware acceptance; no new live scoring or dispatch permissions are implied.
+
+
+V15b.1 native notification history is a future-fictional-pilot-only additive release gate: transactional native entry/affected public schedule/verified result notices, opaque receipt keys, recent unread history and filters. Existing events stay V15a-only; no backfill, no sporting authority change. Extend to more recipient models, global notification entry points and coordinated readiness/acknowledgement only after isolated and live-fictional pilot acceptance. See V15 engineering contract.

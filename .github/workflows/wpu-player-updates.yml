@@ -5,10 +5,12 @@ on:
       - .github/workflows/wpu-player-updates.yml
       - src/app/passport/updates/**
       - src/app/api/passport/updates/**
+      - src/app/api/passport/inbox/**
       - src/app/passport/entries/**
       - src/lib/player-updates/**
       - src/lib/waypoint/public-messages.ts
       - tests/player-updates*
+      - tests/player-inbox.test.mjs
 permissions:
   contents: read
 jobs:
@@ -17,7 +19,7 @@ jobs:
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: '1'
-      PLAYER_UPDATES_TEST_URL: http://127.0.0.1:3214
+      PLAYER_UPDATES_TEST_URL: http://localhost:3214
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,3 +42,4 @@ jobs:
           done
           curl --silent --fail "$PLAYER_UPDATES_TEST_URL/passport/updates" >/dev/null
           node tests/player-updates-browser.mjs
+

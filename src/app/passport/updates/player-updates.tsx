@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import PlayerInbox from "./player-inbox";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {PublicCourtName,PublicDate,PublicTimezone} from "@/app/event-studio/public-locale";
 import {useStudioLocale} from "@/app/event-studio/studio-locale";
@@ -7,14 +8,25 @@ import {updateCopy,type PlayerUpdateFeed,type PlayerUpdate} from "@/lib/player-u
 
 type State={kind:"loading"}|{kind:"signed-out"}|{kind:"unavailable"}|{kind:"ready";feed:PlayerUpdateFeed};
 export default function PlayerUpdates(){
- const {locale,brand}=useStudioLocale(),t=updateCopy[locale];
+ const {locale,brand,ready}=useStudioLocale(),t=updateCopy[locale];
  useEffect(()=>{
-  const previous=document.title;
+  if(!ready)return;
+  const previous=document.title,previousLang=document.documentElement.lang;
   const name=brand==="WPU"?(locale==="zh-Hans"?"世界匹克球联盟":"World Pickleball Union"):brand;
   const title=t.title+" | "+name;
-  document.title=title;
-  return ()=>{if(document.title===title)document.title=previous;};
- },[locale,brand,t.title]);
+  const synchronize=()=>{if(document.title!==title)document.title=title;};
+  document.documentElement.lang=locale;
+  synchronize();
+  // App Router metadata may arrive after hydration on a cold page load.
+  const metadata=new MutationObserver(synchronize);
+  metadata.observe(document.head,{childList:true,subtree:true,characterData:true});
+  metadata.observe(document.body,{childList:true});
+  return ()=>{
+   metadata.disconnect();
+   if(document.title===title)document.title=previous;
+   if(document.documentElement.lang===locale)document.documentElement.lang=previousLang;
+  };
+ },[locale,brand,ready,t.title]);
  const [state,setState]=useState<State>({kind:"loading"});
  const running=useRef<AbortController|null>(null),stopped=useRef(false);
  const refresh=useCallback(async()=>{
@@ -62,6 +74,8 @@ export default function PlayerUpdates(){
        <Link className="es-secondary" href={u.href}>{action(u)}</Link>
      </li>)}</ul>}
     <p className="wp-updates-auto">{t.notice}</p>
+    <PlayerInbox/>
    </>}
  </section>;
 }
+
