@@ -1,0 +1,28 @@
+name: WPU one-shot Mandarin provider diagnostic
+on:
+  push:
+    branches:
+      - waypoint/wpu-mandarin-one-shot-20261223
+    paths:
+      - .github/workflows/wpu-mandarin-one-shot.yml
+permissions:
+  contents: read
+concurrency:
+  group: wpu-mandarin-voice-probe
+  cancel-in-progress: false
+jobs:
+  one-shot:
+    if: github.run_attempt == 1 && github.event.before == 'b623c904333f74715c3571d82b67a66c5057ccb9' && github.event.created == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/pa-pilot.test.mjs
+      - name: Generate exactly one fictional sample
+        run: node scripts/wpu-mandarin-probe.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
