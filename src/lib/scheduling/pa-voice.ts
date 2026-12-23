@@ -1,6 +1,6 @@
 import type {WaypointLocale} from "../waypoint/locale.ts";
 import {type CallRow} from "./court-calls.ts";
-type Ai={run:(model:string,input:Record<string,unknown>)=>Promise<unknown>};
+type Ai={run:(model:string,input:Record<string,unknown>,options?:{gateway:{id:string}})=>Promise<unknown>};
 type Rate={limit:(opts:{key:string})=>Promise<{success:boolean}>};
 type VoiceBindings={WPU_REHEARSAL_AI?:Ai;WPU_REHEARSAL_RATE?:Rate};
 export function voiceBindings(){return (globalThis as unknown as Record<symbol,{env?:VoiceBindings}|undefined>)[Symbol.for("__cloudflare-context__")]?.env;}
