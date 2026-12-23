@@ -425,3 +425,8 @@ Use a test speaker or headphones. Test English natural speech, visual-only in bo
 pause, reload, uncertain delivery reconciliation and duplicate protection
 with two authorised tabs. Verify actual voice quality on the device; see
 [PA pilot](WAYPOINT-PA-PILOT-V12B.md). No real fixture is linked.
+
+
+
+### V15a — private player updates
+Use the [V15 player communication contract](WAYPOINT-PLAYER-UPDATES-V15.md). Run `node --test tests/player-updates.test.mjs`. The dedicated browser workflow uses a local server and fictional intercepted feed; verify the actual signed-out API, no-store and non-mutation, language switch, phone/desktop overflow, 20-second foreground refresh, failure clearing and logout polling stop. Next gate: authenticated player/partner and unrelated account against a new fictional event and actual native API. Preserve Manshi Cup, Harbour and the existing live acceptance fixture.
