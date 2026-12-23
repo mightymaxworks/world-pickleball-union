@@ -5,10 +5,12 @@ on:
       - .github/workflows/wpu-player-updates.yml
       - src/app/passport/updates/**
       - src/app/api/passport/updates/**
+      - src/app/api/passport/inbox/**
       - src/app/passport/entries/**
       - src/lib/player-updates/**
       - src/lib/waypoint/public-messages.ts
       - tests/player-updates*
+      - tests/player-inbox.test.mjs
 permissions:
   contents: read
 jobs:
@@ -40,3 +42,4 @@ jobs:
           done
           curl --silent --fail "$PLAYER_UPDATES_TEST_URL/passport/updates" >/dev/null
           node tests/player-updates-browser.mjs
+
