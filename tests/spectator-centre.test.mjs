@@ -11,7 +11,7 @@ test("public stage reflects positive publication evidence and never implies the 
  assert.equal(spectatorStage({...base,accepting:true}),"registration");
  assert.equal(spectatorStage({...base,rows:[a],hasResults:true}),"scheduled");
  assert.equal(spectatorStage({...base,rows:[b],accepting:true}),"live");
- assert.equal(spectatorStage({...base,rows:[c]}),"announced");
+ assert.equal(spectatorStage({...base,rows:[c]}),"played");
  assert.equal(spectatorStage({...base,rows:[c],hasResults:true}),"results");
  assert.equal(spectatorStage({...base,hasWindows:true}),"programme");
 });

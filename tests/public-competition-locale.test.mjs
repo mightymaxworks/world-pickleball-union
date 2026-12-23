@@ -35,3 +35,10 @@ test("calendar and public navigation copy, counts and month names localize witho
  assert.equal(publicCalendarDayLabel("en",2,"2027-01-16","16 Jan 2027"),"2 events on 16 Jan 2027");
  assert.match(publicCalendarDayLabel("zh-Hans",2,"2027-01-16","16 Jan 2027"),/2027.*1.*16.*2 场赛事/);
 });
+
+test("event scoped entries, discovery, public partner and guided help use selected-language application labels",()=>{
+ for(const label of ["Showing entries for this event","All my entries","You have no entries for this event.","Search events","Past events","Event date range","Browse competitions and pickleball events listed by independent organisers.","Run your event","Manage registration, draws, scheduling and results.","List your event here. You keep registration on your own site.","Event help","How can I enter the event?","Choose a competition with registration open.","Check the competitions for the latest entry status.","Where can I see my next match?","Sign in to see your own confirmed entries and assigned matches.","My entries for this event","Where can I see match times and scores?","The match schedule shows published times, courts and available live scores. Live scores are not verified results.","A public match schedule is not available here. Check the event page for published updates.","Where can I see the verified results?","The organiser has published verified results for one or more competitions.","Verified results will appear after the organiser publishes them."]){
+  assert.equal(publicText("en",label),label);
+  assert.match(publicText("zh-Hans",label),/\p{Script=Han}/u,label);
+ }
+});

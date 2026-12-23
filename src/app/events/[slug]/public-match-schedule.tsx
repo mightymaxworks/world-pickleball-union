@@ -44,10 +44,11 @@ export default function PublicMatchSchedule({rows,display,initialMatch,initialDi
   const needle=matchSearchText(query);
   const filtered=Boolean(needle||day||court||division||status!=="all");
   const name=(raw:string)=>localizedDivisionName(raw,locale,copy,divisionNames[raw]);
-  const matching=filterPublicMatches(rows,{query,exact,day,court,division,status},name).map(row=>({...row,division:name(row.division)}));
+  const contextual=filterPublicMatches(rows,{query,exact,day,court,division,status:"all"},name);
+  const matching=contextual.filter(row=>status==="all"||row.status===status).map(row=>({...row,division:name(row.division)}));
   const visibleDays=[...new Set(matching.map(r=>r.date))];
   return <>
-    <div className="wpe-match-filters" role="group" aria-label={t("Match status")}>{states.map(([value,label])=><button type="button" key={value} className="wpe-button" aria-pressed={status===value} onClick={()=>setStatus(value)}>{t(label)} <span>{value==="all"?rows.length:rows.filter(r=>r.status===value).length}</span></button>)}</div>
+    <div className="wpe-match-filters" role="group" aria-label={t("Match status")}>{states.map(([value,label])=><button type="button" key={value} className="wpe-button" aria-pressed={status===value} onClick={()=>setStatus(value)}>{t(label)} <span>{value==="all"?contextual.length:contextual.filter(r=>r.status===value).length}</span></button>)}</div>
     <div role="search" aria-label={t("Find scheduled matches")} className="wpu-match-search">
       <label className="wpu-match-search-query">{t("Find a match")}<input ref={findInput} type="search" value={query} onChange={e=>{setQuery(e.currentTarget.value);setExact(false);}} placeholder={t("Match code, division or court")}/>
       </label>

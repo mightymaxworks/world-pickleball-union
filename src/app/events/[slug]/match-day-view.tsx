@@ -18,7 +18,7 @@ export default function MatchDayView({schedule,display=false,initialMatch,initia
 
   const divisionNames=Object.fromEntries((programme?.divisions??[]).map(d=>[d.name,d.id]));
   const refresh=refreshPublishedSchedule(rows,schedule.timezone);
-  const selected=!initialMatch&&initialDivision?Object.keys(divisionNames).find(name=>divisionNames[name]===initialDivision&&rows.some(r=>r.division===name)):undefined;
+  const selected=!initialMatch&&initialDivision?Object.keys(divisionNames).find(name=>divisionNames[name]===initialDivision):undefined;
   return <section id="match-day" aria-labelledby="match-day-title" className={"wpu-match-day"+(display?" wpu-venue-board":"")}>
     <h2 id="match-day-title">{display?<PublicCopy text={"Venue court board"}/>:<PublicCopy text={"Match-day schedule"}/>}</h2>
     <p><PublicCopy text={"Venue time ·"}/> {schedule.timezone.replaceAll("_"," ")}</p>

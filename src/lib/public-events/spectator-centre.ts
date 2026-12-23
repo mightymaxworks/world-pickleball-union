@@ -1,12 +1,13 @@
 import {matchSearchText} from "../tournaments/published-match-link.ts";
 type Row={date:string;court:string;division:string;status:"scheduled"|"playing"|"complete";matchCode?:string;detail?:string;publicLabel?:string};
-export const stageLabels={announced:"Event announced",registration:"Entries are open",scheduled:"Matches announced",programme:"Playing windows announced",live:"Play underway",results:"Verified results available"} as const;
+export const stageLabels={announced:"Event announced",registration:"Entries are open",scheduled:"Matches announced",programme:"Playing windows announced",live:"Play underway",results:"Verified results available",played:"Matches played · Results not yet published"} as const;
 export function spectatorStage({accepting,rows,hasWindows,hasResults}:{accepting:boolean;rows:readonly Row[];hasWindows:boolean;hasResults:boolean}):keyof typeof stageLabels{
  if(rows.some(r=>r.status==="playing"))return "live";
  if(accepting)return "registration";
  if(rows.some(r=>r.status==="scheduled"))return "scheduled";
  if(hasWindows&&!hasResults)return "programme";
  if(hasResults)return "results";
+ if(rows.some(r=>r.status==="complete"))return "played";
  return "announced";
 }
 export function refreshPublishedSchedule(rows:readonly Row[],timezone:string,now=new Date()):boolean{
