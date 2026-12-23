@@ -1,0 +1,43 @@
+name: Waypoint complete source package acceptance
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'database/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'docs/**'
+      - 'package*.json'
+      - 'wrangler.jsonc'
+      - '.github/workflows/waypoint-standalone-package.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: node --test tests/standalone-package.test.mjs tests/display-feed.test.mjs
+      - name: Package complete tracked source with neutral local bindings
+        run: |
+          node scripts/waypoint-standalone-package.mjs "$(git rev-parse HEAD)" "$RUNNER_TEMP/waypoint-tournament.tar.gz"
+          mkdir "$RUNNER_TEMP/waypoint-package-check"
+          tar -xzf "$RUNNER_TEMP/waypoint-tournament.tar.gz" -C "$RUNNER_TEMP/waypoint-package-check"
+          cd "$RUNNER_TEMP/waypoint-package-check/waypoint-tournament"
+          node -e 'const f=require("node:fs"),p=JSON.parse(f.readFileSync("standalone/SOURCE-MANIFEST.json")),c=JSON.parse(f.readFileSync("wrangler.jsonc")); if(p.deployable!==false||c.workers_dev||c.routes||f.existsSync(".github/workflows")||c.d1_databases[0].database_id!=="00000000-0000-0000-0000-000000000000") process.exit(1); const h=require("node:crypto"); for(const e of p.files)if(h.createHash("sha256").update(f.readFileSync(e.path)).digest("hex")!==e.sha256)process.exit(1); console.log(p.sourceRevision,p.files.length,"complete source files verified");'
+          npm ci
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waypoint-complete-source-package
+          path: ${{ runner.temp }}/waypoint-tournament.tar.gz
+          retention-days: 14

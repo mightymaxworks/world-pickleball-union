@@ -7,6 +7,7 @@ import type { matchDay } from "@/lib/tournaments/match-day";
 import PublicMatchSchedule from "./public-match-schedule";
 import {refreshPublishedSchedule} from "@/lib/public-events/spectator-centre";
 import RefreshSchedule from "../../passport/entries/refresh-schedule";
+import DisplayLink from "./display-link";
 
 export default function MatchDayView({schedule,display=false,initialMatch,initialDivision,programme}:{programme?:EventDraft;schedule:Awaited<ReturnType<typeof matchDay>>;display?:boolean;initialMatch?:string;initialDivision?:string}){
   if(!schedule)return <p role="status"><PublicCopy text={"The match schedule is temporarily unavailable. Try refreshing."}/></p>;
@@ -22,7 +23,7 @@ export default function MatchDayView({schedule,display=false,initialMatch,initia
   return <section id="match-day" aria-labelledby="match-day-title" className={"wpu-match-day"+(display?" wpu-venue-board":"")}>
     <h2 id="match-day-title">{display?<PublicCopy text={"Venue court board"}/>:<PublicCopy text={"Match-day schedule"}/>}</h2>
     <p><PublicCopy text={"Venue time ·"}/> <PublicTimezone value={schedule.timezone}/></p>
-    <div className="wpe-actions"><RefreshSchedule auto={display||refresh}/>
+    <div className="wpe-actions"><RefreshSchedule auto={display||refresh}/><DisplayLink slug={schedule.slug}/>
       {display?<Link className="wpe-button" href={"/events/"+schedule.slug+"#match-day"}><PublicCopy text={"Back to event"}/></Link>:
         <Link className="wpe-button" href={"/events/"+schedule.slug+"?view=courts"}><PublicCopy text={"View courts"}/></Link>}</div>
     {!display&&refresh&&<p><PublicCopy text="Updates every 20 seconds while this schedule is open."/></p>}

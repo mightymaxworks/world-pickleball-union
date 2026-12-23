@@ -303,3 +303,25 @@ Extend the existing per-instance language preference to the public competition c
 
 ### Public and organiser account language continuity
 Use one instance language preference for ordinary join/sign-in, verified email, mandatory profile fields and organiser application state/forms, including known validation errors, generic venue-local time, numbered court labels and generated pool/round text. Preserve authentication, sporting identity and consent semantics. Translate interface labels only; full legal text and third-party/email provider localisation are separate requirements. Verify native Mandarin human acceptance before certifying complete translation.
+
+## Expanded public presentation, broadcast and standalone roadmap (V8–V20)
+
+Approved direction: the whole Waypoint Event Management System powered by OurOwn, including frontend, backend and officiating, must be packaged together. WPU remains the live reference instance. Never edit Manshi Cup, Harbour or the active team's live acceptance fixture to prove new code. Keep migration, rollout and independent acceptance separate.
+
+| Phase | Work and required exit |
+| --- | --- |
+| V8 | All public events have compact brand-matched default cover artwork; published organiser covers replace it, drafts remain private. Responsive English/Mandarin regression. |
+| V9 | Versioned public match display feed using only the existing publication-authorised score projection, live points and game history; exact match code, no private identities, stale/offline handling. Harden ordered scoring, retries and role handovers separately. |
+| V10 | Dedicated venue screen with phone and large-screen layouts, court/day selection, next match and live scores. No implicit dispatch. |
+| V11 | One exact-match read-only overlay for a broadcast operator. Test real referee point/undo propagation; follow with an explicit published camera/court stream association, video provider, OBS delay calibration and video failure tests. |
+| V12 | Authorised court calling and deterministic bilingual announcement queue; eligibility, rest, conflicts, per-court playback, deduplication, acknowledgement, privacy, pause/manual and connectivity failure. Only approved dispatch may produce a live audio call. |
+| V13 | Multi-court programme, camera mapping, match movement and stream recovery. |
+| V14 | Media archive, rights/consent and replay/clip mapping to stable fixtures. |
+| V15 | Player/referee notifications and grounded Newton assistant, no speculative sporting claims. |
+| V16 | Modular engine and complete standalone source handover, including UI/backend/officiating. Neutral config, traceable exact revision, fresh database proof. |
+| V17 | Versioned API/SDK, themes, adapters, documentation and frontend replacement proof. |
+| V18 | WordPress/CMS embeds, plugin and AI developer full handover; secure integration and role workflows. |
+| V19 | Independent deployment, scoped Waypoint MCP identity/data sync; no match-scoring dependency or sanction inheritance. |
+| V20 | Seven-court multi-division championship, genuine official/organiser and spectator test, PA/video hardware rehearsal, independent brand, English/Mandarin, 8/88 and closeout. |
+
+Initial implementation covers branded fallback artwork, read-only display feed, polling screen/overlay and complete internal source package build. Remaining video, actual audio playback, archive and independent provisioning remain separate gates. See [full standalone handover](../engineering/WAYPOINT-STANDALONE-HANDOVER.md).
