@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import PlayerInbox from "./player-inbox";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {PublicCourtName,PublicDate,PublicTimezone} from "@/app/event-studio/public-locale";
 import {useStudioLocale} from "@/app/event-studio/studio-locale";
@@ -62,6 +63,8 @@ export default function PlayerUpdates(){
        <Link className="es-secondary" href={u.href}>{action(u)}</Link>
      </li>)}</ul>}
     <p className="wp-updates-auto">{t.notice}</p>
+    <PlayerInbox/>
    </>}
  </section>;
 }
+
