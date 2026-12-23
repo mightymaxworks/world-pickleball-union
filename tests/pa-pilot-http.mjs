@@ -62,8 +62,11 @@ export async function verifyPaPilot({request,host,outsider,base}){
    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    await page.setViewportSize({width:1440,height:900});
    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   await page.getByLabel("广播语言",{exact:true}).selectOption("en");
+   await page.getByLabel("输出方式",{exact:true}).selectOption("natural");
+   await page.getByLabel("广播语言",{exact:true}).selectOption("zh-Hans");
    assert.equal(await page.getByLabel("输出方式",{exact:true}).inputValue(),"visual");
-   assert.equal(await page.getByRole("option",{name:"自然人工智能语音"}).isDisabled(),true);
+   assert.equal(await page.getByLabel("输出方式",{exact:true}).locator('option[value="natural"]').evaluate(el=>el.disabled),true);
    await page.getByText("普通话自然语音正在升级。",{exact:false}).waitFor();
    await page.getByRole("button",{name:"启用广播",exact:true}).click();
    for(let i=0;i<3;i++){
