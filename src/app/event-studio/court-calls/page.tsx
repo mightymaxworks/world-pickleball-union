@@ -5,6 +5,7 @@ import type {CSSProperties} from "react";
 import {signedInAccount} from "@/lib/control/http";
 import {getEvent} from "@/lib/events/service";
 import {isEventId} from "@/lib/events/model";
+import {publicText} from "@/lib/waypoint/public-messages";
 import {courtCallLabels} from "@/lib/scheduling/court-call-language";
 import {parseWaypointLocale} from "@/lib/waypoint/locale";
 import {brandForeground,WPU_INSTANCE} from "@/lib/waypoint/instance-manifest";
@@ -14,7 +15,7 @@ import "./calls.css";
 export const dynamic="force-dynamic";
 export async function generateMetadata({searchParams}:{searchParams:Promise<{lang?:string}>}):Promise<Metadata>{
  const {lang}=await searchParams;
- return {title:courtCallLabels(parseWaypointLocale(lang)??"en").title,robots:{index:false,follow:false}};
+ return {title:courtCallLabels(parseWaypointLocale(lang)??studioInstanceManifest()?.defaultLocale??"en").title,robots:{index:false,follow:false}};
 }
 export default async function CallsPage({searchParams}:{searchParams:Promise<{event?:string;lang?:string}>}){
  const {event,lang}=await searchParams,account=await signedInAccount();
@@ -26,5 +27,6 @@ export default async function CallsPage({searchParams}:{searchParams:Promise<{ev
   <header className="wp-call-header"><nav><Link href={"/event-studio?event="+event+"&step=live&view=courts&lang="+locale}>{t.back}</Link><CallLanguage locale={locale} href={href}/></nav><h1>{t.title}</h1>
   <Link href={"/event-studio/court-calls/rehearsal?lang="+locale}>{t.rehearsalLink}</Link></header>
   <LiveCallReviewView event={event} locale={locale}/>
+ <aside className="wpu-platform-credit" aria-label={locale==="zh-Hans"?"平台信息":"Platform information"}><p>{publicText(locale,"Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.")}</p></aside>
  </div></main>;
 }

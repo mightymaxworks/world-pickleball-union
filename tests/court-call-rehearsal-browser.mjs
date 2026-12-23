@@ -41,6 +41,8 @@ export async function verifyCourtCallRehearsal(browser,base){
       await page.getByRole("heading",{name:"场地广播演练"}).waitFor();
       assert.equal(await page.locator("main.wp-calls").getAttribute("lang"),"zh-Hans");
       assert.equal(await page.getByText("Start automatic rehearsal",{exact:true}).count(),0);
+      assert.equal(await page.locator(".wpu-platform-credit").count(),1);
+      assert.doesNotMatch(await page.locator(".wpu-platform-credit").innerText(),/All Rights Reserved/);
       assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,"Mandarin fits "+width);
       await page.getByLabel("播放语音",{exact:true}).selectOption("visual");
       await page.getByRole("button",{name:"开始自动演练"}).click();

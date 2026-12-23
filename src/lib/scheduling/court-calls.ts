@@ -21,7 +21,7 @@ const exactPublication=(b:CallBooking,rows:PublishedCall[])=>{
   if(!code)return;
   const matches=rows.filter(r=>matchSearchText(r.code)===matchSearchText(code));
   const row=matches.length===1?matches[0]:undefined;
-  return row?.status==="scheduled"&&row.date===b.date&&row.time===timeText(b.start)&&row.court===b.court?row:undefined;
+  return row?.status==="scheduled"&&row.date===b.date&&row.time===timeText(b.start)&&row.court===publicCourtName("en",b.court)?row:undefined;
 };
 export function emptyCallReview():CallReview{return {ready:[],waiting:{"not-ready":0,"not-published":0,"not-due":0,"court-unavailable":0,conflict:0,"finish-unknown":0,"earlier-match":0}};}
 
