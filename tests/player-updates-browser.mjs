@@ -72,11 +72,11 @@ try{
   mode="changed";const before=calls;
   await page.clock.fastForward(21000);
   await page.getByText(/15:10.*4 号场地/).waitFor();assert.ok(calls>before,"Automatic foreground refresh");
-  mode="error";await page.getByRole("button",{name:"刷新消息"}).click();
-  await page.getByRole("status").filter({hasText:"暂时无法查看消息"}).waitFor();
+  mode="error";await page.getByRole("button",{name:"刷新消息",exact:true}).click();
+  await page.locator(".wp-updates > [role=status]").filter({hasText:"暂时无法查看消息"}).waitFor();
   assert.equal(await page.locator(".wp-updates-card").count(),0,"No stale actionable cards after failure");
   assert.equal(await page.locator(".wp-inbox-card").count(),0,"No stale inbox after parent failure");
-  mode="signed-out";await page.getByRole("button",{name:"刷新消息"}).click();
+  mode="signed-out";await page.getByRole("button",{name:"刷新消息",exact:true}).click();
   await page.getByRole("status").filter({hasText:"请登录"}).waitFor();
   assert.equal(await page.locator(".wp-updates-card").count(),0);
   const count=calls;await page.clock.fastForward(45000);assert.equal(calls,count,"No polling after signed out");
