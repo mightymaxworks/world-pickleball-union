@@ -430,3 +430,8 @@ with two authorised tabs. Verify actual voice quality on the device; see
 
 ### V15a — private player updates
 Use the [V15 player communication contract](WAYPOINT-PLAYER-UPDATES-V15.md). Run `node --test tests/player-updates.test.mjs`. The dedicated browser workflow uses a local server and fictional intercepted feed; verify the actual signed-out API, no-store and non-mutation, language switch, phone/desktop overflow, 20-second foreground refresh, failure clearing and logout polling stop. Next gate: authenticated player/partner and unrelated account against a new fictional event and actual native API. Preserve Manshi Cup, Harbour and the existing live acceptance fixture.
+
+
+### V15b.1 — native notification history pilot
+
+Create a **new** fictional event in the reserved pilot organiser workspace after schema release, never reuse Manshi Cup, Harbour or the current human acceptance event. Register a singles player and a doubles pair, observe their own notification history in My Updates, read one message, sign in on a second device and verify the same receipt, then commit a published fixture change and verified result/correction. Check another participant and an unrelated account cannot read or mark somebody else's notice. Verify prior messages are labelled earlier and convey no obsolete court instructions. Use EN and zh-Hans at phone and desktop size. The native D1 loopback workflow exercises real sessions and result revisions; SQL isolation covers affected schedule changes and rollback, and a browser test exercises the history presentation with fictional data. Real team/captain/rotation, background delivery, PA and hardware must wait for the remaining V15b–d/V20 gates.
