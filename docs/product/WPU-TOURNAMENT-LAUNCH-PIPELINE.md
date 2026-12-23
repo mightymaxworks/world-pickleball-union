@@ -333,5 +333,5 @@ durable dispatch and acknowledgement contract with real PA hardware acceptance.
 
 V12b adds a durable, authenticated fictional PA pilot and production-verified provider-generated English speech. V12b.1 gates the retired Mandarin provider; a currently supported Mandarin voice, device-listening acceptance and bilingual delivery are required before V12c. See [delivery and hardware acceptance](../engineering/WAYPOINT-PA-PILOT-V12B.md).
 V12b.2 adds a tested, unconnected Mandarin diagnostic adapter; actual provider and independent device acceptance remain required. No new live speech or spend path is enabled.
-V12c is the integration gate for a new fictional live fixture, before any ordinary
+V12c begins with the [atomic event dispatch proof](../engineering/WAYPOINT-PA-EVENT-PROOF-V12C.md), with no live dispatch activation. It is the integration gate for a new fictional live fixture, before any ordinary
 competition is authorised. Existing event records are not used for pilot writes.
