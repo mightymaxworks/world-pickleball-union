@@ -6,6 +6,12 @@ const auth=await fetch(base+"/api/passport/updates");
 assert.equal(auth.status,401);assert.match(auth.headers.get("cache-control")??"",/private.*no-store/);
 const method=await fetch(base+"/api/passport/updates",{method:"POST"});
 assert.equal(method.status,405);
+const inboxAuth=await fetch(base+"/api/passport/inbox");
+assert.equal(inboxAuth.status,401);assert.match(inboxAuth.headers.get("cache-control")??"",/private.*no-store/);
+const inboxCrossOrigin=await fetch(base+"/api/passport/inbox",{method:"POST",headers:{"content-type":"application/json","Origin":"https://unrelated.invalid"},body:JSON.stringify({id:"1".repeat(32)})});
+assert.equal(inboxCrossOrigin.status,403);
+const inboxSignedOut=await fetch(base+"/api/passport/inbox",{method:"POST",headers:{"content-type":"application/json","Origin":base},body:JSON.stringify({id:"1".repeat(32)})});
+assert.equal(inboxSignedOut.status,401);
 const browser=await chromium.launch({headless:true});
 try{
  for(const width of [390,1440]){
@@ -24,11 +30,31 @@ try{
     previous:{date:match.date,time:"14:00",court:"Court 2"},href:"/passport/entries?event=fictional"
    }]},headers:{"cache-control":"private, no-store"}});
   });
+  const marked=new Set(),records=[{id:"1".repeat(32),kind:"confirmed",eventKey:"fictional",event:{en:"Fictional acceptance cup","zh-Hans":"虚构验收赛事"},division:{en:"Open doubles","zh-Hans":"公开双打"},occurredAt:"2026-12-24T12:00:00Z",previous:false},
+    {id:"2".repeat(32),kind:"schedule-changed",eventKey:"fictional",event:{en:"Fictional acceptance cup","zh-Hans":"虚构验收赛事"},division:{en:"Open doubles","zh-Hans":"公开双打"},occurredAt:"2026-12-24T12:00:00Z",previous:false}];
+  await page.route("**/api/passport/inbox",async route=>{
+   if(mode==="signed-out")return route.fulfill({status:401,json:{error:"signin"}});
+   if(mode==="error")return route.fulfill({status:503,json:{error:"unavailable"}});
+   if(route.request().method()==="POST"){
+     const {id}=route.request().postDataJSON();assert.ok(records.some(n=>n.id===id));marked.add(id);
+     return route.fulfill({status:200,json:{ok:true}});
+   }
+   const notices=records.map(n=>({...n,read:marked.has(n.id)}));
+   return route.fulfill({status:200,json:{version:1,notices,unread:notices.filter(n=>!n.read).length}});
+  });
   await page.goto(base+"/passport/updates",{waitUntil:"networkidle"});
   await page.getByRole("heading",{name:"Schedule changed",exact:true}).waitFor();
   assert.match(await page.locator(".wp-updates-list").innerText(),/14:30.*Court 3/);
   await page.waitForFunction(()=>document.title.startsWith("My updates | "));
   assert.match(await page.locator(".wpu-platform-credit").innerText(),/Powered by Waypoint/);
+  await page.getByRole("heading",{name:"Notification history"}).waitFor();
+  assert.match(await page.locator(".wp-inbox-count").innerText(),/Unread: 2/);
+  await page.getByRole("button",{name:"Mark as read"}).first().click();
+  await page.getByText("Unread: 1",{exact:true}).waitFor();
+  await page.locator(".wp-inbox-tabs").getByRole("button",{name:"Unread",exact:true}).click();
+  assert.equal(await page.locator(".wp-inbox-card").count(),1);
+  await page.locator(".wp-inbox-tabs").getByRole("button",{name:"All",exact:true}).click();
+  assert.equal(await page.locator(".wp-inbox-card").count(),2);
   await page.getByRole("combobox").selectOption("zh-Hans");
   await page.getByRole("heading",{name:"赛程已变更",exact:true}).waitFor();
   await page.waitForFunction(()=>document.title.startsWith("我的消息 | "));
@@ -36,6 +62,9 @@ try{
   assert.match(await credit.innerText(),/由 Waypoint 与 OurOwn 提供技术支持/);
   assert.doesNotMatch(await credit.innerText(),/Powered by|All Rights Reserved/);
   assert.equal(await credit.getAttribute("lang"),"zh-Hans");
+  await page.getByRole("heading",{name:"消息记录"}).waitFor();
+  assert.match(await page.locator(".wp-inbox-count").innerText(),/未读: 1/);
+  assert.doesNotMatch(await page.locator(".wp-inbox").innerText(),/Notification history|Mark as read|Schedule changed|Unread/);
   const cn=await page.locator(".wp-updates").innerText();
   assert.match(cn,/虚构验收赛事/);assert.match(cn,/3 号场地/);assert.doesNotMatch(cn,/Schedule changed|Court 3|Open doubles|View my schedule/);
   assert.equal(await page.getByRole("link",{name:"查看我的赛程"}).getAttribute("href"),"/passport/entries?event=fictional");
@@ -46,6 +75,7 @@ try{
   mode="error";await page.getByRole("button",{name:"刷新消息"}).click();
   await page.getByRole("status").filter({hasText:"暂时无法查看消息"}).waitFor();
   assert.equal(await page.locator(".wp-updates-card").count(),0,"No stale actionable cards after failure");
+  assert.equal(await page.locator(".wp-inbox-card").count(),0,"No stale inbox after parent failure");
   mode="signed-out";await page.getByRole("button",{name:"刷新消息"}).click();
   await page.getByRole("status").filter({hasText:"请登录"}).waitFor();
   assert.equal(await page.locator(".wp-updates-card").count(),0);
@@ -53,3 +83,4 @@ try{
   await page.close();console.log("PASS: private signed-out boundary and simulated bilingual updates at "+width+"px");
  }
 }finally{await browser.close();}
+
