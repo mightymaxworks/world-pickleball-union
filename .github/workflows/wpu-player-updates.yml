@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: '1'
-      PLAYER_UPDATES_TEST_URL: http://127.0.0.1:3214
+      PLAYER_UPDATES_TEST_URL: http://localhost:3214
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
