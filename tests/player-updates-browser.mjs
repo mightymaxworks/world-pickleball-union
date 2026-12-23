@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
-const base=process.env.PLAYER_UPDATES_TEST_URL||"http://127.0.0.1:3214";
+const base=process.env.PLAYER_UPDATES_TEST_URL||"http://localhost:3214";
 assert.ok(["127.0.0.1","localhost"].includes(new URL(base).hostname),"Only isolated localhost");
 const auth=await fetch(base+"/api/passport/updates");
 assert.equal(auth.status,401);assert.match(auth.headers.get("cache-control")??"",/private.*no-store/);
@@ -43,7 +43,7 @@ try{
    return route.fulfill({status:200,json:{version:1,notices,unread:notices.filter(n=>!n.read).length}});
   });
   await page.goto(base+"/passport/updates",{waitUntil:"networkidle"});
-  await page.getByRole("heading",{name:"Schedule changed",exact:true}).waitFor();
+  await page.locator(".wp-updates-list").getByRole("heading",{name:"Schedule changed",exact:true}).waitFor();
   assert.match(await page.locator(".wp-updates-list").innerText(),/14:30.*Court 3/);
   await page.waitForFunction(()=>document.title.startsWith("My updates | "));
   assert.match(await page.locator(".wpu-platform-credit").innerText(),/Powered by Waypoint/);
@@ -56,7 +56,7 @@ try{
   await page.locator(".wp-inbox-tabs").getByRole("button",{name:"All",exact:true}).click();
   assert.equal(await page.locator(".wp-inbox-card").count(),2);
   await page.getByRole("combobox").selectOption("zh-Hans");
-  await page.getByRole("heading",{name:"赛程已变更",exact:true}).waitFor();
+  await page.locator(".wp-updates-list").getByRole("heading",{name:"赛程已变更",exact:true}).waitFor();
   await page.waitForFunction(()=>document.title.startsWith("我的消息 | "));
   const credit=page.locator(".wpu-platform-credit");
   assert.match(await credit.innerText(),/由 Waypoint 与 OurOwn 提供技术支持/);
