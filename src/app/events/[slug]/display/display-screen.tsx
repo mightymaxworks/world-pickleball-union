@@ -83,9 +83,9 @@ export default function DisplayScreen({initial,theme,mode,code}:{initial:Display
   <header className="wp-screen-header"><div><p>{t.screen}</p><h1>{feed.title}</h1></div><div className="wp-screen-status" data-online={connection} ><strong role="status">{connection?t.online:t.noConnection}</strong><span>{t.updated} {last}</span></div></header>
   <nav className="wp-screen-controls" aria-label={t.screen}>
    <a href={base+"#match-day"}>{t.back}</a>
-   <label>{t.day}<select value={day} onChange={e=>{setDay(e.target.value);setCourt("");}}>{days.map(d=><option key={d} value={d}>{formatWaypointDate(d,initial.locale)??d}</option>)}</select></label>
-   <label>{t.court}<select value={selected} onChange={e=>setCourt(e.target.value)}><option value="">{t.allCourts}</option>{courts.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-   <label>{t.language}<select value={initial.locale} onChange={e=>window.location.assign(displayUrl(e.target.value==="zh-Hans"?"zh-Hans":"en"))}><option value="en" lang="en">English</option><option value="zh-Hans" lang="zh-Hans">简体中文</option></select></label>
+   <label>{t.day}<select aria-label={t.day} value={day} onChange={e=>{setDay(e.target.value);setCourt("");}}>{days.map(d=><option key={d} value={d}>{formatWaypointDate(d,initial.locale)??d}</option>)}</select></label>
+   <label>{t.court}<select aria-label={t.court} value={selected} onChange={e=>setCourt(e.target.value)}><option value="">{t.allCourts}</option>{courts.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+   <label>{t.language}<select aria-label={t.language} value={initial.locale} onChange={e=>window.location.assign(displayUrl(e.target.value==="zh-Hans"?"zh-Hans":"en"))}><option value="en" lang="en">English</option><option value="zh-Hans" lang="zh-Hans">简体中文</option></select></label>
    <button type="button" onClick={()=>setRefresh(n=>n+1)}>{t.refresh}</button>
    <button type="button" onClick={toggleFull}>{full?t.exit:t.fullscreen}</button>
   </nav>
