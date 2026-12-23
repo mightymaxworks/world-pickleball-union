@@ -418,3 +418,10 @@ only after the rest window. Pause/resume must not duplicate calls. Verify visual
 mode, deliberate paused replay, and a missing language voice. Check on phones and
 desktop. Do not connect to a real tournament PA. The court-board link opens the
 organiser's read-only readiness review; this does not start or edit matches.
+
+### V12b — natural venue PA pilot
+Sign in as an organiser and open /event-studio/court-calls/pilot?lang=en.
+Use a test speaker or headphones. Test English, Mandarin, both, visual-only,
+pause, reload, uncertain delivery reconciliation and duplicate protection
+with two authorised tabs. Verify actual voice quality on the device; see
+[PA pilot](WAYPOINT-PA-PILOT-V12B.md). No real fixture is linked.
