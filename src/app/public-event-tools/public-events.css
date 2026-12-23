@@ -93,3 +93,19 @@
 .wpe-spectator.es-public-view{border:0;background:transparent;box-shadow:none;overflow:visible}
 .wpe-spectator .es-poster h1{margin:0;text-wrap:pretty}
 .wpe-spectator .es-public-cards .es-kicker{font-family:inherit}
+
+/* Public match centre and event stage navigation. */
+.wpe-spectator .es-poster-copy .wpe-event-status{background:var(--wpu-lime);color:var(--wpu-navy);font-weight:750;border-radius:.4rem;padding:.25rem .6rem;width:fit-content;margin:0}
+.wpe-match-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.4rem;margin:.85rem 0}
+.wpe-match-filters .wpe-button{display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:start;min-height:44px;white-space:normal}
+.wpe-match-filters [aria-pressed=true]{background:var(--wpu-navy);color:white;border-color:var(--wpu-navy)}
+.wpe-match-filters .wpe-button span{font-variant-numeric:tabular-nums;font-weight:750}
+.wpe-results-index{background:white;border:1px solid var(--wpu-grey);border-radius:1rem;padding:clamp(1rem,3vw,1.5rem);scroll-margin-top:1rem}
+.wpe-results-index h2{font-size:clamp(1.35rem,3vw,1.85rem);font-weight:700;line-height:1.2}
+.wpe-results-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.5rem;margin-top:.75rem}
+.wpe-results-links .wpe-button{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.wpe-share-event{min-width:0;max-width:100%;display:grid;gap:.35rem;align-content:start}
+.wpe-share-event input{min-width:0;width:100%;font:inherit;padding:.4rem;color:var(--wpu-navy);background:white;border-radius:.4rem}
+.wpe-share-event p{margin:0;color:white;overflow-wrap:anywhere}
+.wpe-host-options{margin-top:1.6rem}
+@media(max-width:480px){.wpe-match-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.wpe-match-filters .wpe-button{font-size:.85rem;padding:.5rem}.wpe-share-event{width:100%}}

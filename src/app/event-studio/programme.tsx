@@ -9,7 +9,7 @@ import { canSanctionDivision, tierLabel } from "@/lib/events/sanction";
 import { divisionKinds, drawFormats, isSinglesKind, type Division } from "@/lib/events/competition";
 import { StartingScoreSummary } from "./starting-score";
 
-export default function PublicProgramme({event, spectator=false, preview=false, registrations=[], resultIds=[], slug, artwork, publicActions,hasMatchDay=false,teamFormatLabel,matchDay,spectatorLayout=false}: {event:PublicEvent; spectator?:boolean;preview?:boolean;registrations?:Registration[];resultIds?:string[];slug?:string;artwork?:ReactNode;publicActions?:ReactNode;hasMatchDay?:boolean;teamFormatLabel?:string;matchDay?:ReactNode;spectatorLayout?:boolean}) {
+export default function PublicProgramme({event, spectator=false, preview=false, registrations=[], resultIds=[], slug, artwork, publicActions,hasMatchDay=false,teamFormatLabel,matchDay,spectatorLayout=false,heroStatus,scheduledDivisionIds=[]}: {event:PublicEvent; spectator?:boolean;preview?:boolean;registrations?:Registration[];resultIds?:string[];slug?:string;artwork?:ReactNode;publicActions?:ReactNode;hasMatchDay?:boolean;teamFormatLabel?:string;matchDay?:ReactNode;spectatorLayout?:boolean;heroStatus?:string;scheduledDivisionIds?:readonly string[]}) {
   const {programme,organiser,tiers}=event;
   const scheduled=publicProgramme(programme);
   const categories=[
@@ -35,12 +35,14 @@ export default function PublicProgramme({event, spectator=false, preview=false, 
       {registration&&slug&&<div className="es-entry-card"><p><strong><PublicCopy text={formatFee(registration.fee)}/></strong> · <PublicCopy text={feeUnit(registration.kind)}/></p>
         <Link className={registration.accepting?"es-primary":"es-secondary"} href={"/events/"+slug+"/enter/"+division.id}>
           {registration.accepting?<PublicCopy text={"Enter division"}/>:<PublicCopy text="View entry status"/>}</Link></div>}
+      {slug&&spectatorLayout&&scheduledDivisionIds.includes(division.id)&&<Link className="es-secondary" href={"/events/"+slug+"?"+new URLSearchParams({division:division.id})+"#match-day"}><PublicCopy text="Find matches"/></Link>}
       {slug&&resultIds.includes(division.id)&&<Link className="es-secondary" href={"/events/"+slug+"/results/"+division.id}><PublicCopy text={"View verified results"}/></Link>}
     </section>;
   }
   return <article className={"es-public-view"+(spectatorLayout?" wpe-spectator":"")}>
     <div className="es-poster">
       <div className="es-poster-copy"><p className="es-kicker"><PublicCopy text={"Hosted by"}/> {organiser}</p>
+        {heroStatus&&<p className="wpe-event-status"><PublicCopy text={heroStatus}/></p>}
         <h1><PublicEventField draft={programme} field="title" fallback="Untitled event"/></h1>{(programme.description||programme.displayCopy?.en?.description||programme.displayCopy?.["zh-Hans"]?.description)&&<p><PublicEventField draft={programme} field="description"/></p>}
         <div className="es-event-facts"><span><PublicDate value={programme.date}/></span><span><PublicEventField draft={programme} field="venue" fallback="Venue to be added"/></span></div>
         {publicActions??(!preview&&registrations.some(r=>r.accepting)&&<div className="es-event-entry-action"><Link className="es-primary" href="#event-divisions"><PublicCopy text={"Choose a division"}/></Link></div>)}

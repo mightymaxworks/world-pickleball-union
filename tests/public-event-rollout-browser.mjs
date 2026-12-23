@@ -72,6 +72,10 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     await guest.goto(pub);
     assert.equal(await guest.locator(".wpe-spectator .wpe-public-art").count(),0,"Unpublished cover must not become a placeholder billboard");
     await guest.getByRole("heading",{name:"Competitions",exact:true}).waitFor();
+    await guest.getByText("Event announced",{exact:true}).waitFor();
+    await guest.getByRole("button",{name:"Copy event link",exact:true}).click();
+    await guest.locator(".wpe-share-event [role=status]").waitFor();
+    assert.equal(await guest.locator(".wpe-results-index").count(),0);
     await guest.getByRole("heading",{name:"Open Doubles",exact:true}).waitFor();
     await layout(guest,"Compact spectator event");
     await wide.goto(pub);await layout(wide,"Desktop spectator event");
@@ -197,6 +201,7 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     const {data}=await request(setupPath,{cookie:organiser,body:{event:event.id,division,action:"save-setup",setupRevision:0,eventRevision:event.revision,settings:setup}});
     await request(setupPath,{cookie:organiser,body:{event:event.id,division,action:"open",setupRevision:data.setup.revision}});
     await guest.goto(pub);
+    await guest.getByText("Entries are open",{exact:true}).waitFor();
     await guest.getByRole("link",{name:"See registration options"}).click();
     await guest.waitForURL(/#event-divisions$/);
     const enter="/events/"+event.slug+"/enter/"+division;
@@ -210,6 +215,8 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     await guest.getByRole("link",{name:"赛事页面",exact:true}).click();
     await guest.getByRole("heading",{name:zhTitle,exact:true}).waitFor();
     await guest.getByRole("heading",{name:"公开双打测试组",exact:true}).waitFor();
+    await guest.getByText("现已开放报名",{exact:true}).waitFor();
+    await guest.getByRole("button",{name:"复制赛事链接",exact:true}).waitFor();
     await guest.getByRole("heading",{name:"女子单打",exact:true}).waitFor();
     assert.equal(await guest.locator(".wpe-spectator").getByText("Private test fixture",{exact:true}).count(),0);
     await guest.getByText("虚构测试赛事",{exact:true}).waitFor();
@@ -224,6 +231,12 @@ export async function verifyPublicRollout({base,request,query,signIn,organiser,o
     await guest.getByRole("heading",{name:zhTitle,exact:true}).waitFor();
     await guest.getByLabel("地点",{exact:true}).waitFor();
     assert.equal(await guest.getByPlaceholder("城市或场馆").count(),1);
+    await guest.goto(calendar+"&name="+encodeURIComponent(zhTitle));
+    await guest.getByRole("heading",{name:zhTitle,exact:true}).waitFor();
+    assert.equal(await guest.getByPlaceholder("搜索赛事名称").inputValue(),zhTitle);
+    await guest.goto(calendar+"&name=nonexistent-fictional-cup");
+    assert.equal(await guest.getByRole("heading",{name:zhTitle,exact:true}).count(),0);
+    await guest.goto(calendar);
     const calendarNav=guest.getByRole("navigation",{name:"日历显示方式",exact:true});
     await calendarNav.getByRole("link",{name:"日历",exact:true}).click();
     await guest.waitForURL(url=>url.searchParams.get("month")===date.slice(0,7)&&url.searchParams.get("from")===date&&url.searchParams.get("to")===date);

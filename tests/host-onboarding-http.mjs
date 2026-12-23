@@ -464,6 +464,9 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
         const schedule=publicPage.getByRole("region",{name:"Venue court board",exact:true});
         const search=publicPage.getByRole("search",{name:"Find scheduled matches",exact:true});
         const code=matchReference(event.slug,division.id,fixture.id);
+        await publicPage.getByRole("button",{name:/^Live matches /}).click();
+        assert.equal(await publicPage.getByRole("button",{name:/^Live matches /}).getAttribute("aria-pressed"),"true");
+        assert.equal(await schedule.locator(".wpu-match-times li").count(),1);
         await find.fill(code.toLowerCase());
         await schedule.getByText("1 matching match",{exact:true}).waitFor();
         const result=schedule.locator(".wpu-match-times li");
@@ -475,6 +478,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
           const geometry=await search.evaluate(el=>({fits:el.scrollWidth<=el.clientWidth+1,
             targets:[...el.querySelectorAll("input,select,button")].every(e=>{const b=e.getBoundingClientRect();return b.height>=44&&b.left>=-1&&b.right<=innerWidth+1;})}));
           assert.ok(geometry.fits&&geometry.targets,"Search fits "+width+"px: "+JSON.stringify(geometry));
+          assert.ok(await publicPage.locator(".wpe-match-filters").evaluate(el=>el.scrollWidth<=el.clientWidth+1&&[...el.querySelectorAll("button")].every(b=>b.getBoundingClientRect().height>=44)),"Status filters fit "+width+"px");
         }
         await publicPage.setViewportSize({width:390,height:850});
         await Promise.all([
@@ -495,6 +499,15 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
         await publicPage.goto(base+route+"#match-day");
         await publicPage.getByRole("searchbox",{name:"Find a match",exact:true}).fill(code);
         await publicPage.getByText("1 matching match",{exact:true}).waitFor();
+        await publicPage.getByText("Play underway",{exact:true}).waitFor();
+        await publicPage.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        await publicPage.getByText("比赛正在进行",{exact:true}).waitFor();
+        await publicPage.getByRole("button",{name:/^进行中的比赛 /}).waitFor();
+        assert.equal(await publicPage.getByRole("button",{name:/^Live matches /}).count(),0);
+        for(const width of [390,1440]){
+          await publicPage.setViewportSize({width,height:850});
+          assert.ok(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+        }
         console.log("Public match search: exact code, current live score, hidden identity exclusion, refresh, clear and 320/390/1440px controls verified.");
       }finally{await browser.close();}
     }
@@ -519,6 +532,8 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     if(managed)assert.equal((await guidance()).published,true);
     const publicResult="/events/"+event.slug+"/results/"+division.id;
     assert.match((await request(publicResult)).data,/Organiser-verified results/);
+    const resultsPage=(await request("/events/"+event.slug)).data;
+    assert.match(resultsPage,/id="event-results"/);
     if(poolCount===2){
       const result=(await request(publicResult)).data;
       assert.match(result,/Pool standings/);
