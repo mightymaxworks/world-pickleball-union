@@ -22,6 +22,7 @@ export default function DisplayScreen({initial,theme,mode,code}:{initial:Display
  const [full,setFull]=useState(false),[fullError,setFullError]=useState(false);
  const root=useRef<HTMLElement>(null);
  const t=displayLabels(initial.locale);
+ const callLabel=initial.locale==="zh-Hans"?"演练：请前往球场":"Rehearsal: report to court";
  const base="/events/"+encodeURIComponent(initial.slug);
  const endpoint=base+"/display/feed?"+new URLSearchParams({lang:initial.locale});
  const displayUrl=(lang=initial.locale,overlayCode?:string)=>base+"/display?"+new URLSearchParams({lang,...(overlayCode?{mode:"overlay",match:overlayCode}:{})});
@@ -38,7 +39,7 @@ export default function DisplayScreen({initial,theme,mode,code}:{initial:Display
      if(value.version!==1||value.slug!==initial.slug||value.locale!==initial.locale||!Array.isArray(value.matches))throw Error("invalid feed");
      if(disposed)return;
      setFeed(value);setConnection(true);
-     delay=value.matches.some(m=>m.status==="playing")?5000:15000;
+     delay=value.calls?.length||value.matches.some(m=>m.status==="playing")?5000:15000;
     }catch{
      if(!disposed){setConnection(false);delay=10000;}
     }finally{
@@ -94,6 +95,7 @@ export default function DisplayScreen({initial,theme,mode,code}:{initial:Display
     const courtRows=rows.filter(m=>m.court===value),live=courtRows.filter(m=>m.status==="playing"),next=courtRows.filter(m=>m.status==="scheduled"),finished=courtRows.filter(m=>m.status==="complete");
     return <section className="wp-screen-court" key={value} aria-label={label}><header><h2>{label}</h2><span>{live.length?t.live:next.length?t.next:t.finished}</span></header>
      {live.map(m=><div key={m.code}><MatchScore match={m} t={t} hide={!connection}/>{connection&&<a className="wp-screen-overlay-link" href={displayUrl(initial.locale,m.code)} target="_blank" rel="noopener noreferrer">{t.openOverlay}</a>}</div>)}
+     {connection&&feed.calls?.filter(c=>c.date===day&&c.court===value&&next.some(m=>m.code===c.code)).map(c=><div key={c.id} data-call-id={c.id} className="wp-screen-next" role="status"><h3>{callLabel}</h3><strong>{c.code}</strong><p>{label} · {c.time}</p></div>)}
      {connection&&next[0]&&<div className="wp-screen-next"><h3>{t.next}</h3><strong>{next[0].time} · {next[0].division}</strong>{next[0].teams&&<p>{next[0].teams.join(initial.locale==="zh-Hans"?" 对阵 ":" vs ")}</p>}<p>{next[0].detail?next[0].detail+" · ":""}{next[0].code}</p></div>}
      {!!finished.length&&<details className="wp-screen-finished"><summary>{t.finished} · {finished.length}</summary>{finished.map(m=><p key={m.code}>{m.time} · {m.division} · {m.code}</p>)}</details>}
     </section>;
