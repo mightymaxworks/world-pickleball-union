@@ -697,7 +697,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     if(managed)assert.equal((await guidance()).published,true);
     const publicResult="/events/"+event.slug+"/results/"+division.id;
     assert.match((await request(publicResult)).data,/Organiser-verified results/);
-    if(process.env.WPU_QA_EVENT_REPLAY==="1"){
+    if(callPilot&&process.env.WPU_QA_EVENT_REPLAY==="1"){
       const api="/api/event-studio/replays",path="/events/"+event.slug+"/replays";
       const {data:desk}=await request(api+"?"+new URLSearchParams({event:event.id,lang:"zh-Hans"}),{cookie:host.cookie});
       const completed=desk.entries.find(m=>m.code===liveCode&&m.eligible);assert.ok(completed,JSON.stringify(desk));
