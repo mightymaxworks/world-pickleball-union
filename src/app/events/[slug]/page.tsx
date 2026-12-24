@@ -22,6 +22,8 @@ import { matchDay } from "@/lib/tournaments/match-day";
 import {spectatorStage,stageLabels} from "@/lib/public-events/spectator-centre";
 import EventHelp from "./event-help";
 import WatchLink from "./watch-link";
+import ReplayLink from "./replay-link";
+import {publicReplay} from "@/lib/public-events/replay-service";
 import {publicWatch} from "@/lib/public-events/media-coverage-service";
 import CopyEventLink from "./copy-event-link";
 import MatchDayView from "./match-day-view";
@@ -70,6 +72,7 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
   if(display)return <PublicShell localized><div className="wpe-programme">{event.testEvent&&<p><PublicCopy text={"WPU acceptance test event"}/></p>}<h1><PublicEventField draft={event.programme} field="title"/></h1><MatchDayView schedule={schedule} programme={event.programme} display initialMatch={initialMatch}/></div></PublicShell>;
   const [registrations,resultIds,presentation,teams]=await Promise.all([(async()=>await entriesReady()?publicRegistration(slug):[])().catch(()=>[]),Promise.all([publicResultIds(slug),publicRotationResultIds(slug)]).then(ids=>[...new Set(ids.flat())]).catch(()=>[]),publicPresentation(slug).catch(()=>null),event.testEvent?publicTeamResult(slug):undefined]);
   const coverage=supportsSchedule?await publicWatch(slug,"en").catch(()=>null):null;
+  const replay=supportsSchedule?await publicReplay(slug,"en").catch(()=>null):null;
   const hasResults=resultIds.length>0||!!teams;
   const accepting=registrations.some(r=>r.accepting&&!r.external);
   const stage=spectatorStage({accepting,rows:schedule?.rows??[],hasWindows:!!schedule?.programmeWindows.length,hasResults});
@@ -89,6 +92,7 @@ export default async function EventPage({params,searchParams}:{params:Promise<{s
         publicActions={<PublicNav label="Event services" className="wpe-actions">{accepting&&<a className={"wpe-button"+(next==="enter"?" wpe-primary":"")} href="#event-divisions"><PublicCopy text={"See registration options"}/></a>}
           {!!publishedDivisions.length&&<a className={"wpe-button"+(next==="results"?" wpe-primary":"")} href="#event-results"><PublicCopy text={"Results"}/></a>}
           {!!coverage?.courts.length&&<WatchLink slug={slug}/>}
+          {!!replay?.replays.length&&<ReplayLink slug={slug}/>}
           {supportsSchedule&&<a className={"wpe-button"+(next==="schedule"?" wpe-primary":"")} href="#match-day"><PublicCopy text={"Matches"}/></a>}
           {event.programme.divisions.length>0&&!accepting&&<a className="wpe-button" href="#event-divisions"><PublicCopy text="Competitions"/></a>}
           <Link className="wpe-button" href={"/passport/entries?event="+encodeURIComponent(slug)}><PublicCopy text={"My entries"}/></Link>
