@@ -1,0 +1,51 @@
+name: Waypoint court stream coverage
+on:
+  pull_request:
+    paths:
+      - .github/workflows/wpu-media-coverage.yml
+      - database/wpu-media-coverage-v1.sql
+      - scripts/wpu-media-coverage-release.sh
+      - scripts/wpu-solo-tournament.mjs
+      - tests/host-onboarding-http.mjs
+      - tests/media-coverage.test.mjs
+      - src/lib/public-events/media-*.ts
+      - src/app/api/event-studio/media-coverage/**
+      - src/app/event-studio/media-coverage/**
+      - src/app/events/**/watch/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/wpu-media-coverage.yml
+      - database/wpu-media-coverage-v1.sql
+      - scripts/wpu-media-coverage-release.sh
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'push' && 'wpu-production-d1' || format('wpu-media-pr-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: bash -n scripts/wpu-media-coverage-release.sh
+      - run: node --test tests/media-coverage.test.mjs
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Actual native D1 authorised camera, publication and fixture coverage
+        run: WPU_QA_NATIVE_D1=1 WPU_QA_ORGANISER_APPLICATIONS=1 WPU_QA_EVENT_CALLS=1 WPU_QA_EVENT_MEDIA=1 WPU_QA_EVENT_CALL_BROWSER=1 npm run solo:tournament -- --verify-public-rollout
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          bash scripts/wpu-media-coverage-release.sh
