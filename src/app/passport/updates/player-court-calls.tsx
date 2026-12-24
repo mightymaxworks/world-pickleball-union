@@ -20,11 +20,10 @@ export default function PlayerCourtCalls(){
   finally{clearTimeout(deadline);running.current=false;}
  }
  useEffect(()=>{
-  alive.current=true;void refresh();const timer=setInterval(()=>void refresh(),5000);
+  alive.current=true;const first=setTimeout(()=>void refresh(),0);const timer=setInterval(()=>void refresh(),5000);
   const visible=()=>{if(document.hidden)setCalls([]);else void refresh();};
   document.addEventListener("visibilitychange",visible);
-  return ()=>{alive.current=false;clearInterval(timer);document.removeEventListener("visibilitychange",visible);};
- // eslint-disable-next-line react-hooks/exhaustive-deps
+  return ()=>{alive.current=false;clearTimeout(first);clearInterval(timer);document.removeEventListener("visibilitychange",visible);};
  },[]);
  async function ack(id:string){
   setPending(id);
