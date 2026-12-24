@@ -20,7 +20,7 @@ export async function replayDesk(account:string,event:string,locale:WaypointLoca
  const base=await mediaDesk(account,event);
  if(!base)return null;
  const rows=await queryD1("SELECT match_code,revision,url,published FROM wpu_event_match_replays WHERE event_id=? ORDER BY match_code",[event]);
- const feed=await readDisplayFeed(base.slug,locale);
+ const feed=base.scheduleRevision?await readDisplayFeed(base.slug,locale):null;
  const matches=feed&&base.scheduleRevision?completedReplayMatches(feed):[];
  const entries:ReplayDeskEntry[]=matches.map(m=>{
   const row=rows.find(r=>r.match_code===m.code);
