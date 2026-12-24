@@ -38,3 +38,7 @@ function waypoint_public_display_shortcode($atts) {
     return $out;
 }
 add_shortcode('waypoint_scores','waypoint_public_display_shortcode');
+function waypoint_public_display_style() {
+    if (is_singular() && has_shortcode((string)get_post_field('post_content',get_queried_object_id()),'waypoint_scores')) wp_enqueue_style('waypoint-public-display',plugins_url('waypoint-public-display.css',__FILE__),array(),'0.1.0');
+}
+add_action('wp_enqueue_scripts','waypoint_public_display_style');
