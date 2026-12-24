@@ -14,6 +14,6 @@ export default function ChampionshipShell({brand,initialLocale,drill="championsh
  return <main className="es" lang={locale}>
  <header className="es-header" style={{flexWrap:"wrap"}}><Link href="/" aria-label={home}>{brand.logoPath?<Image width={126} height={42} alt={brand.displayName} src={brand.logoPath} unoptimized/>:brand.displayName}</Link>
  <strong>{drill==="match-day"?(zh?"仅供演练":"Practice only"):(zh?"赛事工作台":"Event Studio")}</strong>
- <label style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:".5rem",fontSize:".875rem"}}>{zh?"语言":"Language"}<select style={{minHeight:44,maxWidth:"100%",color:"#172432"}} value={locale} onChange={e=>chooseLocale(e.target.value)}><option value="en">English</option><option value="zh-Hans">简体中文</option></select></label></header>
+ <label style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:".5rem",fontSize:".875rem"}}>{zh?"语言":"Language"}<select aria-label={zh?"语言":"Language"} style={{minHeight:44,maxWidth:"100%",color:"#172432"}} value={locale} onChange={e=>chooseLocale(e.target.value)}><option value="en">English</option><option value="zh-Hans">简体中文</option></select></label></header>
  <div className="es-shell"><ChampionshipWorkspace drill={drill} locale={locale}/></div><footer className="es-footer">{footer}</footer></main>;
 }
