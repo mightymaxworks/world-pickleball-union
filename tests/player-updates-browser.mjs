@@ -12,6 +12,8 @@ const inboxCrossOrigin=await fetch(base+"/api/passport/inbox",{method:"POST",hea
 assert.equal(inboxCrossOrigin.status,403);
 const inboxSignedOut=await fetch(base+"/api/passport/inbox",{method:"POST",headers:{"content-type":"application/json","Origin":base},body:JSON.stringify({id:"1".repeat(32)})});
 assert.equal(inboxSignedOut.status,401);
+const callAuth=await fetch(base+"/api/passport/calls");
+assert.equal(callAuth.status,401);assert.match(callAuth.headers.get("cache-control")??"",/private.*no-store/);
 const browser=await chromium.launch({headless:true});
 try{
  for(const width of [390,1440]){
@@ -42,7 +44,8 @@ try{
    const notices=records.map(n=>({...n,read:marked.has(n.id)}));
    return route.fulfill({status:200,json:{version:1,notices,unread:notices.filter(n=>!n.read).length}});
   });
-  await page.goto(base+"/passport/updates",{waitUntil:"networkidle"});
+  await page.route("**/api/passport/calls",async route=>route.fulfill({status:mode==="signed-out"?401:mode==="error"?503:200,json:{calls:[]}}));
+  await page.goto(base+"/passport/updates",{waitUntil:"domcontentloaded"});
   await page.locator(".wp-updates-list").getByRole("heading",{name:"Schedule changed",exact:true}).waitFor();
   assert.match(await page.locator(".wp-updates-list").innerText(),/14:30.*Court 3/);
   await page.waitForFunction(()=>document.title.startsWith("My updates | "));
@@ -81,7 +84,7 @@ try{
   assert.equal(await page.locator(".wp-updates-card").count(),0);
   const count=calls;await page.clock.fastForward(45000);assert.equal(calls,count,"No polling after signed out");
   // Persisted Mandarin on cold navigation, including delayed streamed metadata.
-  await page.reload({waitUntil:"networkidle"});
+  await page.reload({waitUntil:"domcontentloaded"});
   await page.getByRole("status").filter({hasText:"请登录"}).waitFor();
   await page.waitForFunction(()=>document.title.startsWith("我的消息 | ")&&document.documentElement.lang==="zh-Hans");
   await page.evaluate(()=>{document.title="My updates | World Pickleball Union";});

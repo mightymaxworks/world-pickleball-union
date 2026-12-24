@@ -50,3 +50,16 @@ test("output is public-only and locale-specific; every receipt prevents automati
   for(const status of ["spoken","visual-only","interrupted"])assert.equal(nextCourtCall(review.ready,[{key:row.key,status}]),undefined);
   assert.equal(nextCourtCall(review.ready,[]),row);
 });
+
+test("seven-court, three-division rehearsal isolates a player conflict and blocked court",()=>{
+ const b=rehearsalBoard(initialRehearsal);
+ const template=b.bookings[1],court=b.plan.courts[1],window=b.plan.windows.find(w=>w.court===court.id);
+ b.plan.courts=Array.from({length:7},(_,i)=>({...court,id:"court-"+(i+1),name:"Court "+(i+1)}));
+ b.plan.windows=b.plan.courts.map(c=>({...window,court:c.id}));
+ b.bookings=b.plan.courts.map((c,i)=>({...template,id:"v20-"+i,division:"division-"+(i%3),code:"V20-"+i,court:c.name,courtId:c.id,players:["p-"+i+"a","p-"+i+"b"]}));
+ b.published=b.bookings.map(m=>({code:m.code,date:m.date,time:"09:00",court:m.court,status:"scheduled"}));
+ assert.equal(codes(b).length,7);
+ b.bookings[1].players[0]=b.bookings[0].players[0];
+ b.plan.bookings.push({court:"court-7",date:b.day,start:b.minute,minutes:30});
+ assert.deepEqual(codes(b).sort(),["V20-2","V20-3","V20-4","V20-5"]);
+});

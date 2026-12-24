@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import PlayerCourtCalls from "./player-court-calls";
 import PlayerInbox from "./player-inbox";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {PublicCourtName,PublicDate,PublicTimezone} from "@/app/event-studio/public-locale";
@@ -64,6 +65,7 @@ export default function PlayerUpdates(){
    state.kind==="unavailable"?<p role="status">{t.unavailable}</p>:
    <>
     <p className="wp-updates-auto">{t.checked}: <time dateTime={state.feed.generatedAt}>{new Intl.DateTimeFormat(locale==="zh-Hans"?"zh-CN":"en-SG",{timeStyle:"short"}).format(new Date(state.feed.generatedAt))}</time></p>
+    <PlayerCourtCalls/>
     {state.feed.updates.length===0?<><p role="status">{t.empty}</p><Link className="es-primary" href="/events">{t.event}</Link></>:
      <ul className="wp-updates-list">{state.feed.updates.map(u=><li key={u.key} className={"wp-updates-card"+(u.kind==="schedule-changed"||u.kind==="place"||u.kind==="pay"?" wp-updates-action":"")}>
        <h2>{t.kinds[u.kind]}</h2><p className="wp-updates-event">{u.event[locale]} · {u.division[locale]}</p>

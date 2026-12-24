@@ -1,4 +1,5 @@
 "use client";
+import EventCallPilot from "./event-call-pilot";
 import {useCallback,useEffect,useRef,useState} from "react";
 import type {WaypointLocale} from "@/lib/waypoint/locale";
 import {publicCourtName} from "@/lib/waypoint/public-messages";
@@ -152,5 +153,6 @@ export function LiveCallReviewView({event,locale}:{event:string;locale:WaypointL
        {data.status!=="ready"&&<p role="status">{t[data.status]}</p>}</>}
    </section>
    {data?.status==="ready"&&<CallRows review={data} locale={locale}/>}
+   <EventCallPilot key={event} event={event} locale={locale}/>
  </>;
 }
