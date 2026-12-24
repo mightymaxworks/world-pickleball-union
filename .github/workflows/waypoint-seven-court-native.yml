@@ -1,0 +1,29 @@
+name: Waypoint seven-court native integration
+on:
+  pull_request:
+    paths:
+      - .github/workflows/waypoint-seven-court-native.yml
+      - tests/seven-court-integration-http.mjs
+      - tests/organiser-applications-http.mjs
+      - scripts/wpu-solo-tournament.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Seven concurrent courts on new fictional native D1
+        run: WPU_QA_NATIVE_D1=1 WPU_QA_ORGANISER_APPLICATIONS=1 WPU_QA_EVENT_CALLS=1 WPU_QA_EVENT_MEDIA=1 WPU_QA_SEVEN_COURT_NATIVE=1 npm run solo:tournament -- --verify-public-rollout
