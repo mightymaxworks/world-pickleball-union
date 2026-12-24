@@ -15,6 +15,8 @@ try{for(const [width,drill] of [[390,"championship"],[1440,"championship"],[320,
  const url=base+"/event-studio/"+(drill==="championship"?"championship-rehearsal":"match-day-test-cup")+"?lang=zh-Hans";
  await page.goto(url,{waitUntil:"domcontentloaded"});
  await page.getByLabel("语言",{exact:true}).waitFor();
+ assert.equal(await page.locator(".es-footer").count(),1,"rehearsal must render exactly one own credit");
+ assert.equal(await page.locator(".wpu-platform-credit").count(),0,"rehearsal must not duplicate root credit");
  await page.getByRole("button",{name:drill==="championship"?"开始异常情况演练":"开始比赛日测试杯",exact:true}).click();
  let state=beginChampionship("disrupted",drill),steps=0;
  while(state.step!=="complete"){
@@ -39,4 +41,22 @@ try{for(const [width,drill] of [[390,"championship"],[1440,"championship"],[320,
  await page.reload();await page.getByRole("button",{name:"导出演练赛果",exact:true}).waitFor();await assertChinese(page);
  console.log("Mandarin "+drill+" "+width+"px: "+steps+" steps, language switch, resume, public practice results and no English UI terms.");
  await page.close();
-}}finally{await browser.close();}
+}
+for(const width of [390,1440]){
+ const page=await browser.newPage({viewport:{width,height:850}});
+ await page.goto(base+"/event-studio",{waitUntil:"domcontentloaded"});
+ await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+ await page.getByRole("navigation",{name:"页脚导航",exact:true}).waitFor();
+ assert.match(await page.locator(".public-header").textContent(),/加入 WPU/);
+ assert.doesNotMatch(await page.locator(".public-header").innerText(),/\b(Sign in|Join WPU|Events|Competitions|About WPU)\b/);
+ assert.doesNotMatch(await page.locator(".public-site-footer").innerText(),/\b(Sign in|Join WPU|Governance|Standards|Privacy|Contact WPU)\b/);
+ await page.getByRole("link",{name:"登录 WPU",exact:true}).click();
+ await page.getByRole("heading",{name:"登录",exact:true}).waitFor();
+ await page.locator('.wpu-platform-credit[lang="zh-Hans"]').waitFor();
+ assert.match(await page.locator(".wpu-platform-credit").innerText(),/世界匹克球联盟/);
+ assert.doesNotMatch(await page.locator(".wpu-platform-credit").innerText(),/Powered by|All Rights Reserved/);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"signed-out entry flow overflows");
+ console.log("Signed-out Mandarin Event Studio navigation, login and shared credit "+width+"px passed.");
+ await page.close();
+}
+}finally{await browser.close();}

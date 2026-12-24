@@ -13,6 +13,7 @@ import { staffScope } from "@/lib/public-events/service";
 import { queryD1 } from "@/lib/supporters-db";
 import { tournamentDashboardReviewer } from "@/lib/events/host-onboarding";
 import { officialFixtures } from "@/lib/tournaments/official-reporting";
+import {PublicCopy} from "@/app/event-studio/public-locale";
 import { PublicShell } from "../public-event-tools/public-shell";
 import "../public-event-tools/public-events.css";
 
@@ -44,8 +45,8 @@ export default async function Workspaces(){
     ...(tournamentAdmin?[["Tournament admin","Review and approve tournament host applications.","/workspaces/tournament-admin"]]:[]),
     ...(control?[["WPU Control","Open the WPU staff console.","/control"]]:[]),
   ];
-  return <PublicShell><header className="wpe-lead"><p className="wpe-kicker">World Pickleball Union</p><h1>Workspaces</h1><p>Go straight to the tools you need.</p></header>
-    <div className="wpu-home-tool-grid">{links.map(([label,detail,href])=><Link key={href} href={href}><strong>{label}</strong><span>{detail}</span></Link>)}</div>
-    {!staff&&<p className="wpe-stack"><Link className="wpe-inline" href="/control">WPU staff or federation administrator? Open the staff access gate</Link></p>}
+  return <PublicShell localized><header className="wpe-lead"><p className="wpe-kicker"><PublicCopy text="World Pickleball Union"/></p><h1><PublicCopy text="Workspaces"/></h1><p><PublicCopy text="Go straight to the tools you need."/></p></header>
+    <div className="wpu-home-tool-grid">{links.map(([label,detail,href])=><Link key={href} href={href}><strong><PublicCopy text={label}/></strong><span><PublicCopy text={detail}/></span></Link>)}</div>
+    {!staff&&<p className="wpe-stack"><Link className="wpe-inline" href="/control"><PublicCopy text="WPU staff or federation administrator? Open the staff access gate"/></Link></p>}
   </PublicShell>;
 }

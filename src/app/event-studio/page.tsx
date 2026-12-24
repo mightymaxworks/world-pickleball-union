@@ -56,9 +56,10 @@ export default async function EventStudioPage({searchParams}:PageProps<"/event-s
       <Link className="es-secondary" href="/competitions#competition-interest"><RoleCopy text="Ask about hosting"/></Link>
       <Link className="es-secondary" href="/passport"><RoleCopy text="Go to Player Passport"/></Link></section>;
   const publicGate=state.status==="signed-out";
-  return <>{publicGate?<SiteHeader/>:<StudioBrand/>}
-    <main className="es es-wpu-studio" data-waypoint-experience="2.1"><div className="es-shell"><StudioLocaleProvider config={studioLocaleConfig()}>{publicGate&&studioLocaleConfig()&&<RoleLanguage/>}{content}</StudioLocaleProvider></div></main>
+  const localeConfig=studioLocaleConfig();
+  return <StudioLocaleProvider config={localeConfig}>{publicGate?<SiteHeader/>:<StudioBrand/>}
+    <main className="es es-wpu-studio" data-waypoint-experience="2.1"><div className="es-shell">{publicGate&&localeConfig&&<RoleLanguage/>}{content}</div></main>
     {publicGate&&<SiteFooter/>}
-  </>;
+  </StudioLocaleProvider>;
 }
 
