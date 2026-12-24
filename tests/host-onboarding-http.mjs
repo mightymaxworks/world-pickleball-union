@@ -446,6 +446,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     assigned=data.match;
   }
   // Move only the isolated scenario's clock to the scheduled venue-local opening.
+  let integrationCamera;
   const RealDate=globalThis.Date;
   class EventDate extends RealDate{constructor(...args){super(...(args.length?args:[fields.date+(callPilot?"T09:00:00+08:00":"T09:15:00+08:00")]));}}
   globalThis.Date=EventDate;
@@ -510,9 +511,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
            await page.close();
           }}finally{await browser.close();}
         }
-        await request(mediaApi,{cookie:host.cookie,body:{...setup,revision:court.revision+1,published:false}});
-        await request(watch,{status:404});
-        console.log("Camera coverage: authorised physical court, explicit public rights, current fixture, stale revision rejection and withdrawal verified.");
+        integrationCamera={mediaApi,watch,setup};
       }
       if(base&&process.env.WPU_QA_EVENT_CALL_BROWSER==="1"){
         const {chromium}=await import("playwright");
@@ -577,6 +576,32 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     const chinese=await liveFeed("zh-Hans");
     assert.equal(chinese.locale,"zh-Hans");
     assert.deepEqual(chinese.matches.find(m=>m.code===liveCode)?.score,[1,0]);
+    if(callPilot&&integrationCamera){
+      // Same native match, still covered by its physical court camera when the
+      // independently authenticated referee records the first point.
+      const {projectDisplayV1}=await import("../packages/waypoint-public-sdk/index.mjs");
+      for(const [lang,raw] of [["en",feed],["zh-Hans",chinese]]){
+        const projection=projectDisplayV1(raw,{slug:event.slug,locale:lang});
+        const sdkMatch=projection.matches.find(m=>m.code===liveCode);
+        assert.deepEqual(sdkMatch?.score,[1,0]);
+        assert.equal(sdkMatch.status,"playing");
+        assert.deepEqual(projection.calls,[]);
+        const {data:watchFeed}=await request("/events/"+event.slug+"/watch/feed?lang="+lang);
+        assert.equal(watchFeed.locale,lang);
+        const cameraMatch=watchFeed.courts.flatMap(c=>c.matches).find(m=>m.code===liveCode);
+        assert.deepEqual(cameraMatch?.score,sdkMatch.score);
+        assert.equal(cameraMatch.court,sdkMatch.court);
+        assert.equal(cameraMatch.status,sdkMatch.status);
+        assert.doesNotMatch(JSON.stringify(watchFeed),/personalMatchCode|pointRecorded|device|receipt|actor_account/);
+      }
+      const {mediaApi,watch,setup}=integrationCamera;
+      const {data:desk}=await request(mediaApi+"?event="+event.id,{cookie:host.cookie});
+      const camera=desk.courts.find(c=>c.id===setup.court);
+      assert.ok(camera?.published);
+      await request(mediaApi,{cookie:host.cookie,body:{...setup,revision:camera.revision,scheduleRevision:desk.scheduleRevision,published:false}});
+      await request(watch,{status:404});
+      console.log("First integration: actual native referee point agrees across venue board, bilingual camera-linked feed and standalone SDK; camera rights, stale revision rejection and withdrawal verified.");
+    }
     await request("/events/no-such-fictional-event/display/feed?lang=en",{status:404});
     if(base&&inlineTrial){
       const {chromium}=await import("playwright");
