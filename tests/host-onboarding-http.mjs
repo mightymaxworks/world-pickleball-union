@@ -475,6 +475,30 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
       assert.equal((await request(playerApi,{cookie:b})).data.calls.find(c=>c.id===call.id).acknowledged,false);
       assert.equal((await request(url,{cookie:host.cookie})).data.calls.find(c=>c.id===call.id).ackCount,1);
       assert.doesNotMatch(JSON.stringify(board.calls),/recipient|issuer|account|person|fixture_id/);
+      if(base&&process.env.WPU_QA_EVENT_CALL_BROWSER==="1"){
+        const {chromium}=await import("playwright");
+        const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+        try{
+          for(const [width,lang] of [[390,"zh-Hans"],[1440,"en"]]){
+            const ctx=await browser.newContext({viewport:{width,height:850}});
+            const split=b.indexOf("=");
+            await ctx.addCookies([{url:"https://localhost",name:b.slice(0,split),value:b.slice(split+1),secure:true,httpOnly:true}]);
+            await ctx.addInitScript(l=>{localStorage.setItem("waypoint.locale.wpu",l);},lang);
+            const page=await ctx.newPage();
+            await page.goto(base+"/passport/updates");
+            const card=page.locator("[data-call-id="+JSON.stringify(call.id)+"]");
+            await card.waitFor({timeout:30000});
+            assert.match(await card.innerText(),lang==="zh-Hans"?/确认收到/:/Acknowledge/);
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+            await page.goto(base+"/events/"+event.slug+"/display?lang="+lang);
+            const venue=page.locator("[data-call-id="+JSON.stringify(call.id)+"]");
+            await venue.waitFor({timeout:30000});
+            assert.match(await venue.innerText(),lang==="zh-Hans"?/请前往球场/:/report to court/);
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+            await ctx.close();
+          }
+        }finally{await browser.close();}
+      }
       console.log("Visual court call: real fixture, one atomic claim, two player accounts, private acknowledgment, venue board parity.");
     }
     await send("start-match");
