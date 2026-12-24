@@ -1,0 +1,22 @@
+name: Waypoint public integration adapters
+on:
+  pull_request:
+    paths:
+      - packages/waypoint-public-sdk/**
+      - integrations/wordpress/**
+      - tests/waypoint-public-sdk.test.mjs
+      - tests/waypoint-wordpress-smoke.php
+      - .github/workflows/waypoint-public-integrations.yml
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/waypoint-public-sdk.test.mjs
+      - run: php -l integrations/wordpress/waypoint-public-display.php
+      - run: php tests/waypoint-wordpress-smoke.php
