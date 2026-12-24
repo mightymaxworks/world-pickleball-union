@@ -1,4 +1,5 @@
 "use client";
+import {usePassportLocale} from "../passport-locale";
 import { useEffect,useState,type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +12,7 @@ const login="/join?mode=login&from=passport-claim";
 type Draft={player:string;passport:string;passportEmail:string;results:SportingResult[];review:string;linked:boolean};
 
 export default function ResultClaim({signedIn}:{signedIn:boolean}){
+  const {t,message}=usePassportLocale();
   const router=useRouter();
   const [token,setToken]=useState("");
   const [preview,setPreview]=useState<Draft>();
@@ -51,22 +53,23 @@ export default function ResultClaim({signedIn}:{signedIn:boolean}){
     finally{setBusy(false);}
   }
   return <section className="membership-panel">
-    {preview?.linked?<><h2>Results linked</h2><p>{preview.results.length===1?"This result is":"These results are"} on your WPU Passport. No ranking points were added.</p>
-      <Link className="membership-back" href="/passport">View my Passport</Link></>:<>
-      <h2>{preview?"Review before claiming":"Use your claim code"}</h2>
-      {!signedIn&&<p>Already have a Passport? Sign in with the email you used before. Only create one if you’re new to WPU.</p>}
+    {preview?.linked?<><h2>{t("Results linked")}</h2><p>{preview.results.length===1?t("This result is"):t("These results are")} {t("on your WPU Passport. No ranking points were added.")}</p>
+      <Link className="membership-back" href="/passport">{t("View my Passport")}</Link></>:<>
+      <h2>{preview?t("Review before claiming"):t("Use your claim code")}</h2>
+      {!signedIn&&<p>{t("Already have a Passport? Sign in with the email you used before. Only create one if you’re new to WPU.")}</p>}
       <form onSubmit={submit}>
-        {preview?<><p>Claiming as <strong>{preview.passport}</strong> ({preview.passportEmail}).</p>
-          <p>Recorded by the organiser as <strong>{preview.player}</strong>.</p>
+        {preview?<><p>{t("Claiming as")} <strong>{preview.passport}</strong> ({preview.passportEmail}).</p>
+          <p>{t("Recorded by the organiser as")} <strong>{preview.player}</strong>.</p>
           <ul>{preview.results.map(r=><li key={r.divisionId}><CompetitionResultSummary {...r}/></li>)}</ul>
-          <p>If the player or Passport is wrong, don’t confirm. Ask the organiser to review the claim.</p>
-        </>:<label>Private claim code<input required autoComplete="off" maxLength={43} spellCheck={false} value={token}
+          <p>{t("If the player or Passport is wrong, don’t confirm. Ask the organiser to review the claim.")}</p>
+        </>:<label>{t("Private claim code")}<input required autoComplete="off" maxLength={43} spellCheck={false} value={token}
           onChange={e=>{setToken(e.target.value.trim());setError("");}}/></label>}
-        {error&&<p role="alert">{error}</p>}
-        <button className="membership-submit" type="submit" disabled={busy}>{busy?"Checking…":preview?"Confirm and link to my Passport":signedIn?"Review results":"Sign in to my Passport"}</button>
-        {preview&&<button className="membership-secondary" type="button" disabled={busy} onClick={()=>setPreview(undefined)}>Back to claim code</button>}
+        {error&&<p role="alert">{message(error)}</p>}
+        <button className="membership-submit" type="submit" disabled={busy}>{busy?t("Checking…"):preview?t("Confirm and link to my Passport"):signedIn?t("Review results"):t("Sign in to my Passport")}</button>
+        {preview&&<button className="membership-secondary" type="button" disabled={busy} onClick={()=>setPreview(undefined)}>{t("Back to claim code")}</button>}
       </form>
-      {!signedIn&&<p><Link href="/join?mode=register&from=passport-claim" onClick={()=>remember(token)}>New to WPU? Create your Passport</Link></p>}
+      {!signedIn&&<p><Link href="/join?mode=register&from=passport-claim" onClick={()=>remember(token)}>{t("New to WPU? Create your Passport")}</Link></p>}
     </>}
   </section>;
 }
+
