@@ -1,0 +1,52 @@
+name: Waypoint event court-call pilot
+on:
+  pull_request:
+    paths:
+      - .github/workflows/wpu-event-call-pilot.yml
+      - database/wpu-event-call-pilot-v1.sql
+      - scripts/wpu-event-call-release.sh
+      - scripts/wpu-solo-tournament.mjs
+      - tests/host-onboarding-http.mjs
+      - tests/event-call-pilot.test.mjs
+      - src/lib/scheduling/event-call-pilot.ts
+      - src/app/api/passport/calls/**
+      - src/app/api/event-studio/call-pilot/**
+      - src/app/event-studio/court-calls/**
+      - src/app/passport/updates/**
+      - src/app/events/**/display/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/wpu-event-call-pilot.yml
+      - database/wpu-event-call-pilot-v1.sql
+      - scripts/wpu-event-call-release.sh
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'push' && 'wpu-production-d1' || format('wpu-call-pr-{0}', github.ref) }}
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: bash -n scripts/wpu-event-call-release.sh
+      - run: node --test tests/event-call-pilot.test.mjs tests/court-calls.test.mjs
+      - run: npm ci
+      - run: npm run build
+      - name: Actual native D1 organiser, player, referee, venue call
+        run: WPU_QA_NATIVE_D1=1 WPU_QA_ORGANISER_APPLICATIONS=1 WPU_QA_EVENT_CALLS=1 npm run solo:tournament -- --verify-public-rollout
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          bash scripts/wpu-event-call-release.sh
