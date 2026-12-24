@@ -48,8 +48,8 @@ for(const width of [390,1440]){
  await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
  await page.getByRole("navigation",{name:"页脚导航",exact:true}).waitFor();
  assert.match(await page.locator(".public-header").textContent(),/加入 WPU/);
- assert.doesNotMatch(await page.locator(".public-header").innerText(),/\\b(Sign in|Join WPU|Events|Competitions|About WPU)\\b/);
- assert.doesNotMatch(await page.locator(".public-site-footer").innerText(),/\\b(Sign in|Join WPU|Governance|Standards|Privacy|Contact WPU)\\b/);
+ assert.doesNotMatch(await page.locator(".public-header").innerText(),/\b(Sign in|Join WPU|Events|Competitions|About WPU)\b/);
+ assert.doesNotMatch(await page.locator(".public-site-footer").innerText(),/\b(Sign in|Join WPU|Governance|Standards|Privacy|Contact WPU)\b/);
  await page.getByRole("link",{name:"登录 WPU",exact:true}).click();
  await page.getByRole("heading",{name:"登录",exact:true}).waitFor();
  await page.locator('.wpu-platform-credit[lang="zh-Hans"]').waitFor();
