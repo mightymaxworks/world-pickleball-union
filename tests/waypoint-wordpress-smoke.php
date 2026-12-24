@@ -3,6 +3,7 @@
 define('ABSPATH',__DIR__);
 define('WAYPOINT_PUBLIC_ORIGIN','https://example.test');
 function add_shortcode($name,$fn){}
+function add_action($name,$fn){}
 function shortcode_atts($defaults,$atts,$name){return array_merge($defaults,$atts);}
 function determine_locale(){return 'zh_CN';}
 function esc_attr($s){return htmlspecialchars($s,ENT_QUOTES,'UTF-8');}
