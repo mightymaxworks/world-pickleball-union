@@ -108,6 +108,7 @@ export async function verifyHostOnboarding({request,signIn,staff,staffToken,quer
 }
 
 export async function verifyOrganiserDay({request,signIn,query,host,event,fields,managed,category="singles",poolCount=1,base,inlineTrial=false,resultTrial=false,scoringTrial=false}){
+  const callPilot=managed&&category==="womens-singles"&&process.env.WPU_QA_EVENT_CALLS==="1";
   const division={...newDivision(category,randomUUID(),[]),format:inlineTrial||scoringTrial?"pools":"round-robin",capacity:inlineTrial?13:8,
     ...(inlineTrial?{poolAdvance:1,matchFormats:{pool:1,knockout:5,rules:{pool:{mode:"rally",target:15,margin:2},knockout:{mode:"rally",target:21,margin:2}}}}:{})};
   const {data:{event:updated}}=await request("/api/event-studio",{cookie:host.cookie,body:{action:"save",id:event.id,revision:event.revision,draft:{...event.draft,divisions:[division]}}});
@@ -132,6 +133,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   const choices=(await request("/api/event-studio/run?"+new URLSearchParams({event:event.id,view:"desk"}),{cookie:host.cookie})).data.divisions;
   assert.ok(choices.some(c=>c.id===division.id&&c.entrantKind==="singles"));
   let firstPlayer;
+  const entryCookies=new Map();
   for(const n of Array.from({length:inlineTrial?13:poolCount===2?4:3},(_,i)=>i+1)){
     const {cookie}=await signIn("host-entrant-"+n,"Test Entrant "+n,category==="womens-singles"?65+(n-1)*2:64+n);
     firstPlayer??=cookie;
@@ -139,6 +141,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     await request("/api/events/entries",{cookie,body:{...entry,action:"birthDate",birthDate:"1990-01-01"}});
     const {data}=await request("/api/events/entries",{cookie,body:{...entry,action:"enter"}});
     assert.equal(data.entry.status,"confirmed");
+    entryCookies.set(data.entry.id,cookie);
   }
   if(inlineTrial){
     const calls="/api/event-studio/court-calls?event="+event.id+"&lang=zh-Hans";
@@ -385,7 +388,15 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     await request(scheduleApi,{cookie:host.cookie,body:{event:event.id,revision:0,book:{plans:[defaultPlan(run.eventDate)]}}});
     assert.equal((await preview()).stage,"private");
   }
+  if(callPilot){
+    const p=await preview();
+    if(p.revision===0)await request(scheduleApi,{cookie:host.cookie,body:{event:event.id,revision:0,book:{plans:[defaultPlan(run.eventDate)]}}});
+  }
   if(!inlineTrial)await act("schedule",{start:"09:00",minutes:20,courts:["Court 1"]});
+  if(callPilot){
+    const p=await preview();
+    await request(scheduleApi,{cookie:host.cookie,body:{event:event.id,action:"publish-fixtures",revision:p.revision,eventRevision:p.eventRevision,publishedRevision:p.publishedRevision,basis:p.basis,confirmed:true}});
+  }
   if(staged){
     const privateBoard=await preview();
     assert.ok(privateBoard.fixtures.length>0);
@@ -436,10 +447,42 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
   }
   // Move only the isolated scenario's clock to the scheduled venue-local opening.
   const RealDate=globalThis.Date;
-  class EventDate extends RealDate{constructor(...args){super(...(args.length?args:[fields.date+"T09:15:00+08:00"]));}}
+  class EventDate extends RealDate{constructor(...args){super(...(args.length?args:[fields.date+(callPilot?"T09:00:00+08:00":"T09:15:00+08:00")]));}}
   globalThis.Date=EventDate;
   try{
+    if(callPilot){
+      const api="/api/event-studio/call-pilot",playerApi="/api/passport/calls",url=api+"?event="+event.id;
+      const code=matchReference(event.slug,division.id,fixture.id);
+      const a=entryCookies.get(run.state.pairs[fixture.a].id),b=entryCookies.get(run.state.pairs[fixture.b].id);
+      assert.ok(a&&b);
+      await request(url,{status:401});
+      assert.equal((await request(url,{cookie:a})).data.enabled,false);
+      await request(api,{cookie:a,status:404,body:{event:event.id,code}});
+      const {data:review}=await request(url,{cookie:host.cookie});
+      assert.equal(review.enabled,true);
+      assert.ok(review.ready.some(c=>c.code===code),JSON.stringify(review));
+      const issue=()=>request(api,{cookie:host.cookie,body:{event:event.id,code}});
+      const pair=await Promise.all([issue(),issue()]);
+      assert.equal(pair.filter(r=>r.data.issued).length,1);
+      const {data:board}=await request("/events/"+event.slug+"/display/feed?lang=zh-Hans");
+      const call=board.calls.find(c=>c.code===code);assert.ok(call);
+      assert.equal((await request(playerApi,{cookie:a})).data.calls.find(c=>c.code===code).id,call.id);
+      assert.equal((await request(playerApi,{cookie:b})).data.calls.find(c=>c.code===code).id,call.id);
+      assert.equal((await request(playerApi,{cookie:referee})).data.calls.length,0);
+      await request(playerApi,{cookie:referee,status:404,body:{id:call.id}});
+      for(let i=0;i<2;i++)await request(playerApi,{cookie:a,body:{id:call.id}});
+      assert.equal((await request(playerApi,{cookie:a})).data.calls.find(c=>c.id===call.id).acknowledged,true);
+      assert.equal((await request(playerApi,{cookie:b})).data.calls.find(c=>c.id===call.id).acknowledged,false);
+      assert.equal((await request(url,{cookie:host.cookie})).data.calls.find(c=>c.id===call.id).ackCount,1);
+      assert.doesNotMatch(JSON.stringify(board.calls),/recipient|issuer|account|person|fixture_id/);
+      console.log("Visual court call: real fixture, one atomic claim, two player accounts, private acknowledgment, venue board parity.");
+    }
     await send("start-match");
+    if(callPilot){
+      assert.deepEqual((await request("/events/"+event.slug+"/display/feed?lang=en")).data.calls,[]);
+      const [id]=await query("SELECT id FROM wpu_event_call_notices WHERE event_id=?",event.id);
+      await request("/api/passport/calls",{cookie:entryCookies.get(run.state.pairs[fixture.a].id),status:404,body:{id:id.id}});
+    }
     await send("rally-claim");
     await send("rally-edit",{rally:{type:"game",serve:"a",a:0,b:0}});
     if(inlineTrial){
