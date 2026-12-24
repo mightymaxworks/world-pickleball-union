@@ -8,7 +8,7 @@ export default function PlatformCredit({config}:{config?:{instanceId:string;defa
  const {locale}=useLocalePreference(config?.instanceId??"",config?.defaultLocale??"en");
  // These standalone screens render their own locale-aware credit.
  if(/^\/event-studio\/(?:court-calls|championship-rehearsal|match-day-test-cup)(?:\/|$)/.test(path??""))return null;
- const competition=/^\/(events|event-studio|join|passport\/(?:entries|updates))(?:\/|$)/.test(path??"");
+ const competition=/^\/(events|event-studio|join|workspaces|passport\/(?:entries|updates))(?:\/|$)/.test(path??"");
  const selected=competition?locale:"en";
  return <aside className="wpu-platform-credit" lang={selected} aria-label={selected==="zh-Hans"?"WPU 平台信息":"WPU platform branding"}><p>{publicText(selected,"Powered by Waypoint and OurOwn. (c) World Pickleball Union 2026. All Rights Reserved.")}</p></aside>;
 }
