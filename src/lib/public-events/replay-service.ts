@@ -19,10 +19,9 @@ export async function replayDesk(account:string,event:string,locale:WaypointLoca
  if(!paDispatchFixtureAllowed(event,event)||!await ready())return null;
  const base=await mediaDesk(account,event);
  if(!base)return null;
- if(!base.scheduleRevision)return {slug:base.slug,scheduleRevision:0,entries:[] as ReplayDeskEntry[]};
  const rows=await queryD1("SELECT match_code,revision,url,published FROM wpu_event_match_replays WHERE event_id=? ORDER BY match_code",[event]);
  const feed=await readDisplayFeed(base.slug,locale);
- const matches=feed?completedReplayMatches(feed):[];
+ const matches=feed&&base.scheduleRevision?completedReplayMatches(feed):[];
  const entries:ReplayDeskEntry[]=matches.map(m=>{
   const row=rows.find(r=>r.match_code===m.code);
   return {code:m.code,division:m.division,date:m.date,courtLabel:m.courtLabel,eligible:true,revision:Number(row?.revision??0),url:String(row?.url??""),published:row?.published===1};
@@ -32,9 +31,10 @@ export async function replayDesk(account:string,event:string,locale:WaypointLoca
 }
 export async function saveReplay(account:string,event:string,code:string,revision:number,scheduleRevision:number,link:StreamLink,published:boolean){
  const desk=await replayDesk(account,event,"en");
- if(!desk||desk.scheduleRevision!==scheduleRevision)return false;
+ if(!desk||(published&&desk.scheduleRevision!==scheduleRevision))return false;
  const entry=desk.entries.find(m=>m.code===code);
  if(!entry||entry.revision!==revision||(published&&!entry.eligible)||(!published&&!revision))return false;
+ if(!published){const withdrawn=await queryD1(`UPDATE wpu_event_match_replays SET published=0,revision=revision+1,actor_account_id=?,updated_at=unixepoch() WHERE event_id=? AND match_code=? AND revision=? AND EXISTS(SELECT 1 FROM wpu_studio_events e WHERE e.id=wpu_event_match_replays.event_id AND ${scope} AND ${organiserPredicate("e.organisation_id")}) RETURNING revision`,[account,event,code,revision,account]);return withdrawn.length===1;}
  const stored=await queryD1(`INSERT INTO wpu_event_match_replays(event_id,match_code,revision,url,provider,published,actor_account_id)
  SELECT e.id,?,1,?,?,?,? FROM wpu_studio_events e JOIN wpu_event_schedule_drafts d ON d.event_id=e.id
  WHERE e.id=? AND d.revision=? AND ${scope} AND ${organiserPredicate("e.organisation_id")}
@@ -47,7 +47,7 @@ export async function saveReplay(account:string,event:string,code:string,revisio
 export async function publicReplay(slug:string,locale:WaypointLocale){
  if(!await ready())return null;
  const rows=await queryD1(`SELECT e.id,m.match_code,m.url,m.provider FROM wpu_studio_events e JOIN wpu_event_match_replays m ON m.event_id=e.id AND m.published=1
- WHERE e.slug=? AND ${scope} ORDER BY m.match_code`,[slug]);
+ JOIN wpu_event_schedule_drafts d ON d.event_id=e.id WHERE e.slug=? AND ${scope} AND json_extract(d.plan_json,'$.publication.stage')='fixtures' ORDER BY m.match_code`,[slug]);
  const safe=rows.filter(r=>paDispatchFixtureAllowed(String(r.id),String(r.id))).flatMap(r=>{
   const link=parseReplayLink(r.url);
   return link&&link.provider===r.provider?[{code:String(r.match_code),...link,published:true}]:[];
