@@ -16,7 +16,7 @@ export async function POST(request:Request){
  if(!isSameOrigin(request))return controlError(403,"origin");
  try{const account=await signedInAccount(),body=await controlBody(request,2048);
  if(!account)return controlError(401,"signin");
- if(!body||!isEventId(body.event)||typeof body.revision!=="number"||!Number.isSafeInteger(body.revision)||body.revision<0||typeof body.scheduleRevision!=="number"||!Number.isSafeInteger(body.scheduleRevision)||body.scheduleRevision<1||typeof body.published!=="boolean"||(body.published&&body.rightsConfirmed!==true))return controlError(400,"invalid");
+ if(!body||!isEventId(body.event)||typeof body.revision!=="number"||!Number.isSafeInteger(body.revision)||body.revision<0||typeof body.scheduleRevision!=="number"||!Number.isSafeInteger(body.scheduleRevision)||body.scheduleRevision<0||typeof body.published!=="boolean"||(body.published&&body.scheduleRevision<1)||(body.published&&body.rightsConfirmed!==true))return controlError(400,"invalid");
  const code=publishedMatchCode(body.code),link=parseReplayLink(body.url);
  if(!code||!link)return controlError(400,"invalid");
  if(!await replayDesk(account,body.event,"en"))return controlError(404,"missing");
