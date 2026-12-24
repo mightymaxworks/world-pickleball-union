@@ -10,7 +10,7 @@ export type DisplayMatch={
  detail?:string; teams?:[string,string]; status:"scheduled"|"playing"|"complete";
  score?:[number,number]; games?:[number,number][]; serve?:"a"|"b";
 };
-export type DisplayFeed={version:1;slug:string;locale:WaypointLocale;title:string;date:string;timezone:string;generatedAt:string;matches:DisplayMatch[]};
+export type DisplayFeed={version:1;slug:string;locale:WaypointLocale;title:string;date:string;timezone:string;generatedAt:string;matches:DisplayMatch[];calls?:{id:string;code:string;date:string;court:string;time:string;slug:string}[]};
 const points=(value:unknown):value is [number,number]=>Array.isArray(value)&&value.length===2&&value.every(n=>Number.isInteger(n)&&n>=0&&n<=99);
 export function projectDisplayMatches(rows:readonly MatchDayRow[],labels:{court:(name:string)=>string;division:(name:string)=>string;detail:(name:string)=>string}):DisplayMatch[]{
  const counts=new Map<string,number>();
