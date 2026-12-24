@@ -44,7 +44,7 @@ export default function EventCallPilot({event,locale}:{event:string;locale:Waypo
  },[event]);
  if(!data?.enabled)return failed?<p role="status" className="wp-call-warning">{t.error}</p>:null;
  return <section className="wp-call-panel"><h2>{t.title}</h2><p>{t.help}</p>
-  <button type="button" className="wp-call-primary" onClick={()=>{if(armed)stop();else{auto.current=true;setArmed(true);void cycle();}}>{armed?t.pause:t.start}</button>
+  <button type="button" className="wp-call-primary" onClick={()=>{if(armed)stop();else{auto.current=true;setArmed(true);void cycle();}}}>{armed?t.pause:t.start}</button>
   <p role="status">{armed?t.on:t.off}</p>
   {data.ready.length?<ul className="wp-call-list">{data.ready.map(c=><li key={c.code}><strong>{c.code}</strong><span>{publicCourtName(locale,c.court)} · {c.time}</span><button type="button" disabled={busy||armed} onClick={()=>void cycle(c.code,true)}>{t.call}</button></li>)}</ul>:<p>{t.empty}</p>}
   {!!data.calls.length&&<><h3>{t.active}</h3><ul className="wp-call-list">{data.calls.map(c=><li key={c.id} data-call-id={c.id}><strong>{c.code}</strong><span>{publicCourtName(locale,c.court)} · {t.ack}: {c.ackCount??0}</span></li>)}</ul></>}
