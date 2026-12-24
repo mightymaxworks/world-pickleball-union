@@ -1,3 +1,4 @@
+import {publicVisualCalls} from "@/lib/scheduling/event-call-pilot";
 import {readDisplayFeed} from "@/lib/public-events/display-feed-service";
 import {parseWaypointLocale} from "@/lib/waypoint/locale";
 export const dynamic="force-dynamic";
@@ -7,6 +8,6 @@ export async function GET(request:Request,{params}:{params:Promise<{slug:string}
  const locale=parseWaypointLocale(new URL(request.url).searchParams.get("lang"))??"en";
  try{
   const feed=await readDisplayFeed(slug,locale);
-  return feed?Response.json(feed,{headers}):Response.json({error:"not-found"},{status:404,headers});
+  return feed?Response.json({...feed,calls:await publicVisualCalls(slug)},{headers}):Response.json({error:"not-found"},{status:404,headers});
  }catch{return Response.json({error:"unavailable"},{status:503,headers});}
 }
