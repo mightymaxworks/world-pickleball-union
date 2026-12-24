@@ -1,0 +1,36 @@
+{
+  "standard": "waypoint/1.0",
+  "application": {
+    "id": "wpu",
+    "name": "WPU fictional development instance",
+    "owner": "World Pickleball Union",
+    "version": "0.1.0"
+  },
+  "environment": "development",
+  "entities": [
+    {
+      "type": "event",
+      "source": "wpu",
+      "classification": "public",
+      "reference": "local"
+    }
+  ],
+  "contracts": [
+    {
+      "id": "wpu-public-events",
+      "version": "1",
+      "kind": "api",
+      "scope": "events:read"
+    }
+  ],
+  "events": {
+    "publishes": [
+      {
+        "type": "tournament.schedule.updated",
+        "version": 1,
+        "scope": "events:publish"
+      }
+    ],
+    "subscribes": []
+  }
+}
