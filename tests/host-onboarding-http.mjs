@@ -475,6 +475,40 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
       assert.equal((await request(playerApi,{cookie:b})).data.calls.find(c=>c.id===call.id).acknowledged,false);
       assert.equal((await request(url,{cookie:host.cookie})).data.calls.find(c=>c.id===call.id).ackCount,1);
       assert.doesNotMatch(JSON.stringify(board.calls),/recipient|issuer|account|person|fixture_id/);
+      if(process.env.WPU_QA_EVENT_MEDIA==="1"){
+        const mediaApi="/api/event-studio/media-coverage",watch="/events/"+event.slug+"/watch/feed?lang=zh-Hans";
+        await request(mediaApi+"?event="+event.id,{cookie:a,status:404});
+        const {data:media}=await request(mediaApi+"?event="+event.id,{cookie:host.cookie});
+        const court=media.courts.find(c=>c.name===call.court);assert.ok(court);
+        const setup={event:event.id,court:court.id,revision:court.revision,scheduleRevision:media.scheduleRevision,url:"https://youtu.be/ZZZZZZZZZZZ",published:true,rightsConfirmed:true};
+        await request(mediaApi,{cookie:host.cookie,status:400,body:{...setup,rightsConfirmed:false}});
+        await request(mediaApi,{cookie:host.cookie,status:400,body:{...setup,url:"https://youtu.be/ZZZZZZZZZZZ?token=secret"}});
+        await request(mediaApi,{cookie:a,status:404,body:setup});
+        await request(watch,{status:404});
+        await request(mediaApi,{cookie:host.cookie,body:setup});
+        await request(mediaApi,{cookie:host.cookie,status:409,body:setup});
+        const {data:coverage}=await request(watch);
+        assert.equal(coverage.locale,"zh-Hans");
+        assert.ok(coverage.courts.some(c=>c.court===call.court&&c.matches.some(m=>m.code===code)));
+        assert.doesNotMatch(JSON.stringify(coverage),/actor_account|court_id|token=|receipt/);
+        assert.match((await request("/events/"+event.slug+"/watch?lang=zh-Hans")).data,/观看比赛/);
+        if(base&&process.env.WPU_QA_EVENT_CALL_BROWSER==="1"){
+          const {chromium}=await import("playwright");
+          const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+          try{for(const [width,lang] of [[390,"zh-Hans"],[1440,"en"]]){
+           const page=await browser.newPage({viewport:{width,height:850}});
+           await page.goto(base+"/events/"+event.slug+"/watch?lang="+lang,{waitUntil:"domcontentloaded"});
+           const stream=page.getByRole("link",{name:lang==="zh-Hans"?/打开直播/:/Open stream/});
+           await stream.waitFor({timeout:30000});
+           assert.equal(await stream.getAttribute("href"),"https://www.youtube.com/watch?v=ZZZZZZZZZZZ");
+           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+           await page.close();
+          }}finally{await browser.close();}
+        }
+        await request(mediaApi,{cookie:host.cookie,body:{...setup,revision:court.revision+1,published:false}});
+        await request(watch,{status:404});
+        console.log("Camera coverage: authorised physical court, explicit public rights, current fixture, stale revision rejection and withdrawal verified.");
+      }
       if(base&&process.env.WPU_QA_EVENT_CALL_BROWSER==="1"){
         const {chromium}=await import("playwright");
         const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
