@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import PassportDashboard from "./passport-dashboard";
 import "./passport.css";
+import {studioLocaleConfig} from "../event-studio/studio-brand";
+import {StudioLocaleProvider} from "../event-studio/studio-locale";
 
 export const metadata: Metadata = {
   title: "Player Passport",
@@ -10,5 +12,6 @@ export const metadata: Metadata = {
 };
 
 export default function PassportPage() {
-  return <PassportDashboard />;
+  const config=studioLocaleConfig();
+  return <StudioLocaleProvider config={config}><PassportDashboard showLocale={!!config}/></StudioLocaleProvider>;
 }

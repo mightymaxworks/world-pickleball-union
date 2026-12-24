@@ -1,4 +1,5 @@
 "use client";
+import {usePassportLocale} from "./passport-locale";
 
 import { useEffect, useState, type FormEvent } from "react";
 import { affiliationStateLabels, type AffiliationState, type PlayerAffiliationWorkspace } from "@/lib/control/types";
@@ -8,6 +9,7 @@ const emptyWorkspace: PlayerAffiliationWorkspace = { invitations: [], options: [
 const playerState = (state: AffiliationState) => state === "awaiting_review" ? "Awaiting WPU review" : affiliationStateLabels[state];
 
 export default function AffiliationInvitations() {
+  const {t,message:localizeMessage}=usePassportLocale();
   const [workspace, setWorkspace] = useState(emptyWorkspace);
   const [selection, setSelection] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,37 +77,38 @@ export default function AffiliationInvitations() {
   if (!invitations.length && !options.length && !requests.length && !message && !problem) return null;
   return <div className="pp-affiliation-workspace">
     {options.length > 0 && <form className="pp-form pp-affiliation-request" onSubmit={submit} aria-labelledby="pp-request-heading">
-      <h3 id="pp-request-heading">Request an affiliation</h3>
+      <h3 id="pp-request-heading">{t("Request an affiliation")}</h3>
       {options.length === 1 ? <p><strong>{options[0].name}</strong></p> : <label htmlFor="pp-affiliation-org">
-        Organisation
+        {t("Organisation")}
         <select id="pp-affiliation-org" required value={selection} onChange={event => setSelection(event.target.value)}>
-          <option value="">Choose an organisation</option>
+          <option value="">{t("Choose an organisation")}</option>
           {options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
         </select>
       </label>}
-      <p className="pp-help">Request only if you belong to the organisation. Its assigned WPU reviewers will see your Passport display name and the last eight characters of your Player ID, not your email or contact details.</p>
-      <button className="pp-button pp-primary" type="submit" disabled={!organisation || busy}>Submit request</button>
+      <p className="pp-help">{t("Request only if you belong to the organisation. Its assigned WPU reviewers will see your Passport display name and the last eight characters of your Player ID, not your email or contact details.")}</p>
+      <button className="pp-button pp-primary" type="submit" disabled={!organisation || busy}>{t("Submit request")}</button>
     </form>}
     {requests.length > 0 && <section aria-labelledby="pp-my-affiliation-requests">
-      <h3 id="pp-my-affiliation-requests">My affiliation requests</h3>
+      <h3 id="pp-my-affiliation-requests">{t("My affiliation requests")}</h3>
       <ul className="pp-affiliation-list">{requests.map(item => <li key={item.id}>
-        <h4>{item.organisation}</h4><p>{playerState(item.state)}</p>
+        <h4>{item.organisation}</h4><p>{t(playerState(item.state))}</p>
       </li>)}</ul>
-      <button className="pp-button pp-secondary" type="button" disabled={busy} onClick={() => setRevision(value => value + 1)}>Refresh request status</button>
+      <button className="pp-button pp-secondary" type="button" disabled={busy} onClick={() => setRevision(value => value + 1)}>{t("Refresh request status")}</button>
     </section>}
     {invitations.length > 0 && <section aria-labelledby="pp-affiliation-invites">
-      <h3 id="pp-affiliation-invites">Affiliation invitations</h3>
-      <p>Accept only if you belong to the organisation. If approved, the affiliation appears on your private Passport.</p>
+      <h3 id="pp-affiliation-invites">{t("Affiliation invitations")}</h3>
+      <p>{t("Accept only if you belong to the organisation. If approved, the affiliation appears on your private Passport.")}</p>
       <ul className="pp-affiliation-list">{invitations.map(item => <li key={item.id}>
         <h4>{item.organisation}</h4>
         <div className="pp-actions">
-          <button className="pp-button pp-primary" type="button" disabled={busy} onClick={() => void update({ id: item.id, action: "accept" })}>Accept affiliation request</button>
-          <button className="pp-button pp-secondary" type="button" disabled={busy} onClick={() => void update({ id: item.id, action: "decline" })}>Decline</button>
+          <button className="pp-button pp-primary" type="button" disabled={busy} onClick={() => void update({ id: item.id, action: "accept" })}>{t("Accept affiliation request")}</button>
+          <button className="pp-button pp-secondary" type="button" disabled={busy} onClick={() => void update({ id: item.id, action: "decline" })}>{t("Decline")}</button>
         </div>
       </li>)}</ul>
     </section>}
-    {message && <p className="pp-feedback" role="status">{message}</p>}
-    {problem && <><p className="pp-feedback pp-feedback-error" role="alert">{problem}</p>
-      <button className="pp-button pp-secondary" type="button" disabled={busy} onClick={() => setRevision(value => value + 1)}>Refresh requests</button></>}
+    {message && <p className="pp-feedback" role="status">{localizeMessage(message)}</p>}
+    {problem && <><p className="pp-feedback pp-feedback-error" role="alert">{localizeMessage(problem)}</p>
+      <button className="pp-button pp-secondary" type="button" disabled={busy} onClick={() => setRevision(value => value + 1)}>{t("Refresh requests")}</button></>}
   </div>;
 }
+

@@ -1,4 +1,5 @@
 "use client";
+import {usePassportLocale} from "./passport-locale";
 
 import Image from "next/image";
 import type {SportingVisibility} from "@/lib/passport/sporting-visibility";
@@ -38,6 +39,7 @@ const avatarDescriptions=[
 ] as const;
 
 export default function PlayerAppearancePicker({appearance,playerCode,busy,saving,onSave,onPhoto}:{appearance:PlayerAppearance;playerCode:string;busy:boolean;saving:boolean;onSave:(choice:AvatarChoice)=>void;onPhoto:(photo:Blob,sharing?:{public:boolean;key:string})=>void}){
+  const {t,message}=usePassportLocale();
   const initial=appearance.photoVersion?"photo" as const:appearance.avatarChoice;
   const [choice,setChoice]=useState<AvatarChoice|"photo">(initial);
   const [file,setFile]=useState<Blob|null>(null);
@@ -61,17 +63,17 @@ export default function PlayerAppearancePicker({appearance,playerCode,busy,savin
   const busyNow=busy||preparing||!!file&&sharing===undefined;
   const displayPath=photoSelected?(file?preview:playerAppearancePath(appearance,playerCode)):avatarChoicePath(choice,playerCode);
   return <section className="pp-panel" id="player-image" aria-labelledby="pp-appearance-title">
-    <div className="pp-section-title"><h2 id="pp-appearance-title">My player image</h2></div>
+    <div className="pp-section-title"><h2 id="pp-appearance-title">{t("My player image")}</h2></div>
     <form className="pp-appearance-form" onSubmit={e=>{e.preventDefault();if(busyNow||!changed)return;if(choice==="photo"){if(file)onPhoto(file,shareKey?{public:sharePhoto,key:shareKey}:undefined);}else onSave(choice);}}>
       <fieldset disabled={busyNow}>
-        <legend className="pp-sr-only">Choose a player image</legend>
+        <legend className="pp-sr-only">{t("Choose a player image")}</legend>
         <div className="pp-appearance-preview">
-          {displayPath&&<Image src={displayPath} width={128} height={128} alt="Player image preview" unoptimized/>}
-          <div><strong>{photoSelected?"Your profile photo":choice===null?"Automatic avatar":"Avatar "+choice}</strong>
-            <p>{preparing?"Preparing your photo…":changed?"Preview · save to update your Passport":"Current player image"}</p></div>
+          {displayPath&&<Image src={displayPath} width={128} height={128} alt={t("Player image preview")} unoptimized/>}
+          <div><strong>{photoSelected?t("Your profile photo"):choice===null?t("Automatic avatar"):t("Avatar")+" "+choice}</strong>
+            <p>{preparing?t("Preparing your photo…"):changed?t("Preview · save to update your Passport"):t("Current player image")}</p></div>
         </div>
         {appearance.customImages&&<div className="pp-photo-upload">
-          <label htmlFor="pp-photo-file" className="pp-photo-label">{appearance.photoVersion?"Replace your photo":"Upload your own photo"}</label>
+          <label htmlFor="pp-photo-file" className="pp-photo-label">{appearance.photoVersion?t("Replace your photo"):t("Upload your own photo")}</label>
           <input id="pp-photo-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{
             const next=e.target.files?.[0];e.target.value="";if(!next)return;
             setPreparing(true);setError("");
@@ -79,29 +81,30 @@ export default function PlayerAppearancePicker({appearance,playerCode,busy,savin
             catch(err){setError(err instanceof Error?err.message:"Choose another photo.");}
             finally{setPreparing(false);}
           }}/>
-          <p className="pp-help">JPEG, PNG or WebP, up to 12 MB. A square preview is cropped automatically. You can keep a photo private or share it on your public sporting profile and eligible verified results.</p>
-          {file&&shareKey&&<label className="pp-appearance-automatic"><input type="checkbox" checked={sharePhoto} onChange={e=>setSharePhoto(e.target.checked)}/> Share this photo on my public profile and verified results</label>}
-          {file&&sharing===null&&<p className="pp-help">Visibility could not be checked. This upload will remain private.</p>}
-          {file&&sharing&&!shareKey&&<p className="pp-help">Your sporting profile is private. This upload stays private.</p>}
-          {appearance.photoVersion&&<p className="pp-help">Choose an avatar or Automatic and save to remove your current photo.</p>}
-          {error&&<p role="alert" className="pp-feedback pp-feedback-error">{error}</p>}
+          <p className="pp-help">{t("JPEG, PNG or WebP, up to 12 MB. A square preview is cropped automatically. You can keep a photo private or share it on your public sporting profile and eligible verified results.")}</p>
+          {file&&shareKey&&<label className="pp-appearance-automatic"><input type="checkbox" checked={sharePhoto} onChange={e=>setSharePhoto(e.target.checked)}/> {t("Share this photo on my public profile and verified results")}</label>}
+          {file&&sharing===null&&<p className="pp-help">{t("Visibility could not be checked. This upload will remain private.")}</p>}
+          {file&&sharing&&!shareKey&&<p className="pp-help">{t("Your sporting profile is private. This upload stays private.")}</p>}
+          {appearance.photoVersion&&<p className="pp-help">{t("Choose an avatar or Automatic and save to remove your current photo.")}</p>}
+          {error&&<p role="alert" className="pp-feedback pp-feedback-error">{message(error)}</p>}
         </div>}
         <fieldset className="pp-avatar-fieldset">
-          <legend>Or choose an illustrated avatar</legend>
+          <legend>{t("Or choose an illustrated avatar")}</legend>
           <div className="pp-appearance-grid">
             {options.map(n=><label key={n} className="pp-appearance-option">
               <Image src={avatarChoicePath(n,playerCode)} width={128} height={128} alt="" unoptimized/>
-              <span><input type="radio" name="avatar" aria-label={"Avatar "+n} aria-describedby={"pp-avatar-desc-"+n} checked={choice===n} onChange={()=>{setChoice(n);setError("");}}/> Avatar {n}</span><span className="pp-sr-only" id={"pp-avatar-desc-"+n}>{avatarDescriptions[n-1]}</span>
+              <span><input type="radio" name="avatar" aria-label={t("Avatar")+" "+n} aria-describedby={"pp-avatar-desc-"+n} checked={choice===n} onChange={()=>{setChoice(n);setError("");}}/> {t("Avatar")} {n}</span><span className="pp-sr-only" id={"pp-avatar-desc-"+n}>{t(avatarDescriptions[n-1])}</span>
             </label>)}
           </div>
-          <label className="pp-appearance-automatic"><input type="radio" name="avatar" checked={choice===null} onChange={()=>{setChoice(null);setError("");}}/> Automatic avatar</label>
-          {(file||appearance.photoVersion)&&<label className="pp-appearance-automatic"><input type="radio" name="avatar" checked={choice==="photo"} onChange={()=>setChoice("photo")}/> {file?"Use chosen photo":"Use current photo"}</label>}
+          <label className="pp-appearance-automatic"><input type="radio" name="avatar" checked={choice===null} onChange={()=>{setChoice(null);setError("");}}/> {t("Automatic avatar")}</label>
+          {(file||appearance.photoVersion)&&<label className="pp-appearance-automatic"><input type="radio" name="avatar" checked={choice==="photo"} onChange={()=>setChoice("photo")}/> {file?t("Use chosen photo"):t("Use current photo")}</label>}
         </fieldset>
       </fieldset>
-      <button type="submit" className="pp-button pp-primary" disabled={busyNow||!changed}>{saving?"Saving…":preparing?"Preparing…":"Save player image"}</button>
+      <button type="submit" className="pp-button pp-primary" disabled={busyNow||!changed}>{saving?t("Saving…"):preparing?t("Preparing…"):t("Save player image")}</button>
     </form>
     <PublicPortraitConsent key={appearance.photoVersion??"none"} version={appearance.photoVersion??undefined}/>
   </section>;
 }
+
 
 

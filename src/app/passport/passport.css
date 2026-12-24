@@ -203,3 +203,5 @@
 .pp-public-portrait h3,.pp-public-portrait p{margin:0;overflow-wrap:anywhere}
 .pp-public-portrait .pp-button{min-height:48px;max-width:100%;white-space:normal;text-align:center;justify-self:start}
 
+
+.pp-updates-count{display:inline-flex;align-items:center;justify-content:center;min-width:1.45rem;min-height:1.45rem;padding:0 .3rem;border-radius:1rem;background:var(--pp-navy);color:white;font-variant-numeric:tabular-nums}
