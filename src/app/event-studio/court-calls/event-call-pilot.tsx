@@ -34,11 +34,11 @@ export default function EventCallPilot({event,locale}:{event:string;locale:Waypo
   finally{clearTimeout(deadline);running.current=false;if(mounted.current)setBusy(false);}
  }
  useEffect(()=>{
-  mounted.current=true;auto.current=false;setArmed(false);
+  mounted.current=true;auto.current=false;
   const visible=()=>{if(document.hidden){stop();setData(undefined);}else void cycle();};
   document.addEventListener("visibilitychange",visible);
-  void cycle();const interval=setInterval(()=>void cycle(),5000);
-  return ()=>{mounted.current=false;auto.current=false;clearInterval(interval);document.removeEventListener("visibilitychange",visible);};
+  const first=setTimeout(()=>void cycle(),0);const interval=setInterval(()=>void cycle(),5000);
+  return ()=>{mounted.current=false;auto.current=false;clearTimeout(first);clearInterval(interval);document.removeEventListener("visibilitychange",visible);};
  // event identity is fixed for this mounted studio view
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[event]);
