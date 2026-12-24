@@ -82,6 +82,34 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   assert.match((await request(app,{cookie:host.cookie})).data,/Awaiting review/);
   assert.match((await request(page,{cookie:staff})).data,/New Operations Test Club/);
   assert.doesNotMatch((await request(page,{cookie:other.cookie})).data,/New Operations Test Club/);
+  if(base&&process.env.WPU_QA_EVENT_CALL_BROWSER==="1"){
+    const {chromium}=await import("playwright");
+    const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+    try{
+      for(const width of [390,1440]){
+        const ctx=await browser.newContext({viewport:{width,height:850}});
+        const split=staff.indexOf("=");
+        await ctx.addCookies([{url:"https://localhost",name:staff.slice(0,split),value:staff.slice(split+1),secure:true,httpOnly:true}]);
+        const screen=await ctx.newPage();
+        await screen.goto(base+"/workspaces");
+        await screen.getByRole("heading",{name:"Workspaces",exact:true}).waitFor();
+        await screen.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+        await screen.getByRole("heading",{name:"工作台",exact:true}).waitFor();
+        await screen.getByRole("link",{name:/赛事管理.*审核并批准赛事主办方申请/}).click();
+        await screen.getByRole("heading",{name:"赛事管理",exact:true}).waitFor();
+        await screen.getByRole("button",{name:"批准主办方",exact:true}).waitFor();
+        assert.doesNotMatch(await screen.locator("main").innerText(),/\b(Needs review|Approved organisers|Competition enquiries|Decision note|Approve organiser|Request changes|Decline)\b/);
+        await screen.locator('.wpu-platform-credit[lang="zh-Hans"]').waitFor();
+        await screen.getByRole("link",{name:"已批准的主办方",exact:true}).click();
+        await screen.getByRole("heading",{name:"已批准的主办方",exact:true}).waitFor();
+        assert.ok(await screen.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+        await screen.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+        await screen.getByRole("heading",{name:"Approved organisers",exact:true}).waitFor();
+        await ctx.close();
+      }
+      console.log("Authenticated workspace and reviewer screen: Mandarin navigation, approval controls, selected locale credit and switch-back on mobile and desktop.");
+    }finally{await browser.close();}
+  }
   assert.deepEqual((await request(studio,{cookie:host.cookie})).data.organisations,[]);
   const decide=(decision,revision,status=200,cookie=staff)=>request(admin,{cookie,status,body:{id:a.id,decision,revision,note:"Fictional pilot review."}});
   await decide("approve",1,403,host.cookie);
