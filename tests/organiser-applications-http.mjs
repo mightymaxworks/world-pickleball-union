@@ -95,6 +95,8 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
         await screen.getByRole("heading",{name:"Workspaces",exact:true}).waitFor();
         await screen.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
         await screen.getByRole("heading",{name:"工作台",exact:true}).waitFor();
+        await screen.getByRole("link",{name:/协会.*查找协会并查看公开的入会方式/}).waitFor();
+        assert.doesNotMatch(await screen.locator("main").innerText(),/\b(Federations|Open Event Studio|My Passport|Tournament admin|Go straight to the tools you need)\b/);
         await screen.getByRole("link",{name:/赛事管理.*审核并批准赛事主办方申请/}).click();
         await screen.getByRole("heading",{name:"赛事管理",exact:true}).waitFor();
         await screen.getByRole("button",{name:"批准主办方",exact:true}).waitFor();
