@@ -95,7 +95,7 @@ export default async function TournamentAdmin({searchParams}:PageProps<"/workspa
         <p><PublicCopy text="These came through the public Competition Interest form. Share the organiser application link. They can link the enquiry after signing in with its verified email. An enquiry alone does not grant access."/></p>
         {enquiries===null?<p role="status"><PublicCopy text="Enquiries couldn’t be loaded. Try refreshing the page."/></p>:
           enquiries.total===0?<p><PublicCopy text="No pending competition enquiries."/></p>:
-          <p><strong>{enquiries.total} · <PublicCopy text="Pending enquiries"/></strong></p>}
+          <p><strong>{enquiries.total} <PublicCopy text={enquiries.total===1?"pending enquiry":"pending enquiries"}/></strong></p>}
       </div>
       {!!enquiries&&enquiries.rows.map(row=><article className="wpe-panel wpe-stack wta-enquiry" key={row.id}>
         <h3>{row.organisation}</h3>
