@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import {PublicLocaleSurface} from "@/app/public-event-tools/public-locale-surface";
+import ClaimIntro from "./claim-intro";
 import { signedInAccount } from "@/lib/control/http";
 import ResultClaim from "./result-claim";
 import "../../join/membership.css";
@@ -9,12 +10,7 @@ export const metadata:Metadata={title:"Claim a tournament result | WPU Passport"
 
 export default async function ResultClaimPage(){
   return <main className="membership-shell">
-    <section className="membership-intro">
-      <p className="membership-kicker">WPU Player Passport</p>
-      <h1>Claim a tournament result</h1>
-      <p>Link verified results to your Passport without changing the official tournament record.</p>
-      <Link className="membership-back" href="/passport">← Player Passport</Link>
-    </section>
-    <ResultClaim signedIn={!!await signedInAccount()}/>
+    <PublicLocaleSurface><ClaimIntro/>
+    <ResultClaim signedIn={!!await signedInAccount()}/></PublicLocaleSurface>
   </main>;
 }
