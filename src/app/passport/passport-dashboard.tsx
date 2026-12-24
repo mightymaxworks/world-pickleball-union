@@ -1,4 +1,5 @@
 "use client";
+import {usePassportLocale} from "./passport-locale";
 
 import { WorkspaceNext } from "../workspace-ui/workspace";
 import Image from "next/image";
@@ -13,6 +14,10 @@ import { regionLabel, residenceCountries } from "@/lib/passport/regions";
 import { federationDirectory } from "@/lib/public-paths";
 import AffiliationInvitations from "./affiliation-invitations";
 import CompetitionRecord from "./competition-record";
+import PlayerUpdatesShortcut from "./player-updates-shortcut";
+import {RoleLanguage} from "../event-studio/role-locale";
+import type {WaypointLocale} from "@/lib/waypoint/locale";
+import {passportText} from "@/lib/waypoint/passport-messages";
 
 const fields = ["name", "givenName", "familyName", "residenceCountry", "locality", "gender"] as const;
 type Draft = Record<(typeof fields)[number], string>;
@@ -36,12 +41,18 @@ function Icon({ name }: { name: IconName }) {
   return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
 
-function formatDate(value: string | null) {
+function formatDate(value: string | null, locale:WaypointLocale) {
   if (!value || !/^\d{4}-\d{2}-\d{2}/.test(value)) return "";
   const date = new Date(value.slice(0, 10) + "T00:00:00Z");
-  return Number.isNaN(date.valueOf()) ? "" : new Intl.DateTimeFormat("en-GB", {
+  return Number.isNaN(date.valueOf()) ? "" : new Intl.DateTimeFormat(locale==="zh-Hans"?"zh-CN":"en-GB", {
     year: "numeric", month: "short", day: "numeric", timeZone: "UTC",
   }).format(date);
+}
+
+function displayRegion(code:string|null,locale:WaypointLocale){
+  const label=regionLabel(code);
+  if(!label||locale==="en"||!code)return label;
+  try{return new Intl.DisplayNames(["zh-CN"],{type:"region",fallback:"none"}).of(code)||label;}catch{return label;}
 }
 
 function initialDraft(profile: PassportProfile): Draft {
@@ -58,37 +69,40 @@ function makePatch(draft: Draft, initial: Draft) {
 }
 
 function Brand() {
-  return <Image src="/brand/wpu-logo-approved.png" alt="World Pickleball Union" width={156} height={52} unoptimized />;
+  const {t}=usePassportLocale();
+  return <Image src="/brand/wpu-logo-approved.png" alt={t("World Pickleball Union")} width={156} height={52} unoptimized />;
 }
 
 function Credential({ passport, titleId }: { passport: Passport; titleId: string }) {
+  const {t,locale}=usePassportLocale();
   const active = passport.membershipStatus === "active";
-  const memberSince = formatDate(passport.memberSince);
+  const memberSince = formatDate(passport.memberSince,locale);
   return (
     <div className="pp-credential">
       <div className="pp-court" aria-hidden="true"><span /></div>
       <div className="pp-credential-top">
         <Brand />
         <span className={active ? "pp-badge pp-badge-active" : "pp-badge"}>
-          {active && <Icon name="check" />}{active ? "Active member" : "Membership inactive"}
+          {active && <Icon name="check" />}{active ? t("Active member") : t("Membership inactive")}
         </span>
       </div>
       <div className="pp-credential-person">
         <div className="pp-credential-identity">
           <Image className="pp-credential-avatar" src={playerAppearancePath(passport.appearance,passport.playerCode)} width={128} height={128} alt="" unoptimized/>
-          <div><p className="pp-eyebrow">Global player passport</p>
+          <div><p className="pp-eyebrow">{t("Global player passport")}</p>
           <h2 id={titleId}>{passport.name}</h2></div>
         </div>
       </div>
       <dl className="pp-credential-details">
-        <div><dt>Permanent Player ID</dt><dd className="pp-player-code">{passport.playerCode}</dd></div>
-        {memberSince && <div><dt>Member since</dt><dd>{memberSince}</dd></div>}
+        <div><dt>{t("Permanent Player ID")}</dt><dd className="pp-player-code">{passport.playerCode}</dd></div>
+        {memberSince && <div><dt>{t("Member since")}</dt><dd>{memberSince}</dd></div>}
       </dl>
     </div>
   );
 }
 
-export default function PassportDashboard() {
+export default function PassportDashboard({showLocale=false}:{showLocale?:boolean}) {
+  const {t,locale,message,ready,brand}=usePassportLocale();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [retry, setRetry] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -100,6 +114,16 @@ export default function PassportDashboard() {
   const firstField = useRef<HTMLInputElement>(null);
   const restoreEditFocus = useRef(false);
   const editing = draft !== null;
+  useEffect(()=>{
+    if(!ready)return;
+    const previous=document.title,previousLang=document.documentElement.lang;
+    const title=passportText(locale,"Player Passport")+" | "+(brand==="WPU"?passportText(locale,"World Pickleball Union"):brand);
+    const synchronize=()=>{if(document.title!==title)document.title=title;};
+    document.documentElement.lang=locale;synchronize();
+    const observer=new MutationObserver(synchronize);
+    observer.observe(document.head,{childList:true,subtree:true,characterData:true});
+    return()=>{observer.disconnect();if(document.title===title)document.title=previous;if(document.documentElement.lang===locale)document.documentElement.lang=previousLang;};
+  },[ready,locale,brand]);
 
   useEffect(() => {
     if (editing) firstField.current?.focus();
@@ -198,42 +222,43 @@ export default function PassportDashboard() {
     if (Object.keys(editChanges).length && !busy) void update("profile", editChanges);
   }
   const fieldNotice = (area: "profile" | "privacy" | "appearance" | "logout") =>
-    notice?.area === area ? <p className={notice.error ? "pp-feedback pp-feedback-error" : "pp-feedback"} role={notice.error ? "alert" : "status"}>{notice.text}</p> : null;
+    notice?.area === area ? <p className={notice.error ? "pp-feedback pp-feedback-error" : "pp-feedback"} role={notice.error ? "alert" : "status"}>{message(notice.text)}</p> : null;
 
   return (
-    <div className="pp-shell">
+    <div className="pp-shell" lang={locale}>
       <header className="pp-topbar">
         <div className="pp-container pp-topbar-inner">
           <Link href="/" className="pp-brand-link"><Brand /></Link>
-          {passport && <button type="button" className="pp-signout" disabled={busy !== null} onClick={() => void logout()}><Icon name="logout" />{busy === "logout" ? "Signing out…" : "Sign out"}</button>}
+          {passport && <button type="button" className="pp-signout" disabled={busy !== null} onClick={() => void logout()}><Icon name="logout" />{busy === "logout" ? t("Signing out…") : t("Sign out")}</button>}
         </div>
       </header>
       <main className="pp-container pp-main">
         <div className="pp-heading">
-          <p className="pp-eyebrow"><span /> WPU membership</p>
-          <h1>Player Passport</h1>
-          <p className="pp-lede">Your permanent WPU identity and sporting record.</p>
+          {showLocale&&<div style={{maxWidth:"18rem",marginBottom:"1rem"}}><RoleLanguage/></div>}
+          <p className="pp-eyebrow"><span /> {t("WPU membership")}</p>
+          <h1>{t("Player Passport")}</h1>
+          <p className="pp-lede">{t("Your permanent WPU identity and sporting record.")}</p>
         </div>
         {fieldNotice("logout")}
-        {state.kind === "loading" && <div className="pp-panel"><p role="status">Loading your Passport…</p></div>}
-        {state.kind === "signed-out" && <section className="pp-panel pp-entry"><Icon name="lock" /><h2>Your Passport is private</h2><p>Sign in with your WPU account to view your membership and manage your profile.</p><Link className="pp-button pp-primary" href="/join?mode=login">Sign in to your Passport <Icon name="arrow" /></Link></section>}
-        {state.kind === "error" && <section className="pp-panel pp-entry"><p role="alert">Your Passport is temporarily unavailable.</p><button className="pp-button pp-primary" onClick={() => { setState({ kind: "loading" }); setRetry(count => count + 1); }}>Try again</button></section>}
-        {state.kind === "unavailable" && <section className="pp-panel pp-entry"><h2>No Passport found</h2><p>You’re signed in, but we couldn’t find a Passport for this account.</p><a className="pp-link" href="mailto:support@worldpickleball.world">Contact WPU support</a></section>}
+        {state.kind === "loading" && <div className="pp-panel"><p role="status">{t("Loading your Passport…")}</p></div>}
+        {state.kind === "signed-out" && <section className="pp-panel pp-entry"><Icon name="lock" /><h2>{t("Your Passport is private")}</h2><p>{t("Sign in with your WPU account to view your membership and manage your profile.")}</p><Link className="pp-button pp-primary" href="/join?mode=login">{t("Sign in to your Passport")} <Icon name="arrow" /></Link></section>}
+        {state.kind === "error" && <section className="pp-panel pp-entry"><p role="alert">{t("Your Passport is temporarily unavailable.")}</p><button className="pp-button pp-primary" onClick={() => { setState({ kind: "loading" }); setRetry(count => count + 1); }}>{t("Try again")}</button></section>}
+        {state.kind === "unavailable" && <section className="pp-panel pp-entry"><h2>{t("No Passport found")}</h2><p>{t("You’re signed in, but we couldn’t find a Passport for this account.")}</p><a className="pp-link" href="mailto:support@worldpickleball.world">{t("Contact WPU support")}</a></section>}
         {passport && <>
-          <WorkspaceNext title="Your tournament entries" detail="Check your partner, payment and confirmation in one place."
-            action={<Link className="pp-button pp-primary" href="/passport/entries">View my entries</Link>} />
-          <nav className="pp-nav" aria-label="Passport sections">
-            <a href="#credential">Credential</a><a href="#profile">My profile</a>{passport.appearance&&<a href="#player-image">Player image</a>}<a href="#visibility">Profile visibility</a><a href="#sporting-record">Sporting record</a>
+          <WorkspaceNext title={t("Your tournament entries")} detail={t("Check your partner, payment and confirmation in one place.")}
+            action={<div className="pp-actions"><Link className="pp-button pp-primary" href="/passport/entries">{t("View my entries")}</Link><PlayerUpdatesShortcut/></div>} />
+          <nav className="pp-nav" aria-label={t("Passport sections")}>
+            <a href="#credential">{t("Credential")}</a><a href="#profile">{t("My profile")}</a>{passport.appearance&&<a href="#player-image">{t("Player image")}</a>}<a href="#visibility">{t("Profile visibility")}</a><a href="#sporting-record">{t("Sporting record")}</a>
           </nav>
           <div className="pp-grid">
             <div className="pp-stack">
               <section id="credential" className="pp-identity" aria-labelledby="pp-identity-title">
-                <h2 id="pp-identity-title" className="pp-sr-only">Digital membership credential</h2>
+                <h2 id="pp-identity-title" className="pp-sr-only">{t("Digital membership credential")}</h2>
                 <Credential passport={passport} titleId="pp-card-name" />
                 <div className="pp-card-actions">
-                  <button type="button" className="pp-button pp-primary" onClick={() => { setCopyMessage(""); dialog.current?.showModal(); }}><Icon name="id" /> Show credential</button>
-                  <button type="button" className="pp-button pp-secondary" onClick={() => void copyCode(passport.playerCode)}><Icon name="copy" /> Copy Player ID</button>
-                  <p className="pp-copy pp-feedback" role="status">{copyMessage}</p>
+                  <button type="button" className="pp-button pp-primary" onClick={() => { setCopyMessage(""); dialog.current?.showModal(); }}><Icon name="id" /> {t("Show credential")}</button>
+                  <button type="button" className="pp-button pp-secondary" onClick={() => void copyCode(passport.playerCode)}><Icon name="copy" /> {t("Copy Player ID")}</button>
+                  <p className="pp-copy pp-feedback" role="status">{copyMessage?message(copyMessage):""}</p>
                 </div>
               </section>
 
@@ -242,40 +267,40 @@ export default function PassportDashboard() {
 
               <section className="pp-panel" id="profile" aria-labelledby="pp-profile-title">
                 <div className="pp-section-title">
-                  <div><p className="pp-eyebrow">Private account details</p><h2 id="pp-profile-title">My profile</h2></div>
-                  {!draft && <button type="button" className="pp-button pp-secondary" ref={editButton} disabled={busy !== null} onClick={() => { restoreEditFocus.current = true; setDraft(initialDraft(passport)); setNotice(null); }}>Edit profile</button>}
+                  <div><p className="pp-eyebrow">{t("Private account details")}</p><h2 id="pp-profile-title">{t("My profile")}</h2></div>
+                  {!draft && <button type="button" className="pp-button pp-secondary" ref={editButton} disabled={busy !== null} onClick={() => { restoreEditFocus.current = true; setDraft(initialDraft(passport)); setNotice(null); }}>{t("Edit profile")}</button>}
                 </div>
                 {draft ? (
                   <form className="pp-form" onSubmit={saveProfile}>
                     <fieldset disabled={busy !== null}>
-                      <legend className="pp-sr-only">Edit profile details</legend>
-                      <label className="pp-span">Display name<input ref={firstField} required maxLength={160} value={draft.name} onChange={e => setField("name", e.target.value)} /><span className="pp-help">Shown on your credential. Your Player ID stays the same.</span></label>
-                      <label>Given name(s)<input autoComplete="given-name" maxLength={80} required={Boolean(passport.givenName || draft.givenName)} value={draft.givenName} onChange={e => setField("givenName", e.target.value)} /></label>
-                      <label>Family name <span className="pp-help">(optional)</span><input autoComplete="family-name" maxLength={79} value={draft.familyName} onChange={e => setField("familyName", e.target.value)} /></label>
-                      <label>Country or territory of residence<select autoComplete="country" required={Boolean(passport.residenceCountry || draft.residenceCountry)} value={draft.residenceCountry} onChange={e => setField("residenceCountry", e.target.value)}>
-                        <option value="">Select a country or territory</option>
-                        {passport.residenceCountry && !residenceCountries.some(c => c.code === passport.residenceCountry) && <option value={passport.residenceCountry}>{regionLabel(passport.residenceCountry) || "Not recorded"} (existing)</option>}
-                        {residenceCountries.map(country => <option key={country.code} value={country.code}>{country.name}</option>)}
+                      <legend className="pp-sr-only">{t("Edit profile details")}</legend>
+                      <label className="pp-span">{t("Display name")}<input ref={firstField} required maxLength={160} value={draft.name} onChange={e => setField("name", e.target.value)} /><span className="pp-help">{t("Shown on your credential. Your Player ID stays the same.")}</span></label>
+                      <label>{t("Given name(s)")}<input autoComplete="given-name" maxLength={80} required={Boolean(passport.givenName || draft.givenName)} value={draft.givenName} onChange={e => setField("givenName", e.target.value)} /></label>
+                      <label>{t("Family name")} <span className="pp-help">{t("(optional)")}</span><input autoComplete="family-name" maxLength={79} value={draft.familyName} onChange={e => setField("familyName", e.target.value)} /></label>
+                      <label>{t("Country or territory of residence")}<select autoComplete="country" required={Boolean(passport.residenceCountry || draft.residenceCountry)} value={draft.residenceCountry} onChange={e => setField("residenceCountry", e.target.value)}>
+                        <option value="">{t("Select a country or territory")}</option>
+                        {passport.residenceCountry && !residenceCountries.some(c => c.code === passport.residenceCountry) && <option value={passport.residenceCountry}>{displayRegion(passport.residenceCountry,locale) || t("Not recorded")} {t("(existing)")}</option>}
+                        {residenceCountries.map(country => <option key={country.code} value={country.code}>{displayRegion(country.code,locale)}</option>)}
                       </select></label>
-                      <label>City, town or locality<input autoComplete="address-level2" maxLength={120} required={Boolean(passport.locality || editChanges.residenceCountry || draft.locality)} value={draft.locality} onChange={e => setField("locality", e.target.value)} /></label>
-                      <label>Gender<select required={Boolean(passport.gender || draft.gender)} value={draft.gender} onChange={e => setField("gender", e.target.value)}>
-                        <option value="">Not recorded</option><option value="female">Female</option><option value="male">Male</option>
+                      <label>{t("City, town or locality")}<input autoComplete="address-level2" maxLength={120} required={Boolean(passport.locality || editChanges.residenceCountry || draft.locality)} value={draft.locality} onChange={e => setField("locality", e.target.value)} /></label>
+                      <label>{t("Gender")}<select required={Boolean(passport.gender || draft.gender)} value={draft.gender} onChange={e => setField("gender", e.target.value)}>
+                        <option value="">{t("Not recorded")}</option><option value="female">{t("Female")}</option><option value="male">{t("Male")}</option>
                       </select></label>
                     </fieldset>
                     {fieldNotice("profile")}
                     <div className="pp-actions">
-                      <button type="submit" className="pp-button pp-primary" disabled={busy !== null || !Object.keys(editChanges).length}>{busy === "profile" ? "Saving…" : "Save changes"}</button>
-                      <button type="button" className="pp-button pp-secondary" disabled={busy !== null} onClick={() => { setDraft(null); setNotice(null); }}>Cancel</button>
+                      <button type="submit" className="pp-button pp-primary" disabled={busy !== null || !Object.keys(editChanges).length}>{busy === "profile" ? t("Saving…") : t("Save changes")}</button>
+                      <button type="button" className="pp-button pp-secondary" disabled={busy !== null} onClick={() => { setDraft(null); setNotice(null); }}>{t("Cancel")}</button>
                     </div>
                   </form>
                 ) : <>
                   <dl className="pp-profile-data">
-                    <div><dt>Display name</dt><dd>{passport.name}</dd></div>
-                    <div><dt>Given name(s)</dt><dd>{passport.givenName || "Not recorded"}</dd></div>
-                    <div><dt>Family name</dt><dd>{passport.familyName || "Not recorded"}</dd></div>
-                    <div><dt>Country or territory of residence</dt><dd>{regionLabel(passport.residenceCountry) || "Not recorded"}</dd></div>
-                    <div><dt>City, town or locality</dt><dd>{passport.locality || "Not recorded"}</dd></div>
-                    <div><dt>Gender</dt><dd>{passport.gender === "male" ? "Male" : passport.gender === "female" ? "Female" : "Not recorded"}</dd></div>
+                    <div><dt>{t("Display name")}</dt><dd>{passport.name}</dd></div>
+                    <div><dt>{t("Given name(s)")}</dt><dd>{passport.givenName || t("Not recorded")}</dd></div>
+                    <div><dt>{t("Family name")}</dt><dd>{passport.familyName || t("Not recorded")}</dd></div>
+                    <div><dt>{t("Country or territory of residence")}</dt><dd>{displayRegion(passport.residenceCountry,locale) || t("Not recorded")}</dd></div>
+                    <div><dt>{t("City, town or locality")}</dt><dd>{passport.locality || t("Not recorded")}</dd></div>
+                    <div><dt>{t("Gender")}</dt><dd>{passport.gender === "male" ? t("Male") : passport.gender === "female" ? t("Female") : t("Not recorded")}</dd></div>
                   </dl>
                   {fieldNotice("profile")}
                 </>}
@@ -284,56 +309,56 @@ export default function PassportDashboard() {
 
             <div className="pp-stack">
               <section className="pp-panel" id="sporting-record" aria-labelledby="pp-sport-title">
-                <div className="pp-section-title"><div><p className="pp-eyebrow">On court</p><h2 id="pp-sport-title">Sporting record</h2></div><span className="pp-tile-icon"><Icon name="trophy" /></span></div>
+                <div className="pp-section-title"><div><p className="pp-eyebrow">{t("On court")}</p><h2 id="pp-sport-title">{t("Sporting record")}</h2></div><span className="pp-tile-icon"><Icon name="trophy" /></span></div>
                 <div className="pp-record">
-                  <h3>Competition history</h3><Link className="pp-link" href="/passport/claim">Claim a tournament result</Link><CompetitionRecord record={passport.sportingRecord}/>
-                  <Link className="pp-link" href="/passport/entries">My tournament entries</Link>
+                  <h3>{t("Competition history")}</h3><Link className="pp-link" href="/passport/claim">{t("Claim a tournament result")}</Link><CompetitionRecord record={passport.sportingRecord}/>
+                  <Link className="pp-link" href="/passport/entries">{t("My tournament entries")}</Link>
                 </div>
                 <div className="pp-record">
-                  <h3>Official rankings</h3><p>WPU has not published official rankings yet.</p>
+                  <h3>{t("Official rankings")}</h3><p>{t("WPU has not published official rankings yet.")}</p>
                 </div>
-                <Link className="pp-link" href="/events">Explore the events calendar <Icon name="arrow" /></Link>
+                <Link className="pp-link" href="/events">{t("Explore the events calendar")} <Icon name="arrow" /></Link>
               </section>
 
               <section className="pp-panel" aria-labelledby="pp-official-title">
-                <div className="pp-section-title"><div><p className="pp-eyebrow">Match officials</p><h2 id="pp-official-title">Officiating</h2></div></div>
+                <div className="pp-section-title"><div><p className="pp-eyebrow">{t("Match officials")}</p><h2 id="pp-official-title">{t("Officiating")}</h2></div></div>
                 {passport.officiating&&<p>{passport.officiating.state==="approved"?
-                  "WPU "+(passport.officiating.credential==="referee"?"Referee":"Score Reporter"):
-                  passport.officiating.state==="pending"?"Application under review":"Application not approved"}</p>}
-                <Link className="pp-link" href="/officiating">{passport.officiating?"Official application and credentials":"Become a WPU Official"} <Icon name="arrow" /></Link>
+                  "WPU "+(passport.officiating.credential==="referee"?t("Referee"):t("Score Reporter")):
+                  passport.officiating.state==="pending"?t("Application under review"):t("Application not approved")}</p>}
+                <Link className="pp-link" href="/officiating">{passport.officiating?t("Official application and credentials"):t("Become a WPU Official")} <Icon name="arrow" /></Link>
               </section>
 
               <section className="pp-panel" aria-labelledby="pp-affiliation-title">
-                <div className="pp-section-title"><div><p className="pp-eyebrow">Your connections</p><h2 id="pp-affiliation-title">Affiliations</h2></div><span className="pp-tile-icon"><Icon name="network" /></span></div>
-                {!passport.affiliations.length ? <p>No organisation affiliations are recorded on your Passport.</p> : (
+                <div className="pp-section-title"><div><p className="pp-eyebrow">{t("Your connections")}</p><h2 id="pp-affiliation-title">{t("Affiliations")}</h2></div><span className="pp-tile-icon"><Icon name="network" /></span></div>
+                {!passport.affiliations.length ? <p>{t("No organisation affiliations are recorded on your Passport.")}</p> : (
                   <ul className="pp-affiliation-list">{passport.affiliations.map((item, index) => <li key={item.organisationId + "-" + index}>
-                    <h3>{item.name}</h3><p>{item.type.replaceAll("_", " ")} · Recorded status: {item.status}</p>
-                    {formatDate(item.validUntil) && <p>Valid until {formatDate(item.validUntil)}</p>}
+                    <h3>{item.name}</h3><p>{t(item.type.replaceAll("_", " "))} · {t("Recorded status:")} {t(item.status)}</p>
+                    {formatDate(item.validUntil,locale) && <p>{t("Valid until")} {formatDate(item.validUntil,locale)}</p>}
                   </li>)}</ul>
                 )}
-                <p className="pp-help">Affiliation does not establish national representation or competition eligibility.</p>
+                <p className="pp-help">{t("Affiliation does not establish national representation or competition eligibility.")}</p>
                 {passport.affiliationRequestsEnabled && <>
-                  <Link className="pp-link" href={federationDirectory}>Find your federation <Icon name="arrow" /></Link>
+                  <Link className="pp-link" href={federationDirectory}>{t("Find your federation")} <Icon name="arrow" /></Link>
                   <AffiliationInvitations />
                 </>}
               </section>
 
               <section className="pp-panel" aria-labelledby="pp-privacy-title">
-                <div className="pp-section-title"><div><p className="pp-eyebrow">You control your details</p><h2 id="pp-privacy-title">Privacy &amp; account</h2></div><span className="pp-tile-icon"><Icon name="lock" /></span></div>
-                {passport.emailVerified && <p className="pp-verified"><Icon name="check" /> Email verified</p>}
+                <div className="pp-section-title"><div><p className="pp-eyebrow">{t("You control your details")}</p><h2 id="pp-privacy-title">{t("Privacy & account")}</h2></div><span className="pp-tile-icon"><Icon name="lock" /></span></div>
+                {passport.emailVerified && <p className="pp-verified"><Icon name="check" /> {t("Email verified")}</p>}
                 <div id="visibility"><SportingVisibilityControl version={passport.appearance?.photoVersion}/></div>
-                <p>Authorised tournament administrators can look up your name and Passport ID when managing an event roster. Search never shows your contact details or date of birth.</p>
+                <p>{t("Authorised tournament administrators can look up your name and Passport ID when managing an event roster. Search never shows your contact details or date of birth.")}</p>
                 {fieldNotice("privacy")}
-                <Link className="pp-link" href="/membership/privacy">Read the privacy notice <Icon name="arrow" /></Link>
+                <Link className="pp-link" href="/membership/privacy">{t("Read the privacy notice")} <Icon name="arrow" /></Link>
               </section>
             </div>
           </div>
 
           <dialog ref={dialog} className="pp-dialog" aria-labelledby="pp-dialog-title">
             <div className="pp-dialog-inner">
-              <div className="pp-section-title"><h2 id="pp-dialog-title">Membership credential</h2><button type="button" className="pp-button pp-secondary" aria-label="Close credential" onClick={() => dialog.current?.close()}><Icon name="close" /></button></div>
+              <div className="pp-section-title"><h2 id="pp-dialog-title">{t("Membership credential")}</h2><button type="button" className="pp-button pp-secondary" aria-label={t("Close credential")} onClick={() => dialog.current?.close()}><Icon name="close" /></button></div>
               <Credential passport={passport} titleId="pp-dialog-name" />
-              <p className="pp-help">Shows your WPU membership. This is not proof of identity or competition eligibility.</p>
+              <p className="pp-help">{t("Shows your WPU membership. This is not proof of identity or competition eligibility.")}</p>
             </div>
           </dialog>
         </>}
@@ -341,5 +366,6 @@ export default function PassportDashboard() {
     </div>
   );
 }
+
 
 
