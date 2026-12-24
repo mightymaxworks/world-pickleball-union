@@ -479,6 +479,11 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
         const mediaApi="/api/event-studio/media-coverage",watch="/events/"+event.slug+"/watch/feed?lang=zh-Hans";
         await request(mediaApi+"?event="+event.id,{cookie:a,status:404});
         const {data:media}=await request(mediaApi+"?event="+event.id,{cookie:host.cookie});
+        if(process.env.WPU_QA_EVENT_REPLAY==="1"){
+          const replay="/api/event-studio/replays",draft={event:event.id,code,revision:0,scheduleRevision:media.scheduleRevision,url:"https://www.twitch.tv/videos/123456",published:true,rightsConfirmed:true};
+          await request(replay,{cookie:host.cookie,status:409,body:draft});
+          await request("/events/"+event.slug+"/replays?lang=en",{status:404});
+        }
         const court=media.courts.find(c=>c.name===call.court);assert.ok(court);
         const setup={event:event.id,court:court.id,revision:court.revision,scheduleRevision:media.scheduleRevision,url:"https://youtu.be/ZZZZZZZZZZZ",published:true,rightsConfirmed:true};
         await request(mediaApi,{cookie:host.cookie,status:400,body:{...setup,rightsConfirmed:false}});
@@ -692,6 +697,33 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
     if(managed)assert.equal((await guidance()).published,true);
     const publicResult="/events/"+event.slug+"/results/"+division.id;
     assert.match((await request(publicResult)).data,/Organiser-verified results/);
+    if(process.env.WPU_QA_EVENT_REPLAY==="1"){
+      const api="/api/event-studio/replays",path="/events/"+event.slug+"/replays";
+      const {data:desk}=await request(api+"?"+new URLSearchParams({event:event.id,lang:"zh-Hans"}),{cookie:host.cookie});
+      const completed=desk.entries.find(m=>m.code===liveCode&&m.eligible);assert.ok(completed,JSON.stringify(desk));
+      const replay={event:event.id,code:liveCode,revision:completed.revision,scheduleRevision:desk.scheduleRevision,url:"https://www.twitch.tv/videos/123456",published:true,rightsConfirmed:true};
+      await request(api,{cookie:referee,status:404,body:replay});
+      await request(api,{cookie:host.cookie,status:400,body:{...replay,rightsConfirmed:false}});
+      await request(api,{cookie:host.cookie,status:400,body:{...replay,url:"https://www.twitch.tv/fictional"}});
+      await request(path,{status:404});
+      await request(api,{cookie:host.cookie,body:replay});
+      await request(api,{cookie:host.cookie,status:409,body:replay});
+      const zhPage=await request(path+"?lang=zh-Hans");assert.match(zhPage.data,/观看回放/);
+      assert.match(zhPage.data,/www.twitch.tv\/videos\/123456/);
+      if(base&&process.env.WPU_QA_EVENT_CALL_BROWSER==="1"){
+        const {chromium}=await import("playwright");
+        const browser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+        try{for(const [width,lang] of [[390,"zh-Hans"],[1440,"en"]]){
+          const p=await browser.newPage({viewport:{width,height:850}});await p.goto(base+path+"?lang="+lang,{waitUntil:"domcontentloaded"});
+          const link=p.getByRole("link",{name:lang==="zh-Hans"?"观看回放":"Watch replay"});
+          await link.waitFor({timeout:30000});assert.equal(await link.getAttribute("href"),replay.url);
+          assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));await p.close();
+        }}finally{await browser.close();}
+      }
+      await request(api,{cookie:host.cookie,body:{...replay,revision:completed.revision+1,published:false}});
+      await request(path,{status:404});
+      console.log("Recorded replay: completed public fixture, rights confirmation, participant denial, stale revision rejection, multilingual browser and withdrawal verified.");
+    }
     const resultsPage=(await request("/events/"+event.slug)).data;
     assert.match(resultsPage,/id="event-results"/);
     if(poolCount===2){
