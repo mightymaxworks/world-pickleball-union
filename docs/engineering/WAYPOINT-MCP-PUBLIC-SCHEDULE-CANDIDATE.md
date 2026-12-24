@@ -1,0 +1,9 @@
+# V19a: public schedule contract rehearsal
+
+This candidate follows the Waypoint MCP — Powered by OurOwn interoperability standard 1.0 from canonical repository mightymaxworks/waypoint-mcp, reviewed revision 84e53026738ca52f909d0c3083070542498d3c78, docs/FOUNDATION.md and contracts/waypoint-manifest.schema.json. The existing Travel example declares wpu-public-events v1 and the tournament.schedule.updated subscription. Declaring a contract does not establish a grant; no real MCP connection is claimed.
+
+The development-only WPU capability manifest and local fictional envelope producer/consumer demonstrate a small first data contract: opaque synthetic event reference, source environment/instance, monotonic source revision, publication state, venue-local date/timezone, public match count, occurred-at, idempotency key and payload digest. Only generated fixture IDs are accepted; no real event ID, name, player, roster, contact, match score, payment, authentication or credential data. Withdrawal is a new revision with no remaining metadata; permission denial returns no record. Foundation contract source and destination grants must be approved separately; the receiver is local memory and NOT a durable service or real permission engine.
+
+Before any actual transport: finish the separate MCP team's protected managed pilot, review a field-level contract and exact source/destination instance grant, allocate explicit identity and separate environment, implement durable receipt/outbox, HTTP timeouts, ordered retries, revocation, retention and reconciliation. WPU stays authoritative and continues scheduling/officiating without MCP. Never clone sporting tables or pass a production token. No database migration, live endpoint, record transfer or Cloudflare resource creation is part of this candidate. Manshi Cup, Harbour and previous acceptance remain untouched.
+
+Run local proof with node --test tests/waypoint-mcp-public-contract.test.mjs.

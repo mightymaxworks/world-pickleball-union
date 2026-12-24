@@ -1,0 +1,18 @@
+name: Waypoint MCP fictional public schedule contract
+on:
+  pull_request:
+    paths:
+      - integrations/waypoint-mcp/**
+      - tests/waypoint-mcp-public-contract.test.mjs
+      - .github/workflows/waypoint-mcp-public-contract.yml
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/waypoint-mcp-public-contract.test.mjs

@@ -1,0 +1,32 @@
+name: Waypoint championship Mandarin rehearsal
+on:
+  pull_request:
+    paths:
+      - src/app/event-studio/championship-rehearsal/**
+      - src/app/event-studio/match-day-test-cup/**
+      - src/lib/rehearsal/championship-language.ts
+      - tests/championship-mandarin-browser.mjs
+      - .github/workflows/waypoint-championship-mandarin.yml
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Whole practice championship and match-day Mandarin on mobile/desktop
+        run: |
+          set -euo pipefail
+          npm run start -- --port 3210 > /tmp/wpu-rehearsal.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true; tail -40 /tmp/wpu-rehearsal.log' EXIT
+          for i in $(seq 1 60); do if curl -sf http://127.0.0.1:3210/event-studio/championship-rehearsal >/dev/null; then break; fi; sleep 1; done
+          node tests/championship-mandarin-browser.mjs
