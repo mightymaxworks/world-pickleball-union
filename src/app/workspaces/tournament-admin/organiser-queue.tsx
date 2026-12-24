@@ -1,13 +1,14 @@
 "use client";
+import {usePublicLocale} from "@/app/event-studio/public-locale";
 
 import { useState,type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { displayDate } from "@/lib/events/model";
 import type { OrganiserApplication } from "@/lib/events/organiser-applications";
 
 export default function OrganiserQueue({items}:{items:OrganiserApplication[]}){
   const router=useRouter();
+  const {t,date}=usePublicLocale();
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[decided,setDecided]=useState<string[]>([]);
   const [selected,setSelected]=useState("");
   const [approved,setApproved]=useState(false);
@@ -31,23 +32,23 @@ export default function OrganiserQueue({items}:{items:OrganiserApplication[]}){
     finally{setBusy(false);}
   }
   return <>
-    {notice&&<div className="wpe-notice"><p role="status">{notice}</p>{approved&&<Link className="wpe-inline" href="/workspaces/tournament-admin?view=approved">View approved organisers</Link>}</div>}
-    {!rows.length&&<p>No organiser applications waiting.</p>}
+    {notice&&<div className="wpe-notice"><p role="status">{t(notice)}</p>{approved&&<Link className="wpe-inline" href="/workspaces/tournament-admin?view=approved">{t("View approved organisers")}</Link>}</div>}
+    {!rows.length&&<p>{t("No organiser applications waiting.")}</p>}
     {!!rows.length&&<div className="wta-queue">
-      <nav className="wta-review-list" aria-label="Applications waiting for review">
+      <nav className="wta-review-list" aria-label={t("Applications waiting for review")}>
         {rows.map(row=><button className="wpe-button" type="button" key={row.id} disabled={busy} aria-pressed={current?.id===row.id} onClick={()=>setSelected(row.id)}>
-          <span>{row.name}</span>{row.updated&&<small>{displayDate(row.updated.slice(0,10))}</small>}
+          <span>{row.name}</span>{row.updated&&<small>{date(row.updated.slice(0,10))}</small>}
         </button>)}
       </nav>
       {current&&[current].map(row=><section className="wpe-panel wpe-stack wta-enquiry" key={row.id+":"+row.revision}>
-      <h3>{row.name}</h3><p className="wpe-muted">{row.kind==="individual"?"Individual organiser":"Organisation"}{row.enquiry?" · Includes a linked competition enquiry":""}</p>
+      <h3>{row.name}</h3><p className="wpe-muted">{t(row.kind==="individual"?"Individual organiser":"Organisation")}{row.enquiry?" · "+t("Includes a linked competition enquiry"):""}</p>
       <p className="wta-message">{row.proposal}</p>
       <form className="wpe-form" onSubmit={e=>void submit(e,row)}>
-        <label>Decision note<textarea name="note" required maxLength={500}/></label>
+        <label>{t("Decision note")}<textarea name="note" required maxLength={500}/></label>
         <div className="wpe-actions">
-          <button className="wpe-button wpe-primary" value="approve" disabled={busy}>Approve organiser</button>
-          <button className="wpe-button" value="changes" disabled={busy}>Request changes</button>
-          <button className="wpe-button" value="decline" disabled={busy}>Decline</button>
+          <button className="wpe-button wpe-primary" value="approve" disabled={busy}>{t("Approve organiser")}</button>
+          <button className="wpe-button" value="changes" disabled={busy}>{t("Request changes")}</button>
+          <button className="wpe-button" value="decline" disabled={busy}>{t("Decline")}</button>
         </div>
       </form>
     </section>)}
