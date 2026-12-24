@@ -5,6 +5,7 @@ import {entryMessage} from "./entry-messages.ts";
 import {roleMessage} from "./role-messages.ts";
 import {formatWaypointDate,type WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+  "Federations": "协会",
   "Go straight to the tools you need.": "直接打开您需要的工具。",
   "Create and manage tournaments.": "创建和管理赛事。",
   "Apply or check your organiser application.": "申请主办方权限或查询审核进度。",
