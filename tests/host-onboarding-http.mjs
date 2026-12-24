@@ -483,7 +483,7 @@ export async function verifyOrganiserDay({request,signIn,query,host,event,fields
             const ctx=await browser.newContext({viewport:{width,height:850}});
             const split=b.indexOf("=");
             await ctx.addCookies([{url:"https://localhost",name:b.slice(0,split),value:b.slice(split+1),secure:true,httpOnly:true}]);
-            await ctx.addInitScript(l=>{localStorage.setItem("waypoint.locale.wpu",l);},lang);
+            await ctx.addInitScript(l=>{localStorage.setItem("waypoint.locale.world-pickleball-union",l);},lang);
             const page=await ctx.newPage();
             await page.goto(base+"/passport/updates");
             const card=page.locator("[data-call-id="+JSON.stringify(call.id)+"]");
