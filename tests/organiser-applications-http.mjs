@@ -168,6 +168,15 @@ export async function verifyOrganiserApplications({request,signIn,query,staff,se
   const draftWithWrongFormat={...draft,divisions:[{...newDivision("team",randomUUID(),[]),format:"pools",name:"Team One"},{...newDivision("team",randomUUID(),[]),format:"pools",name:"Team Two"}]};
   const create=(d,cookie=host.cookie,status=201)=>request(studio,{cookie,status,body:{action:"create",organisation:organisations[0].id,draft:d}});
   await create(draft,other.cookie,404);
+  if(process.env.WPU_QA_SEVEN_COURT_NATIVE==="1"){
+    assert.equal(process.env.WPU_QA_NATIVE_D1,"1","Seven-court integration requires disposable native D1.");
+    const divisions=["mens-singles","womens-singles"].map(kind=>({...newDivision(kind,randomUUID(),[]),format:"round-robin",capacity:8}));
+    const {data:{event}}=await create({...draft,title:"Fictional seven-court integration",divisions});
+    assert.ok(isManagedPilotEvent(event.id));
+    const {verifySevenCourtIntegration}=await import("./seven-court-integration-http.mjs");
+    await verifySevenCourtIntegration({request,signIn,query,host,event,divisions,base});
+    return {cookie:host.cookie,eventId:event.id,eventSlug:event.slug};
+  }
   if(process.env.WPU_QA_SPORTING_16==="1"){
     const division={...newDivision("singles",randomUUID(),[]),name:"16-player sporting bracket",format:"single-elimination",capacity:16};
     // Isolated native D1 only: reuse the exact new opted-in acceptance UUID to
