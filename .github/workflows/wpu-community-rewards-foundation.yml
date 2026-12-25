@@ -1,0 +1,25 @@
+name: WPU community rewards foundation
+on:
+  pull_request:
+    paths:
+      - 'src/lib/community-rewards/**'
+      - 'database/wpu-community-rewards-drafts-v1.sql'
+      - 'database/wpu-community-rewards-fictional-ledger-v1.sql'
+      - 'tests/community-rewards-fictional-ledger-fixture.mjs'
+      - 'tests/community-rewards-*.test.mjs'
+      - '.github/workflows/wpu-community-rewards-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fictional-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/community-rewards-foundation.test.mjs tests/community-rewards-season.test.mjs tests/community-rewards-drafts.test.mjs tests/community-rewards-drafts-d1.test.mjs tests/community-rewards-reconciliation.test.mjs tests/community-rewards-fictional-ledger.test.mjs tests/community-rewards-fictional-ledger-d1.test.mjs tests/community-rewards-verified-result-preview.test.mjs
+
