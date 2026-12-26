@@ -14,8 +14,13 @@ export type PlayerUpdate={
  key:string;kind:UpdateKind;event:UpdateLabels;division:UpdateLabels;date:string;timezone:string;
  href:string;deadline?:number;match?:MatchPosition;previous?:MatchPosition;
 };
-export type PlayerUpdateFeed={version:1;updates:PlayerUpdate[];generatedAt:string};
+export type PlayerUpdateFeed={version:1;updates:PlayerUpdate[];generatedAt:string;teamUnavailable?:true};
 const priorities:Record<UpdateKind,number>={playing:0,"schedule-changed":1,place:2,pay:2,scheduled:3,partner:4,payment:5,waitlist:6,confirmed:7,expired:8,withdrawn:9,results:10};
+export function combinePlayerUpdates(native:readonly PlayerUpdate[],team:readonly PlayerUpdate[]){
+ const updates=new Map<string,PlayerUpdate>();
+ for(const u of [...native,...team])if(!updates.has(u.key))updates.set(u.key,u);
+ return [...updates.values()].sort((a,b)=>priorities[a.kind]-priorities[b.kind]||a.date.localeCompare(b.date)||a.key.localeCompare(b.key)).slice(0,30);
+}
 const active=(e:EntrySnapshot)=>e.status!=="withdrawn"&&e.status!=="expired";
 const same=(a:MatchPosition,b:MatchPosition)=>a.date===b.date&&a.time===b.time&&a.court===b.court;
 const validSlot=(a:MatchPosition)=>typeof a.court==="string"&&a.court.trim().length>0&&a.court.length<=160&&/^\d{4}-\d\d-\d\d$/.test(a.date)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(a.time);
@@ -58,12 +63,12 @@ export function projectPlayerUpdates(input:{
    }
   }
  }
- return updates.sort((a,b)=>priorities[a.kind]-priorities[b.kind]||a.date.localeCompare(b.date)||a.key.localeCompare(b.key)).slice(0,30);
+ return combinePlayerUpdates(updates,[]);
 }
 export const updateCopy={
- en:{title:"My updates",intro:"Current information from your tournament entries. Check the latest changes here.",auto:"Updates while this page is open.",refresh:"Refresh updates",loading:"Checking your updates…",unavailable:"Could not check your updates. Please refresh before relying on the schedule.",signedOut:"Sign in to see your own updates.",empty:"No current entry updates.",back:"My tournament entries",signIn:"Sign in",event:"Find an event",details:"View entry",match:"View my schedule",results:"View results",previous:"Previously",now:"Now",deadline:"Respond before",venue:"Venue time",checked:"Last checked",notice:"The cards above show current status. Court calls are not enabled here.",
+ en:{title:"My updates",intro:"Current information from your tournament entries. Check the latest changes here.",auto:"Updates while this page is open.",refresh:"Refresh updates",loading:"Checking your updates…",unavailable:"Could not check your updates. Please refresh before relying on the schedule.",signedOut:"Sign in to see your own updates.",empty:"No current entry updates.",back:"My tournament entries",signIn:"Sign in",event:"Find an event",details:"View entry",match:"View my schedule",results:"View results",previous:"Previously",now:"Now",deadline:"Respond before",venue:"Venue time",checked:"Last checked",teamUnavailable:"Team match updates could not be checked. Refresh before relying on your team schedule.",notice:"The cards show current match status. Only a current court call asks you to report to a court.",
    kinds:{place:"A place is available",pay:"Entry needs payment",payment:"Check payment status",partner:"Partner confirmation pending",waitlist:"On the waitlist",expired:"Entry hold expired",withdrawn:"Entry withdrawn",confirmed:"Entry confirmed",scheduled:"Match scheduled",playing:"Match in play","schedule-changed":"Schedule changed",results:"Results available"}},
- "zh-Hans":{title:"我的消息",intro:"查看您的赛事报名最新动态和比赛安排。",auto:"本页面打开时自动更新。",refresh:"刷新消息",loading:"正在查看您的消息…",unavailable:"暂时无法查看消息。请刷新确认赛程后再行动。",signedOut:"请登录查看个人消息。",empty:"暂无报名消息。",back:"我的赛事报名",signIn:"登录",event:"查找赛事",details:"查看报名详情",match:"查看我的赛程",results:"查看赛果",previous:"原安排",now:"现安排",deadline:"请在此时间前处理",venue:"场馆时间",checked:"最近检查",notice:"上方卡片显示当前状态。此处尚未启用叫号消息。",
+ "zh-Hans":{title:"我的消息",intro:"查看您的赛事报名最新动态和比赛安排。",auto:"本页面打开时自动更新。",refresh:"刷新消息",loading:"正在查看您的消息…",unavailable:"暂时无法查看消息。请刷新确认赛程后再行动。",signedOut:"请登录查看个人消息。",empty:"暂无报名消息。",back:"我的赛事报名",signIn:"登录",event:"查找赛事",details:"查看报名详情",match:"查看我的赛程",results:"查看赛果",previous:"原安排",now:"现安排",deadline:"请在此时间前处理",venue:"场馆时间",checked:"最近检查",teamUnavailable:"暂时无法检查团体赛消息。请刷新确认团体赛赛程后再行动。",notice:"上方卡片显示当前比赛状态。仅当前有效的叫号通知要求您前往球场。",
    kinds:{place:"有参赛名额",pay:"报名待付款",payment:"查看付款状态",partner:"等待搭档确认",waitlist:"候补中",expired:"报名保留期已过",withdrawn:"已退出报名",confirmed:"报名已确认",scheduled:"比赛已安排",playing:"比赛进行中","schedule-changed":"赛程已变更",results:"赛果已公布"}}
 } as const satisfies Record<WaypointLocale,{kinds:Record<UpdateKind,string>} & Record<string,unknown>>;
 

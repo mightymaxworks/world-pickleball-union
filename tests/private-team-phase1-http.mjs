@@ -101,8 +101,43 @@ export async function verifyTeamPhase1(sandbox,id){
     const {data:board}=await request("/api/event-studio/run?view=schedule&event="+id,{cookie:organiser});
     assert.equal(board.basis,undefined);
     assert.ok(board.publicationBasis);
+    const updateKey=managedEvent.slug+"/"+managedEvent.draft.divisions.find(d=>d.kind==="team").id;
+    const actors=[harbour.cookie,summit.cookie,other.cookie];
+    const feed=async cookie=>(await request("/api/passport/updates",{cookie})).data;
+    for(const actor of actors)assert.ok(!(await feed(actor)).updates.some(u=>u.key===updateKey),"Private team fixture never appears in My Updates");
     await schedule({action:"publish-fixtures",revision:1,basis:board.publicationBasis});
     assert.match((await request(publicBoard)).data,/wpu-match-times/);
+    const snapshotAfterPublish=await read();
+    const cards=[];
+    for(const cookie of actors){
+      const payload=await feed(cookie);
+      assert.equal(payload.teamUnavailable,undefined,"Native team update projection must be available");
+      const card=payload.updates.find(u=>u.key===updateKey);
+      if(card){assert.equal(card.kind,"scheduled");assert.ok(card.match?.court);assert.equal(card.href,"/passport/entries?event="+managedEvent.slug);
+        assert.doesNotMatch(JSON.stringify(card),/personalMatchCode|fixture|Darren Phaseone|Alex Summit|Jordan Harbour|inviteDigest/i);
+        cards.push({cookie,card});}
+    }
+    assert.ok(cards.length>0,"At least one verified lineup player gets their own real native booking");
+    assert.ok(!(await feed(organiser)).updates.some(u=>u.key===updateKey),"Organiser role alone does not grant personal player notices");
+    assert.match((await request(cards[0].card.href,{cookie:cards[0].cookie})).data,/My team matches/);
+    assert.deepEqual(await read(),snapshotAfterPublish,"Player update and entries reads must not create an edition");
+    if(base){
+      const {chromium}=await import("playwright");
+      const playerBrowser=await chromium.launch({headless:true,...(process.env.WPU_SOLO_CHROMIUM?{executablePath:process.env.WPU_SOLO_CHROMIUM}:{})});
+      try{for(const [width,locale] of [[390,"zh-Hans"],[1440,"en"]]){
+        const page=await playerBrowser.newPage({viewport:{width,height:900}}),token=cards[0].cookie,idx=token.indexOf("=");
+        await page.context().addCookies([{url:"https://localhost",name:token.slice(0,idx),value:token.slice(idx+1),secure:true,httpOnly:true}]);
+        await page.addInitScript(locale=>localStorage.setItem("waypoint.locale.world-pickleball-union",locale),locale);
+        await page.goto(base+"/passport/updates");
+        const card=page.locator(".wp-updates-card").filter({has:page.locator('a[href="'+cards[0].card.href+'"]')});
+        await card.getByRole("heading",{name:locale==="zh-Hans"?"比赛已安排":"Match scheduled",exact:true}).waitFor();
+        await card.getByRole("link",{name:locale==="zh-Hans"?"查看我的赛程":"View my schedule",exact:true}).click();
+        await page.getByRole("heading",{name:locale==="zh-Hans"?"我的团体比赛":"My team matches",exact:true}).waitFor();
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+        await page.close();
+      }}finally{await playerBrowser.close();}
+    }
+    console.log("Native managed team player updates: private fixture fence, verified lineup recipient, scoped entries, no writes, bilingual mobile/desktop.");
     {
       const division=managedEvent.draft.divisions.find(d=>d.kind==="team").id;
       const reviewApi=(fields={},status=200)=>request(api,{cookie:organiser,status,

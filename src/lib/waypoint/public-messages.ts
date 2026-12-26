@@ -5,6 +5,7 @@ import {entryMessage} from "./entry-messages.ts";
 import {roleMessage} from "./role-messages.ts";
 import {formatWaypointDate,type WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+ "Team match schedule is temporarily unavailable. Refresh before relying on it.":"团体赛赛程暂不可用。请刷新确认赛程后再行动。",
   "Federations": "协会",
   "Go straight to the tools you need.": "直接打开您需要的工具。",
   "Create and manage tournaments.": "创建和管理赛事。",

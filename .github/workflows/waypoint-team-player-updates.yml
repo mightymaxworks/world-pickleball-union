@@ -1,0 +1,32 @@
+name: Waypoint managed team player updates
+on:
+  pull_request:
+    paths:
+      - .github/workflows/waypoint-team-player-updates.yml
+      - src/lib/player-updates/**
+      - src/lib/tournaments/match-day.ts
+      - src/app/passport/**
+      - tests/team-player-updates.test.mjs
+      - tests/private-team-phase1-http.mjs
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/team-player-updates.test.mjs tests/player-updates.test.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Native managed team current updates and publication isolation
+        run: WPU_QA_NATIVE_D1=1 WPU_QA_ORGANISER_APPLICATIONS=1 WPU_QA_GUIDED_COURT_PLANNER=1 npm run solo:tournament -- --verify-public-rollout

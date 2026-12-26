@@ -66,6 +66,7 @@ export default function PlayerUpdates(){
    <>
     <p className="wp-updates-auto">{t.checked}: <time dateTime={state.feed.generatedAt}>{new Intl.DateTimeFormat(locale==="zh-Hans"?"zh-CN":"en-SG",{timeStyle:"short"}).format(new Date(state.feed.generatedAt))}</time></p>
     <PlayerCourtCalls/>
+    {state.feed.teamUnavailable&&<p role="status" className="es-error">{t.teamUnavailable}</p>}
     {state.feed.updates.length===0?<><p role="status">{t.empty}</p><Link className="es-primary" href="/events">{t.event}</Link></>:
      <ul className="wp-updates-list">{state.feed.updates.map(u=><li key={u.key} className={"wp-updates-card"+(u.kind==="schedule-changed"||u.kind==="place"||u.kind==="pay"?" wp-updates-action":"")}>
        <h2>{t.kinds[u.kind]}</h2><p className="wp-updates-event">{u.event[locale]} · {u.division[locale]}</p>

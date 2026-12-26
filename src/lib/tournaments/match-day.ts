@@ -2,7 +2,7 @@ import { matchReference, poolEntryLabels } from "./match-reference.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { replayRallies } from "./rally-score.ts";
 import { isEventSlug } from "../events/model.ts";
-import { isTeamAcceptanceEvent,pilotEventSQL,tournamentTestEventId } from "../events/tournament-test-event.ts";
+import { isTeamAcceptanceEvent,pilotEventSQL,tournamentTestEventId,isManagedPilotEvent } from "../events/tournament-test-event.ts";
 import { effectivePublication, stagedScheduleSQL } from "../scheduling/publication-policy.ts";
 import { parseScheduleBook, timeText } from "../scheduling/planner.ts";
 import { divisionBookings, teamBookings, type CourtBooking } from "../scheduling/shared-courts.ts";
@@ -27,6 +27,7 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
   const spectator="slug" in input,host=spectator&&input.host===true;
   const event=!spectator&&input.event!==undefined?isTeamAcceptanceEvent(input.event)?input.event:undefined:tournamentTestEventId();
   const withTeams=!host||input.hasTeam===true;
+  const managedPersonal=!spectator&&!!event&&isManagedPilotEvent(event);
   if(!event&&!host||spectator&&!isEventSlug(input.slug))return null;
   const [row]=await queryD1(`SELECT e.id,e.slug,e.published_json,p.plan_json,${stagedScheduleSQL("e.draft_json")} AS staged_schedule,${spectator?"NULL":"a.person_id"} AS viewer,
     ${!withTeams?"NULL AS team,NULL AS shifted,NULL AS before_shift":"t.state_json AS team, change.state_json AS shifted, previous.state_json AS before_shift"},
@@ -39,7 +40,7 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
     ${!withTeams?"":`LEFT JOIN wpu_private_team_editions t ON t.event_id=e.id ${host?`AND ${pilotEventSQL("e.id")}`:""} AND t.revision=(
       SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id)
     LEFT JOIN wpu_private_team_editions change ON change.event_id=e.id AND change.revision=(
-      SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id AND action='shift-court')
+      SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id AND action ${managedPersonal?"IN ('shift-court','move-match')":"='shift-court'"})
     LEFT JOIN wpu_private_team_editions previous ON previous.event_id=e.id AND previous.revision=change.revision-1`}
     WHERE e.published_json IS NOT NULL AND ${host?`(${pilotEventSQL("e.id")} OR EXISTS(SELECT 1 FROM wpu_tournament_hosts h WHERE h.organisation_id=e.organisation_id AND h.state='approved'))`:"e.id=?"}
     ${spectator?"AND e.slug=?":""}`,

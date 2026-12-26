@@ -11,6 +11,7 @@ import { entriesReady, entryPlayer, playerEntries } from "@/lib/entries/service"
 import { WorkspaceStatus } from "../../workspace-ui/workspace";
 import { playerCourtUpdates, playerMatchAssignments, publicResultLinks } from "@/lib/tournaments/service";
 import { myNextMatch,previousTimeFor,type CardMatch } from "@/lib/tournaments/next-match-card";
+import {playerTeamSchedules} from "@/lib/player-updates/team-source";
 import { matchDay } from "@/lib/tournaments/match-day";
 import { personalMatchLinks } from "@/lib/tournaments/personal-match-links";
 import MatchDayTimes from "../../event-studio/match-day-times";
@@ -44,7 +45,8 @@ export default async function MyEntries({searchParams}:{searchParams:Promise<{ev
     account?playerCourtUpdates(account,confirmed.map(e=>e.id)).catch(()=>null):null,
     account?matchDay({account,role:"player"}).catch(()=>null):null,
   ]);
-  const teamSchedule=eventSlug&&allTeamSchedule?.slug!==eventSlug?null:allTeamSchedule;
+  const managed=account&&eventSlug?await playerTeamSchedules(account,eventSlug).catch(()=>null):[];
+  const teamSchedule=managed?.[0]??(eventSlug&&allTeamSchedule?.slug!==eventSlug?null:allTeamSchedule);
   const eventTitle=(title:string)=>(selected?<PublicEventField draft={selected} field="title"/>:title);
   const divisionName=(name:string,id?:string)=><PublicDivisionName name={name} id={id??selected?.divisions.find(d=>d.name===name)?.id} copy={selected?.displayCopy}/>;
   const bookings:CardMatch[]=confirmed.flatMap(entry=>{
@@ -85,6 +87,7 @@ export default async function MyEntries({searchParams}:{searchParams:Promise<{ev
         <Link className={matchLinks.has(next.key)?"es-secondary":"es-primary"} href={"/events/"+next.slug}><PublicCopy text={"View event"}/></Link>
       </div>
     </PublicRegion>}
+    {managed===null&&<p role="status"><PublicCopy text="Team match schedule is temporarily unavailable. Refresh before relying on it."/></p>}
     {!!teamSchedule?.rows.length&&<PublicRegion label="My team match schedule"><h2><PublicCopy text={"My team matches"}/></h2>
       <p><PublicCopy text={"Upcoming team matches from"}/> {eventTitle(teamSchedule.title)} <PublicCopy text={"· Venue time ·"}/> <PublicTimezone value={teamSchedule.timezone}/></p>
       <MatchDayTimes rows={teamSchedule.rows} personal matchLinks={Object.fromEntries(teamSchedule.rows.filter(row=>matchLinks.has(row.key)).map(row=>[row.key,matchLinks.get(row.key)!]))}/>
