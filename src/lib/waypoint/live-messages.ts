@@ -2,6 +2,7 @@
 import {scoringRosterText} from "./scoring-roster-messages.ts";
 import type {WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+ "Match result":"比赛赛果",
  "Confirm these qualifiers and lock the official draw? Pool scores can no longer be changed here.": "确认晋级名单并锁定正式签表？此后无法在此更改小组赛比分。",
  "Couldn’t load divisions.": "无法加载组别。",
  "Couldn’t load the division.": "无法加载该组别。",

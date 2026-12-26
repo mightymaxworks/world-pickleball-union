@@ -1,5 +1,6 @@
 "use client";
 import {useRoleLocale} from "../role-locale";
+import {publicCourtName,publicTimeZone} from "@/lib/waypoint/public-messages";
 
 
 import {useCallback,useEffect,useRef,useState} from "react";
@@ -115,9 +116,9 @@ export default function OfficialDesk({account}:{account:string}){
       {next&&!pending&&<section className="es-run-card es-next-official" aria-label={t("Next referee action")}>
         <h2>{next.status==="playing"?t("Match in progress"):next.status==="court-free"?t("Score needed"):t("Your next match")}</h2>
         <p className="es-role-match-names"><strong><PlayerLabel name={next.names[0]}/> {t("vs")} <PlayerLabel name={next.names[1]}/></strong></p>
-        <p>{date(next.day)} · {next.time} · {next.court} · {next.divisionName}</p><p>{t("Venue time ·")} {next.timezone} · {next.matchCode}</p>
+        <p>{date(next.day)} · {next.time} · {publicCourtName(locale,next.court)} · {next.divisionName}</p><p>{t("Venue time ·")} {publicTimeZone(locale,next.timezone)} · {next.matchCode}</p>
         {next.note&&<p className="es-message">{t("From the desk ·")} {next.note}</p>}
-        <button type="button" disabled={busy} className="es-primary" onClick={()=>openFixture(next)}>{reportNext?t("Report this score"):locale==="zh-Hans"?"打开 "+next.court+" 的比赛":"Open "+next.court+" match"}</button>
+        <button type="button" disabled={busy} className="es-primary" onClick={()=>openFixture(next)}>{reportNext?t("Report this score"):locale==="zh-Hans"?"打开 "+publicCourtName(locale,next.court)+" 的比赛":"Open "+next.court+" match"}</button>
       </section>}
       {!fixtures?<p role="status">{t("Loading your assignments…")}</p>:!fixtures.length?<p>{t("No matches assigned. Give your WPU Passport ID to the tournament desk.")}</p>:
         <ul className="es-run-matches">{fixtures.map(m=><li key={key(m)}><div>
@@ -125,10 +126,10 @@ export default function OfficialDesk({account}:{account:string}){
             <PlayerLabel name={m.names[0]}/> <span className="es-role-versus">{t("vs")}</span> <PlayerLabel name={m.names[1]}/>
             <span className="es-role-card-action">{m.status==="court-free"&&!m.rally?.held?t("Report score"):t("Open match")}</span>
           </button>
-          <p>{m.title} · {m.divisionName}</p><p>{date(m.day)} · {m.time} · {m.court} · {t(statuses[m.status])}</p><p>{t("Venue time ·")} {m.timezone} · {m.matchCode}</p></div></li>)}</ul>}
+          <p>{m.title} · {m.divisionName}</p><p>{date(m.day)} · {m.time} · {publicCourtName(locale,m.court)} · {t(statuses[m.status])}</p><p>{t("Venue time ·")} {publicTimeZone(locale,m.timezone)} · {m.matchCode}</p></div></li>)}</ul>}
     </section>:<section className="es-run-card" aria-label={t("Assigned match")}>
       <h2 className="es-role-match-names" tabIndex={-1} ref={matchHeading}><PlayerLabel name={match.names[0]}/> <span className="es-role-versus">{t("vs")}</span> <PlayerLabel name={match.names[1]}/></h2><p>{match.title} · {match.divisionName}</p>
-      <p>{date(match.day)} · {match.time} · {match.court} · {match.timezone}</p>
+      <p>{date(match.day)} · {match.time} · {publicCourtName(locale,match.court)} · {publicTimeZone(locale,match.timezone)}</p>
       <p>{t("Match code ·")} {match.matchCode}</p>
       <p><strong>{t(statuses[match.status])}</strong>{match.flag?" "+t("· Desk update:")+" "+t(officialFlagLabel[match.flag]):null}</p>
       {match.note&&<p className="es-message">{t("From the desk ·")} {match.note}</p>}

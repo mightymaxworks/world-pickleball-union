@@ -1,5 +1,5 @@
 
-import {PublicCopy,PublicDate,PublicDivisionName,PublicEventField} from "@/app/event-studio/public-locale";
+import {PublicCourtName,PublicCopy,PublicDate,PublicDivisionName,PublicEventField} from "@/app/event-studio/public-locale";
 import {PublicLocaleSurface} from "@/app/public-event-tools/public-locale-surface";
 import {CountbackSummary} from "@/app/event-studio/pool-scoring-settings";
 import {poolPointsRule} from "@/lib/tournaments/league";
@@ -81,7 +81,7 @@ export default async function ResultsPage({params}:{params:Promise<{slug:string;
           {result.standings.map((p,i)=><li key={i}><div><strong>{p.rank??"–"} · {p.name}</strong><p>{p.played} <PublicCopy text={"played ·"}/> {p.wins} <PublicCopy text={"wins ·"}/> {p.losses} <PublicCopy text={"losses ·"}/> {p.pointDifference>0?"+":""}{p.pointDifference} <PublicCopy text={"net points"}/></p></div></li>)}
         </ol></section>
         <section className="es-run-card"><h2><PublicCopy text={"Round results"}/></h2>{result.rounds.map(r=><details key={r.number}><summary><PublicCopy text={"Round"}/> {r.number}</summary>
-          <ul className="es-run-matches">{r.matches.map(m=><li key={m.id}><p>{m.id} · {m.court}</p><strong>{m.sideA.join(" & ")} <PublicCopy text={"vs"}/> {m.sideB.join(" & ")}</strong><p>{m.games.map(g=>g.join("–")).join(" · ")}</p></li>)}</ul>
+          <ul className="es-run-matches">{r.matches.map(m=><li key={m.id}><p>{m.id} · <PublicCourtName value={m.court}/></p><strong>{m.sideA.join(" & ")} <PublicCopy text={"vs"}/> {m.sideB.join(" & ")}</strong><p>{m.games.map(g=>g.join("–")).join(" · ")}</p></li>)}</ul>
         </details>)}</section>
         <p className="es-comp-help"><PublicCopy text={"Official WPU ranking points are not awarded for these rotational doubles results."}/></p>
       </div>
