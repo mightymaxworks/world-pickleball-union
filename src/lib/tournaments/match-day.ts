@@ -2,7 +2,7 @@ import { matchReference, poolEntryLabels } from "./match-reference.ts";
 import { rallyPilotEnabled } from "./rally-pilot.ts";
 import { replayRallies } from "./rally-score.ts";
 import { isEventSlug } from "../events/model.ts";
-import { isTeamAcceptanceEvent,pilotEventSQL,tournamentTestEventId } from "../events/tournament-test-event.ts";
+import { isTeamAcceptanceEvent,pilotEventSQL,tournamentTestEventId,isManagedPilotEvent } from "../events/tournament-test-event.ts";
 import { effectivePublication, stagedScheduleSQL } from "../scheduling/publication-policy.ts";
 import { parseScheduleBook, timeText } from "../scheduling/planner.ts";
 import { divisionBookings, teamBookings, type CourtBooking } from "../scheduling/shared-courts.ts";
@@ -23,10 +23,11 @@ const byStart=(a:MatchDayRow,b:MatchDayRow)=>a.date.localeCompare(b.date)||a.tim
 
 // This first match-day rollout is allowlisted. Read only committed, published event
 // bookings and keep identity keys, tentative lineups, logs and drafts on the server.
-export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean}|{account:string;role:"player"|"captain";event?:string}){
+export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean}|{account:string;role:"player"|"captain";event?:string;requirePublishedFixtures?:boolean}){
   const spectator="slug" in input,host=spectator&&input.host===true;
   const event=!spectator&&input.event!==undefined?isTeamAcceptanceEvent(input.event)?input.event:undefined:tournamentTestEventId();
   const withTeams=!host||input.hasTeam===true;
+  const managedPersonal=!spectator&&!!event&&isManagedPilotEvent(event);
   if(!event&&!host||spectator&&!isEventSlug(input.slug))return null;
   const [row]=await queryD1(`SELECT e.id,e.slug,e.published_json,p.plan_json,${stagedScheduleSQL("e.draft_json")} AS staged_schedule,${spectator?"NULL":"a.person_id"} AS viewer,
     ${!withTeams?"NULL AS team,NULL AS shifted,NULL AS before_shift":"t.state_json AS team, change.state_json AS shifted, previous.state_json AS before_shift"},
@@ -39,7 +40,7 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
     ${!withTeams?"":`LEFT JOIN wpu_private_team_editions t ON t.event_id=e.id ${host?`AND ${pilotEventSQL("e.id")}`:""} AND t.revision=(
       SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id)
     LEFT JOIN wpu_private_team_editions change ON change.event_id=e.id AND change.revision=(
-      SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id AND action='shift-court')
+      SELECT MAX(revision) FROM wpu_private_team_editions WHERE event_id=e.id AND action ${managedPersonal?"IN ('shift-court','move-match')":"='shift-court'"})
     LEFT JOIN wpu_private_team_editions previous ON previous.event_id=e.id AND previous.revision=change.revision-1`}
     WHERE e.published_json IS NOT NULL AND ${host?`(${pilotEventSQL("e.id")} OR EXISTS(SELECT 1 FROM wpu_tournament_hosts h WHERE h.organisation_id=e.organisation_id AND h.state='approved'))`:"e.id=?"}
     ${spectator?"AND e.slug=?":""}`,
@@ -49,10 +50,13 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
   const rows:MatchDayRow[]=[];
   const book=row.plan_json?parseScheduleBook(JSON.parse(String(row.plan_json))):null;
   const plan=book?.plans[0];
-  // Staged ordinary events also withhold personal team fixtures until release.
-  // Captain/organiser operational access remains scoped; historical pilots keep their behaviour.
-  const publication=spectator||(!spectator&&input.role==="player"&&row.staged_schedule===1)
-    ?effectivePublication(book?.publication,row.staged_schedule===1):undefined;
+  // New private-update consumers require explicit fixture publication even
+  // for managed pilots predating the staged marker. Legacy match-day
+  // consumers retain their historical policy; captain operations stay scoped.
+  const strictPlayer=!spectator&&input.role==="player"&&input.requirePublishedFixtures===true;
+  const staged=row.staged_schedule===1;
+  const publication=spectator||(!spectator&&input.role==="player"&&(staged||strictPlayer))
+    ?effectivePublication(book?.publication,staged||strictPlayer):undefined;
   const programmeWindows=publication?.stage==="programme"?publication.windows.flatMap(w=>{
     const division=programme.divisions.find(d=>d.id===w.division);
     return division?[{...w,name:division.name}]:[];
