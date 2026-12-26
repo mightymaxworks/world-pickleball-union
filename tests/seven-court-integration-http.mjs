@@ -136,6 +136,21 @@ export async function verifySevenCourtIntegration({request,signIn,query,host,eve
     for(const m of opening)await page.locator(".wp-screen-match").filter({hasText:m.code}).locator('[data-score-side="0"]').filter({hasText:/^1$/}).waitFor({timeout:30000});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
     await page.close();
+    const official=await browser.newPage({viewport:{width,height:900}});
+    const token=opening[0].ref,split=token.indexOf("=");
+    await official.context().addCookies([{url:"https://localhost",name:token.slice(0,split),value:token.slice(split+1),secure:true,httpOnly:true}]);
+    await official.addInitScript(lang=>localStorage.setItem("waypoint.locale.world-pickleball-union",lang),lang);
+    const writes=[];official.on("request",r=>{if(r.method()==="POST"&&r.url().includes("/api/event-studio/"))writes.push(r.url());});
+    await official.goto(base+"/event-studio/official");
+    const next=official.locator(".es-next-official");
+    await next.waitFor();
+    if(lang==="zh-Hans"){
+      await next.getByText(/号场地/).first().waitFor();
+      assert.doesNotMatch(await next.innerText(),/\bCourt [1-7]\b|Asia\/Shanghai|Open Court/);
+    }else await next.getByText(/Court [1-7]/).first().waitFor();
+    assert.ok(await official.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+    assert.deepEqual(writes,[]);
+    await official.close();
    }}finally{await browser.close();}
   }
   for(const m of opening){

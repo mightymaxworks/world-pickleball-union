@@ -631,6 +631,19 @@ export async function verifyAttentionBrowser({base,organiser,event,matchCode,tas
       await panel.getByRole("group",{name:"Match players",exact:true}).waitFor();
       await panel.getByRole("button",{name:"Close",exact:true}).click();
       await panel.waitFor({state:"hidden"});
+      const writes=[],issues=[];
+      page.on("request",r=>{if(r.method()==="POST"&&r.url().includes("/api/event-studio/"))writes.push(r.url());});
+      page.on("pageerror",e=>issues.push(e.message));
+      await page.getByLabel("Language preference (preview)",{exact:true}).selectOption("zh-Hans");
+      const translated=page.getByRole("region",{name:"赛事待办",exact:true});
+      const actions={"Review reported score":"审核已上报比分","Review overlapping court bookings":"检查球场预约冲突"};
+      await translated.getByRole("listitem").filter({has:page.getByText(matchCode,{exact:true})}).getByRole("button",{name:actions[taskLabel],exact:true}).waitFor();
+      assert.doesNotMatch(await translated.innerText(),/Event attention|Needs attention|Preview one fix|Review reported score|Review overlapping court bookings/);
+      assert.ok(await translated.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Mandarin attention queue must fit");
+      await page.getByLabel("语言偏好（预览）",{exact:true}).selectOption("en");
+      await task.waitFor();
+      assert.deepEqual(writes,[],"Switching language is presentation only");
+      assert.deepEqual(issues,[]);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"No page overflow");
       await page.close();
     }

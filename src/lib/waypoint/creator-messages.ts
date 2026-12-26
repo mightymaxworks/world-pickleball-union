@@ -2,6 +2,7 @@
 import {pilotGuideText} from "./pilot-guide-messages.ts";
 import type {WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+ "Save rehearsal format":"保存演练赛制",
  "Community events are temporarily unavailable": "社区活动暂不可用",
  "Your events": "我的赛事",
  "Hosting organisation": "主办机构",

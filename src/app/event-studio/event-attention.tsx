@@ -1,4 +1,5 @@
 "use client";
+import {useOperationsLocale} from "./operations-locale";
 
 import {useEffect,useRef,useState} from "react";
 import CourtPlanHelper from "./court-plan-helper";
@@ -14,6 +15,7 @@ const labels:Record<AttentionReason,string>={
 };
 
 export default function EventAttention({event,refresh,busy,canOpen,onOpen}:{event:string;refresh:string;busy:boolean;canOpen:(item:AttentionItem)=>boolean;onOpen:(item:AttentionItem)=>void}){
+  const {t,locale,message}=useOperationsLocale();
   const [snapshot,setSnapshot]=useState<Snapshot>();
   const [loading,setLoading]=useState(true);
   const [problem,setProblem]=useState("");
@@ -66,25 +68,25 @@ export default function EventAttention({event,refresh,busy,canOpen,onOpen}:{even
   const visible=(items:AttentionItem[])=>expanded?items:items.slice(0,3);
   function task(item:AttentionItem){
     return <li key={item.id}><div><strong>{item.divisionName}</strong>{item.matchCode&&<small>{item.matchCode}</small>}</div>
-      <button type="button" className="es-secondary" disabled={busy||loading||!canOpen(item)} onClick={()=>onOpen(item)}>{labels[item.reason]}</button>
+      <button type="button" className="es-secondary" disabled={busy||loading||!canOpen(item)} onClick={()=>onOpen(item)}>{t(labels[item.reason])}</button>
       {(item.recommendation||item.team?.proposal)&&<button type="button" className="es-secondary" disabled={busy||loading||!canOpen(item)}
-        onClick={e=>{initiator.current=e.currentTarget;setFeedback("");setReview(item);}}>Preview one fix</button>}</li>;
+        onClick={e=>{initiator.current=e.currentTarget;setFeedback("");setReview(item);}}>{t("Preview one fix")}</button>}</li>;
   }
-  return <section className="es-attention es-connected-surface" aria-label="Event attention">
-    <header><h2 ref={heading} tabIndex={-1}>Event attention</h2><button className="es-secondary" type="button" disabled={loading} onClick={()=>{setLoading(true);setRetry(n=>n+1);}}>Refresh</button></header>
-    {feedback&&<p role="status">{feedback}</p>}
+  return <section className="es-attention es-connected-surface" aria-label={t("Event attention")}>
+    <header><h2 ref={heading} tabIndex={-1}>{t("Event attention")}</h2><button className="es-secondary" type="button" disabled={loading} onClick={()=>{setLoading(true);setRetry(n=>n+1);}}>{t("Refresh")}</button></header>
+    {feedback&&<p role="status">{message(feedback)}</p>}
     {review?.recommendation&&<CourtPlanHelper event={event} day={review.recommendation.day}
       booking={{...review.recommendation,divisionName:review.divisionName,entries:[]}} laterOnly
       close={()=>closeReview()} saved={()=>{setFeedback("Move saved. Event attention is refreshing.");closeReview(true);setRetry(n=>n+1);}}/>}
     {review?.team?.proposal&&<TeamAttentionMove event={event} title={review.team.proposal.title}
       target={{division:review.divisionId,fixture:review.team.fixture,match:review.team.line,revision:review.team.proposal.revision}}
       close={()=>closeReview()} saved={()=>{setFeedback("Move saved. Event attention is refreshing.");closeReview(true);setRetry(n=>n+1);}}/>}
-    {loading&&!snapshot?<p role="status">Checking event tasks…</p>:problem?<p role="alert">{problem}</p>:snapshot&&<>
-      {action.length>0?<><h3>Needs attention · {action.length}</h3><ul>{visible(action).map(task)}</ul></>:<p>No covered actions detected.</p>}
-      {planning.length>0&&<><h3>Planning · {planning.length}</h3><ul>{visible(planning).map(task)}</ul></>}
-      {(action.length>3||planning.length>3)&&<button type="button" className="es-secondary" onClick={()=>setExpanded(x=>!x)}>{expanded?"Show fewer tasks":"Show all tasks"}</button>}
-      {snapshot.unknownDivisionIds.length>0&&<p role="status">{snapshot.unknownDivisionIds.length} {snapshot.unknownDivisionIds.length===1?"division is":"divisions are"} not fully checked. Team events and incomplete snapshots may need separate review.</p>}
-      <p className="es-attention-note">{snapshot.bookingRisksChecked?"Checked confirmed bookings for court, player, rest and referee conflicts. Unlinked players, unscheduled matches and team lines not shown still need separate review.":snapshot.conflictCoverage==="booked-courts-only"?"Checked identified overlapping court bookings. Players, rest, officials and teams still need separate Court board review.":"Court conflict checks are separate in Court board."}</p>
+    {loading&&!snapshot?<p role="status">{t("Checking event tasks…")}</p>:problem?<p role="alert">{message(problem)}</p>:snapshot&&<>
+      {action.length>0?<><h3>{t("Needs attention")} · {action.length}</h3><ul>{visible(action).map(task)}</ul></>:<p>{t("No covered actions detected.")}</p>}
+      {planning.length>0&&<><h3>{t("Planning")} · {planning.length}</h3><ul>{visible(planning).map(task)}</ul></>}
+      {(action.length>3||planning.length>3)&&<button type="button" className="es-secondary" onClick={()=>setExpanded(x=>!x)}>{t(expanded?"Show fewer tasks":"Show all tasks")}</button>}
+      {snapshot.unknownDivisionIds.length>0&&<p role="status">{locale==="zh-Hans"?`还有 ${snapshot.unknownDivisionIds.length} 个组别未完全检查。团体赛和不完整的赛事状态可能需要单独审核。`:`${snapshot.unknownDivisionIds.length} ${snapshot.unknownDivisionIds.length===1?"division is":"divisions are"} not fully checked. Team events and incomplete snapshots may need separate review.`}</p>}
+      <p className="es-attention-note">{t(snapshot.bookingRisksChecked?"Checked confirmed bookings for court, player, rest and referee conflicts. Unlinked players, unscheduled matches and team lines not shown still need separate review.":snapshot.conflictCoverage==="booked-courts-only"?"Checked identified overlapping court bookings. Players, rest, officials and teams still need separate Court board review.":"Court conflict checks are separate in Court board.")}</p>
     </>}
   </section>;
 }

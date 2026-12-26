@@ -2,6 +2,7 @@
 import {creatorText} from "./creator-messages.ts";
 import type {WaypointLocale} from "./locale.ts";
 const zh:Readonly<Record<string,string>>={
+ "Checking…":"正在检查…",
  "Start times across courts":"各场地开赛时间",
  "A dot marks a scheduled start. A block shows a booked time window. Select a court for match details.":"圆点表示开赛时间，长条表示已预订时段。选择场地查看比赛详情。",
  "Show schedule for":"显示场地赛程：",

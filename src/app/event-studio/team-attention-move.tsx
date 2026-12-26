@@ -1,7 +1,7 @@
 "use client";
+import {useOperationsLocale} from "./operations-locale";
 
 import {useEffect,useState} from "react";
-import {displayDate} from "@/lib/events/model";
 import {timeText} from "@/lib/scheduling/planner";
 import WorkspacePanel from "./workspace-panel";
 
@@ -11,6 +11,7 @@ type Target={division:string;fixture:string;match:string;revision:number};
 const endpoint="/api/event-studio/private-team";
 
 export default function TeamAttentionMove({event,target,title,close,saved}:{event:string;target:Target;title:string;close:()=>void;saved:()=>void;}){
+  const {t,date,court,message}=useOperationsLocale();
   const [review,setReview]=useState<Review>();
   const [error,setError]=useState("");
   const [saving,setSaving]=useState(false);
@@ -43,17 +44,17 @@ export default function TeamAttentionMove({event,target,title,close,saved}:{even
     }catch{setReview(undefined);setError("Couldn’t confirm the team move. Refresh the schedule before retrying.");}
     finally{setSaving(false);}
   }
-  const slot=(value:Slot)=>value.court+" · "+displayDate(value.date)+" · "+timeText(value.start);
-  return <WorkspacePanel title="Move team match" onClose={close} busy={saving}>
+  const slot=(value:Slot)=>court(value.court)+" · "+date(value.date)+" · "+timeText(value.start);
+  return <WorkspacePanel title={t("Move team match")} onClose={close} busy={saving}>
     <p><strong>{title}</strong></p>
-    {!review&&!error&&<p role="status">Checking one later booking…</p>}
-    {error&&<p role="alert">{error}</p>}
-    {review&&<section aria-label="Recommended move" className="es-court-plan-result">
-      <h3>Recommended move</h3>
-      <p>Current · {slot(review.before)}</p>
-      <p>New · {slot(review.after)}</p>
-      <p>Only this team match will move. Nothing changes until you confirm.</p>
-      <button type="button" className="es-primary" disabled={saving} onClick={()=>void confirm()}>{saving?"Saving…":"Confirm move"}</button>
+    {!review&&!error&&<p role="status">{t("Checking one later booking…")}</p>}
+    {error&&<p role="alert">{message(error)}</p>}
+    {review&&<section aria-label={t("Recommended move")} className="es-court-plan-result">
+      <h3>{t("Recommended move")}</h3>
+      <p>{t("Current")} · {slot(review.before)}</p>
+      <p>{t("New")} · {slot(review.after)}</p>
+      <p>{t("Only this team match will move. Nothing changes until you confirm.")}</p>
+      <button type="button" className="es-primary" disabled={saving} onClick={()=>void confirm()}>{t(saving?"Saving…":"Confirm move")}</button>
     </section>}
   </WorkspacePanel>;
 }
