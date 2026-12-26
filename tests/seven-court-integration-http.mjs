@@ -110,8 +110,25 @@ export async function verifySevenCourtIntegration({request,signIn,query,host,eve
   for(const m of opening){
    await send(m,"start-match");await send(m,"rally-claim");
    await send(m,"rally-edit",{rally:{type:"game",serve:"a",a:0,b:0}});
-   await send(m,"rally-edit",{rally:{type:"rally",winner:"a"}});
   }
+  // Simultaneous HTTP writes across independent division revisions, not
+  // merely seven matches having the playing status at the same time.
+  const one=opening[0],two=opening.find(m=>m.division.id!==one.division.id);
+  assert.ok(two);
+  const point={type:"rally",winner:"a"},receipt=randomUUID(),stale=(await assignment(one)).rally.revision;
+  await Promise.all([send(one,"rally-edit",{receipt,rally:point,boardRevision:stale}),send(two,"rally-edit",{rally:point})]);
+  await send(one,"rally-edit",{receipt,rally:point,boardRevision:stale});
+  await send(one,"rally-edit",{receipt,rally:{type:"rally",winner:"b"}},one.ref,409);
+  await send(one,"rally-edit",{rally:point,boardRevision:stale},one.ref,409);
+  assert.deepEqual((await assignment(one)).rally.board.score,[1,0]);
+  assert.deepEqual((await assignment(two)).rally.board.score,[1,0]);
+  // Correction must remove the score from the same public match, not
+  // create a second fixture or a phantom point.
+  await send(one,"rally-edit",{rally:{type:"undo"}});
+  assert.deepEqual((await assignment(one)).rally.board.score,[0,0]);
+  assert.deepEqual((await display("en")).matches.find(m=>m.code===one.code)?.score,[0,0]);
+  await send(one,"rally-edit",{rally:point});
+  for(const m of opening.filter(m=>m!==one&&m!==two))await send(m,"rally-edit",{rally:point});
   for(const lang of ["en","zh-Hans"]){
    const feed=await display(lang),sdk=projectDisplayV1(feed,{slug,locale:lang});
    assert.equal(feed.calls.length,0);
@@ -135,6 +152,19 @@ export async function verifySevenCourtIntegration({request,signIn,query,host,eve
     await page.goto(base+eventPage+"/display?lang="+lang);
     for(const m of opening)await page.locator(".wp-screen-match").filter({hasText:m.code}).locator('[data-score-side="0"]').filter({hasText:/^1$/}).waitFor({timeout:30000});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+    // Interrupt the actual native feed on this browser only. The venue
+    // board must conceal every stale score, then recover on the same URL.
+    const feedPattern="**/display/feed?*";
+    await page.route(feedPattern,route=>route.abort("internetdisconnected"));
+    const refresh=page.getByRole("button",{name:lang==="zh-Hans"?"立即刷新":"Refresh now",exact:true});
+    await refresh.click();
+    await page.locator('.wp-screen-status[data-online="false"]').waitFor({timeout:30000});
+    assert.equal(await page.locator('.wp-screen-match [data-score-side]').filter({hasText:/^–$/}).count(),14);
+    assert.equal(await page.locator(".wp-screen-overlay-link").count(),0);
+    await page.unroute(feedPattern);
+    await refresh.click();
+    await page.locator('.wp-screen-status[data-online="true"]').waitFor({timeout:30000});
+    for(const m of opening)await page.locator(".wp-screen-match").filter({hasText:m.code}).locator('[data-score-side="0"]').filter({hasText:/^1$/}).waitFor({timeout:30000});
     await page.close();
     const official=await browser.newPage({viewport:{width,height:900}});
     const token=opening[0].ref,split=token.indexOf("=");
@@ -172,5 +202,5 @@ export async function verifySevenCourtIntegration({request,signIn,query,host,eve
  const {passport}=await read("/api/passport",opening[0].players[0]);
  assert.deepEqual(passport.sportingRecord,{records:[],seasons:[]},"Fictional matches do not enter official sporting records.");
  assert.ok(!(await request("/events")).data.includes(event.draft.title));
- console.log("Native seven-court integration: two real divisions, 16 accounts, seven independent officials, seven scoped calls, parallel point scoring, bilingual public SDK/camera parity and signed closeout.");
+ console.log("Native seven-court integration: two real divisions, 16 accounts, seven independent officials, seven scoped calls, parallel HTTP point scoring, stale/duplicate receipt and correction, bilingual spectator disconnect/recovery, public SDK/camera parity and signed closeout.");
 }
