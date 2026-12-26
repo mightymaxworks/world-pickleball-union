@@ -26,7 +26,7 @@ export async function playerTeamSchedules(account:string,eventSlug?:string){
  // membership, locked lineups, verified host, and fixture publication.
  for(const c of candidates){
   if(!isManagedPilotEvent(String(c.id))||!isEventSlug(c.slug)||eventSlug&&eventSlug!==c.slug)continue;
-  const schedule=await matchDay({account,role:"player",event:String(c.id)});
+  const schedule=await matchDay({account,role:"player",event:String(c.id),requirePublishedFixtures:true});
   if(schedule?.slug===c.slug&&schedule.rows.length)output.push(schedule);
  }
  return output;

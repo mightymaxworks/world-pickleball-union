@@ -23,7 +23,7 @@ const byStart=(a:MatchDayRow,b:MatchDayRow)=>a.date.localeCompare(b.date)||a.tim
 
 // This first match-day rollout is allowlisted. Read only committed, published event
 // bookings and keep identity keys, tentative lineups, logs and drafts on the server.
-export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean}|{account:string;role:"player"|"captain";event?:string}){
+export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean}|{account:string;role:"player"|"captain";event?:string;requirePublishedFixtures?:boolean}){
   const spectator="slug" in input,host=spectator&&input.host===true;
   const event=!spectator&&input.event!==undefined?isTeamAcceptanceEvent(input.event)?input.event:undefined:tournamentTestEventId();
   const withTeams=!host||input.hasTeam===true;
@@ -50,10 +50,13 @@ export async function matchDay(input:{slug:string;host?:boolean;hasTeam?:boolean
   const rows:MatchDayRow[]=[];
   const book=row.plan_json?parseScheduleBook(JSON.parse(String(row.plan_json))):null;
   const plan=book?.plans[0];
-  // Staged ordinary events also withhold personal team fixtures until release.
-  // Captain/organiser operational access remains scoped; historical pilots keep their behaviour.
-  const publication=spectator||(!spectator&&input.role==="player"&&row.staged_schedule===1)
-    ?effectivePublication(book?.publication,row.staged_schedule===1):undefined;
+  // New private-update consumers require explicit fixture publication even
+  // for managed pilots predating the staged marker. Legacy match-day
+  // consumers retain their historical policy; captain operations stay scoped.
+  const strictPlayer=!spectator&&input.role==="player"&&input.requirePublishedFixtures===true;
+  const staged=row.staged_schedule===1;
+  const publication=spectator||(!spectator&&input.role==="player"&&(staged||strictPlayer))
+    ?effectivePublication(book?.publication,staged||strictPlayer):undefined;
   const programmeWindows=publication?.stage==="programme"?publication.windows.flatMap(w=>{
     const division=programme.divisions.find(d=>d.id===w.division);
     return division?[{...w,name:division.name}]:[];
